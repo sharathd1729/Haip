@@ -866,6 +866,19 @@ def test_webhook_info_includes_secret_and_answer_suffix(client, tenant_and_user,
     assert body["webhook_url"] == f"https://testserver/api/v1/webhooks/vobiz/{tenant.slug}/my-secret-123/answer"
 
 
+def test_webhook_info_with_its_secret_is_for_owners_and_managers_only(client, tenant_and_user, db):
+    """The URL carries the webhook secret (Vobiz signs nothing), so an agent who could read it could forge call
+    webhooks. Every other integration setting is owner/manager only; this one is too."""
+    from app.core.security import create_access_token
+    tenant = tenant_and_user["tenant"]
+    _connect_vobiz(db, tenant.id, webhook_secret="my-secret-123")
+    agent = _add_agent(db, tenant)
+    token = create_access_token({"sub": agent.id, "tenant_id": tenant.id, "role": agent.role.value})
+    res = client.get("/api/v1/integrations/vobiz/webhook-info", headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 403
+    assert "my-secret-123" not in res.text
+
+
 def test_webhook_info_null_url_before_connect(client, tenant_and_user):
     res = client.get(
         "/api/v1/integrations/vobiz/webhook-info",

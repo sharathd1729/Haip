@@ -254,7 +254,8 @@ function Dropdown({ label, open, onEnter, onLeave, children }: {
 }) {
   return (
     <div className="relative" onMouseEnter={onEnter} onMouseLeave={onLeave}>
-      <button
+      {/* A tap opens it too: a touch screen (a tablet shows this desktop bar) has no hover. */}
+      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => (open ? onLeave() : onEnter())}
         className="flex items-center gap-1 px-4 py-2 text-sm font-medium rounded-lg transition-colors duration-150"
         style={{ color: open ? "#00555a" : "#475569" }}
         onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = "#00555a"; }}

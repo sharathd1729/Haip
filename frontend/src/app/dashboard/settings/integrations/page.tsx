@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { httpStatus } from "@/lib/bookings";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { openOAuth } from "@/components/marketing/studio/types";
@@ -699,9 +700,10 @@ function Toast({ message, type, onClose }: { message: string; type: "success" | 
 function WebhookUrlCopy({ provider }: { provider: string }) {
   const [copied, setCopied] = useState(false);
 
-  const { data, isLoading } = useQuery<{ webhook_url: string | null; instructions?: string[] }>({
+  const { data, isLoading, error } = useQuery<{ webhook_url: string | null; instructions?: string[] }>({
     queryKey: ["ivr-webhook-info", provider],
     queryFn: () => api.get(`/integrations/${provider}/webhook-info`).then(r => r.data),
+    retry: (n, e) => httpStatus(e) !== 403 && n < 1,
   });
 
   const url = data?.webhook_url ?? null;
@@ -718,6 +720,10 @@ function WebhookUrlCopy({ provider }: { provider: string }) {
       <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mb-1.5 font-semibold uppercase tracking-wide">Webhook URL</p>
       {isLoading ? (
         <p className="text-[11.5px] text-[var(--haip-fg-subtle)]">Loading…</p>
+      ) : error ? (
+        <p className="text-[11.5px] text-[var(--haip-fg-subtle)]">
+          {httpStatus(error) === 403 ? "Only owners and managers can see this address: it contains your webhook secret." : "Couldn't load the webhook address. Try again in a moment."}
+        </p>
       ) : url ? (
         <>
           <div className="flex items-center gap-2 bg-[var(--haip-surface)] rounded-lg px-2.5 py-1.5">

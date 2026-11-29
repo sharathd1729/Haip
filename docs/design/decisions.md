@@ -4,6 +4,10 @@ Newest first. One entry per decision that changes how the UI is built. Rule from
 
 ## 2026-11-29
 
+**Public site links go somewhere; the IVR webhook secret is owner/manager only (audit step 5).**
+- The footer's "Ask AI about HAIP" links (ChatGPT, Claude, Perplexity, Google AI Mode) all pointed at `#hero`; they now open each assistant with a question about HAIP. The header's "Resources" link pointed at `#hero` and there is no resources page, so it is gone (Integrations is already in the header). The older marketing nav's dropdowns opened on hover only; a tap opens them too.
+- Security: `GET /integrations/{ivr}/webhook-info` answered any signed-in user, and for Mcube and Vobiz the URL contains the webhook secret (those providers sign nothing, so the secret is the only protection). It now requires owner or manager, like every other integration setting; other roles see why the address is hidden. Test added.
+
 **Stage names, client names and business words come from the client, not the code (audit step 2).**
 - Lead autopilot: the settings endpoint now returns `stages` (won, lost, rnr, qualified), the labels of the stages the rules really move leads to, from the same `StageMap` the rules use. The page names no stage itself; a pipeline without such a stage says that rule never moves.
 - Workflows report: the won column uses the client's won stage (`useWonLabel`); Automations: "Inquiry lost" and "Move to follow-up" describe what they do without naming a stage.
