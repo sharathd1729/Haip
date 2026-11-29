@@ -4,6 +4,12 @@ Newest first. One entry per decision that changes how the UI is built. Rule from
 
 ## 2026-11-29
 
+**Stage names, client names and business words come from the client, not the code (audit step 2).**
+- Lead autopilot: the settings endpoint now returns `stages` (won, lost, rnr, qualified), the labels of the stages the rules really move leads to, from the same `StageMap` the rules use. The page names no stage itself; a pipeline without such a stage says that rule never moves.
+- Workflows report: the won column uses the client's won stage (`useWonLabel`); Automations: "Inquiry lost" and "Move to follow-up" describe what they do without naming a stage.
+- No client name in shared screens: the Instagram caption-code example was "JADE1", now "OFFER1". Villa/caravan placeholders became neutral ("See the details", "www.yourbusiness.in", "name@yourbusiness.com").
+- Segment words (`useSegment`) instead of fixed ones: stays in the Instagram overview, "Our {units}" in Suggest more, calendar-activity "{Unit} not chosen yet", knowledge "{Unit} records", the packages page subtitle. Driving hours on the AI learning page show only for businesses that drive routes.
+
 **A failure never looks like "nothing here" (audit of Marketing, Automations, Settings and AI, step 1).** Many screens caught a failed load and showed their empty state: "No automations yet", "No team members yet", "No saved replies yet", "No access tokens yet", "No calendar links yet", "Nothing connected yet", "not set up yet". Some of those then offered an action that would make things worse (Seed defaults would add duplicate replies; a reconnect over a working integration). Changes:
 - New kit pieces in `components/ui/page.tsx`: `LoadFailed` and `loadFailureText` (403 no access, 401 signed out, no answer = connection, else the server's code + Try again) and `failedText` for save/delete toasts.
 - Real error states on Automations (rules, runs, templates), Instagram automations (stats line, post rows say "Couldn't check"), Hours and welcome (away rule), Team (members, invites), Saved replies, Developers (API keys), AI connectors (tokens, connected apps, connection address), Calendar sync, IVR routing, Personal WhatsApp (team status). Integrations warns that cards may show a connected tool as not connected when the status check fails.

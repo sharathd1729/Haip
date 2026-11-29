@@ -12,6 +12,7 @@ import { Card, CardBody, CardHeader, PageHeader, StatusPill } from "@/components
 
 type Mode = "off" | "suggest" | "autopilot";
 interface Settings {
+  stages?: Targets;
   mode: Mode;
   ai_threshold: number;
   ai_enabled: boolean;
@@ -24,21 +25,30 @@ interface Settings {
 }
 type Config = Omit<Settings, "applied_30d" | "undone_30d" | "suggested_open">;
 
-const MODES: { id: Mode; title: string; desc: string }[] = [
-  { id: "suggest", title: "Suggest only", desc: "The autopilot suggests a stage on the lead page; a person clicks Apply. Nothing moves by itself." },
-  { id: "autopilot", title: "Autopilot", desc: "Clear cases move by themselves (booking → Sold, dates passed, explicit decline, unanswered calls, no reply). AI reads move only above the confidence below. Every move can be undone." },
-  { id: "off", title: "Off", desc: "No automatic moves and no suggestions." },
-];
+type Targets = { won?: string | null; lost?: string | null; rnr?: string | null; qualified?: string | null };
+// Stage names are the client's own (the server sends them: `stages`); with none, a rule says so instead of a fixed word.
+const stageWord = (label: string | null | undefined, what: string) => label ?? `(no ${what} stage, so this never moves)`;
 
-const RULES = [
-  "A booking linked to the lead → Sold",
-  "Travel date passed with no booking → Lost (dates)",
-  "Guest declined (call marked lost, or “not interested / booked elsewhere / cancelled the trip”) → Lost",
-  "Unanswered calls in a row over 2+ days → RNR",
-  "Quote sent, no reply → Lost (no response)",
-  "We followed up, no reply → Lost (no response)",
-  "Phone + dates, route or group size → Active",
-];
+function modes(t: Targets): { id: Mode; title: string; desc: string }[] {
+  return [
+    { id: "suggest", title: "Suggest only", desc: "The autopilot suggests a stage on the lead page; a person clicks Apply. Nothing moves by itself." },
+    { id: "autopilot", title: "Autopilot", desc: `Clear cases move by themselves (booking to ${t.won ?? "won"}, dates passed, explicit decline, unanswered calls, no reply). AI reads move only above the confidence below. Every move can be undone.` },
+    { id: "off", title: "Off", desc: "No automatic moves and no suggestions." },
+  ];
+}
+
+function rules(t: Targets): string[] {
+  const won = stageWord(t.won, "won"), lost = stageWord(t.lost, "lost");
+  return [
+    `A booking linked to the lead → ${won}`,
+    `Travel date passed with no booking → ${lost} (dates)`,
+    `Guest declined (call marked lost, or “not interested / booked elsewhere / cancelled the trip”) → ${lost}`,
+    `Unanswered calls in a row over 2+ days → ${stageWord(t.rnr, "no-answer")}`,
+    `Quote sent, no reply → ${lost} (no response)`,
+    `We followed up, no reply → ${lost} (no response)`,
+    `Phone + dates, route or group size → ${stageWord(t.qualified, "qualified")}`,
+  ];
+}
 
 const fieldCls = "w-20 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-2.5 py-2 text-[16px] text-[var(--haip-fg)] outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm";
 
@@ -120,7 +130,7 @@ export default function LeadAutopilotPage() {
           <CardHeader title="Mode" description={canEdit ? "Pick one." : "Only the owner can change this."} />
           <CardBody>
             <div className="grid gap-2" role="radiogroup" aria-label="Mode">
-              {MODES.map(m => {
+              {modes(data?.stages ?? {}).map(m => {
                 const on = cfg.mode === m.id;
                 return (
                   <button key={m.id} type="button" role="radio" aria-checked={on} disabled={!canEdit} onClick={() => set({ mode: m.id })}
@@ -141,11 +151,11 @@ export default function LeadAutopilotPage() {
           <CardHeader title="Rules and limits" description="Rules run first. The AI only reads leads no rule decides, and must quote the message or call it relies on." />
           <CardBody>
             <ul className="mb-3 list-disc space-y-1 pl-5 text-[13px] text-[var(--haip-fg-muted)]">
-              {RULES.map(r => <li key={r}>{r}</li>)}
+              {rules(data?.stages ?? {}).map(r => <li key={r}>{r}</li>)}
             </ul>
             <p className="mb-3 text-xs text-[var(--haip-fg-subtle)]">
-              Always: a pinned lead is left alone, nothing leaves Sold, nothing moves backwards, and a lead is never auto-Lost
-              while a payment link is open or a quote is still valid for a future check-in.
+              Always: a pinned lead is left alone, nothing leaves {data?.stages?.won ?? "the won stage"}, nothing moves backwards, and a lead
+              is never moved to {data?.stages?.lost ?? "the lost stage"} by itself while a payment link is open or a quote is still valid for a future check-in.
             </p>
             <label className="flex items-center justify-between gap-4 border-t border-[var(--haip-border)] py-3">
               <span>
@@ -157,11 +167,11 @@ export default function LeadAutopilotPage() {
             </label>
             <NumberRow label="AI confidence to move by itself" hint="0.5 – 1.0. Below it, the AI only suggests." value={cfg.ai_threshold}
               min={0.5} max={1} step={0.05} disabled={!canEdit} onChange={v => set({ ai_threshold: v })} />
-            <NumberRow label="Unanswered calls → RNR" hint="In a row, across at least two days." value={cfg.unanswered_calls}
+            <NumberRow label={`Unanswered calls → ${data?.stages?.rnr ?? "no-answer stage"}`} hint="In a row, across at least two days." value={cfg.unanswered_calls}
               min={2} max={10} disabled={!canEdit} onChange={v => set({ unanswered_calls: v })} />
-            <NumberRow label="Days without reply to a quote → Lost" hint="2 – 60 days." value={cfg.quote_silence_days}
+            <NumberRow label={`Days without reply to a quote → ${data?.stages?.lost ?? "lost"}`} hint="2 – 60 days." value={cfg.quote_silence_days}
               min={2} max={60} disabled={!canEdit} onChange={v => set({ quote_silence_days: v })} />
-            <NumberRow label="Days without reply after our follow-up → Lost" hint="3 – 90 days." value={cfg.silence_days}
+            <NumberRow label={`Days without reply after our follow-up → ${data?.stages?.lost ?? "lost"}`} hint="3 – 90 days." value={cfg.silence_days}
               min={3} max={90} disabled={!canEdit} onChange={v => set({ silence_days: v })} />
           </CardBody>
         </Card>

@@ -36,6 +36,8 @@ class AutopilotSettingsOut(AutopilotSettings):
     applied_30d: int = 0
     undone_30d: int = 0
     suggested_open: int = 0
+    # won / lost / rnr / qualified -> the tenant's own stage label, or None when its pipeline has no such stage
+    stages: dict[str, Optional[str]] = {}
 
 
 class UndoRequest(BaseModel):

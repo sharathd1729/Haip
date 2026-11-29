@@ -216,7 +216,7 @@ export function CardsField({ value, onChange }: { value: IgCardDraft[]; onChange
       )}
       {value.length > 0 && (
         <div className="flex gap-2">
-          <input className={input} value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="Name, e.g. Our villas" aria-label="Name for the saved cards" />
+          <input className={input} value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="Name, e.g. Our best picks" aria-label="Name for the saved cards" />
           <button type="button" onClick={save} className="min-h-11 shrink-0 rounded-full border border-[var(--haip-border)] px-4 text-[14px] font-medium">Save cards</button>
         </div>
       )}

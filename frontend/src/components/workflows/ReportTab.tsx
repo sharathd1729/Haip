@@ -4,6 +4,7 @@
 // definitions in docs/analytics/KPI_METRIC_CATALOGUE.md, "Lead workflows".
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useWonLabel } from "@/components/bookings/new/ui";
 import api from "@/lib/api";
 import { Loader2 } from "@/lib/icons";
 import { Card, CardBody, CardHeader, EmptyState } from "@/components/ui/kit";
@@ -38,6 +39,7 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "â€
 const reasonLabel = (r: string | null) => (r ? r.replace(/_/g, " ").replace(/^\w/, c => c.toUpperCase()) : "â€”");
 
 export function ReportTab() {
+  const won = useWonLabel();          // the column counts the client's own won stage
   const [preset, setPreset] = useState("this_month");
   const [agent, setAgent] = useState("");
   const q = useQuery<Report>({
@@ -113,7 +115,7 @@ export function ReportTab() {
                 <table className="w-full min-w-[760px] text-[13.5px]">
                   <thead>
                     <tr className="text-left text-xs text-[var(--haip-fg-muted)]">
-                      {["Team member", "Leads", "Seen", "First call", "First contact", "Proposal", "Missed calls returned", "Sold", "Top lost reason"].map((h, i) => (
+                      {["Team member", "Leads", "Seen", "First call", "First contact", "Proposal", "Missed calls returned", won ?? "Won", "Top lost reason"].map((h, i) => (
                         <th key={h} className={`border-b border-[var(--haip-border)] px-2 py-2 font-semibold ${i > 0 && i < 8 ? "text-right" : ""}`}>{h}</th>
                       ))}
                     </tr>
@@ -140,7 +142,7 @@ export function ReportTab() {
 
           {r.lost_reasons.length > 0 && (
             <Card>
-              <CardHeader title="Why leads were lost" description="Reasons given when leads were marked Lost." />
+              <CardHeader title="Why leads were lost" description="Reasons given when leads were closed as lost." />
               <CardBody>
                 <ul className="divide-y divide-[var(--haip-border)]">
                   {r.lost_reasons.map(l => (

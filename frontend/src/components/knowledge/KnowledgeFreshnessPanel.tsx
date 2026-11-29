@@ -1,6 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Info, RefreshCw, Loader2 } from "@/lib/icons";
+import { useSegment } from "@/lib/segments";
 import api from "@/lib/api";
 import { cn, timeAgo } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -66,6 +67,7 @@ function SettingToggle({ label, hint, checked, disabled, onChange }: {
 }
 
 export function KnowledgeFreshnessPanel() {
+  const seg = useSegment();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { data, isPending, isError, error, refetch } = useQuery<FreshnessReport>({
@@ -176,7 +178,7 @@ export function KnowledgeFreshnessPanel() {
                 </dd>
               </div>
               <div>
-                <dt className="text-[var(--haip-fg-subtle)]">Property records</dt>
+                <dt className="text-[var(--haip-fg-subtle)]">{seg.unit.One} records</dt>
                 <dd className="text-[var(--haip-fg)]">{data.records.properties} active · updated {when(data.records.properties_last_updated)}</dd>
               </div>
               <div>

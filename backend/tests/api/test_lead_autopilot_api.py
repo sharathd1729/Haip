@@ -79,6 +79,17 @@ class TestSettings:
         r = client.get("/api/v1/lead-autopilot/settings", headers=_h(world["other"]))
         assert r.json()["applied_30d"] == 0
 
+    def test_settings_name_the_clients_own_target_stages(self, client, db, world):
+        """The page names no stage itself: it shows the labels of the stages the rules really move leads to."""
+        s = world["s"]
+        s["sold"].label, s["lost"].label = "Trip confirmed", "Dropped"          # this client's own names
+        db.commit()
+        stages = client.get("/api/v1/lead-autopilot/settings", headers=_h(world["owner"])).json()["stages"]
+        assert stages["won"] == "Trip confirmed" and stages["lost"] == "Dropped"
+        assert stages["qualified"] == s["active"].label and stages["rnr"] == s["rnr"].label
+        other = client.get("/api/v1/lead-autopilot/settings", headers=_h(world["other"])).json()["stages"]
+        assert other["won"] != "Trip confirmed"                                 # another tenant keeps its own names
+
 
 class TestUndoAndPin:
     def test_agent_undoes_an_automatic_move(self, client, db, world):

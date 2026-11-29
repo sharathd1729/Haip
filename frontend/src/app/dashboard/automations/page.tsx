@@ -59,7 +59,7 @@ const TRIGGERS: { value: string; label: string; icon: React.ReactNode; hint: str
   { value: "call_completed",    label: "Call completed",     icon: <Phone size={13} />,         hint: "Fires after every call wrap-up" },
   { value: "no_response_2h",    label: "No response 2h",     icon: <Clock size={13} />,         hint: "Guest messaged but no reply in 2 hours" },
   { value: "no_response_24h",   label: "No response 24h",    icon: <Clock size={13} />,         hint: "Guest messaged but no reply in 24 hours" },
-  { value: "inquiry_lost",      label: "Inquiry lost",       icon: <XCircle size={13} />,       hint: "Stage moved to Lost or Ghosted" },
+  { value: "inquiry_lost",      label: "Inquiry lost",       icon: <XCircle size={13} />,       hint: "The lead is closed as lost" },
   { value: "stay_check_in_1d",  label: "Check-in tomorrow",  icon: <CheckCircle2 size={13} />,  hint: "Guest checks in tomorrow" },
   { value: "stay_check_out_1d", label: "Check-out tomorrow", icon: <CheckCircle2 size={13} />,  hint: "Guest checks out tomorrow" },
   { value: "ig_dm_received",    label: "Instagram DM received",      icon: <InstagramIcon size={13} />, hint: "Guest sends an Instagram DM matching your keywords" },
@@ -71,7 +71,7 @@ const ACTIONS: { value: string; label: string; hint: string; configFields: strin
   { value: "send_whatsapp_template", label: "Send WhatsApp template", hint: "Sends an approved Meta template to the guest", configFields: ["template_id"] },
   { value: "create_draft_reply",     label: "Draft AI reply",         hint: "Queues the AI concierge to draft a reply",  configFields: [] },
   { value: "notify_team",            label: "Notify team",            hint: "Sends a WhatsApp message to a team number",  configFields: ["to", "message"] },
-  { value: "move_to_followup",       label: "Move to follow-up",      hint: "Advances inquiry stage to Responding",       configFields: [] },
+  { value: "move_to_followup",       label: "Move to follow-up",      hint: "Moves a lead nobody has worked yet to your next stage",       configFields: [] },
   { value: "tag_guest",              label: "Tag guest",               hint: "Adds tags to the subscriber record",         configFields: ["tags"] },
   { value: "send_instagram_quick_reply", label: "Send Instagram quick reply", hint: "Sends a canned DM reply — instant, no AI involved", configFields: ["message", "public_ack_pool"] },
   { value: "send_whatsapp_reply", label: "Reply on WhatsApp", hint: "Text with reply buttons or a link button, and a PDF or photo if you like. Instant, no AI.", configFields: ["message"] },
@@ -472,7 +472,7 @@ function RuleModal({ initial, onClose, onSaved }: {
               <div>
                 <label className="text-xs font-semibold text-[var(--haip-fg-2)] block mb-1.5">Or a link button <span className="text-[var(--haip-fg-subtle)] font-normal">(optional)</span></label>
                 <div className="grid gap-2 sm:grid-cols-[160px_1fr]">
-                  <input maxLength={20} value={form.action_config.link?.title ?? ""} placeholder="See our villas" aria-label="Link button text"
+                  <input maxLength={20} value={form.action_config.link?.title ?? ""} placeholder="See the details" aria-label="Link button text"
                     onChange={e => setForm(f => ({ ...f, action_config: { ...f.action_config, link: { ...(f.action_config.link ?? {}), title: e.target.value } } }))}
                     className="w-full min-h-11 px-3 border border-[var(--haip-border)] rounded-xl text-[16px] sm:text-sm bg-[var(--haip-card)]" />
                   <input inputMode="url" value={form.action_config.link?.url ?? ""} placeholder="https://…" aria-label="Link"

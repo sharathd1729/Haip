@@ -57,7 +57,7 @@ export function GoogleConnections({ canManage, hideOnError = false }: { canManag
             {sc.sitemap_problem && <p className="text-sm text-[var(--haip-status-warning-fg)]">{sc.sitemap_problem}</p>}
             <PullLine pull={sc.pull} />
             <label className="grid gap-1"><span className="text-sm font-semibold">Searches that bring bookings (one per line, up to 10)</span>
-              <textarea className={`${inputCls} min-h-24`} value={text} disabled={!canManage} onChange={e => setDraft(e.target.value)} placeholder={"villa in coorg\npool villa near bangalore"} /></label>
+              <textarea className={`${inputCls} min-h-24`} value={text} disabled={!canManage} onChange={e => setDraft(e.target.value)} placeholder={"what guests type to find you\none phrase per line"} /></label>
             {canManage && <div className="flex flex-wrap gap-2">
               <button className={btnPrimary} disabled={draft == null || money.isPending} onClick={() => money.mutate(text.split("\n").map(s => s.trim()).filter(Boolean))}>{money.isPending ? "Saving…" : "Save searches"}</button>
               <button className={btn} disabled={off.isPending} onClick={() => { if (window.confirm("Disconnect Search Console? HAIP deletes the search data it read.")) off.mutate(); }}>Disconnect</button>

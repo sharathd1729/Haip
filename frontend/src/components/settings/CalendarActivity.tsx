@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useBusinessType } from "@/components/providers/WorkspaceProvider";
+import { useSegment } from "@/lib/segments";
 
 interface Activity {
   bookings: { stay_id: string; guest_name: string | null; status: string; check_in: string; check_out: string; vehicle: string | null; locked: boolean; lead_linked: boolean }[];
@@ -14,8 +14,7 @@ interface Activity {
 }
 
 export function CalendarActivity({ feedId }: { feedId: string }) {
-  const businessType = useBusinessType();
-  const notChosen = businessType === "caravan" ? "Vehicle not chosen yet" : businessType === "villa_resort" ? "Villa not chosen yet" : "Property not chosen yet";
+  const notChosen = `${useSegment().unit.One} not chosen yet`;      // the business segment's own word, not a type check
   const [open, setOpen] = useState(false);
   const { data, isLoading, isError } = useQuery<Activity>({
     queryKey: ["ical-activity", feedId],

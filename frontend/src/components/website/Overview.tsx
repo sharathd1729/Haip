@@ -224,7 +224,7 @@ function Domains({ site, canEdit }: { site: SiteOut; canEdit: boolean }) {
           </div>
         ))}
         {canEdit && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (host.trim()) add.mutate(); }}>
-          <input className={inputCls} placeholder="www.yourvilla.in" value={host} onChange={e => setHost(e.target.value)} aria-label="Your domain" />
+          <input className={inputCls} placeholder="www.yourbusiness.in" value={host} onChange={e => setHost(e.target.value)} aria-label="Your domain" />
           <button className={btn} type="submit" disabled={add.isPending}>Add domain</button></form>}
       </CardBody>
     </Card>

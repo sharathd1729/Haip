@@ -167,7 +167,7 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
                 type="email"
                 value={form.email}
                 onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                placeholder="ravi@villaname.com"
+                placeholder="name@yourbusiness.com"
                 className="w-full px-3 py-2.5 border border-[var(--haip-border)] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
