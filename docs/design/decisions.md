@@ -4,6 +4,8 @@ Newest first. One entry per decision that changes how the UI is built. Rule from
 
 ## 2026-11-29
 
+**On a computer the Call / WhatsApp choice is a popover beside the button (owner OK, 29 Nov).** Same two choices, same reveal, same "Remember my choice". With a mouse at 768px and up it opens under the button that was pressed (`useContactChoice` anchors it to the clicked control, or the last pressed one when a caller passes nothing); on a phone, or when that button has gone (it was inside a menu that closed), it is the bottom sheet as before.
+
 **Phone tops are one row on the Marketing, Automations, Settings and AI pages (audit step 3).** Same rule as the lists: the phone header names the page, so the page's own title and subtitle go, and what is left must fit one row at 320px.
 - Automations: the area tabs (`AutomationsNav`) are hidden on phones (the menu sheet lists the same pages); the KPI strip is desktop only; "New automation" sits alone on the row.
 - Instagram automations: tabs + More (Welcome message, Pause all) + New on one row. Posts board: search + one filter button with an active-count badge; view, filter and "Fetch latest posts" live in a "Show N posts" sheet.

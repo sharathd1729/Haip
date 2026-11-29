@@ -5,10 +5,13 @@
 // "My ..." needs the real number, so it goes through the audited reveal (POST /leads/{id}/contact/reveal, guests.pii.reveal):
 // a role without that permission is offered the office line / HAIP WhatsApp only. The number can also be shown and copied here.
 // "Remember my choice" is kept on this device (a convenience, not a setting): the next tap acts at once; forgetChoices() asks again.
+// On a computer (mouse, 768px and up) the choice opens as a small popover beside the button that was pressed; on a phone, or
+// when that button is gone (it was in a menu that closed), it is a bottom sheet.
 import { useState, type ReactNode } from "react";
+import { Popover } from "@base-ui/react/popover";
 import { useMutation } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { Building, Check, Copy, Eye, Loader2, Phone } from "@/lib/icons";
+import { Building, Check, Copy, Eye, Loader2, Phone, X } from "@/lib/icons";
 import { ChannelIcon } from "@/components/inbox/ChannelIcon";
 import { BottomSheet } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
@@ -46,6 +49,23 @@ export function openContact(kind: ContactKind, href: string): void {
   window.location.href = href;
 }
 
+// The control pressed last, so start() can anchor the popover without every caller passing it. Keyboard presses focus the
+// control, mouse presses in Safari do not: focus first, then the last pointer press.
+let lastPress: Element | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", e => {
+    lastPress = (e.target as Element | null)?.closest?.("button,a,[role='button'],[role='menuitem']") ?? null;
+  }, true);
+}
+function anchorFor(hint?: unknown): HTMLElement | null {
+  if (typeof window === "undefined" || !window.matchMedia?.("(min-width: 768px) and (pointer: fine)").matches) return null;
+  const fromHint = hint instanceof HTMLElement ? hint
+    : (hint as { currentTarget?: unknown } | undefined)?.currentTarget instanceof HTMLElement ? (hint as { currentTarget: HTMLElement }).currentTarget : null;
+  const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const el = fromHint ?? focused ?? (lastPress instanceof HTMLElement ? lastPress : null);
+  return el && el.isConnected && el.getClientRects().length > 0 ? el : null;
+}
+
 const WORDS = {
   call: {
     title: (name: string) => `Call ${name}`,
@@ -64,15 +84,16 @@ const WORDS = {
 const choice = "flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-2xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3.5 py-2.5 text-left transition-colors active:scale-[0.98] hover:bg-[var(--haip-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-55";
 const small = "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-primary hover:bg-[var(--haip-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-60";
 
-/** `start()` is what a Call / WhatsApp button runs; render `sheet` once beside it. `onOffice` is the existing HAIP action
- *  (click-to-call, or opening the HAIP WhatsApp composer). */
+/** `start()` is what a Call / WhatsApp button runs (pass the click event or the button to anchor the desktop popover);
+ *  render `sheet` once beside it. `onOffice` is the existing HAIP action (click-to-call, or the HAIP WhatsApp composer). */
 export function useContactChoice({ kind, inquiryId, name, onOffice, canReveal, phoneMasked, phone }: {
   kind: ContactKind; inquiryId: string; name: string; onOffice: () => void; canReveal: boolean; phoneMasked?: string | null;
   /** The number, when this screen already shows it to this person (the Inbox does): used as is, with no reveal call. */
   phone?: string | null;
-}): { start: () => void; sheet: ReactNode } {
+}): { start: (anchor?: unknown) => void; sheet: ReactNode } {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [keep, setKeep] = useState(false);
   const [revealed, setShown] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -96,11 +117,12 @@ export function useContactChoice({ kind, inquiryId, name, onOffice, canReveal, p
     setOpen(false);
     if (via === "office") onOffice(); else void mine();
   };
-  const start = () => {
+  const start = (hint?: unknown) => {
     const usual = rememberedVia(kind);
     if (usual === "office" || (usual === "mine" && canReveal)) { if (usual === "office") onOffice(); else void mine(); return; }
-    setKeep(false); setCopied(false); setOpen(true);
+    setKeep(false); setCopied(false); setAnchor(anchorFor(hint)); setOpen(true);
   };
+  const close = () => { setOpen(false); setShown(null); };
   const show = async () => { try { setShown(await reveal.mutateAsync()); } catch { /* the toast said why */ } };
   const copy = async () => {
     if (!shown) return;
@@ -108,8 +130,7 @@ export function useContactChoice({ kind, inquiryId, name, onOffice, canReveal, p
     catch { toast({ variant: "error", title: "Couldn't copy", description: "Press and hold the number to copy it." }); }
   };
 
-  const sheet = (
-    <BottomSheet open={open} onOpenChange={o => { if (!o) { setOpen(false); setShown(null); } }} title={w.title(name)}>
+  const body = (
       <div className="grid gap-2.5">
         <button type="button" className={choice} disabled={!canReveal || reveal.isPending} onClick={() => go("mine")}>
           <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--haip-dom-lead-bg)] text-[var(--haip-dom-lead-ink)]">
@@ -149,7 +170,28 @@ export function useContactChoice({ kind, inquiryId, name, onOffice, canReveal, p
           Remember my choice on this device
         </label>
       </div>
-    </BottomSheet>
+  );
+  const sheet = anchor ? (
+    <Popover.Root open={open} onOpenChange={o => { if (!o) close(); }}>
+      <Popover.Portal>
+        <Popover.Positioner anchor={anchor} side="bottom" align="end" sideOffset={8} collisionPadding={12} className="z-[70]">
+          <Popover.Popup data-slot="contact-popover"
+            className={cn("w-[min(360px,calc(100vw-24px))] rounded-2xl border border-[var(--haip-border)] bg-[var(--haip-card)] p-3 shadow-[var(--haip-shadow-lg)] outline-none",
+              "origin-[var(--transform-origin)] transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
+              "data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 motion-reduce:transition-opacity")}>
+            <div className="mb-2 flex items-center gap-2">
+              <Popover.Title className="min-w-0 flex-1 truncate font-[family-name:var(--font-display)] text-[16px] font-semibold text-[var(--haip-fg)]">{w.title(name)}</Popover.Title>
+              <Popover.Close aria-label="Close" className="-mr-1 flex size-9 shrink-0 items-center justify-center rounded-lg text-[var(--haip-icon-neutral)] hover:bg-[var(--hover-bg)]">
+                <X size={16} />
+              </Popover.Close>
+            </div>
+            {body}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  ) : (
+    <BottomSheet open={open} onOpenChange={o => { if (!o) close(); }} title={w.title(name)}>{body}</BottomSheet>
   );
   return { start, sheet };
 }
