@@ -26,15 +26,19 @@ export default function QuotesPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1180px] space-y-4 px-4 py-4 sm:px-6 sm:py-6">
-      <PageHeader title="Rate calculator" subtitle="Price a trip, then copy the quote or send it to the guest on WhatsApp."
-        actions={(
-          <div className="flex flex-wrap items-center gap-2">
-            {(role === "owner" || role === "manager") && <Link href="/dashboard/settings/quotes" className={BTN_GHOST}>Edit packages and routes</Link>}
-            {(quoteId || args || fresh > 0) && (
-              <Link href="/dashboard/quotes" className={BTN} onClick={() => setFresh(n => n + 1)}>New quote</Link>
-            )}
-          </div>
-        )} />
+      {/* On a phone the app bar already names the page, so this row shows only when it has something to do (New quote);
+          editing packages is a desk job and stays from 640px up. */}
+      <div className={quoteId || args || fresh > 0 ? undefined : "hidden sm:block"}>
+        <PageHeader title="Rate calculator" subtitle="Price a trip, then copy the quote or send it to the guest on WhatsApp."
+          actions={(
+            <div className="flex flex-wrap items-center gap-2">
+              {(role === "owner" || role === "manager") && <span className="hidden sm:contents"><Link href="/dashboard/settings/quotes" className={BTN_GHOST}>Edit packages and routes</Link></span>}
+              {(quoteId || args || fresh > 0) && (
+                <Link href="/dashboard/quotes" className={BTN} onClick={() => setFresh(n => n + 1)}>New quote</Link>
+              )}
+            </div>
+          )} />
+      </div>
       {quoteId ? <SavedQuote quoteId={quoteId} /> : <QuoteCalculator key={`${fresh}-${params.toString()}`} args={args} />}
     </div>
   );
