@@ -511,47 +511,49 @@ export default function TeamPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-6 py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div>
+      {/* ONE row on a phone: the two tabs and Invite share it (Lead assignment is in the Settings menu there). */}
+      <div className="px-4 py-3 md:px-6 md:py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0 max-md:flex max-md:items-center max-md:gap-2">
+        <div className="flex items-center justify-between max-md:contents">
+          <div className="max-md:hidden">
             <h1 className="haip-page-title">Team</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
               {membersLoading ? "Loading…" : membersQ.isError ? "Couldn't load the team" : `${activeMembers.length} active member${activeMembers.length !== 1 ? "s" : ""}`}
               {pendingInvitations.length > 0 && ` · ${pendingInvitations.length} pending invite${pendingInvitations.length !== 1 ? "s" : ""}`}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-md:order-2 max-md:ml-auto">
           <Link href="/dashboard/settings/lead-assignment"
-            className="flex items-center gap-2 border border-[var(--haip-border)] text-[var(--haip-fg-2)] px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors">
+            className="max-md:hidden flex items-center gap-2 border border-[var(--haip-border)] text-[var(--haip-fg-2)] px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors">
             Lead assignment
           </Link>
           <button
             onClick={() => setShowInviteModal(true)}
-            className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)]"
+            aria-label="Invite member"
+            className="flex min-h-11 items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)] max-md:px-3"
           >
-            <UserPlus size={15} /> Invite member
+            <UserPlus size={15} aria-hidden /> <span className="max-md:hidden">Invite member</span><span className="md:hidden">Invite</span>
           </button>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 mt-4">
+        <div className="flex gap-1 mt-4 max-md:mt-0 max-md:order-1 max-md:min-w-0">
           {(["members", "invitations"] as const).map(t => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className={cn(
-                "rounded-full px-4 py-1.5 text-[13.5px] font-semibold capitalize transition-colors",
+                "min-h-11 rounded-full px-4 py-1.5 text-[13.5px] font-semibold capitalize transition-colors md:min-h-0 max-md:px-3 max-md:whitespace-nowrap",
                 tab === t ? "bg-[var(--haip-primary-tint)] text-primary" : "text-[var(--haip-fg-muted)] hover:bg-[var(--haip-status-neutral-bg)]"
               )}
             >
-              {t === "invitations" ? `Pending Invites ${pendingInvitations.length > 0 ? `(${pendingInvitations.length})` : ""}` : "Members"}
+              {t === "invitations" ? `Invites${pendingInvitations.length > 0 ? ` (${pendingInvitations.length})` : ""}` : "Members"}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-4 md:p-6">
         {/* Members tab */}
         {tab === "members" && (
           <div className="space-y-3">

@@ -25,6 +25,7 @@ const STATUS_CFG: Record<Status, { label: string; cls: string; icon: React.React
 };
 
 const FILTERS = ["all", "draft", "pending", "approved", "rejected"] as const;
+const filterLabel = (f: (typeof FILTERS)[number]) => (f === "pending" ? "In review" : f.charAt(0).toUpperCase() + f.slice(1));
 
 // Templates Meta isn't holding: safe to change and (re)submit.
 const EDITABLE: Status[] = ["draft", "rejected", "submission_failed"];
@@ -158,31 +159,39 @@ export default function TemplatesPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-6 py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
-        <div className="flex items-center justify-between mb-4">
-          <div>
+      <div className="px-4 py-3 md:px-6 md:py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
+        <div className="flex items-center justify-between gap-2 md:mb-4">
+          <div className="max-md:hidden">
             <h1 className="haip-page-title">Message Templates</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">Create and manage WhatsApp Business templates for campaigns and automated messages.</p>
           </div>
-          <div className="flex items-center gap-2">
+          {/* Phone: the status pills become one select on this row. */}
+          <select aria-label="Status" value={filter} onChange={(e) => setFilter(e.target.value as (typeof FILTERS)[number])}
+            className="min-h-11 min-w-0 flex-1 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-4 text-base font-semibold text-[var(--haip-fg)] md:hidden">
+            {FILTERS.map(f => (
+              <option key={f} value={f}>{filterLabel(f)}{f !== "all" ? ` (${countOf(f)})` : ""}</option>
+            ))}
+          </select>
+          <div className="flex shrink-0 items-center gap-2">
           <button onClick={() => { setSyncNote(null); syncMutation.mutate(); }} disabled={syncMutation.isPending}
-            className="flex items-center gap-2 border border-[var(--haip-border)] bg-white text-[var(--haip-fg-2)] px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-[var(--haip-surface)] disabled:opacity-60">
-            {syncMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Sync from Meta
+            aria-label="Sync from Meta"
+            className="flex items-center gap-2 border border-[var(--haip-border)] bg-white text-[var(--haip-fg-2)] px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-[var(--haip-surface)] disabled:opacity-60 max-md:size-11 max-md:justify-center max-md:px-0">
+            {syncMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}<span className="max-md:sr-only">Sync from Meta</span>
           </button>
           <button onClick={() => setEditor({})}
-            className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)]">
-            <Plus size={15} /> New template
+            className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)] max-md:min-h-11">
+            <Plus size={15} /> New<span className="max-md:hidden"> template</span>
           </button>
           </div>
         </div>
         {syncNote && <p className={cn("text-xs mb-3", syncNote.ok ? "text-[var(--haip-status-success-fg)]" : "text-[var(--haip-status-danger-fg)]")} role="status">{syncNote.text}</p>}
 
-        <div className="flex gap-1 flex-wrap">
+        <div className="flex gap-1 flex-wrap max-md:hidden">
           {FILTERS.map(f => (
             <button key={f} onClick={() => setFilter(f)}
-              className={cn("px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors",
+              className={cn("px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
                 filter === f ? "bg-[var(--haip-tab-active-bg)] text-[var(--haip-tab-active-fg)]" : "text-[var(--haip-fg-subtle)] hover:bg-[var(--haip-status-neutral-bg)]")}>
-              {f === "pending" ? "In review" : f} {f !== "all" && `(${countOf(f)})`}
+              {filterLabel(f)} {f !== "all" && `(${countOf(f)})`}
             </button>
           ))}
         </div>

@@ -4,10 +4,10 @@
 // phones get the calendar as a list by day (nothing scrolls sideways). Posts come live from GET /instagram/media.
 import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, RefreshCw, Search } from "@/lib/icons";
+import { ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal } from "@/lib/icons";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Card, EmptyState, StatusPill, Tabs } from "@/components/ui/kit";
+import { BottomSheet, Card, EmptyState, StatusPill, Tabs } from "@/components/ui/kit";
 import type { IgMedia, IgRule } from "./automationTypes";
 import { PostInsights } from "./PostInsights";
 
@@ -26,6 +26,8 @@ export function PostsBoard({ rules, onSetUp, onEdit, onCopy }: {
   const [view, setView] = useState("grid");
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
+  const [sheet, setSheet] = useState(false);
+  const nOn = (filter !== "all" ? 1 : 0) + (view !== "grid" ? 1 : 0);
   const [insights, setInsights] = useState<IgMedia | null>(null);
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
 
@@ -107,7 +109,7 @@ export function PostsBoard({ rules, onSetUp, onEdit, onCopy }: {
 
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="hidden flex-wrap items-center gap-2 md:flex">
         <Tabs label="Posts view" value={view} onChange={setView} items={[{ value: "grid", label: "Grid" }, { value: "calendar", label: "Calendar" }]} />
         <div className="flex flex-wrap gap-1.5">
           {([["all", "All"], ["linked", "With automation"], ["unlinked", "Without"]] as const).map(([v, l]) => (
@@ -120,11 +122,35 @@ export function PostsBoard({ rules, onSetUp, onEdit, onCopy }: {
           <RefreshCw size={14} className={media.isFetching ? "animate-spin" : ""} /> Latest posts
         </button>
       </div>
-      <label className="relative block">
-        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--haip-fg-subtle)]" />
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by caption" aria-label="Search posts by caption"
-          className="min-h-11 w-full rounded-[12px] border border-[var(--haip-border)] bg-[var(--haip-card)] pl-9 pr-3 text-[16px] sm:text-[14.5px]" />
-      </label>
+      {/* A phone gets ONE row: search and one filter button (badge = what is on); view, filter and refresh are in a sheet. */}
+      <div className="flex items-center gap-2">
+        <label className="relative block min-w-0 flex-1">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--haip-fg-subtle)]" />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by caption" aria-label="Search posts by caption"
+            className="min-h-11 w-full rounded-[12px] border border-[var(--haip-border)] bg-[var(--haip-card)] pl-9 pr-3 text-[16px] sm:text-[14.5px]" />
+        </label>
+        <button type="button" onClick={() => setSheet(true)} aria-label={nOn ? `Filters, ${nOn} on` : "Filters"}
+          className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] text-[var(--haip-fg-2)] active:scale-[0.97] md:hidden">
+          <SlidersHorizontal size={18} aria-hidden />
+          {nOn > 0 && <span aria-hidden className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold tabular-nums text-primary-foreground">{nOn}</span>}
+        </button>
+      </div>
+      <BottomSheet open={sheet} onOpenChange={setSheet} title="Show posts"
+        footer={<button type="button" onClick={() => setSheet(false)} className="haip-btn-primary min-h-12 w-full cursor-pointer">Show {shown.length} {shown.length === 1 ? "post" : "posts"}</button>}>
+        <div className="grid gap-4">
+          <Tabs label="Posts view" value={view} onChange={setView} items={[{ value: "grid", label: "Grid" }, { value: "calendar", label: "Calendar" }]} />
+          <div role="radiogroup" aria-label="Which posts" className="grid gap-1.5">
+            {([["all", "All posts"], ["linked", "With an automation"], ["unlinked", "Without an automation"]] as const).map(([v, l]) => (
+              <button key={v} type="button" role="radio" aria-checked={filter === v} onClick={() => setFilter(v)}
+                className={cn("flex min-h-11 w-full items-center rounded-xl border px-3 text-left text-[14.5px] font-semibold", filter === v ? "border-primary bg-[var(--haip-primary-tint)]" : "border-[var(--haip-border)] bg-[var(--haip-card)]")}>{l}</button>
+            ))}
+          </div>
+          <button type="button" onClick={() => media.refetch()} disabled={media.isFetching}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--haip-border)] px-3 text-[14px] font-semibold disabled:opacity-60">
+            <RefreshCw size={15} aria-hidden className={media.isFetching ? "animate-spin" : ""} /> Fetch latest posts
+          </button>
+        </div>
+      </BottomSheet>
 
       {view === "grid" ? (
         shown.length === 0 ? <Card><EmptyState title={posts.length ? "No posts match" : "No posts yet"} hint={posts.length ? "Try another filter or search." : "Posts and reels you publish show here."} /></Card>

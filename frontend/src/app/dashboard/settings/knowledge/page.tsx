@@ -7,7 +7,7 @@ import { cn, timeAgo } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { failedText } from "@/components/ui/page";
-import { Tabs } from "@/components/ui/kit";
+import { BottomSheet, Tabs } from "@/components/ui/kit";
 import { KnowledgeTestBox } from "@/components/knowledge/KnowledgeTestBox";
 import { StructuredDataTab } from "@/components/knowledge/StructuredDataTab";
 import { KnowledgeHistoryDrawer } from "@/components/knowledge/KnowledgeHistoryDrawer";
@@ -83,7 +83,8 @@ type FormState = {
 
 const EMPTY_FORM: FormState = { category: "faq", question: "", content: "", priority: 0, property_id: "" };
 
-function KnowledgeAndTrainingTab() {
+// moreOpen lives in the page: on a phone its "+" sits in the tabs row (one top row).
+function KnowledgeAndTrainingTab({ moreOpen, setMoreOpen }: { moreOpen: boolean; setMoreOpen: (open: boolean) => void }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -279,9 +280,9 @@ function KnowledgeAndTrainingTab() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-6 py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
-        <div className="flex items-start justify-between gap-4">
-          <div>
+      <div className="px-4 py-3 md:px-6 md:py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
+        <div className="flex flex-wrap items-start justify-between gap-4 max-md:hidden">
+          <div className="min-w-[16rem] flex-1">
             <h1 className="haip-page-title">AI Knowledge Base</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5 max-w-2xl">
               What your AI concierge knows about your properties. Live availability and rates come from your
@@ -289,6 +290,7 @@ function KnowledgeAndTrainingTab() {
               Edits are used only after the entry shows as indexed.
             </p>
           </div>
+          {/* Desktop actions. On a phone the page's "+" opens the sheet below instead. */}
           <div className="flex items-center gap-2 flex-shrink-0">
             <input
               ref={fileInputRef}
@@ -305,7 +307,7 @@ function KnowledgeAndTrainingTab() {
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadMutation.isPending}
               title="Upload a PDF, Word doc, or text file -- added as pending entries for you to review"
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[var(--haip-border)] text-[var(--haip-fg-2)] rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[var(--haip-border)] text-[var(--haip-fg-2)] rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors disabled:opacity-50 max-md:hidden"
             >
               {uploadMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
               Upload document
@@ -313,21 +315,38 @@ function KnowledgeAndTrainingTab() {
             <button
               onClick={() => setCrawlOpen(true)}
               title="Pull content from your website (e.g. your FAQ or amenities page) -- added as pending entries for you to review"
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[var(--haip-border)] text-[var(--haip-fg-2)] rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[var(--haip-border)] text-[var(--haip-fg-2)] rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors max-md:hidden"
             >
               <Globe size={15} /> Add from website
             </button>
             <button
               onClick={() => setForm({ ...EMPTY_FORM })}
-              className="flex items-center gap-1.5 px-4 py-2 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary transition-colors"
+              className="flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-primary transition-colors"
             >
               <Plus size={15} /> Add knowledge
             </button>
           </div>
         </div>
+        <BottomSheet open={moreOpen} onOpenChange={setMoreOpen} title="Add knowledge">
+          <div className="grid gap-2">
+            <button type="button" onClick={() => { setMoreOpen(false); setForm({ ...EMPTY_FORM }); }}
+              className="inline-flex min-h-12 w-full items-center gap-2 rounded-xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground">
+              <Pencil size={17} aria-hidden /> Write an entry
+            </button>
+            <button type="button" disabled={uploadMutation.isPending} onClick={() => { setMoreOpen(false); fileInputRef.current?.click(); }}
+              className="inline-flex min-h-12 w-full items-center gap-2 rounded-xl border border-[var(--haip-border)] px-4 text-[15px] font-semibold disabled:opacity-50">
+              <Upload size={17} aria-hidden /> A document (PDF, Word or text)
+            </button>
+            <button type="button" onClick={() => { setMoreOpen(false); setCrawlOpen(true); }}
+              className="inline-flex min-h-12 w-full items-center gap-2 rounded-xl border border-[var(--haip-border)] px-4 text-[15px] font-semibold">
+              <Globe size={17} aria-hidden /> Your website
+            </button>
+            <p className="text-[13px] text-[var(--haip-fg-subtle)]">A document or your website is added as pending entries for you to review.</p>
+          </div>
+        </BottomSheet>
 
         {stats && (
-          <div className="flex flex-wrap items-center gap-4 mt-4 text-xs">
+          <div className="flex flex-wrap items-center gap-4 mt-4 text-xs max-md:mt-0">
             <span className="inline-flex items-center gap-1.5 text-primary font-medium">
               <CheckCircle2 size={13} /> {stats.retrievable} answers the AI can use
             </span>
@@ -831,19 +850,31 @@ type Tab = "knowledge" | "structured";
 
 export default function KnowledgePage() {
   const [tab, setTab] = useState<Tab>("knowledge");
+  const [addOpen, setAddOpen] = useState(false);
   // ?tab=structured (the sales agent checklist's Fix links). Read after mount: the first render must match the server's.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("tab") === "structured") setTab("structured");
   }, []);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex-shrink-0 border-b border-[var(--haip-border)] bg-[var(--haip-card)] px-4 pt-3 sm:px-6">
+      <div className="flex flex-shrink-0 items-center gap-2 border-b border-[var(--haip-border)] bg-[var(--haip-card)] px-4 pt-3 max-md:pb-3 sm:px-6">
         <Tabs
-          label="Knowledge base sections" value={tab} onChange={(v) => setTab(v as Tab)} className="max-w-md"
-          items={[{ value: "knowledge", label: "Knowledge & Training" }, { value: "structured", label: "Structured Business Data" }]}
+          label="Knowledge base sections" value={tab} onChange={(v) => setTab(v as Tab)} className="min-w-0 max-w-md flex-1"
+          items={[
+            { value: "knowledge", label: <><span className="md:hidden">Knowledge</span><span className="max-md:hidden">Knowledge & Training</span></> },
+            { value: "structured", label: <><span className="md:hidden">Business data</span><span className="max-md:hidden">Structured Business Data</span></> },
+          ]}
         />
+        {tab === "knowledge" && (
+          <button type="button" onClick={() => setAddOpen(true)} aria-label="Add knowledge"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground md:hidden">
+            <Plus size={20} aria-hidden />
+          </button>
+        )}
       </div>
-      <div className="min-h-0 flex-1">{tab === "knowledge" ? <KnowledgeAndTrainingTab /> : <StructuredDataPane />}</div>
+      <div className="min-h-0 flex-1">
+        {tab === "knowledge" ? <KnowledgeAndTrainingTab moreOpen={addOpen} setMoreOpen={setAddOpen} /> : <StructuredDataPane />}
+      </div>
     </div>
   );
 }

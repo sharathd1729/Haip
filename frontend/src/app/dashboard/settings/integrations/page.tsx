@@ -798,6 +798,9 @@ function VobizDidNumberEditor() {
   );
 }
 
+const CATEGORY_LABEL: Record<string, string> = { pms: "PMS", ai: "AI" };
+const categoryLabel = (cat: string) => CATEGORY_LABEL[cat] ?? cat.charAt(0).toUpperCase() + cat.slice(1);
+
 function IntegrationCard({
   item,
   integration,
@@ -847,7 +850,7 @@ function IntegrationCard({
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <StatusBadge status={status} />
-            <span className="text-[11.5px] text-[var(--haip-fg-subtle)] capitalize">{item.category}</span>
+            <span className="text-[11.5px] text-[var(--haip-fg-subtle)]">{categoryLabel(item.category)}</span>
             <TokenExpiryBadge expiry={integration?.config?.token_expires_at ?? integration?.config?.token_expiry} />
           </div>
         </div>
@@ -1200,16 +1203,25 @@ export default function IntegrationsPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-6 py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div>
+      <div className="px-4 py-3 md:px-6 md:py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="max-md:hidden">
             <h1 className="haip-page-title">Integrations</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
               Connect your tools directly. Each client uses their own API credentials.
             </p>
           </div>
+          {/* Phone: the category pills become one select, on the same row as the count. */}
+          <select aria-label="Category" value={activeCategory} onChange={(e) => setActiveCategory(e.target.value)}
+            className="min-h-11 min-w-0 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-4 text-base font-semibold text-[var(--haip-fg)] md:hidden">
+            {categories.map(cat => (
+              <option key={cat} value={cat}>
+                {cat === "all" ? "All integrations" : `${categoryLabel(cat)} (${catalog.filter(c => c.category === cat).length})`}
+              </option>
+            ))}
+          </select>
           {connectedCount > 0 && (
-            <div className="flex items-center gap-2 bg-[var(--haip-status-success-bg)] border border-[var(--haip-status-success-border)] rounded-xl px-3 py-1.5">
+            <div className="flex shrink-0 items-center gap-2 bg-[var(--haip-status-success-bg)] border border-[var(--haip-status-success-border)] rounded-xl px-3 py-1.5">
               <CheckCircle2 size={14} className="text-[var(--haip-status-success-fg)]" />
               <span className="text-xs font-semibold text-[var(--haip-status-success-fg)]">{connectedCount} active</span>
             </div>
@@ -1225,17 +1237,17 @@ export default function IntegrationsPage() {
         )}
 
         {/* Category tabs */}
-        <div className="flex items-center gap-1 mt-4 flex-wrap">
+        <div className="flex items-center gap-1 mt-4 flex-wrap max-md:hidden">
           {categories.map(cat => (
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors",
+                "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
                 activeCategory === cat ? "bg-[var(--haip-tab-active-bg)] text-[var(--haip-tab-active-fg)]" : "text-[var(--haip-fg-subtle)] hover:bg-[var(--haip-status-neutral-bg)] hover:text-[var(--haip-fg-2)]"
               )}
             >
-              {cat === "all" ? "All integrations" : cat}
+              {cat === "all" ? "All integrations" : categoryLabel(cat)}
               {cat !== "all" && (
                 <span className="ml-1.5 text-[11.5px] opacity-70">({catalog.filter(c => c.category === cat).length})</span>
               )}

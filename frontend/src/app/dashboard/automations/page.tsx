@@ -666,25 +666,27 @@ export default function AutomationsPage() {
     <div className="h-full flex flex-col">
 
       {/* Header */}
-      <div className="flex-shrink-0 px-6 py-5 bg-white border-b border-[var(--haip-border)]">
+      {/* On a phone the app bar names the page, the title and its count line hide (haip-page-title) and the run numbers
+          live in Recent runs, so the top is ONE row: New automation. */}
+      <div className="flex-shrink-0 px-4 py-3 md:px-6 md:py-5 bg-white border-b border-[var(--haip-border)]">
         <AutomationsNav className="mb-4" />
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-[22px] font-bold text-[var(--haip-fg)]">Automations</h1>
+            <h1 className="haip-page-title">Automations</h1>
             <p className="text-[13px] mt-0.5 text-[var(--haip-fg-subtle)]">
               {rulesLoading ? "Loading…" : rulesQ.isError ? "Couldn't load your rules" : `${rules.length} rules · ${activeCount} active`}
             </p>
           </div>
           <button
             onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold bg-primary text-white hover:bg-[var(--haip-primary-hover)] transition-colors">
+            className="flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl text-[14px] font-semibold bg-primary text-primary-foreground hover:bg-[var(--haip-primary-hover)] transition-colors max-md:ml-auto">
             <Plus size={14} /> New automation
           </button>
         </div>
 
         {/* KPI strip */}
         {!rulesLoading && runs.length > 0 && (
-          <div className="flex items-center gap-6 mt-4">
+          <div className="mt-4 flex items-center gap-6 max-md:hidden">
             <div>
               <p className="text-[11px] text-[var(--haip-fg-subtle)]">{runs.length >= 20 ? "Last 20 runs" : "Recent runs"}</p>
               <p className="text-[22px] font-bold text-[var(--haip-fg)]">{runs.length}</p>

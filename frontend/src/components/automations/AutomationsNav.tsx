@@ -13,7 +13,7 @@ export function AutomationsNav({ className }: { className?: string }) {
   const links = nav.sections.find(s => s.key === "automations")?.links ?? [];
   if (links.length < 2) return null;
   return (
-    <nav aria-label="Automations" className={cn("-mx-1 flex gap-2 overflow-x-auto px-1 pb-1", className)}>
+    <nav aria-label="Automations" className={cn("-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 max-md:!hidden", className)}>
       {links.map(l => {
         const on = nav.isCurrent(l.href, links.map(x => x.href));
         return (

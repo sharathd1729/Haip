@@ -4,6 +4,15 @@ Newest first. One entry per decision that changes how the UI is built. Rule from
 
 ## 2026-11-29
 
+**Phone tops are one row on the Marketing, Automations, Settings and AI pages (audit step 3).** Same rule as the lists: the phone header names the page, so the page's own title and subtitle go, and what is left must fit one row at 320px.
+- Automations: the area tabs (`AutomationsNav`) are hidden on phones (the menu sheet lists the same pages); the KPI strip is desktop only; "New automation" sits alone on the row.
+- Instagram automations: tabs + More (Welcome message, Pause all) + New on one row. Posts board: search + one filter button with an active-count badge; view, filter and "Fetch latest posts" live in a "Show N posts" sheet.
+- Marketing: the range tabs become one "Date range" select; Update is an icon button.
+- Knowledge: short tab names on phones ("Knowledge", "Business data") and one "+" that opens a sheet (Write an entry, A document, Your website). The desktop header wraps instead of squeezing the title at 800px.
+- Team: Members / Invites tabs and Invite on one row; Lead assignment is desktop only.
+- Templates and Integrations: the status / category pills become one select on the header row. Sync from Meta, Import CSV and Export are icon buttons on phones (names kept for screen readers). Category names are written properly ("PMS", "AI", not "Pms").
+- Desktop layouts are unchanged.
+
 **Public site links go somewhere; the IVR webhook secret is owner/manager only (audit step 5).**
 - The footer's "Ask AI about HAIP" links (ChatGPT, Claude, Perplexity, Google AI Mode) all pointed at `#hero`; they now open each assistant with a question about HAIP. The header's "Resources" link pointed at `#hero` and there is no resources page, so it is gone (Integrations is already in the header). The older marketing nav's dropdowns opened on hover only; a tap opens them too.
 - Security: `GET /integrations/{ivr}/webhook-info` answered any signed-in user, and for Mcube and Vobiz the URL contains the webhook secret (those providers sign nothing, so the secret is the only protection). It now requires owner or manager, like every other integration setting; other roles see why the address is hidden. Test added.
