@@ -68,8 +68,11 @@ describe("rate calculator helpers", () => {
   });
 
   it("explains the stage rule under the chosen lead", () => {
-    expect(stageNote(lead)).toBe("General Enquiry now. Moves to Active when the quote is sent or copied.");
-    expect(stageNote({ ...lead, stage_label: "Active" })).toBe("Active. Stage stays as it is.");
+    // the stage it moves to is whatever the server says (the client's own name); with nothing said, it stays
+    expect(stageNote({ ...lead, moves_to: "Hot lead" })).toBe("General Enquiry now. Moves to Hot lead when the quote is sent or copied.");
+    expect(stageNote(lead)).toBe("General Enquiry. Stage stays as it is.");
+    expect(stageNote({ ...lead, created: true, matched_existing: false, moves_to: "Hot lead" })).toBe("New person, new lead. Moves to Hot lead when the quote is sent or copied.");
+    expect(stageNote({ ...lead, created: true, matched_existing: true })).toBe("Already in HAIP: same person, new lead.");
     expect(stageNote({ ...lead, kind: "new_trip", stage_label: "Sold" })).toContain("A new lead is made for this trip");
   });
 
@@ -89,6 +92,8 @@ describe("rate calculator helpers", () => {
       "Lead timeline and Leads360 card: latest quote ₹70,000 · copied · valid till Thu, 22 Oct",
     ]);
     expect(s.next[0]).toContain("₹35,000 advance is paid");
+    expect(s.next[0]).toContain("lead is marked won");                                             // no stage named until the client's is known
+    expect(receiptSteps(r, lead, "Trip confirmed").next[0]).toContain("lead becomes Trip confirmed");
     const pending = receiptSteps({ ...r, how: "pending_approval", approval: { needed: true, reasons: ["15% below the suggested price"] } }, lead);
     expect(pending.title).toBe("Waiting for the owner's OK");
     const notSent = receiptSteps({ ...r, how: "saved", stage: { from: "RNR", to: "RNR", moved: false },

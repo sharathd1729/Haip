@@ -1673,6 +1673,9 @@
   html[data-phone-chat] .haip-phone-nav,
   html[data-phone-chat] .haip-ask-fab { display: none; }
   html[data-phone-chat] .haip-phone-scroll { padding-bottom: 0; }
+  /* A page with its own bottom action bar on a phone (the quote's total + Send): the floating Ask HAIP button would sit
+     on top of the bar's main action, so it steps aside while that bar is up. */
+  html[data-phone-bar] .haip-ask-fab { display: none; }
 }
 
 /* Phone list pages: the top hides on scroll down and returns on scroll up (hooks/usePhoneTopHide sets the attribute; it never

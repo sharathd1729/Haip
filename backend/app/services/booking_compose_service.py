@@ -368,9 +368,9 @@ def _payment(db: Session, tid: str, body: ComposeIn, p: Plan) -> None:
     # Money collected before today, each on the day it was really paid; then anything received now.
     for i, e in enumerate(body.earlier_payments, 1):
         if e.paid_on > p.today:
-            p.need("pay", f"Earlier payment {i} is dated in the future. Use the day the guest paid.", True)
+            p.need("pay", f"Payment {i} is dated in the future. Use the day the guest paid.", True)
         if e.method != "cash" and not (e.reference or "").strip():
-            p.need("pay", f"Earlier payment {i}: {ref_needed(e.method)}")
+            p.need("pay", f"Payment {i}: {ref_needed(e.method)}")
         receive(e.amount, e.method, e.reference, e.paid_on)
     if pay.kind == "paid":
         amount = pay.amount if pay.amount is not None else max(ZERO, p.advance - p.paid)
@@ -479,8 +479,10 @@ def preview(db: Session, user: User, body: ComposeIn) -> dict:
     if p.calc is not None and p.calc.ok and p.prop is not None and body.check_in and body.check_out:
         name = p.guest.name if p.guest is not None else (body.new_guest.name if body.new_guest else None)
         link = "rzp.io/…" if body.payment.kind == "link" else None
-        text = text_maker(db, tenant, body, p, name, p.prop.name)(None, link if p.window_open else None,
-                                                                    "attach" if body.attach_invoice or not p.window_open else None)
+        # The invoice line belongs only to a confirmation HAIP itself sends now: the same text is what an agent sends from
+        # their own WhatsApp ("later"), where no PDF rides along.
+        invoice = "attach" if body.confirmation == "now" and (body.attach_invoice or not p.window_open) else None
+        text = text_maker(db, tenant, body, p, name, p.prop.name)(None, link if p.window_open else None, invoice)
     quote_match = None
     if p.quote is not None and priced is not None:
         quoted = Decimal(str(p.quote.amount))
@@ -490,7 +492,8 @@ def preview(db: Session, user: User, body: ComposeIn) -> dict:
         "vehicles": p.vehicles, "vehicle": {"property_id": p.prop.id, "name": p.prop.name, "state": p.prop_state} if p.prop else None,
         "schedule": {"total": str(p.total), "advance": str(p.advance), "advance_due": p.advance_due.isoformat() if p.advance_due else None,
                      "balance": str(p.balance), "balance_due": p.balance_due.isoformat() if p.balance_due else None,
-                     "paid": str(p.paid), "deposit": str(body.deposit_amount)},
+                     "paid": str(p.paid), "advance_left": str(p.advance_left), "balance_left": str(p.balance_left),
+                     "deposit": str(body.deposit_amount)},
         "nights": (body.check_out - body.check_in).days if body.check_in and body.check_out and body.check_out >= body.check_in else None,
         "message_text": text, "window_open": p.window_open, "quote_match": quote_match,
         "lead": people.lead_view(p.lead, qcl._stages(db, user.tenant_id), db) if p.lead is not None else None,

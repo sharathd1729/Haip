@@ -195,17 +195,17 @@ export function fromLine(from: QuoteFrom | undefined, ctx: CalcContext | undefin
 
 /** "Last trip: Sold. A new lead is made for this trip." etc. -- the line under the chosen lead. */
 export function stageNote(lead: LeadRow): string {
-  if (lead.created) return (lead.matched_existing ? "Already in HAIP: same person, new lead. " : "New person, new lead. ")
-    + "Moves to Active when the quote is sent or copied.";
+  // Stage names are the client's own: the server says where the lead will move (moves_to), nothing is named here.
+  const moves = lead.moves_to ? `Moves to ${lead.moves_to} when the quote is sent or copied.` : "";
+  if (lead.created) return `${lead.matched_existing ? "Already in HAIP: same person, new lead." : "New person, new lead."} ${moves}`.trim();
   if (lead.kind === "new_trip") return `Last trip: ${lead.stage_label}. A new lead is made for this trip when you save.`;
-  const notEngaged = lead.stage_category === "invalid" || ["General Enquiry", "Unqualified", "RNR"].includes(lead.stage_label);
-  return notEngaged ? `${lead.stage_label} now. Moves to Active when the quote is sent or copied.` : `${lead.stage_label}. Stage stays as it is.`;
+  return moves ? `${lead.stage_label} now. ${moves}` : `${lead.stage_label}. Stage stays as it is.`;
 }
 
 const HOW: Record<Receipt["how"], string> = { sent: "sent on WhatsApp", copied: "copied", saved: "saved, not sent", pending_approval: "not sent yet" };
 
 /** The "what got recorded" list after Send / Copy / Save. done = it happened; the last line is what happens on payment. */
-export function receiptSteps(r: Receipt, lead: LeadRow | null): { title: string; done: string[]; next: string[]; warning: string | null } {
+export function receiptSteps(r: Receipt, lead: LeadRow | null, won?: string | null): { title: string; done: string[]; next: string[]; warning: string | null } {
   const first = (r.lead.guest_name || "the guest").split(" ")[0];
   const valid = dayLabel(r.valid_until);
   if (r.how === "pending_approval") {
@@ -224,7 +224,8 @@ export function receiptSteps(r: Receipt, lead: LeadRow | null): { title: string;
   done.push(r.stage.moved ? `Stage: ${r.stage.from} → ${r.stage.to}` : r.how === "saved" ? "Stage unchanged until the quote is sent or copied" : `Stage stays ${r.stage.from}`);
   if (r.follow_up_at) done.push(`Follow-up in My day on ${dayLabel(r.follow_up_at.slice(0, 10))}, the day the quote expires`);
   done.push(`Lead timeline and Leads360 card: latest quote ${money(r.total)} · ${how} · valid till ${valid}`);
-  const next = Number(r.advance) > 0 ? [`When the ${money(r.advance)} advance is paid: booking on the vacant caravan, lead becomes Sold`] : [];
+  // `won` is the client's own closed-won stage name (pipeline_stages); until it is known the line names no stage.
+  const next = Number(r.advance) > 0 ? [`When the ${money(r.advance)} advance is paid: booking on the vacant caravan, lead ${won ? `becomes ${won}` : "is marked won"}`] : [];
   // A send that could not happen, or a copy made without its payment link, says why.
   const warning = r.message?.status === "not_sent" || (r.how === "copied" && r.message?.message) ? r.message!.message : null;
   return { title: r.how === "sent" ? "Sent and saved to the lead" : r.how === "copied" ? "Copied and saved to the lead" : "Saved to the lead", done, next, warning };

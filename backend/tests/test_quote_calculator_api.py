@@ -136,6 +136,24 @@ def test_copy_saves_the_quote_moves_a_not_engaged_lead_to_active_and_sets_the_fo
     assert db.query(AuditEvent).filter_by(tenant_id=w.t.id, action="inquiry.stage_changed").count() == 1
 
 
+def test_the_lead_row_says_beforehand_where_a_quote_will_move_it(client, db, w):
+    """The note under the chosen lead reads the client's own stage name from the server: no stage name lives in the page.
+    What it promises is what Copy / Send then does (the same rule, quote_calc_service.quote_target)."""
+    w.stages["active"].label = "Hot lead"                      # this client calls its engaged stage something else
+    db.commit()
+    waiting, engaged = lead(db, w, "general_enquiry"), lead(db, w, "active")
+
+    def row(inq):
+        return client.get(f"{API}/context", params={"inquiry_id": inq.id}, headers=_h(w.res)).json()["lead"]
+
+    assert row(waiting)["moves_to"] == "Hot lead"
+    assert row(engaged)["moves_to"] is None                    # already engaged: the stage stays
+    with patch("app.services.inquiry_service._notify_stage_hooks"):
+        out = save(client, w.res, waiting, action="copy").json()
+    assert out["stage"]["moved"] is True and out["stage"]["to"] == "Hot lead"
+    assert row(waiting)["moves_to"] is None                    # moved once, nothing more to promise
+
+
 def test_legacy_stage_path_also_moves_and_fires_hooks(client, db, w):
     inq = lead(db, w, legacy=True)
     with patch("app.services.inquiry_service._notify_stage_hooks") as hooks:

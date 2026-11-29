@@ -260,6 +260,22 @@ def test_earlier_payments_are_checked_before_anything_is_saved(client, db, w, rz
     assert rzp.create.call_args.kwargs["amount_inr"] == 25000.0
 
 
+def test_preview_says_what_is_left_after_the_payments(client, db, w):
+    """The page shows received / advance left / balance straight from the preview, and never adds money up itself."""
+    g = person(db, w.t.id)
+    paid = [{"amount": "10000", "method": "cash", "paid_on": TODAY.isoformat()},
+            {"amount": "30000", "method": "upi", "paid_on": TODAY.isoformat()}]          # the second has no UTR yet
+    out = client.post(f"{API}/preview", json=body(guest_id=g.id, earlier_payments=paid, confirmation="now", attach_invoice=True),
+                      headers=_h(w.res)).json()
+    s = out["schedule"]
+    # 40,000 received against a 35,000 advance: the advance is covered and the extra 5,000 comes off the balance
+    assert [float(s[k]) for k in ("paid", "advance_left", "balance_left")] == [40000.0, 0.0, 30000.0]
+    assert any(p["message"].startswith("Payment 2: Add the UPI") for p in out["problems"])
+    assert "Invoice attached" in out["message_text"]                                     # HAIP sends it now, with the PDF
+    later = client.post(f"{API}/preview", json=body(guest_id=g.id, confirmation="later", attach_invoice=True), headers=_h(w.res)).json()
+    assert later["message_text"] and "Invoice attached" not in later["message_text"]    # an agent's own WhatsApp carries no PDF
+
+
 def test_link_now_makes_a_razorpay_link_after_the_booking(client, db, w, rzp):
     g = person(db, w.t.id)
     assert go(client, w.res, guest_id=g.id, payment={"kind": "link"}).status_code == 422          # Razorpay not connected

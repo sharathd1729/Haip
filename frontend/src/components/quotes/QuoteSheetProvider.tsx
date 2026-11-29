@@ -48,7 +48,7 @@ export function QuoteSheetProvider({ children }: { children: ReactNode }) {
       <Drawer open={!!args} onOpenChange={o => { if (!o) close(); }} title={header.title}
         description={header.from || "Price a trip, then copy the quote or send it to the guest on WhatsApp."}
         className="sm:max-w-[1100px]">
-        {args && <QuoteCalculator key={opened} args={args} onHeader={onHeader} />}
+        {args && <QuoteCalculator key={opened} args={args} onHeader={onHeader} inSheet />}
       </Drawer>
     </Ctx.Provider>
   );

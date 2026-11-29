@@ -86,7 +86,9 @@ export interface Preview {
   };
   vehicles: { vehicles: VehicleRow[]; auto: { property_id: string; name: string; state: string } | null; message: string | null } | null;
   vehicle: { property_id: string; name: string; state: string | null } | null;
-  schedule: { total: string; advance: string; advance_due: string | null; balance: string; balance_due: string | null; paid: string; deposit: string };
+  /** advance_left / balance_left: what is still to pay after the payments already received. */
+  schedule: { total: string; advance: string; advance_due: string | null; balance: string; balance_due: string | null; paid: string;
+    advance_left: string; balance_left: string; deposit: string };
   nights: number | null;
   message_text: string | null;
   window_open: boolean;
@@ -140,10 +142,16 @@ export interface BookingForm {
   balanceRule: "pickup" | "7_days";
   deposit: string;
   depositCollect: "pickup" | "balance";
-  payNow: "none" | "paid" | "link";
-  payMethod: "upi" | "cash" | "bank_transfer" | "razorpay";
-  payAmount: string;
-  payRef: string;
-  confirm: "now" | "later";
+  payments: PaymentRow[];          // money already received, each with its own day (the server's earlier_payments, max 10)
+  sendLink: boolean;               // send a Razorpay link on WhatsApp for the part of the advance still unpaid
+  confirm: "now" | "mine" | "later";   // HAIP WhatsApp now | the agent's own WhatsApp after Create | not now
   invoice: boolean;
 }
+
+export type PayMethod = "upi" | "cash" | "bank_transfer" | "razorpay";
+/** One payment the guest has already made. `paidOn` is the day it was really paid ("2026-11-27"). */
+export interface PaymentRow { id: string; amount: string; method: PayMethod; paidOn: string; reference: string }
+export const MAX_PAYMENTS = 10;
+
+/** The five steps on screen. The server's sections fold into them: add-ons sit in Price, the confirmation in Review. */
+export type Step = "guest" | "trip" | "veh" | "price" | "pay";
