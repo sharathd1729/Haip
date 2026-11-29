@@ -14,7 +14,6 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock("@/components/bookings/CollectSheet", () => ({ CollectSheet: ({ bookingId }: { bookingId: string }) => <div>collect-sheet {bookingId}</div> }));
 vi.mock("@/components/bookings/WhatsAppSheet", () => ({ WhatsAppSheet: ({ bookingId }: { bookingId: string }) => <div>wa-sheet {bookingId}</div> }));
-vi.mock("@/components/bookings/agenda/FiltersSheet", () => ({ FiltersSheet: () => null }));
 
 import { PhoneBookings, moneyTag } from "./PhoneBookings";
 import { dateSpan } from "./BookingRowSheet";
@@ -48,11 +47,21 @@ beforeEach(() => {
 });
 
 describe("Phone Bookings", () => {
-  it("shows the status chips with counts, the 7-day strip and rows with amount and a due / paid pill", async () => {
+  it("has one header row with a line saying what is shown; the lists and their counts are in the sheet", async () => {
     renderIt();
     expect(await screen.findByText("Anita · Coorg")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Upcoming\s*2/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: /Staying\s*1/ })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Bookings by status" })).toBeNull();          // no chip row on a phone
+    await userEvent.click(screen.getByRole("button", { name: /^Upcoming/ }));                // the thin line opens the sheet
+    expect((await screen.findByRole("radio", { name: /Upcoming\s*2/ })).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /Staying\s*1/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Show \d+ bookings?$/ }));
+  });
+
+  it("shows the 7-day strip and rows with amount and a due / paid pill, tinted by the money still due", async () => {
+    renderIt();
+    expect(await screen.findByText("Anita · Coorg")).toBeTruthy();
+    expect(screen.getByText("₹5,000 due").closest("li")?.className).toContain("haip-heat-warm-bg");
+    expect(screen.getByText("paid").closest("li")?.className ?? "").not.toContain("haip-heat");
     expect(screen.getByText("₹5,000 due")).toBeTruthy();
     expect(screen.getByText("paid")).toBeTruthy();
     expect(screen.getByText("₹1.32 L")).toBeTruthy();

@@ -2,6 +2,14 @@
 
 Newest first. One entry per decision that changes how the UI is built. Rule from `HAIP_UI_Redesign_Plan.md`: when two sources disagree, follow `docs/DESIGN.md`; if it is silent, follow the plan; log the choice here.
 
+## 2026-11-29
+
+**Phone Bookings, My day and Calendar follow the one-row rule; the top bar hides while a list is scrolled.** Owner (28 Nov): a phone page has ONE top row and at most one thin line; filters live in a sheet; the top hides on scroll down and returns on scroll up.
+- `hooks/usePhoneTopHide(ref)` watches a page's scroller and sets `data-phone-top-hidden` on `<html>`; `globals.css` then slides the app bar (`.haip-phone-top`) and the page's own sticky row (`.haip-phone-row`) away. Always shown at the top of a list, never on a list that barely scrolls (hiding would change its height and bounce), not under reduced motion. The bottom bar stays. Wired in phone Leads, Bookings, My day, Inbox list and Calendar.
+- Phone Bookings: search + one filter button (badge = what is on) and a thin line "Upcoming · N"; Upcoming / Staying / Past / Cancelled moved from the chip row into the filter sheet ("Show N bookings"). Rows are tinted by money due: overdue = hot, due = warm (`--haip-heat-*`).
+- Phone My day: Mine / Team + one filter button and a thin line "Everyone · N"; the kinds of work moved from chips into the sheet ("Show N people"; "Everyone" counts the rows listed, the tabs count people waiting now). Rows are tinted by urgency (critical / urgent = hot, late = warm). Call offers My phone or Office line; a row with a lead gets its number only from the logged reveal, a caller with no lead yet uses the queue's number (roles that may see numbers only).
+- Phone Calendar: `components/calendar/PhoneCalendarBar.tsx` is the whole top: month back / forward, one filter button, New booking (+), then a thin line with what is shown and "Today" only on another month. Vehicle, channel, the colour key and Refresh are in its sheet ("Show N trips"). The two control rows, the three-line colour key and the second key in words under the grid are gone, so the month fits 390x844 with no scroll. Desktop is unchanged.
+
 ## 2026-11-28
 
 **The call page leads with the after-call wrap-up.** Owner: screens lead with the user's next step; after a call the agent fixes the name, sets the stage, saves what was said and writes a note. `components/calls/WrapUpCard.tsx` is the first thing on `/dashboard/calls/[id]` (recording, score and transcript follow; a missed call has none): the name (editable; a name heard on the call is offered, never forced), the workspace's own stage (the lead page's stage / Sold / Lost sheets) and the call's heat, then "From the call": the trip facts HAIP heard, each with the second it was said (tap to play) and a tick. Nothing is auto-saved: ticked facts go to the lead through `PATCH /inquiries/{id}`, the note through `POST /calls/{id}/wrap-up`. A fact the lead already holds reads "on the lead".

@@ -1674,3 +1674,12 @@
   html[data-phone-chat] .haip-ask-fab { display: none; }
   html[data-phone-chat] .haip-phone-scroll { padding-bottom: 0; }
 }
+
+/* Phone list pages: the top hides on scroll down and returns on scroll up (hooks/usePhoneTopHide sets the attribute; it never
+   sets it under reduced motion). .haip-phone-top = the app's top bar; .haip-phone-row = a page's own sticky header row. */
+@media (max-width: 767.98px) {
+  .haip-phone-top { transition: margin-top 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+  html[data-phone-top-hidden] .haip-phone-top { margin-top: calc(-3.25rem - env(safe-area-inset-top) - 1px); }
+  .haip-phone-row { position: sticky; top: 0; z-index: 10; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+  html[data-phone-top-hidden] .haip-phone-row { transform: translateY(-110%); }
+}

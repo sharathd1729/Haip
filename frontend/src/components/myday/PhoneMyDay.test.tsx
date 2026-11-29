@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -42,12 +42,14 @@ beforeEach(() => {
 });
 
 describe("Phone My day", () => {
-  it("shows Mine / Team with counts, the kind chips and the lanes with who, why and how late", async () => {
+  it("shows Mine / Team with counts and the lanes with who, why and how late; late rows are tinted by urgency", async () => {
     renderIt();
     expect(await screen.findByText("Ravi · 3-9 Jan")).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Team/ }).getAttribute("aria-selected")).toBe("true");
     expect(within(screen.getByRole("tab", { name: /Mine/ })).getByText("2")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Call backs/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Everyone/ })).toBeTruthy();                // the line that says what is shown
+    expect(screen.getByText("Ravi · 3-9 Jan").closest("li")?.className).toContain("haip-heat-hot-bg");      // urgent
+    expect(screen.getByText("Neha").closest("li")?.className ?? "").not.toContain("haip-heat");             // on time
     expect(screen.getByText("Call now")).toBeTruthy();
     expect(screen.getByText("Reply or follow up today")).toBeTruthy();
     expect(screen.getByText("2d late").className).toContain("danger");
@@ -63,6 +65,7 @@ describe("Phone My day", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Take Neha" }));
     expect(post).toHaveBeenCalledWith("/work-queue/take/i1");
     await userEvent.click(screen.getByRole("button", { name: "Call Arjun" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Office line/ }));          // Call = My phone | Office line
     expect(post).toHaveBeenLastCalledWith("/calls/click-to-call", { inquiry_id: "i5" });
     expect(screen.queryByRole("button", { name: "Take Arjun" })).toBeNull();          // owned: no Take it
   });
@@ -71,20 +74,29 @@ describe("Phone My day", () => {
     post.mockResolvedValue({ data: {} });
     renderIt();
     await userEvent.click(await screen.findByRole("button", { name: "Call back Ravi" }));
+    expect(post).not.toHaveBeenCalled();                                              // nothing dials until the person chooses
+    await userEvent.click(await screen.findByRole("button", { name: /Office line/ }));
     expect(post).toHaveBeenCalledWith("/calls/click-to-call", { guest_number: "+919800000001" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Office line/ })).toBeNull());
     await userEvent.click(screen.getByRole("button", { name: "Call Neha" }));
+    expect(screen.queryByText("+919800000001")).toBeNull();                          // a lead's number comes only from the logged reveal
+    await userEvent.click(await screen.findByRole("button", { name: /Office line/ }));
     expect(post).toHaveBeenLastCalledWith("/calls/click-to-call", { inquiry_id: "i1" });
     expect(screen.getByRole("link", { name: "Reply to Priya" }).getAttribute("href")).toBe("/dashboard/inbox?c=c1");
   });
 
-  it("filters by chip and opens the rest of the kinds from Filters", async () => {
+  it("picks the kind of work in the sheet (no chip row); the badge and the line say what is shown", async () => {
     renderIt();
     await screen.findByText("Neha");
-    await userEvent.click(screen.getByRole("button", { name: /Replies/ }));
+    expect(screen.queryByRole("group", { name: "What kind" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    expect(await screen.findByRole("radio", { name: /Not replying to us/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole("radio", { name: /Replies/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Show \d+ (person|people)$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByText("Neha")).toBeNull();
     expect(screen.getByText("Priya")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
-    expect(await screen.findByText("Not replying to us")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeTruthy();
   });
 
   it("agents get no Mine/Team switch, and an empty queue says so", async () => {

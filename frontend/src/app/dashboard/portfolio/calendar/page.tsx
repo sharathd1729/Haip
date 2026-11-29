@@ -26,6 +26,8 @@ import { Bed } from "lucide-react";
 import { BLOCK_TONE, DUE_TONE, EntrySheet, WAITING_STRIPE, moneyDue, type Entry } from "@/components/calendar/CalendarParts";
 import { CalendarStats } from "@/components/calendar/CalendarStats";
 import { MonthGrid } from "@/components/calendar/MonthGrid";
+import { PhoneCalendarBar } from "@/components/calendar/PhoneCalendarBar";
+import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -764,6 +766,8 @@ export default function PortfolioCalendarPage() {
   const gridRef      = useRef<HTMLDivElement>(null);   // main scroll container (x + y)
   const headerRef    = useRef<HTMLDivElement>(null);   // header date columns (x sync)
   const whichRef     = useRef<HTMLDivElement>(null);   // the "Which villa?" row (summary card scrolls to it)
+  const phoneScroller = useRef<HTMLDivElement>(null);  // the phone month grid: the app's top bar hides while it is scrolled down
+  usePhoneTopHide(phoneScroller);
 
   // Date range
   // Phone: the six weeks of the shown month (starting on the Monday before the 1st); desktop: the chosen window.
@@ -873,41 +877,20 @@ export default function PortfolioCalendarPage() {
       )}
 
       {/* ── Controls ─────────────────────────────────────────── */}
-      <div className="flex-shrink-0 bg-[var(--haip-card)] border-b border-[var(--haip-border)] px-3 py-2 md:px-4 md:py-2.5 space-y-2">
-        {/* Phone: month navigation + property + channel in two short rows */}
+      <div className={cn("flex-shrink-0 bg-[var(--haip-card)] px-3 md:px-4", isPhone ? "pb-0.5 pt-2" : "space-y-2 border-b border-[var(--haip-border)] py-2 md:py-2.5")}>
+        {/* Phone: ONE row + one thin line; vehicle, channel, colour key and Refresh are in its sheet */}
         {isPhone && (
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5">
-              <button onClick={() => setMonthStart(m => addMonths(m, -1))} aria-label="Previous month"
-                className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--haip-status-neutral-bg)] text-[var(--haip-fg-2)] active:bg-[var(--haip-border)]"><ChevronLeft size={18} /></button>
-              <h2 className="min-w-0 flex-1 text-center text-base font-bold text-[var(--haip-fg)]" aria-live="polite">{format(monthStart, "MMMM yyyy")}</h2>
-              <button onClick={() => setMonthStart(m => addMonths(m, 1))} aria-label="Next month"
-                className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--haip-status-neutral-bg)] text-[var(--haip-fg-2)] active:bg-[var(--haip-border)]"><ChevronRight size={18} /></button>
-              <button onClick={() => setMonthStart(startOfMonth(new Date()))}
-                className="h-11 rounded-xl bg-[var(--haip-status-neutral-bg)] px-3 text-xs font-semibold text-[var(--haip-fg-2)] active:bg-[var(--haip-border)]">Today</button>
-              <button onClick={() => refetch()} aria-label="Refresh" className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--haip-fg-subtle)] active:bg-[var(--haip-status-neutral-bg)]">
-                <RefreshCw size={14} className={isFetching ? "animate-spin" : ""} />
-              </button>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <select value={showAll ? "all" : (selected?.property_id ?? "")} onChange={e => setPropertyId(e.target.value)} aria-label="Property"
-                className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--haip-border)] bg-white px-2 text-base text-[var(--haip-fg)] outline-none focus:ring-2 focus:ring-primary">
-                {rows.length === 0 && <option value="">No {seg.unit.many}</option>}
-                {rows.length > 1 && <option value="all">{seg.allUnits}</option>}
-                {rows.map(p => <option key={p.property_id} value={p.property_id}>{p.property_name}</option>)}
-              </select>
-              {canBook && (
-                <Link href={!showAll && selected?.property_id ? `/dashboard/bookings/new?property=${selected.property_id}` : "/dashboard/bookings/new"}
-                  className="flex h-11 shrink-0 items-center rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground">New booking</Link>
-              )}
-              {seg.sections.calendar.channelFilter && (
-                <select value={channelFilter} onChange={e => setChan(e.target.value)} aria-label="Channel"
-                  className="min-h-11 w-32 rounded-xl border border-[var(--haip-border)] bg-white px-2 text-base text-[var(--haip-fg-2)] outline-none focus:ring-2 focus:ring-primary">
-                  {CHANNEL_OPTS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              )}
-            </div>
-          </div>
+          <PhoneCalendarBar
+            monthStart={monthStart} onMonth={step => setMonthStart(m => addMonths(m, step))} onToday={() => setMonthStart(startOfMonth(new Date()))}
+            units={[...(rows.length > 1 ? [{ value: "all", label: seg.allUnits }] : []), ...rows.map(p => ({ value: p.property_id, label: p.property_name }))]}
+            unit={showAll ? "all" : (selected?.property_id ?? "")} onUnit={setPropertyId} unitWord={seg.unit.One}
+            channels={seg.sections.calendar.channelFilter ? CHANNEL_OPTS : []} channel={channelFilter} onChannel={setChan}
+            shownLabel={selected?.property_name ?? `No ${seg.unit.many}`}
+            shownCount={selected ? selected.stays.filter(s => s.status !== "cancelled").length : undefined} countWord={seg.booking}
+            filtersOn={(!showAll && rows.length > 1 ? 1 : 0) + (channelFilter ? 1 : 0)}
+            legend={LEGEND} rule={`A ${seg.booking.one} runs from the afternoon of ${seg.start} to the morning of ${seg.end}.`}
+            newBookingHref={canBook ? (!showAll && selected?.property_id ? `/dashboard/bookings/new?property=${selected.property_id}` : "/dashboard/bookings/new") : undefined}
+            onRefresh={() => refetch()} refreshing={isFetching} />
         )}
         <div className={cn("flex items-center gap-2 flex-wrap", isPhone && "hidden")}>
 
@@ -1035,8 +1018,8 @@ export default function PortfolioCalendarPage() {
           </button>
         </div>
 
-        {/* Legend */}
-        <div className="flex items-center gap-3 flex-wrap">
+        {/* Legend (on a phone the key is in the filter sheet) */}
+        <div className={cn("flex items-center gap-3 flex-wrap", isPhone && "hidden")}>
           {LEGEND.map(l => (
             <div key={l.label} className="flex items-center gap-1">
               <div className={cn("h-2.5 w-[18px] rounded-full", l.dot)} />
@@ -1060,7 +1043,7 @@ export default function PortfolioCalendarPage() {
           </div>
         </div>
       ) : isPhone ? (
-        <div className="flex-1 overflow-y-auto overscroll-contain">
+        <div ref={phoneScroller} className="flex-1 overflow-y-auto overscroll-contain">
           {isLoading ? (
             <div className="space-y-2 p-4">{[0, 1, 2].map(i => <div key={i} className="h-14 animate-pulse rounded-xl bg-[var(--haip-status-neutral-bg)]" />)}</div>
           ) : !selected ? (
@@ -1085,7 +1068,7 @@ export default function PortfolioCalendarPage() {
             )}
             <MonthGrid
               stripes={waiting}
-              legend={`Green = direct booking · terracotta = money due · grey-green = from Google Calendar · red = maintenance. A ${seg.booking.one} runs from the afternoon of ${seg.start} to the morning of ${seg.end}.`}
+              legend={`A ${seg.booking.one} runs from the afternoon of ${seg.start} to the morning of ${seg.end}. Dashed = a quote, ✓ = checked in.`}
               row={selected} monthStart={monthStart} gridStart={gridStart} onOpen={setOpened}
               chColor={src => { const c = chConfig(src); return { bg: c.bg, text: c.text }; }}
               channelLabel={src => chConfig(src).label}
