@@ -8,7 +8,7 @@ const toast = vi.fn();
 vi.mock("@/lib/api", () => ({ default: { post: (...a: unknown[]) => post(...a) } }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast }) }));
 
-import { canRevealNumbers, contactHref, forgetChoices, hasRememberedChoice, rememberedVia, useContactChoice, type ContactKind } from "./ContactChoice";
+import { canRevealNumbers, contactHref, forgetChoices, hasRememberedChoice, openContact, rememberedVia, useContactChoice, type ContactKind } from "./ContactChoice";
 
 if (typeof window.PointerEvent === "undefined") {
   (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent = class extends MouseEvent {} as typeof MouseEvent;
@@ -101,5 +101,21 @@ describe("Call / WhatsApp choice", () => {
     await userEvent.click(await screen.findByRole("button", { name: /My phone/ }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "error", title: "Couldn't get the number" })));
     expect(went).toBe("");
+  });
+});
+
+describe("openContact", () => {
+  it("WhatsApp on a computer opens ONE new tab and leaves this page where it is (a noopener window always reports null)", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const mm = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true }) as never;
+    openContact("whatsapp", "https://wa.me/919876543210");
+    expect(open).toHaveBeenCalledWith("https://wa.me/919876543210", "_blank", "noopener,noreferrer");
+    expect(went).toBe("");                                // this page did not also go there
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as never;     // a phone hands over in place
+    openContact("whatsapp", "https://wa.me/919876543210");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(went).toBe("https://wa.me/919876543210");
+    window.matchMedia = mm; open.mockRestore();
   });
 });

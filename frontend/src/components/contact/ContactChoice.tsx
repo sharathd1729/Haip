@@ -38,6 +38,14 @@ export function contactHref(kind: ContactKind, phone: string): string {
   return kind === "call" ? `tel:${phone.replace(/[^\d+]/g, "")}` : `https://wa.me/${phone.replace(/\D/g, "")}`;
 }
 
+/** Hand over to the dialer or WhatsApp. WhatsApp on a computer opens in a new tab so HAIP stays open; a phone (and every
+ *  call) hands over in place. A "noopener" window always reports null, so its return value says nothing about whether the
+ *  tab opened: never fall through to navigating this page as well. */
+export function openContact(kind: ContactKind, href: string): void {
+  if (kind === "whatsapp" && window.matchMedia?.("(pointer: fine)").matches) { window.open(href, "_blank", "noopener,noreferrer"); return; }
+  window.location.href = href;
+}
+
 const WORDS = {
   call: {
     title: (name: string) => `Call ${name}`,
@@ -81,10 +89,7 @@ export function useContactChoice({ kind, inquiryId, name, onOffice, canReveal, p
     let phone = shown;
     if (!phone) { try { phone = await reveal.mutateAsync(); } catch { return; } }
     if (!phone) { toast({ variant: "error", title: `${name} has no phone number yet` }); return; }
-    const href = contactHref(kind, phone);
-    // A new tab for WhatsApp on a computer; on a phone (or when the browser blocks the tab) hand over in place.
-    if (kind === "whatsapp" && window.matchMedia?.("(pointer: fine)").matches && window.open(href, "_blank", "noopener,noreferrer")) return;
-    window.location.href = href;
+    openContact(kind, contactHref(kind, phone));
   };
   const go = (via: Via) => {
     if (keep) remember(kind, via);

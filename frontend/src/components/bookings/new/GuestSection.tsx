@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { useSegment } from "@/lib/segments";
 import { day, digits, firstName, masked, money, span } from "./helpers";
 import type { BookingForm, ComposeContext, ComposeSetup, GuestCard, QuoteCard, SourceKey } from "./types";
-import { HINT, Note, Opt } from "./ui";
+import { HINT, Note, Opt, useWonLabel } from "./ui";
 
 interface Props {
   form: BookingForm;
@@ -28,6 +28,7 @@ interface Props {
 
 function Picked({ form, set, ctx, setup }: Pick<Props, "form" | "set" | "ctx" | "setup">) {
   const booking = useSegment().booking.one;
+  const won = useWonLabel();       // the client's own won stage, never a fixed word
   const g = form.guest;
   const ng = form.newGuest;
   const name = g?.name || ng?.name || "New guest";
@@ -51,8 +52,8 @@ function Picked({ form, set, ctx, setup }: Pick<Props, "form" | "set" | "ctx" | 
         </Note>
       ) : (
         <p className={HINT}>
-          {!g ? "HAIP adds this guest and a lead from the source you picked, marked Sold, so the booking counts in source reports."
-            : lead ? `This booking is tied to ${firstName(name)}'s open lead (${lead.stage_label}). It moves to Sold when you create it.`
+          {!g ? `HAIP adds this guest and a lead from the source you picked, marked ${won ?? "as won"}, so the booking counts in source reports.`
+            : lead ? `This booking is tied to ${firstName(name)}'s open lead (${lead.stage_label}). It moves to ${won ?? "your won stage"} when you create it.`
               : "No open lead, so the booking is saved without one."}
         </p>
       )}

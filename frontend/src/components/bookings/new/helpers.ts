@@ -1,7 +1,7 @@
 // Pure helpers for the new-booking flow: the starting form, the request body, the prefill from a lead / quote / calendar,
 // which numbers tick, what is still needed, and the small formatters. No money is computed here: the preview does it.
 import { formatINR } from "@/lib/utils";
-import type { BookingForm, ComposeContext, ComposeSetup, GuestCard, Preview, Problem, QuotePrefill, Section } from "./types";
+import type { BookingForm, ComposeContext, ComposeSetup, GuestCard, PayMethod, Preview, Problem, QuotePrefill, Section, Step } from "./types";
 
 export const SECTIONS: { key: Section; n: number; title: string }[] = [
   { key: "guest", n: 1, title: "Guest" },
@@ -83,8 +83,20 @@ export function defaultForm(setup: ComposeSetup, customTitle = "Custom trip"): B
     discount: "0", slab: setup.gst_slabs.includes(gst) ? gst : "18", inclusive: setup.settings.prices_include_gst,
     overrideOn: false, overridePrice: "", overrideReason: "",
     advance: termsAdvance(setup), advanceAmount: "", advanceDue: "", balanceRule: "pickup", deposit: "10000", depositCollect: "pickup",
-    payNow: "none", payMethod: "upi", payAmount: "", payRef: "", confirm: "now", invoice: true,
+    payments: [], sendLink: false, confirm: "now", invoice: true,
   };
+}
+
+export const STEPS: Step[] = ["guest", "trip", "veh", "price", "pay"];
+/** Which step holds a server section. */
+export const stepOf = (s: Section): Step => (s === "addons" ? "price" : s === "confirm" ? "pay" : s);
+export const METHOD_LABEL: Record<PayMethod, string> = { upi: "UPI", cash: "Cash", bank_transfer: "Bank transfer", razorpay: "Razorpay" };
+
+/** "today" / "yesterday" / "27 Nov" for a payment's day, against the workspace's today. */
+export function paidDay(iso: string, today: string): string {
+  if (iso === today) return "today";
+  if (iso === addDays(today, -1)) return "yesterday";
+  return day(iso).replace(/^\S+ /, "");
 }
 
 /** The request body for POST /bookings/compose (and /preview). Empty fields go as null; the server says what is missing. */
@@ -105,9 +117,12 @@ export function toPayload(f: BookingForm): Record<string, unknown> {
     advance: f.advance === "other" ? { amount: f.advanceAmount || "0" } : { percent: f.advance },
     advance_due: f.advanceDue || null, balance_rule: f.balanceRule,
     deposit_amount: f.deposit || "0", deposit_collect: f.depositCollect,
-    payment: { kind: f.payNow, method: f.payMethod, amount: f.payNow === "paid" && f.payAmount ? f.payAmount : null,
-               reference: f.payNow === "paid" ? f.payRef.trim() || null : null },
-    confirmation: f.confirm, attach_invoice: f.invoice,
+    // Every payment in the list goes with its own day; `payment` only says whether a link is sent for the rest of the advance.
+    payment: { kind: f.sendLink ? "link" : "none" },
+    earlier_payments: f.payments.map(p => ({ amount: p.amount, method: p.method, paid_on: p.paidOn,
+                                              reference: p.method === "cash" ? null : p.reference.trim() || null })),
+    // "mine" = the agent sends it from their own WhatsApp after Create, so HAIP itself sends nothing.
+    confirmation: f.confirm === "now" ? "now" : "later", attach_invoice: f.invoice,
   };
 }
 
@@ -191,6 +206,13 @@ export type SectionMark = "ok" | "bad" | "todo";
  *  in it, else stays its number. */
 export function sectionMark(section: Section, problems: Problem[], showErr: boolean, hasGuest: boolean): SectionMark {
   const mine = problems.some(p => p.section === section);
+  if (mine && showErr) return "bad";
+  return !mine && hasGuest ? "ok" : "todo";
+}
+
+/** The same mark for a step on screen (its own sections together). */
+export function stepMark(step: Step, problems: Problem[], showErr: boolean, hasGuest: boolean): SectionMark {
+  const mine = problems.some(p => stepOf(p.section) === step);
   if (mine && showErr) return "bad";
   return !mine && hasGuest ? "ok" : "todo";
 }

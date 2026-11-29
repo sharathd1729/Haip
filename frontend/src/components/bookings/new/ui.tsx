@@ -2,30 +2,53 @@
 // Pieces shared by the new-booking sections: the numbered section card (number -> tick or "!"), the problem / warning notes and
 // the radio-style option row. Colours come from tokens only; 44px touch targets on phones.
 import type { ReactNode } from "react";
-import { Card, CardBody } from "@/components/ui/kit";
+import { useQuery } from "@tanstack/react-query";
+import api from "@/lib/api";
+import type { PipelineStage } from "@/components/leads/lead-page/types";
+import { Check, ChevronDown, Pencil } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import type { SectionMark } from "./helpers";
 
-export function SectionCard({ id, n, title, mark, summary, children }: {
-  id: string; n: number; title: string; mark: SectionMark; summary?: ReactNode; children: ReactNode;
-}) {
+function Mark({ id, n, mark, open }: { id: string; n: number; mark: SectionMark; open: boolean }) {
   return (
-    <Card id={id} className="scroll-mt-4">
-      <CardBody className="space-y-3 pt-4">
-        <div className="flex items-center gap-2.5">
-          <span data-testid={`mark-${id}`} aria-label={mark === "ok" ? "Done" : mark === "bad" ? "Needs fixing" : `Step ${n}`}
-            className={cn("grid size-[26px] shrink-0 place-items-center rounded-full border text-[13px] font-bold",
-              mark === "ok" && "border-primary bg-primary text-primary-foreground",
-              mark === "bad" && "border-[var(--haip-status-danger-fg)] bg-[var(--haip-status-danger-bg)] text-[var(--haip-status-danger-fg)]",
-              mark === "todo" && "border-[var(--haip-border-strong)] bg-[var(--haip-surface)] text-[var(--haip-fg-2)]")}>
-            {mark === "ok" ? "✓" : mark === "bad" ? "!" : n}
-          </span>
-          <h2 className="min-w-0 flex-1 font-[family-name:var(--font-display)] text-[17px] font-semibold tracking-[-0.01em] text-[var(--haip-fg)]">{title}</h2>
-          {summary && <span className="max-w-[50%] truncate text-right text-[13px] text-[var(--haip-fg-subtle)]">{summary}</span>}
-        </div>
-        {children}
-      </CardBody>
-    </Card>
+    <span data-testid={`mark-${id}`} data-mark={mark} aria-label={mark === "ok" ? "Done" : mark === "bad" ? "Needs fixing" : `Step ${n}`}
+      className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-extrabold",
+        mark === "ok" && "bg-[var(--haip-status-success-bg)] text-[var(--haip-status-success-fg)]",
+        mark === "bad" && "bg-[var(--haip-status-danger-bg)] text-[var(--haip-status-danger-fg)]",
+        mark === "todo" && (open ? "bg-primary text-primary-foreground" : "bg-[var(--haip-status-warning-bg)] text-[var(--haip-status-warning-fg)]"))}>
+      {mark === "ok" ? <Check size={14} aria-hidden /> : mark === "bad" ? "!" : n}
+    </span>
+  );
+}
+
+/** The steps as one card: a step that is not open folds to a single line (its mark, its name, what it holds), so the open
+ *  step gets the screen (owner, 28 Nov 2026: one glance, minimum scroll). Tap a folded line to open it. */
+export function StepList({ children }: { children: ReactNode }) {
+  return <div className="haip-card divide-y divide-[var(--haip-border)] overflow-hidden">{children}</div>;
+}
+
+export function StepRow({ id, n, title, mark, summary, open, onOpen, children }: {
+  id: string; n: number; title: string; mark: SectionMark; summary?: ReactNode; open: boolean; onOpen: () => void; children: ReactNode;
+}) {
+  if (!open) {
+    return (
+      <button type="button" id={id} onClick={onOpen} aria-expanded={false} aria-label={`${title}: open this step`}
+        className="flex min-h-11 w-full scroll-mt-4 cursor-pointer items-center gap-2.5 px-3 py-1.5 text-left active:bg-[var(--haip-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50">
+        <Mark id={id} n={n} mark={mark} open={false} />
+        <span className="shrink-0 text-[14px] font-bold text-[var(--haip-fg)]">{title}</span>
+        <span className={cn("min-w-0 flex-1 truncate text-right text-[13px]", mark === "ok" ? "text-[var(--haip-fg-subtle)]" : "font-semibold text-[var(--haip-status-warning-fg)]")}>{summary}</span>
+        {mark === "ok" ? <Pencil size={14} aria-hidden className="shrink-0 text-[var(--haip-fg-subtle)]" /> : <ChevronDown size={16} aria-hidden className="shrink-0 text-[var(--haip-fg-subtle)]" />}
+      </button>
+    );
+  }
+  return (
+    <section id={id} aria-label={title} className="scroll-mt-4 space-y-3 px-3 pb-3 pt-2">
+      <div className="flex min-h-9 items-center gap-2.5">
+        <Mark id={id} n={n} mark={mark} open />
+        <h2 className="min-w-0 flex-1 font-[family-name:var(--font-display)] text-[17px] font-semibold tracking-[-0.01em] text-[var(--haip-fg)]">{title}</h2>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -77,3 +100,9 @@ export function Opt({ on, onClick, title, sub, right, disabled, testId }: {
 }
 
 export const HINT = "text-[13px] text-[var(--haip-fg-subtle)]";
+
+/** The name of the client's own "won" stage (pipeline_stages, never a fixed word); null until the stages have loaded. */
+export function useWonLabel(): string | null {
+  const { data } = useQuery<PipelineStage[]>({ queryKey: ["pipeline-stages"], queryFn: () => api.get("/pipeline-stages").then(r => r.data), staleTime: 5 * 60_000 });
+  return (Array.isArray(data) ? data.find(s => s.is_closed_won)?.label : null) ?? null;
+}
