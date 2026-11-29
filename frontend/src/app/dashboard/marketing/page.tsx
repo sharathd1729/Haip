@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import api from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { RefreshCw } from "@/lib/icons";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, DataTable, EmptyState, PageHeader, Stat, StatusPill, Tabs, type Column } from "@/components/ui/kit";
@@ -107,12 +109,18 @@ export default function MarketingPage() {
           subtitle={s?.ad_account ? `Meta ads · ${s.ad_account.name || s.ad_account.id} · updated ${ago(s.last_synced_at)}` : "What your Meta ads cost and what they bring in"}
           actions={(
             <>
-              <Link href="/dashboard/marketing/studio" className="inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground hover:opacity-90">Marketing Studio</Link>
+              <Link href="/dashboard/marketing/studio" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground hover:opacity-90 md:min-h-9">Marketing Studio</Link>
               {s?.configured && <>
-              <Tabs label="Date range" value={days} onChange={setDays} items={RANGES} />
-              <button type="button" onClick={() => sync.mutate()} disabled={sync.isPending}
-                className="h-9 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-3.5 text-[13px] font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] disabled:opacity-50">
-                {sync.isPending ? "Updating…" : "Update now"}
+              {/* A phone keeps ONE row: the range is a small picker and Update is an icon (owner, 28 Nov 2026). */}
+              <Tabs label="Date range" value={days} onChange={setDays} items={RANGES} className="max-md:hidden" />
+              <select aria-label="Date range" value={days} onChange={e => setDays(e.target.value)}
+                className="min-h-11 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px] font-semibold text-[var(--haip-fg)] md:hidden">
+                {RANGES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+              <button type="button" onClick={() => sync.mutate()} disabled={sync.isPending} aria-label={sync.isPending ? "Updating from Meta" : "Update now from Meta"}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-3.5 text-[13px] font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] disabled:opacity-50 max-md:px-0 md:min-h-9">
+                <RefreshCw size={15} aria-hidden className={cn("md:hidden", sync.isPending && "animate-spin")} />
+                <span className="max-md:sr-only">{sync.isPending ? "Updating…" : "Update now"}</span>
               </button>
               </>}
             </>
@@ -134,7 +142,7 @@ export default function MarketingPage() {
             )}
             <BackfillPanel status={s} canStart={canChoose} />
 
-            <Group title="What you paid for">
+            <Group title={`What you paid for · ${range}`}>
               <Stat label="Spend" value={money(t?.spend)} hint={range} loading={!t} />
               <Stat label="Shown" value={t ? num(t.impressions) : "—"} hint="impressions" loading={!t} />
               <Stat label="Clicks" value={t ? num(t.clicks) : "—"} hint={t ? `${num(t.link_clicks)} on links` : ""} loading={!t} />
@@ -143,7 +151,7 @@ export default function MarketingPage() {
               <Stat label="Per click" value={money2(t?.cpc)} hint="cost (CPC)" loading={!t} />
             </Group>
 
-            <Group title="What it brought in">
+            <Group title={`What it brought in · ${range}`}>
               <Stat label="Chats started" value={t ? num(t.meta_conversations) : "—"} hint="counted by Meta" loading={!t} />
               <Stat label="Cost per chat" value={money2(t?.cost_per_conversation)} hint="spend ÷ chats" loading={!t} />
               <Stat label="Leads in HAIP" value={t ? num(t.haip_leads) : "—"} hint="traced to these ads" loading={!t} />
@@ -152,7 +160,7 @@ export default function MarketingPage() {
               <Stat label="Return on spend" value={times(t?.roas)} hint={t?.roas == null ? "needs spend" : "revenue ÷ spend"} loading={!t} />
             </Group>
 
-            <Group title="Engagement">
+            <Group title={`Engagement · ${range}`}>
               <Stat label="Engagements" value={t ? num(t.post_engagement) : "—"} hint="reactions, comments, shares" loading={!t} />
               <Stat label="Video views" value={t ? num(t.video_views) : "—"} hint={range} loading={!t} />
               <Stat label="First replies" value={t ? num(t.first_replies) : "—"} hint="chats we answered" loading={!t} />

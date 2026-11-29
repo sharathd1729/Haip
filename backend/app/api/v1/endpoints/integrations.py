@@ -700,7 +700,9 @@ _IVR_WEBHOOK_KINDS = {"callerdesk", "acefone", "mcube", "vobiz"}
 def get_ivr_webhook_info(
     kind: str,
     request: Request,
-    current_user: User = Depends(get_current_user),
+    # Owner / manager only, like every other integration setting: for Mcube and Vobiz the URL carries the webhook
+    # secret (those providers sign nothing), so whoever reads it can forge call webhooks.
+    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ):
     """

@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { Loader2 } from "@/lib/icons";
+import { failedText } from "@/components/ui/page";
+import { httpStatus } from "@/lib/bookings";
 import api from "@/lib/api";
 import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
@@ -35,7 +37,7 @@ export function AgentPolicyCard() {
   const save = useMutation({
     mutationFn: (changed: Record<string, Mode>) => api.put("/ai/agent-policy", { modes: changed }).then(r => r.data),
     onSuccess: () => { toast({ variant: "success", title: "AI policy saved" }); qc.invalidateQueries({ queryKey: ["ai-agent-policy"] }); },
-    onError: () => toast({ variant: "error", title: "Couldn't save", description: "Only the owner can change the AI policy." }),
+    onError: e => toast({ variant: "error", title: "Couldn't save", description: httpStatus(e) === 403 ? "Only the owner can change the AI policy." : failedText(e, "Try again in a moment.") }),
   });
 
   if (isPending) {

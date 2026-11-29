@@ -1,425 +1,261 @@
 "use client";
-import { useState } from "react";
+// Create a workspace (design canvas "Create a workspace", 29 Nov 2026): two short steps, you, then your business.
+// No trial length, no "live in 10 minutes", no customer logos: nothing on this page that HAIP cannot back.
+import { useState, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
-import { Eye, EyeOff, ArrowRight, Check } from "@/lib/icons";
+import { ArrowLeft, ArrowRight, Building, Building2, Check, HeartHandshake, Home, Hotel, Key, Lock, Mail, Map as MapIcon, Sun, Truck, User, Users } from "@/lib/icons";
 import { BUSINESS_TYPE_OPTIONS } from "@/lib/segments";
+import { ChannelIcon } from "@/components/inbox/ChannelIcon";
+import { cn } from "@/lib/utils";
+import { AuthButton, AuthLogo, AuthShell, CheckRow, ErrorNote, Field, IconInput, PanelHeadline, PasswordInput, authLink } from "@/components/auth/AuthShell";
 
-const PERKS = [
-  "14-day free trial, no credit card required",
-  "AI call answering live in under 10 minutes",
-  "WhatsApp inbox + call intelligence in one platform",
+type IconT = ComponentType<{ size?: number; className?: string }>;
+// One icon per business type (the shared list in lib/segments keeps its labels; Settings uses it too).
+const TYPE_ICON: Record<string, IconT> = {
+  caravan: Truck, villa_resort: Home, farmhouse: MapIcon, vacation_rental: Building,
+  homestay: HeartHandshake, hotel: Hotel, resort: Sun, guesthouse: Key,
+};
+
+const RULES = [
+  { label: "8 or more characters", ok: (p: string) => p.length >= 8 },
+  { label: "A capital letter", ok: (p: string) => /[A-Z]/.test(p) },
+  { label: "A number or symbol", ok: (p: string) => /[^A-Za-z]/.test(p) },
 ];
 
-function PasswordStrength({ password }: { password: string }) {
-  const checks = [
-    { label: "8+ characters", ok: password.length >= 8 },
-    { label: "Uppercase letter", ok: /[A-Z]/.test(password) },
-    { label: "Number or symbol", ok: /[0-9!@#$%^&*]/.test(password) },
-  ];
-  if (!password) return null;
-  const score = checks.filter(c => c.ok).length;
-  const colors = ["bg-[var(--haip-status-danger-fg)]", "bg-[var(--haip-amber)]", "bg-primary"];
-  const labels = ["Weak", "Fair", "Strong"];
+type FieldKey = "name" | "email" | "password" | "tenant_name" | "slug" | "type" | "terms";
+type Problem = { field?: FieldKey; text: ReactNode };
 
+/** The register endpoint's words, said plainly, with the field they belong to. */
+function registerProblem(status: number, detail: unknown): Problem {
+  const d = typeof detail === "string" ? detail.toLowerCase() : "";
+  if (d.includes("email already")) return { field: "email", text: <>An account with this email already exists. <Link href="/login" className="font-bold underline">Sign in</Link> instead.</> };
+  if (d.includes("slug") && d.includes("taken")) return { field: "slug", text: "That address is taken. Try adding your city, like yourname-goa." };
+  if (d.includes("password")) return { field: "password", text: "Use 8 or more characters." };
+  if (d.includes("name and url")) return { field: "tenant_name", text: "Add your business name and workspace address." };
+  if (status === 422) return { field: "email", text: "Check the email address: it doesn't look complete." };
+  if (status === 429) return { text: "Too many tries. Wait a minute, then try again." };
+  return { text: `HAIP couldn't create the workspace (error ${status}). Try again in a minute.` };
+}
+
+const slugify = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function Switch({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint: string }) {
   return (
-    <div className="mt-2 space-y-1.5">
-      <div className="flex gap-1">
-        {[0, 1, 2].map(i => (
-          <div key={i} className={`h-1 flex-1 rounded-full transition-colors ${i < score ? colors[score - 1] : "bg-border"}`} />
-        ))}
-      </div>
-      {score > 0 && (
-        <p className={`text-xs font-medium ${score === 3 ? "text-primary" : score === 2 ? "text-[var(--haip-status-warning-fg)]" : "text-[var(--haip-status-danger-fg)]"}`}>
-          {labels[score - 1]}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-        {checks.map(c => (
-          <span key={c.label} className={`text-[11px] flex items-center gap-1 ${c.ok ? "text-primary" : "text-muted-foreground"}`}>
-            <Check size={10} className={c.ok ? "text-primary" : "text-muted-foreground/50"} />
-            {c.label}
-          </span>
-        ))}
-      </div>
-    </div>
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex min-h-11 w-full items-center gap-3 py-1 text-left">
+      <span className="min-w-0 flex-1"><span className="block text-[14px] text-foreground">{label}</span><span className="block text-[12.5px] text-muted-foreground">{hint}</span></span>
+      <span aria-hidden className={cn("relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-150", on ? "bg-primary" : "bg-[color-mix(in_srgb,var(--haip-fg-subtle)_45%,transparent)]")}>
+        <span className={cn("absolute top-[3px] size-4 rounded-full bg-[var(--haip-card)] transition-[left] duration-150", on ? "left-[19px]" : "left-[3px]")} />
+      </span>
+    </button>
   );
 }
 
-// Map raw backend error strings → human-readable messages + which field to highlight
-function friendlyError(detail: string): { msg: string; field?: string } {
-  const d = detail.toLowerCase();
-  if (d.includes("slug already taken") || (d.includes("slug") && d.includes("taken")))
-    return { msg: "That workspace URL is already in use. Try adding a city or number (e.g. haip-homes-blr).", field: "slug" };
-  if (d.includes("email already") || (d.includes("email") && d.includes("exist")))
-    return { msg: "An account with this email already exists. Try logging in instead.", field: "email" };
-  if (d.includes("invalid email"))
-    return { msg: "Please enter a valid work email address.", field: "email" };
-  if (d.includes("password") && d.includes("short"))
-    return { msg: "Password must be at least 8 characters.", field: "password" };
-  if (d.includes("tenant name"))
-    return { msg: "Please enter your business or brand name.", field: "tenant_name" };
-  return { msg: detail };
+function Progress({ step }: { step: 1 | 2 }) {
+  return (
+    <span className="flex items-center gap-2 text-[13px] font-bold text-muted-foreground" aria-label={`Step ${step} of 2`}>
+      <i className="h-1 flex-1 rounded-full bg-primary" /><i className={cn("h-1 flex-1 rounded-full", step === 2 ? "bg-primary" : "bg-[var(--haip-border)]")} />
+      <span className="max-lg:hidden">Step {step} of 2</span>
+    </span>
+  );
 }
 
-// The segment picks the ops pack (backend ops_pack_catalog.BUSINESS_TYPES); one list for sign-up and Settings.
-const BUSINESS_TYPES = BUSINESS_TYPE_OPTIONS;
+function Panel() {
+  const steps = [
+    { n: 1, title: "Create your workspace", sub: <>Your details and your business</> },
+    { n: 2, title: "Connect your channels", sub: <>{(["whatsapp", "instagram", "call"] as const).map(ch => <ChannelIcon key={ch} channel={ch} className="size-5 [&_svg]:size-3.5" />)}your own numbers and accounts</> },
+    { n: 3, title: "Invite your team", sub: <><Users size={15} aria-hidden />Each person gets their own sign-in</> },
+  ];
+  return (
+    <>
+      <AuthLogo onPanel />
+      <PanelHeadline title="Your workspace, ready in three steps.">
+        Create it now. Connect your channels and invite your team when you are ready; nothing goes live until you connect a channel.
+      </PanelHeadline>
+      <ol className="max-w-[420px]">
+        {steps.map(s => (
+          <li key={s.n} className="relative flex items-start gap-3.5 py-3 [&+li]:before:absolute [&+li]:before:-top-3 [&+li]:before:left-[17px] [&+li]:before:h-6 [&+li]:before:w-0.5 [&+li]:before:bg-white/15">
+            <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl border font-bold tabular-nums", s.n === 1 ? "border-transparent bg-primary text-primary-foreground" : "border-white/15 bg-white/[0.07]")}>{s.n}</span>
+            <span><b className="block text-[15px]">{s.title}</b><small className="mt-0.5 flex items-center gap-1.5 text-[13px] text-white/70">{s.sub}</small></span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-[12.5px] text-white/70">Plans and prices: <Link href="/pricing" className="font-bold text-white underline">see pricing</Link></p>
+    </>
+  );
+}
 
 export default function RegisterPage() {
   const router = useRouter();
+  const [step, setStep] = useState<1 | 2>(1);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [fieldError, setFieldError] = useState<string | undefined>();
-  const [showPw, setShowPw] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [form, setForm] = useState({ name: "", email: "", password: "", tenant_name: "", tenant_slug: "" });
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [businessType, setBusinessType] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [consentMarketing, setConsentMarketing] = useState(false);
   const [consentAnalytics, setConsentAnalytics] = useState(false);
-  const [businessType, setBusinessType] = useState<string>("");
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    password: "",
-    tenant_name: "",
-    tenant_slug: "",
-  });
 
-  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k: keyof typeof form, v: string) => {
+    setForm(f => ({ ...f, [k]: v, ...(k === "tenant_name" && !slugEdited ? { tenant_slug: slugify(v) } : {}) }));
+    if (problem?.field) setProblem(null);
+  };
+  const err = (f: FieldKey) => (problem?.field === f ? problem.text : undefined);
+  const errId = (f: FieldKey, id: string) => (problem?.field === f ? `${id}-error` : undefined);
 
-  const handleTenantName = (v: string) => {
-    set("tenant_name", v);
-    set("tenant_slug", v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  const toStep2 = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!form.name.trim()) return setProblem({ field: "name", text: "Add your name." });
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return setProblem({ field: "email", text: "Add your work email, like you@yourbusiness.com." });
+    if (form.password.length < 8) return setProblem({ field: "password", text: "Use 8 or more characters." });
+    setProblem(null);
+    setStep(2);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const create = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!agreed) { setError("Please accept the terms to continue."); setFieldError(undefined); return; }
-    if (!businessType) { setError("Please select your type of business."); setFieldError(undefined); return; }
-    if (form.password.length < 8) { setError("Password must be at least 8 characters."); setFieldError("password"); return; }
-
+    if (!form.tenant_name.trim()) return setProblem({ field: "tenant_name", text: "Add your business name." });
+    if (!form.tenant_slug) return setProblem({ field: "slug", text: "Add a workspace address: letters, numbers and dashes." });
+    if (!businessType) return setProblem({ field: "type", text: "Pick what you run. It sets the words HAIP uses." });
+    if (!agreed) return setProblem({ field: "terms", text: "Agree to the Terms and Privacy policy to create the workspace." });
     setLoading(true);
-    setError("");
-    setFieldError(undefined);
-
+    setProblem(null);
     try {
-      // Normalise base URL — NEXT_PUBLIC_API_URL may already end with /api/v1.
-      // Fall back to "" (same-origin) so requests go through the Next.js proxy
-      // rewrite (/api/v1/* → backend) when no explicit URL is configured.
-      const _rawBase = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
-      const _apiBase = _rawBase.endsWith("/api/v1") ? _rawBase.slice(0, -7) : _rawBase;
-      const res = await fetch(
-        `${_apiBase}/api/v1/auth/register`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: form.name,
-            email: form.email,
-            password: form.password,
-            tenant_name: form.tenant_name,
-            tenant_slug: form.tenant_slug,
-            business_type: businessType,
-            consent_transactional: true,
-            consent_marketing: consentMarketing,
-            consent_analytics: consentAnalytics,
-          }),
-        }
-      );
-
+      // NEXT_PUBLIC_API_URL may already end with /api/v1; "" = same origin, through the Next.js proxy rewrite.
+      const raw = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+      const base = raw.endsWith("/api/v1") ? raw.slice(0, -7) : raw;
+      const res = await fetch(`${base}/api/v1/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name.trim(), email: form.email.trim(), password: form.password,
+          tenant_name: form.tenant_name.trim(), tenant_slug: form.tenant_slug, business_type: businessType,
+          consent_transactional: true, consent_marketing: consentMarketing, consent_analytics: consentAnalytics,
+        }),
+      });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        const raw = typeof d.detail === "string" ? d.detail : "Registration failed. Please try again.";
-        const { msg, field } = friendlyError(raw);
-        setError(msg);
-        setFieldError(field);
+        const p = registerProblem(res.status, d.detail);
+        setProblem(p);
+        if (p.field === "email" || p.field === "password" || p.field === "name") setStep(1);
         return;
       }
-
-      const result = await signIn("credentials", {
-        redirect: false,
-        email: form.email,
-        password: form.password,
-      });
-      if (result?.error) {
-        setError("Account created but sign-in failed. Please log in manually.");
-        router.push("/login");
-        return;
-      }
-      router.push("/dashboard");
+      const result = await signIn("credentials", { redirect: false, email: form.email.trim(), password: form.password });
+      // The workspace exists either way: if the sign-in did not start, the sign-in page says it is ready.
+      router.push(result?.error ? "/login?registered=1" : "/dashboard");
     } catch {
-      setError("Could not reach the server. Please check your connection.");
+      setProblem({ text: "HAIP didn't answer. Check your connection and try again; nothing was created." });
     } finally {
       setLoading(false);
     }
   };
 
+  const general = problem && !problem.field ? <ErrorNote>{problem.text}</ErrorNote> : null;
+  const h1 = "text-balance font-[family-name:var(--font-display)] text-[30px] font-bold leading-[1.05] tracking-[-0.03em] text-foreground";
+
   return (
-    <div className="min-h-screen flex">
-      {/* ── Left panel: always-dark brand ── */}
-      <div className="hidden lg:flex lg:w-[44%] flex-col justify-between bg-[var(--haip-brand-panel)] p-12 relative overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-[-100px] right-[-100px] w-[400px] h-[400px] rounded-full bg-[var(--haip-panel-accent)]/10 blur-3xl" />
-          <div className="absolute bottom-[-80px] left-[-80px] w-[300px] h-[300px] rounded-full bg-white/5 blur-3xl" />
-        </div>
-
-        <div className="relative">
-          <Link href="/" className="inline-flex items-center">
-            <div className="bg-white rounded-xl px-2.5 py-1 inline-flex items-center">
-              <img src="/logo-wordmark.png" alt="HAIP" className="h-6 w-auto object-contain" />
-            </div>
-          </Link>
-        </div>
-
-        <div className="relative space-y-8">
-          <div>
-            <div className="inline-block px-3 py-1 rounded-full bg-[var(--haip-panel-accent)]/15 border border-[var(--haip-panel-accent)]/30 text-[var(--haip-panel-accent)] text-xs font-semibold mb-4">
-              14-day free trial
-            </div>
-            <h1 className="text-3xl font-bold text-white leading-tight mb-3">
-              Set up your hospitality<br />AI in minutes
-            </h1>
-            <p className="text-white/75 text-base leading-relaxed">
-              No complex setup. No sales calls. Connect WhatsApp and IVR, and your AI goes live.
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            {PERKS.map(p => (
-              <div key={p} className="flex items-start gap-3">
-                <div className="w-5 h-5 rounded-full bg-[var(--haip-panel-accent)]/15 border border-[var(--haip-panel-accent)]/30 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Check size={11} className="text-[var(--haip-panel-accent)]" />
-                </div>
-                <span className="text-white/80 text-sm">{p}</span>
-              </div>
-            ))}
-          </div>
-
-          <div>
-            <p className="text-white/60 text-xs mb-3 uppercase tracking-wide font-semibold">Trusted by hospitality teams</p>
-            <div className="flex items-center gap-4 flex-wrap">
-              {["Ratha Travels", "Jade Resorts", "Amara Villas"].map(name => (
-                <div key={name} className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
-                  <span className="text-white/60 text-xs font-medium">{name}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="relative text-white/60 text-xs">
-          © {new Date().getFullYear()} HAIP Technologies Pvt. Ltd.
-        </div>
+    <AuthShell aside={<Panel />}>
+      {/* Phone top: ONE row (back, what this is, how far along). */}
+      <div className="flex h-14 shrink-0 items-center gap-1.5 pl-1.5 pr-4 lg:hidden">
+        {step === 2
+          ? <button type="button" onClick={() => { setStep(1); setProblem(null); }} aria-label="Back to your details" className="grid size-11 place-items-center rounded-xl"><ArrowLeft size={22} /></button>
+          : <Link href="/login" aria-label="Back to sign in" className="grid size-11 place-items-center rounded-xl"><ArrowLeft size={22} /></Link>}
+        <span className="min-w-0 flex-1 truncate text-[16px] font-bold">Create your workspace</span>
+        <span className="w-[72px] shrink-0"><Progress step={step} /></span>
       </div>
 
-      {/* ── Right panel: theme-adaptive form ── */}
-      <div className="flex-1 flex flex-col items-center justify-center bg-background px-6 py-12 overflow-y-auto">
-        <div className="lg:hidden mb-8">
-          <Link href="/" className="inline-flex items-center">
-            <img src="/logo-wordmark.png" alt="HAIP" className="h-8 w-auto object-contain" />
-          </Link>
-        </div>
-
-        <div className="w-full max-w-sm">
-          <div className="mb-7">
-            <h2 className="text-2xl font-bold text-foreground mb-1">Create your account</h2>
-            <p className="text-muted-foreground text-sm">Start your 14-day free trial — no card required</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Full name</label>
-              <input
-                type="text"
-                required
-                autoComplete="name"
-                value={form.name}
-                onChange={e => set("name", e.target.value)}
-                placeholder="Sharath D."
-                className="w-full px-4 py-3 border border-border rounded-xl text-sm bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow"
-                suppressHydrationWarning
-              />
+      <div className="flex flex-1 flex-col px-4 pb-4 pt-2 lg:items-center lg:justify-center lg:px-6 lg:py-6">
+        {step === 1 ? (
+          <form onSubmit={toStep2} noValidate className="flex w-full flex-1 flex-col gap-4 lg:max-w-[440px] lg:flex-none">
+            <div className="max-lg:hidden"><Progress step={1} /></div>
+            <div><h1 className={h1}>First, you</h1><p className="mt-1.5 text-[15px] text-muted-foreground">You will be the owner of the workspace.</p></div>
+            <Field label="Your name" htmlFor="su-name" error={err("name")}>
+              <IconInput id="su-name" icon={<User size={18} />} autoComplete="name" value={form.name} onChange={e => set("name", e.target.value)}
+                invalid={!!err("name")} aria-describedby={errId("name", "su-name")} />
+            </Field>
+            <Field label="Work email" htmlFor="su-email">
+              <IconInput id="su-email" icon={<Mail size={18} />} type="email" inputMode="email" autoComplete="email" value={form.email}
+                onChange={e => set("email", e.target.value)} placeholder="you@yourbusiness.com" invalid={!!err("email")} aria-describedby={errId("email", "su-email")} />
+              {err("email") && <ErrorNote id="su-email-error">{err("email")}</ErrorNote>}
+            </Field>
+            <Field label="Password" htmlFor="su-password">
+              <PasswordInput id="su-password" icon={<Lock size={18} />} autoComplete="new-password" value={form.password}
+                onChange={e => set("password", e.target.value)} invalid={!!err("password")} aria-describedby={cn("su-password-rules", errId("password", "su-password"))} />
+              <p id="su-password-rules" className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
+                {RULES.map(r => {
+                  const ok = r.ok(form.password);
+                  return <span key={r.label} className={cn("inline-flex items-center gap-1", ok && "font-semibold text-[var(--haip-status-success-fg)]")}>
+                    <Check size={13} aria-hidden className={ok ? "" : "opacity-40"} />{r.label}<span className="sr-only">{ok ? ": done" : ": not yet"}</span>
+                  </span>;
+                })}
+              </p>
+              {err("password") && <ErrorNote id="su-password-error">{err("password")}</ErrorNote>}
+            </Field>
+            {general}
+            <div className="grid gap-3 pt-2 max-lg:mt-auto max-lg:pt-4">
+              <AuthButton type="submit">Continue <ArrowRight size={18} aria-hidden /></AuthButton>
+              <p className="text-center text-[14.5px] text-muted-foreground">Already have an account? <Link href="/login" className={authLink}>Sign in</Link></p>
             </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Work email</label>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={form.email}
-                onChange={e => { set("email", e.target.value); if (fieldError === "email") setFieldError(undefined); }}
-                placeholder="you@company.com"
-                className={`w-full px-4 py-3 border rounded-xl text-sm bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:border-transparent transition-shadow ${fieldError === "email" ? "border-[var(--haip-status-danger-fg)] focus:ring-[var(--haip-status-danger-fg)]" : "border-border focus:ring-primary"}`}
-                suppressHydrationWarning
-              />
-              {fieldError === "email" && <p className="mt-1.5 text-xs text-[var(--haip-status-danger-fg)]">{error}</p>}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Password</label>
-              <div className="relative">
-                <input
-                  type={showPw ? "text" : "password"}
-                  required
-                  autoComplete="new-password"
-                  value={form.password}
-                  onChange={e => set("password", e.target.value)}
-                  placeholder="Min. 8 characters"
-                  className="w-full px-4 py-3 pr-11 border border-border rounded-xl text-sm bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow"
-                  suppressHydrationWarning
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw(v => !v)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-              <PasswordStrength password={form.password} />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Business / brand name</label>
-              <input
-                type="text"
-                required
-                value={form.tenant_name}
-                onChange={e => { handleTenantName(e.target.value); if (fieldError === "slug") setFieldError(undefined); }}
-                placeholder="Ratha Travels"
-                className="w-full px-4 py-3 border border-border rounded-xl text-sm bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow"
-                suppressHydrationWarning
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Workspace URL</label>
-              <div className={`flex items-center border rounded-xl overflow-hidden bg-background focus-within:ring-2 focus-within:border-transparent transition-shadow ${fieldError === "slug" ? "border-[var(--haip-status-danger-fg)] focus-within:ring-[var(--haip-status-danger-fg)]" : "border-border focus-within:ring-primary"}`}>
-                <span className="px-3 py-3 bg-muted text-muted-foreground text-sm border-r border-border whitespace-nowrap select-none">
-                  genhaip.com/
-                </span>
-                <input
-                  value={form.tenant_slug}
-                  onChange={e => { set("tenant_slug", e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")); if (fieldError === "slug") setFieldError(undefined); }}
-                  placeholder="ratha-travels"
-                  required
-                  className="flex-1 px-3 py-3 text-sm focus:outline-none bg-transparent text-foreground placeholder:text-muted-foreground"
-                  suppressHydrationWarning
-                />
-              </div>
-              {fieldError === "slug" && (
-                <p className="mt-1.5 text-xs text-[var(--haip-status-danger-fg)]">{error}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1.5">Type of business</label>
-              <div className="grid grid-cols-2 gap-2">
-                {BUSINESS_TYPES.map(bt => (
-                  <button
-                    key={bt.value}
-                    type="button"
-                    onClick={() => setBusinessType(bt.value)}
-                    className={`px-3 py-2.5 rounded-xl border text-sm text-left transition-colors ${
-                      businessType === bt.value
-                        ? "border-primary ring-2 ring-primary/30 bg-primary/5 text-foreground font-medium"
-                        : "border-border text-muted-foreground hover:border-primary/50"
-                    }`}
-                  >
-                    <span className="mr-1.5">{bt.emoji}</span>
-                    {bt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* DPDP consents */}
-            <div className="space-y-2.5 pt-1 border-t border-border">
-              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider pt-1">Data usage consents</p>
-
-              <div className="flex items-start gap-2.5">
-                <input
-                  id="agree"
-                  type="checkbox"
-                  checked={agreed}
-                  onChange={e => setAgreed(e.target.checked)}
-                  className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer mt-0.5 flex-shrink-0 accent-primary"
-                />
-                <label htmlFor="agree" className="text-xs text-muted-foreground cursor-pointer leading-relaxed">
-                  <span className="font-semibold text-foreground">Service communications</span>{" "}
-                  <span className="text-[var(--haip-status-danger-fg)] font-semibold text-[11.5px]">required</span>
-                  <span className="block text-muted-foreground/70 mt-0.5">Account notifications, billing, security alerts. Required to use HAIP.</span>
-                  {" "}
-                  <Link href="/terms" target="_blank" className="text-primary hover:underline font-medium">Terms</Link>
-                  {" "}·{" "}
-                  <Link href="/privacy" target="_blank" className="text-primary hover:underline font-medium">Privacy Policy</Link>
-                </label>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <input
-                  id="consent-marketing"
-                  type="checkbox"
-                  checked={consentMarketing}
-                  onChange={e => setConsentMarketing(e.target.checked)}
-                  className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer mt-0.5 flex-shrink-0 accent-primary"
-                />
-                <label htmlFor="consent-marketing" className="text-xs text-muted-foreground cursor-pointer leading-relaxed">
-                  <span className="font-semibold text-foreground">Marketing communications</span>{" "}
-                  <span className="text-muted-foreground/50 text-[11.5px]">optional</span>
-                  <span className="block text-muted-foreground/70 mt-0.5">Product updates, tips, and offers from HAIP. You can unsubscribe anytime.</span>
-                </label>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <input
-                  id="consent-analytics"
-                  type="checkbox"
-                  checked={consentAnalytics}
-                  onChange={e => setConsentAnalytics(e.target.checked)}
-                  className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer mt-0.5 flex-shrink-0 accent-primary"
-                />
-                <label htmlFor="consent-analytics" className="text-xs text-muted-foreground cursor-pointer leading-relaxed">
-                  <span className="font-semibold text-foreground">Product analytics</span>{" "}
-                  <span className="text-muted-foreground/50 text-[11.5px]">optional</span>
-                  <span className="block text-muted-foreground/70 mt-0.5">Help us improve HAIP by sharing anonymous usage data.</span>
-                </label>
-              </div>
-            </div>
-
-            {error && !fieldError && (
-              <div className="p-3.5 bg-[var(--haip-status-danger-fg)]/10 border border-[var(--haip-status-danger-fg)]/30 rounded-xl text-[var(--haip-status-danger-fg)] text-sm">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading || !agreed}
-              className="w-full py-3 bg-primary hover:bg-primary disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-colors flex items-center justify-center gap-2 shadow-sm mt-2"
-            >
-              {loading ? (
-                <>
-                  <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Creating your account…
-                </>
-              ) : (
-                <>Create account <ArrowRight size={15} /></>
-              )}
-            </button>
           </form>
-
-          <div className="mt-6 pt-6 border-t border-border text-center text-sm text-muted-foreground">
-            Already have an account?{" "}
-            <Link href="/login" className="text-primary font-semibold hover:text-primary transition-colors">
-              Sign in
-            </Link>
-          </div>
-        </div>
+        ) : (
+          <form onSubmit={create} noValidate className="flex w-full flex-1 flex-col gap-4 lg:max-w-[460px] lg:flex-none lg:gap-3">
+            <div className="max-lg:hidden"><Progress step={2} /></div>
+            <h1 className={h1}>Your business</h1>
+            <Field label="Business name" htmlFor="su-business">
+              <IconInput id="su-business" icon={<Building2 size={18} />} autoComplete="organization" value={form.tenant_name}
+                onChange={e => set("tenant_name", e.target.value)} invalid={!!err("tenant_name")} aria-describedby={errId("tenant_name", "su-business")} />
+              {err("tenant_name") && <ErrorNote id="su-business-error">{err("tenant_name")}</ErrorNote>}
+            </Field>
+            <Field label="Your workspace address" htmlFor="su-slug">
+              <div className={cn("flex min-h-12 items-center overflow-hidden rounded-xl border bg-[var(--haip-card)] focus-within:border-primary focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--primary)_18%,transparent)]",
+                err("slug") ? "border-[var(--haip-status-danger-fg)]" : "border-[var(--haip-border-strong)]")}>
+                <span className="shrink-0 select-none pl-3 pr-0.5 text-[15px] text-muted-foreground">genhaip.com/w/</span>
+                <input id="su-slug" value={form.tenant_slug} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                  onChange={e => { setSlugEdited(true); set("tenant_slug", e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")); }}
+                  aria-invalid={!!err("slug") || undefined} aria-describedby={errId("slug", "su-slug")}
+                  className="min-h-11 min-w-0 flex-1 bg-transparent pr-3 text-base font-semibold text-foreground outline-none" />
+              </div>
+              {err("slug") && <ErrorNote id="su-slug-error">{err("slug")}</ErrorNote>}
+            </Field>
+            <fieldset className="grid gap-1.5" aria-describedby={errId("type", "su-type")}>
+              <legend className="mb-1.5 text-[13px] font-bold text-foreground">What do you run? <span className="font-normal text-muted-foreground">It sets the words HAIP uses, like trip or stay.</span></legend>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,140px),1fr))] gap-2">
+                {BUSINESS_TYPE_OPTIONS.map(bt => {
+                  const Icon = TYPE_ICON[bt.value] ?? Building;
+                  const on = businessType === bt.value;
+                  return (
+                    <button key={bt.value} type="button" aria-pressed={on} onClick={() => { setBusinessType(bt.value); if (problem?.field === "type") setProblem(null); }}
+                      className={cn("flex min-h-12 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-[14px] font-semibold leading-tight transition-colors duration-150 active:scale-[0.98]",
+                        on ? "border-primary bg-[var(--haip-primary-tint)] shadow-[inset_0_0_0_1px_var(--primary)]" : "border-[var(--haip-border)] bg-[var(--haip-card)] hover:border-[var(--haip-border-strong)]")}>
+                      <Icon size={18} className={cn("shrink-0", on ? "text-primary" : "text-[var(--haip-icon-neutral)]")} />{bt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {err("type") && <ErrorNote id="su-type-error">{err("type")}</ErrorNote>}
+            </fieldset>
+            <div className="border-t border-[var(--haip-border)] pt-1">
+              <CheckRow id="su-terms" checked={agreed} onChange={v => { setAgreed(v); if (problem?.field === "terms") setProblem(null); }}>
+                I agree to the <Link href="/terms" target="_blank" className={authLink}>Terms</Link> and <Link href="/privacy" target="_blank" className={authLink}>Privacy policy</Link>. Needed to run your workspace.
+              </CheckRow>
+              {err("terms") && <ErrorNote>{err("terms")}</ErrorNote>}
+              <Switch on={consentMarketing} onChange={setConsentMarketing} label="Product news by email" hint="Optional. You can withdraw it any time." />
+              <Switch on={consentAnalytics} onChange={setConsentAnalytics} label="Help improve HAIP with usage data" hint="Optional. You can withdraw it any time." />
+            </div>
+            {general}
+            <div className="flex gap-2 pt-2 max-lg:mt-auto max-lg:pt-4">
+              <button type="button" onClick={() => { setStep(1); setProblem(null); }}
+                className="flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-[var(--haip-border-strong)] bg-[var(--haip-card)] px-4 font-bold max-lg:hidden">
+                <ArrowLeft size={18} aria-hidden />Back
+              </button>
+              <AuthButton type="submit" busy={loading} busyText="Creating your workspace">Create workspace <ArrowRight size={18} aria-hidden /></AuthButton>
+            </div>
+            <p className="text-center text-[14.5px] text-muted-foreground max-lg:hidden">Already have an account? <Link href="/login" className={authLink}>Sign in</Link></p>
+          </form>
+        )}
       </div>
-    </div>
+    </AuthShell>
   );
 }

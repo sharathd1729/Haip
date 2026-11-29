@@ -7,7 +7,7 @@ import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { PageHeader } from "@/components/ui/page";
+import { LoadFailed, PageHeader } from "@/components/ui/page";
 import { errorMessage, fmtDate } from "@/lib/bookings";
 import { WebhooksSection } from "@/components/developers/WebhooksSection";
 import { ConnectorGuides } from "@/components/developers/ConnectorGuides";
@@ -41,10 +41,11 @@ export default function DevelopersPage() {
   const [fresh, setFresh] = useState<Created | null>(null);
   const [usageOpen, setUsageOpen] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery<KeysResponse>({
+  const keysQ = useQuery<KeysResponse>({
     queryKey: ["api-keys"],
     queryFn: () => api.get("/api-keys").then(r => r.data),
   });
+  const { data, isLoading } = keysQ;
 
   const create = useMutation({
     mutationFn: () => api.post<Created>("/api-keys", { name: name.trim(), scopes, expires_in_days: expiry ? Number(expiry) : undefined }),
@@ -111,7 +112,9 @@ export default function DevelopersPage() {
         </div>
       )}
 
-      {isLoading ? <Skeleton className="h-40 rounded-xl" /> : (
+      {isLoading ? <Skeleton className="h-40 rounded-xl" /> : keysQ.isError ? (
+        <div className="haip-card"><LoadFailed what="your API keys" error={keysQ.error} onRetry={() => keysQ.refetch()} /></div>
+      ) : (
         <>
           <div className="haip-card">
             <div className="haip-card-head"><h2 className="haip-card-title">API keys</h2></div>

@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { MessageCircle, QrCode, Loader2, CheckCircle2, XCircle, AlertCircle, LogOut, RefreshCw, Phone, Users } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+import { LoadFailed } from "@/components/ui/page";
 import api from "@/lib/api";
 
 interface SessionOut {
@@ -106,9 +107,10 @@ export default function WhatsAppPersonalPage() {
       setQr(null);
       queryClient.invalidateQueries({ queryKey: ["whatsapp-personal", "me"] });
     },
+    onError: () => setError("Couldn't unlink your WhatsApp. It is still linked. Try again shortly."),
   });
 
-  const { data: directory } = useQuery<SessionOut[]>({
+  const { data: directory, isError: directoryFailed, error: directoryError, refetch: refetchDirectory } = useQuery<SessionOut[]>({
     queryKey: ["whatsapp-personal", "directory"],
     queryFn: () => api.get("/whatsapp-personal/sessions").then(r => r.data),
     enabled: isOwnerOrManager,
@@ -139,7 +141,7 @@ export default function WhatsAppPersonalPage() {
             <p className="font-semibold mb-1">Not an official WhatsApp integration</p>
             <p>
               This connects the way WhatsApp Web does, not through WhatsApp&apos;s official Business API.
-              WhatsApp can restrict a number that uses this at high volume. Read-only for now — HAIP tracks
+              WhatsApp can restrict a number that uses this at high volume. Read-only for now. HAIP tracks
               your conversations here but never sends messages through this connection.
             </p>
           </div>
@@ -243,7 +245,7 @@ export default function WhatsAppPersonalPage() {
                 </div>
                 <div>
                   <p className="text-sm text-[var(--haip-fg-2)] flex items-center gap-1.5">
-                    <StatusDot status={status} /> Connected — {mySession?.phone_number}
+                    <StatusDot status={status} /> Connected: {mySession?.phone_number}
                   </p>
                   <p className="text-xs text-[var(--haip-fg-subtle)] mt-0.5">Guest messages here now appear in your Inbox.</p>
                 </div>
@@ -262,7 +264,7 @@ export default function WhatsAppPersonalPage() {
           {!qr && status === "disconnected" && (
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm text-[var(--haip-fg-2)] flex items-center gap-1.5">
-                <StatusDot status={status} /> Disconnected — {mySession?.phone_number}
+                <StatusDot status={status} /> Disconnected: {mySession?.phone_number}
               </p>
               <button
                 onClick={() => pairMutation.mutate(undefined)}
@@ -284,9 +286,13 @@ export default function WhatsAppPersonalPage() {
               <Users size={14} className="text-[var(--haip-fg-subtle)]" /> Team status
             </div>
             <p className="text-xs text-[var(--haip-fg-subtle)] mb-4">
-              Which agents have bridged their WhatsApp. Numbers are private to each agent — you see status, not the number.
+              Which agents have bridged their WhatsApp. Numbers are private to each agent, so you see only the last digits.
             </p>
-            {!directory || directory.length === 0 ? (
+            {directoryFailed ? (
+              <LoadFailed what="your team's WhatsApp status" error={directoryError} onRetry={() => refetchDirectory()} className="py-6" />
+            ) : !directory ? (
+              <p className="text-sm text-[var(--haip-fg-subtle)] py-4 text-center">Loading…</p>
+            ) : directory.length === 0 ? (
               <p className="text-sm text-[var(--haip-fg-subtle)] py-4 text-center">No one has paired yet.</p>
             ) : (
               <div className="space-y-1">

@@ -5,6 +5,7 @@ import { Bot, KeyRound, Copy, Trash2, Loader2, AlertCircle, X, CheckCircle2, Clo
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { McpConnectPanel } from "@/components/mcp/McpConnectPanel";
+import { LoadFailed, failedText } from "@/components/ui/page";
 
 interface McpToken {
   id: string;
@@ -177,7 +178,7 @@ function TokenRevealModal({ token, mcpUrl, onClose }: { token: CreatedToken; mcp
         <div className="px-6 pt-6 pb-4 border-b border-[var(--haip-border)] flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-[var(--haip-fg)]">Token created</h2>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-0.5">Copy this now — it won't be shown again.</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-0.5">Copy this now. It won't be shown again.</p>
           </div>
           <button onClick={onClose}><X size={18} className="text-[var(--haip-fg-subtle)] hover:text-[var(--haip-fg-muted)]" /></button>
         </div>
@@ -211,7 +212,7 @@ function TokenRevealModal({ token, mcpUrl, onClose }: { token: CreatedToken; mcp
             </div>
           </div>
           <div className="bg-[var(--haip-primary-tint)] rounded-xl p-4 text-xs text-[var(--haip-fg-muted)] leading-relaxed">
-            In Perisclaw, add a custom connector with the URL above and paste this token as its access token. Perisclaw will confirm with you before taking any real action (sending a message, moving a lead, adding a note) — reading data doesn't need confirmation.
+            In Perisclaw, add a custom connector with the URL above and paste this token as its access token. Perisclaw will confirm with you before taking any real action (sending a message, moving a lead, adding a note). Reading data doesn't need confirmation.
           </div>
         </div>
       </div>
@@ -288,13 +289,14 @@ export default function McpAccessPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const { data: tokens = [], isLoading } = useQuery<McpToken[]>({
+  const tokensQ = useQuery<McpToken[]>({
     queryKey: ["mcp-tokens"],
     queryFn: () => api.get("/mcp-tokens").then(r => r.data),
     staleTime: 10_000,
   });
+  const { data: tokens = [], isLoading } = tokensQ;
 
-  const { data: endpointInfo } = useQuery<{ mcp_url: string }>({
+  const { data: endpointInfo, isError: endpointFailed, refetch: refetchEndpoint } = useQuery<{ mcp_url: string }>({
     queryKey: ["mcp-endpoint-info"],
     queryFn: () => api.get("/mcp-tokens/mcp-endpoint-info").then(r => r.data),
     staleTime: 300_000,
@@ -306,7 +308,7 @@ export default function McpAccessPage() {
       queryClient.invalidateQueries({ queryKey: ["mcp-tokens"] });
       showToast("Token revoked.", "success");
     },
-    onError: () => showToast("Failed to revoke token.", "error"),
+    onError: (e: unknown) => showToast(`Token not revoked. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const activeTokens = tokens.filter(t => !t.revoked_at);
@@ -338,7 +340,7 @@ export default function McpAccessPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 max-w-2xl w-full mx-auto space-y-8">
-        <McpConnectPanel mcpUrl={endpointInfo?.mcp_url || ""} onToast={showToast} />
+        <McpConnectPanel mcpUrl={endpointFailed ? null : endpointInfo?.mcp_url || ""} onRetryUrl={() => refetchEndpoint()} onToast={showToast} />
 
         <div>
         <div className="mb-3">
@@ -349,6 +351,8 @@ export default function McpAccessPage() {
         </div>
         {isLoading ? (
           <p className="text-sm text-[var(--haip-fg-subtle)]">Loading...</p>
+        ) : tokensQ.isError ? (
+          <LoadFailed what="your access tokens" error={tokensQ.error} onRetry={() => tokensQ.refetch()} />
         ) : tokens.length === 0 ? (
           <div className="text-center py-16">
             <Bot size={32} className="text-[var(--haip-fg-subtle)]/70 mx-auto mb-3" />
@@ -361,7 +365,7 @@ export default function McpAccessPage() {
               <TokenRow
                 key={t.id}
                 token={t}
-                onRevoke={() => revokeMutation.mutate(t.id)}
+                onRevoke={() => { if (confirm(`Revoke "${t.name}"? Any AI assistant using it loses access at once. This cannot be undone.`)) revokeMutation.mutate(t.id); }}
                 revoking={revokeMutation.isPending && revokeMutation.variables === t.id}
               />
             ))}

@@ -24,9 +24,10 @@ export default function WhatsAppHoursPage() {
     queryFn: () => api.get("/whatsapp/bot-settings").then(r => r.data),
     retry: (n, e) => (e as { response?: { status?: number } })?.response?.status !== 403 && n < 1,
   });
-  const { data: rules } = useQuery<Rule[]>({
+  // A failed check says so; it never reads as "not set up yet".
+  const { data: rules, isError: rulesFailed } = useQuery<Rule[]>({
     queryKey: ["automations"],
-    queryFn: () => api.get("/automations").then(r => r.data).catch(() => []),
+    queryFn: () => api.get("/automations").then(r => r.data),
     staleTime: 60_000,
   });
   const away = rules?.find(r => r.is_active && r.trigger === "wa_message_received" && r.trigger_config?.hours === "closed");
@@ -77,7 +78,7 @@ export default function WhatsAppHoursPage() {
       <div className="mx-auto max-w-3xl space-y-4">
         {header}
         <HoursCard hours={draft.hours} onChange={set("hours")} timezone={data.timezone} openNow={data.open_now}
-          awayRule={rules === undefined ? undefined : away?.name ?? null} disabled={save.isPending} />
+          awayRule={rulesFailed ? false : rules === undefined ? undefined : away?.name ?? null} disabled={save.isPending} />
         <WelcomeCard value={draft.welcome} onChange={set("welcome")} disabled={save.isPending} />
         <LocationCard value={draft.location_reply} onChange={set("location_reply")} disabled={save.isPending} />
         <OptCard value={draft.opt_confirm} onChange={set("opt_confirm")} disabled={save.isPending} />

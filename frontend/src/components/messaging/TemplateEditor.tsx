@@ -82,7 +82,7 @@ export function TemplateEditor({ template, duplicateOf, onClose, onSaved }: {
       setError(
         detail ? String(detail)
         : status === 403 ? "Only Owner, Manager, and Marketing roles can edit templates."
-        : status ? `Couldn't save the template (HTTP ${status}). Try again — if it keeps happening, check the server logs.`
+        : status ? `Couldn't save the template (HTTP ${status}). Try again. If it keeps happening, check the server logs.`
         : "Couldn't reach the server."
       );
     } finally {

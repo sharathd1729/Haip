@@ -10,6 +10,7 @@ import { avatarInitials, avatarTintClass } from "@/lib/avatarTint";
 import api from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadFailed, failedText } from "@/components/ui/page";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -166,7 +167,7 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
                 type="email"
                 value={form.email}
                 onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                placeholder="ravi@villaname.com"
+                placeholder="name@yourbusiness.com"
                 className="w-full px-3 py-2.5 border border-[var(--haip-border)] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
@@ -397,17 +398,20 @@ export default function TeamPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const { data: members = [], isPending: membersLoading } = useQuery<TeamMember[]>({
+  const membersQ = useQuery<TeamMember[]>({
     queryKey: ["team-members"],
     queryFn: () => api.get("/users").then(r => r.data),
     staleTime: 30_000,
   });
+  const { data: members = [], isPending: membersLoading } = membersQ;
 
-  const { data: invitations = [], isPending: invitationsLoading } = useQuery<Invitation[]>({
+  // A failed load says so; it never reads as "No team members yet" or "No invitations sent yet".
+  const invitesQ = useQuery<Invitation[]>({
     queryKey: ["team-invitations"],
-    queryFn: () => api.get("/users/invitations").then(r => r.data).catch(() => []),
+    queryFn: () => api.get("/users/invitations").then(r => r.data),
     staleTime: 30_000,
   });
+  const { data: invitations = [], isPending: invitationsLoading } = invitesQ;
 
   const toggleActiveMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
@@ -416,6 +420,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Member updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Member not updated. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const toggleIvrRoutingMutation = useMutation({
@@ -425,6 +430,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Call routing updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Call routing not changed. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const updatePhoneMutation = useMutation({
@@ -446,6 +452,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Email updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Email not changed. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const updateNameMutation = useMutation({
@@ -455,6 +462,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Name updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Name not changed. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const sendPasswordResetMutation = useMutation({
@@ -473,6 +481,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-invitations"] });
       showToast("Invitation revoked.", "success");
     },
+    onError: (e: unknown) => showToast(`Invitation not revoked. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const pendingInvitations = invitations.filter(i => !i.is_accepted && !i.is_revoked);
@@ -502,56 +511,60 @@ export default function TeamPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-6 py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div>
+      {/* ONE row on a phone: the two tabs and Invite share it (Lead assignment is in the Settings menu there). */}
+      <div className="px-4 py-3 md:px-6 md:py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0 max-md:flex max-md:items-center max-md:gap-2">
+        <div className="flex items-center justify-between max-md:contents">
+          <div className="max-md:hidden">
             <h1 className="haip-page-title">Team</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
-              {membersLoading ? "Loading…" : `${activeMembers.length} active member${activeMembers.length !== 1 ? "s" : ""}`}
+              {membersLoading ? "Loading…" : membersQ.isError ? "Couldn't load the team" : `${activeMembers.length} active member${activeMembers.length !== 1 ? "s" : ""}`}
               {pendingInvitations.length > 0 && ` · ${pendingInvitations.length} pending invite${pendingInvitations.length !== 1 ? "s" : ""}`}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-md:order-2 max-md:ml-auto">
           <Link href="/dashboard/settings/lead-assignment"
-            className="flex items-center gap-2 border border-[var(--haip-border)] text-[var(--haip-fg-2)] px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors">
+            className="max-md:hidden flex items-center gap-2 border border-[var(--haip-border)] text-[var(--haip-fg-2)] px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-[var(--haip-surface)] transition-colors">
             Lead assignment
           </Link>
           <button
             onClick={() => setShowInviteModal(true)}
-            className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)]"
+            aria-label="Invite member"
+            className="flex min-h-11 items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)] max-md:px-3"
           >
-            <UserPlus size={15} /> Invite member
+            <UserPlus size={15} aria-hidden /> <span className="max-md:hidden">Invite member</span><span className="md:hidden">Invite</span>
           </button>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 mt-4">
+        <div className="flex gap-1 mt-4 max-md:mt-0 max-md:order-1 max-md:min-w-0">
           {(["members", "invitations"] as const).map(t => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className={cn(
-                "rounded-full px-4 py-1.5 text-[13.5px] font-semibold capitalize transition-colors",
+                "min-h-11 rounded-full px-4 py-1.5 text-[13.5px] font-semibold capitalize transition-colors md:min-h-0 max-md:px-3 max-md:whitespace-nowrap",
                 tab === t ? "bg-[var(--haip-primary-tint)] text-primary" : "text-[var(--haip-fg-muted)] hover:bg-[var(--haip-status-neutral-bg)]"
               )}
             >
-              {t === "invitations" ? `Pending Invites ${pendingInvitations.length > 0 ? `(${pendingInvitations.length})` : ""}` : "Members"}
+              {t === "invitations" ? `Invites${pendingInvitations.length > 0 ? ` (${pendingInvitations.length})` : ""}` : "Members"}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-4 md:p-6">
         {/* Members tab */}
         {tab === "members" && (
           <div className="space-y-3">
             {membersLoading ? (
               Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-2xl" />)
+            ) : membersQ.isError ? (
+              <LoadFailed what="your team" error={membersQ.error} onRetry={() => membersQ.refetch()} />
             ) : members.length === 0 ? (
               <div className="py-16 text-center text-sm text-[var(--haip-fg-subtle)]">
                 <Users size={32} className="mx-auto mb-3 text-[var(--haip-fg-subtle)]/70" />
-                No team members yet — invite your first member above.
+                No team members yet. Invite your first member above.
               </div>
             ) : (
               <>
@@ -607,6 +620,8 @@ export default function TeamPage() {
           <div>
             {invitationsLoading ? (
               Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-2xl mb-2" />)
+            ) : invitesQ.isError ? (
+              <LoadFailed what="the invitations" error={invitesQ.error} onRetry={() => invitesQ.refetch()} />
             ) : invitations.length === 0 ? (
               <div className="py-16 text-center text-sm text-[var(--haip-fg-subtle)]">
                 <Mail size={32} className="mx-auto mb-3 text-[var(--haip-fg-subtle)]/70" />
@@ -700,8 +715,8 @@ function MemberRow({ member, focused, onRoleChanged, onToggleActive, onToggleIvr
           !hasPhone
             ? "Add a phone number in this member's profile to enable call routing"
             : member.ivr_call_routing_enabled
-              ? "Rings on inbound calls (round robin / parallel) — click to remove"
-              : "Not in the call-routing pool — click to add"
+              ? "Rings on inbound calls (round robin / parallel). Click to remove"
+              : "Not in the call-routing pool. Click to add"
         }
         className={cn(
           "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors flex-shrink-0",
@@ -712,8 +727,8 @@ function MemberRow({ member, focused, onRoleChanged, onToggleActive, onToggleIvr
               : "text-[var(--haip-fg-subtle)] bg-[var(--haip-card)] border-[var(--haip-border)] hover:border-[var(--haip-border-strong)]"
         )}
       >
-        <PhoneCall size={12} />
-        IVR calls
+        <PhoneCall size={12} aria-hidden />
+        IVR
       </button>
 
       <RoleDropdown currentRole={member.role} userId={member.id} onChanged={onRoleChanged} />

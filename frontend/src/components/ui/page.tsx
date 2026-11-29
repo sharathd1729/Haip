@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { errorMessage, httpStatus } from "@/lib/bookings";
 import { PageIconTile, type RouteIcon } from "@/components/layout/PageIcon";
 
 /** Title row for a dashboard page: an icon tile (main pages only), a display-face heading and one line of context on the
@@ -39,6 +40,36 @@ export function EmptyState({
     </div>
   );
 }
+
+/** Why something could not load, in plain words, by what the server answered: 403 = no access, 401 = signed out, no
+ *  answer = the connection, anything else = the server's error code. Never "nothing here" for a failure. */
+export function loadFailureText(what: string, error: unknown): { title: string; hint: string; retry: boolean } {
+  const status = httpStatus(error);
+  if (status === 403) return { title: `You don't have access to ${what}`, hint: "Ask an owner or manager to give your role this permission.", retry: false };
+  if (status === 401) return { title: "You've been signed out", hint: "Sign in again to see this.", retry: false };
+  if (status === undefined) return { title: `Couldn't load ${what}`, hint: "HAIP didn't answer. Check your connection and try again.", retry: true };
+  return { title: `Couldn't load ${what}`, hint: `The server answered with an error (${status}). Try again in a moment.`, retry: true };
+}
+
+/** What to show instead of a list or panel that failed to load (an empty state would say "nothing here", which is a lie). */
+export function LoadFailed({ what, error, onRetry, className }: { what: string; error: unknown; onRetry?: () => void; className?: string }) {
+  const t = loadFailureText(what, error);
+  return (
+    <div role="alert" className={cn("flex flex-col items-center justify-center gap-1.5 px-6 py-10 text-center", className)}>
+      <p className="font-[family-name:var(--font-display)] text-[17px] font-semibold text-[var(--haip-status-danger-fg)]">{t.title}</p>
+      <p className="max-w-sm text-[13.5px] leading-relaxed text-[var(--haip-fg-subtle)]">{t.hint}</p>
+      {t.retry && onRetry && (
+        <button type="button" onClick={onRetry}
+          className="mt-3 min-h-11 cursor-pointer rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-4 text-[14px] font-semibold text-[var(--haip-fg)] active:scale-[0.97]">
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The text for a toast when a save, delete or switch fails: the server's own words when it gave some, else `fallback`. */
+export const failedText = (error: unknown, fallback: string) => errorMessage(error, fallback);
 
 // Written out in full (not built from a variable) so Tailwind can see every class.
 const TONES = {

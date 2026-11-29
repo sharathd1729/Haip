@@ -4,6 +4,42 @@ Newest first. One entry per decision that changes how the UI is built. Rule from
 
 ## 2026-11-29
 
+**Sign in and Create a workspace rebuilt from the canvas boards (owner: "Go ahead and build").** Shared frame `components/auth/AuthShell.tsx` (forest panel from 1024px, form on the right; phones get no panel and the main button at the bottom).
+- Removed because they were not true: the "Rahul K." testimonial and its stars, "supercharged by AI", "AI answers every missed call, 24/7", "14-day free trial, no credit card required", "AI call answering live in under 10 minutes", and the "Trusted by" row naming clients plus an invented one. The trial line comes back only when the owner confirms the terms.
+- Sign in says what went wrong: wrong password under the password with a reset link, an unreadable email under the email, no answer = a connection message (never "wrong password"), 429 = wait a minute. The two-step code is six boxes over one input (paste and the keyboard's code suggestion fill it); 400 = wrong code, 401 = the 5-minute sign-in ran out.
+- Sign up is two steps (you, then your business). Business types are icon tiles (no emoji). The address reads genhaip.com/w/... Only Terms is required; product news and usage data are optional switches. Errors go back to the step and field they belong to.
+- Yaad's sign-in uses the same form with its own words.
+
+**On a computer the Call / WhatsApp choice is a popover beside the button (owner OK, 29 Nov).** Same two choices, same reveal, same "Remember my choice". With a mouse at 768px and up it opens under the button that was pressed (`useContactChoice` anchors it to the clicked control, or the last pressed one when a caller passes nothing); on a phone, or when that button has gone (it was inside a menu that closed), it is the bottom sheet as before.
+
+**Phone tops are one row on the Marketing, Automations, Settings and AI pages (audit step 3).** Same rule as the lists: the phone header names the page, so the page's own title and subtitle go, and what is left must fit one row at 320px.
+- Automations: the area tabs (`AutomationsNav`) are hidden on phones (the menu sheet lists the same pages); the KPI strip is desktop only; "New automation" sits alone on the row.
+- Instagram automations: tabs + More (Welcome message, Pause all) + New on one row. Posts board: search + one filter button with an active-count badge; view, filter and "Fetch latest posts" live in a "Show N posts" sheet.
+- Marketing: the range tabs become one "Date range" select; Update is an icon button.
+- Knowledge: short tab names on phones ("Knowledge", "Business data") and one "+" that opens a sheet (Write an entry, A document, Your website). The desktop header wraps instead of squeezing the title at 800px.
+- Team: Members / Invites tabs and Invite on one row; Lead assignment is desktop only.
+- Templates and Integrations: the status / category pills become one select on the header row. Sync from Meta, Import CSV and Export are icon buttons on phones (names kept for screen readers). Category names are written properly ("PMS", "AI", not "Pms").
+- Desktop layouts are unchanged.
+
+**Public site links go somewhere; the IVR webhook secret is owner/manager only (audit step 5).**
+- The footer's "Ask AI about HAIP" links (ChatGPT, Claude, Perplexity, Google AI Mode) all pointed at `#hero`; they now open each assistant with a question about HAIP. The header's "Resources" link pointed at `#hero` and there is no resources page, so it is gone (Integrations is already in the header). The older marketing nav's dropdowns opened on hover only; a tap opens them too.
+- Security: `GET /integrations/{ivr}/webhook-info` answered any signed-in user, and for Mcube and Vobiz the URL contains the webhook secret (those providers sign nothing, so the secret is the only protection). It now requires owner or manager, like every other integration setting; other roles see why the address is hidden. Test added.
+
+**Stage names, client names and business words come from the client, not the code (audit step 2).**
+- Lead autopilot: the settings endpoint now returns `stages` (won, lost, rnr, qualified), the labels of the stages the rules really move leads to, from the same `StageMap` the rules use. The page names no stage itself; a pipeline without such a stage says that rule never moves.
+- Workflows report: the won column uses the client's won stage (`useWonLabel`); Automations: "Inquiry lost" and "Move to follow-up" describe what they do without naming a stage.
+- No client name in shared screens: the Instagram caption-code example was "JADE1", now "OFFER1". Villa/caravan placeholders became neutral ("See the details", "www.yourbusiness.in", "name@yourbusiness.com").
+- Segment words (`useSegment`) instead of fixed ones: stays in the Instagram overview, "Our {units}" in Suggest more, calendar-activity "{Unit} not chosen yet", knowledge "{Unit} records", the packages page subtitle. Driving hours on the AI learning page show only for businesses that drive routes.
+
+**A failure never looks like "nothing here" (audit of Marketing, Automations, Settings and AI, step 1).** Many screens caught a failed load and showed their empty state: "No automations yet", "No team members yet", "No saved replies yet", "No access tokens yet", "No calendar links yet", "Nothing connected yet", "not set up yet". Some of those then offered an action that would make things worse (Seed defaults would add duplicate replies; a reconnect over a working integration). Changes:
+- New kit pieces in `components/ui/page.tsx`: `LoadFailed` and `loadFailureText` (403 no access, 401 signed out, no answer = connection, else the server's code + Try again) and `failedText` for save/delete toasts.
+- Real error states on Automations (rules, runs, templates), Instagram automations (stats line, post rows say "Couldn't check"), Hours and welcome (away rule), Team (members, invites), Saved replies, Developers (API keys), AI connectors (tokens, connected apps, connection address), Calendar sync, IVR routing, Personal WhatsApp (team status). Integrations warns that cards may show a connected tool as not connected when the status check fails.
+- Forms that save every field are not shown until their real values load: the workspace form (Save would blank the name) and the AI keyword list and sending limits (Save would wipe the keywords and write made-up limits).
+- The AI emergency stop says on the card and in a toast when a stop did not go through, and when its state could not be checked (stopping stays possible).
+- Every silent save, delete and switch in these areas now says when it failed. Revoking an AI-connector token, disconnecting an app and deleting a saved reply ask first.
+- Removed made-up content from the workspace tab: a fixed business-hours list (no editor or API behind it) and a hard-coded "Growth" plan with invented limits. Personal WhatsApp said managers see "status, not the number" while showing a number; the server masks it, so the text now says they see the last digits.
+- Two AI cards said "Only the owner can change" for every error; that now shows only on a real 403. Ask HAIP tells a server error from no connection.
+
 **New booking: five folding steps, several payments, and three ways to tell the guest.** Owner saw the boards (canvas, "New booking") and said to build. Defaults taken where no answer came: five steps as drawn, HAIP WhatsApp as the default way to tell the guest.
 - Seven cards became five steps (Guest, Trip, Vehicle, Price, Payment): add-ons sit inside Price and the confirmation moved to the review. Only one step is open; finished steps fold to one line with what they hold (or the first thing they still need). Opening from a lead, guest or quote opens the first step that needs something, else Payment. A step ticks only when nothing is missing AND it holds something (Price cannot be "done" before there is a price).
 - Payment records several payments, each with amount, method, day and reference (cash shows who received it). The server already took these (`earlier_payments`, phase 2); the form had no way to enter them. A bar and three numbers (received, advance left, balance) come from the server's preview, which now returns `advance_left` and `balance_left`. A Razorpay link is a switch for what is left of the advance and turns itself off once the advance is covered.

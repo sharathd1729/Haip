@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Loader2, Plus, X } from "@/lib/icons";
+import { useSegment } from "@/lib/segments";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Drawer } from "@/components/ui/kit";
@@ -178,6 +179,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
   const [once, setOnce] = useState(ac0.once_per_person ?? true);
   const [form, setForm] = useState<IgForm>(ac0.form?.questions?.length ? ac0.form : DEFAULT_FORM);
   const [sequence, setSequence] = useState<IgSequenceStep[]>(ac0.sequence ?? []);
+  const seg = useSegment();
   const [suggest, setSuggest] = useState<IgSuggestMore>({ ...DEFAULT_SUGGEST, ...(ac0.suggest_more ?? {}) });
   const [sendDm, setSendDm] = useState(ac0.send_dm ?? true);
   const [openerAlways, setOpenerAlways] = useState(!!ac0.opener_always);
@@ -256,7 +258,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
     if (!dm && !acks.some(a => a.trim())) return setError("Add at least one public reply: with no DM it is the whole answer.");
     if (dm && sharePost.enabled && sharePost.media_id === "") return setError("Pick the post to share.");
     if (isComment && trigger === "ig_comment_received" && scope === "post" && !media.id) return setError("Pick the post or reel.");
-    if (trigger === "ig_comment_received" && scope === "caption_code" && !/^#?[A-Za-z0-9_]{3,30}$/.test(captionCode.trim())) return setError("The caption code needs 3 to 30 letters or numbers, e.g. JADE1.");
+    if (trigger === "ig_comment_received" && scope === "caption_code" && !/^#?[A-Za-z0-9_]{3,30}$/.test(captionCode.trim())) return setError("The caption code needs 3 to 30 letters or numbers, e.g. OFFER1.");
     if (isGlobal && surfaces.length === 0) return setError("Pick at least one place this automation works.");
     if (quickReplies.some(q => !q.title.trim() || !q.reply.trim())) return setError("Every quick reply needs a button text and a reply.");
     if (cards.some(c => !c.title.trim())) return setError("Every card needs a headline.");
@@ -314,8 +316,8 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
                 <Chips value={scope} onChange={setScope} options={[["post", "One post or reel"], ["any", "Any post"], ["next_post", "My next post"], ["caption_code", "Caption code"]]} />
                 {scope === "caption_code" && (
                   <div className="grid gap-1">
-                    <input className={field} value={captionCode} maxLength={31} onChange={e => setCaptionCode(e.target.value)} placeholder="e.g. JADE1" aria-label="Caption code" />
-                    <p className="text-[13px] text-[var(--haip-fg-subtle)]">Put #{(captionCode.trim().replace(/^#/, "") || "JADE1").toUpperCase()} in a caption and this runs on that post, old or new.</p>
+                    <input className={field} value={captionCode} maxLength={31} onChange={e => setCaptionCode(e.target.value)} placeholder="e.g. OFFER1" aria-label="Caption code" />
+                    <p className="text-[13px] text-[var(--haip-fg-subtle)]">Put #{(captionCode.trim().replace(/^#/, "") || "OFFER1").toUpperCase()} in a caption and this runs on that post, old or new.</p>
                   </div>
                 )}
                 {scope === "post" && <MediaPicker value={media.id} onPick={m => setMedia({ id: m.id, thumb: m.thumbnail ?? "", caption: m.caption })} />}
@@ -439,7 +441,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
             )}
             {dm && suggest.enabled && (
               <Panel title="Suggest more" hint="“I'm interested” on a card notes their pick and hands the chat to your team. Cards never show prices.">
-                <Chips value={suggest.source} onChange={v => setSuggest({ ...suggest, source: v })} options={[["stays", "Our stays"], ["packages", "Our packages"]]} />
+                <Chips value={suggest.source} onChange={v => setSuggest({ ...suggest, source: v })} options={[["stays", `Our ${seg.unit.many}`], ["packages", "Our packages"]]} />
                 <div className="grid gap-2 sm:grid-cols-[1fr_160px]">
                   <input className={field} value={suggest.prompt} maxLength={300} onChange={e => setSuggest({ ...suggest, prompt: e.target.value })} aria-label="Offer message" />
                   <input className={field} value={suggest.button_title} maxLength={20} onChange={e => setSuggest({ ...suggest, button_title: e.target.value })} aria-label="Offer button text" />

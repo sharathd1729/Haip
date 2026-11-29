@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { AlertCircle } from "@/lib/icons";
+import { useSegment } from "@/lib/segments";
 import api from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, EmptyState, PageHeader, Tabs } from "@/components/ui/kit";
@@ -20,6 +21,7 @@ import type { Catalog } from "@/app/dashboard/quotes/types";
 type Tab = "packages" | "routes" | "messages" | "defaults";
 
 export default function QuoteSettingsPage() {
+  const seg = useSegment();
   const { data: session } = useSession();
   const role = (session?.user as { role?: string } | undefined)?.role;
   const allowed = role === "owner" || role === "manager";
@@ -40,7 +42,7 @@ export default function QuoteSettingsPage() {
   }
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:px-6 sm:py-6">
-      <PageHeader title="Packages and routes" subtitle="What the rate calculator prices from. Both caravans cost the same; quotes already saved keep their prices."
+      <PageHeader title="Packages and routes" subtitle={`What the rate calculator prices from. Every ${seg.unit.one} costs the same; quotes already saved keep their prices.`}
         actions={<Link href="/dashboard/quotes" className={BTN_GHOST}>Open the rate calculator</Link>} />
       <Tabs label="Quote settings" value={tab} onChange={v => setTab(v as Tab)}
         items={[{ value: "packages", label: "Packages" }, { value: "routes", label: "Routes" }, { value: "messages", label: "WhatsApp messages" },

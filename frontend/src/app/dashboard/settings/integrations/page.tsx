@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { httpStatus } from "@/lib/bookings";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { openOAuth } from "@/components/marketing/studio/types";
@@ -339,7 +340,7 @@ function ConnectModal({
     if (isInstagram)  return "Save your App Secret, then use \"Connect via Instagram Login\" to finish connecting";
     if (isRentalWise) return "Paste your RentalWise API token (provided by your Engagement Manager)";
     if (isBasicAuth)  return `Enter your ${providerName} username and password`;
-    if (isVobiz)      return "Enter your Vobiz account credentials — this is your client's own Vobiz account, not a shared HAIP one";
+    if (isVobiz)      return "Enter your Vobiz account credentials. This is your client's own Vobiz account, not a shared HAIP one";
     if (isHostaway)   return "Enter your Hostaway Account ID and API Secret";
     return `Enter your API key from the ${providerName} dashboard`;
   })();
@@ -426,11 +427,11 @@ function ConnectModal({
               </div>
               <div>
                 <label className="text-xs font-semibold text-[var(--haip-fg-2)] block mb-1.5">
-                  Access Token <span className="text-[var(--haip-fg-subtle)] font-normal">(not needed — use Instagram Login instead)</span>
+                  Access Token <span className="text-[var(--haip-fg-subtle)] font-normal">(not needed. Use Instagram Login instead)</span>
                 </label>
                 <div className="relative">
                   <Key size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--haip-fg-subtle)]" />
-                  <input type="password" value={fields.access_token ?? ""} onChange={e => set("access_token", e.target.value)} placeholder="Leave blank — use Connect via Instagram Login after saving" className={inputCls} />
+                  <input type="password" value={fields.access_token ?? ""} onChange={e => set("access_token", e.target.value)} placeholder="Leave blank. Use Connect via Instagram Login after saving" className={inputCls} />
                 </div>
               </div>
             </>
@@ -549,7 +550,7 @@ function ConnectModal({
                   <input type="text" value={fields.did_number ?? ""} onChange={e => set("did_number", e.target.value)} placeholder="+9122XXXXXXXX" className={inputCls} />
                 </div>
                 <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mt-1">
-                  Optional for inbound — required for agents to click-to-call guests. From the Vobiz Console → Numbers.
+                  Optional for inbound. Required for agents to click-to-call guests. From the Vobiz Console → Numbers.
                 </p>
               </div>
               <div>
@@ -568,7 +569,7 @@ function ConnectModal({
                   />
                 </div>
                 <p className="text-[11px] text-[var(--haip-fg-subtle)] mt-1">
-                  Generate any random string — it becomes part of the Answer URL you'll copy after connecting.
+                  Generate any random string. It becomes part of the Answer URL you'll copy after connecting.
                 </p>
               </div>
             </>
@@ -626,7 +627,7 @@ function ConnectModal({
                   </div>
                   <p className="text-[11px] text-[var(--haip-fg-subtle)] mt-1">
                     {provider === "mcube"
-                      ? "Generate any random string — it becomes part of the webhook URL you'll copy after connecting."
+                      ? "Generate any random string. It becomes part of the webhook URL you'll copy after connecting."
                       : `Generate any random string, then paste the same value into your ${providerName} dashboard → Webhooks → Secret.`}
                   </p>
                 </div>
@@ -636,7 +637,7 @@ function ConnectModal({
 
           <p className="text-[11px] text-[var(--haip-fg-subtle)] flex items-center gap-1">
             <Shield size={10} />
-            Encrypted with AES-256 before storage — never visible after saving.
+            Encrypted with AES-256 before storage. Never visible after saving.
           </p>
 
           {notes && (
@@ -699,9 +700,10 @@ function Toast({ message, type, onClose }: { message: string; type: "success" | 
 function WebhookUrlCopy({ provider }: { provider: string }) {
   const [copied, setCopied] = useState(false);
 
-  const { data, isLoading } = useQuery<{ webhook_url: string | null; instructions?: string[] }>({
+  const { data, isLoading, error } = useQuery<{ webhook_url: string | null; instructions?: string[] }>({
     queryKey: ["ivr-webhook-info", provider],
     queryFn: () => api.get(`/integrations/${provider}/webhook-info`).then(r => r.data),
+    retry: (n, e) => httpStatus(e) !== 403 && n < 1,
   });
 
   const url = data?.webhook_url ?? null;
@@ -718,6 +720,10 @@ function WebhookUrlCopy({ provider }: { provider: string }) {
       <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mb-1.5 font-semibold uppercase tracking-wide">Webhook URL</p>
       {isLoading ? (
         <p className="text-[11.5px] text-[var(--haip-fg-subtle)]">Loading…</p>
+      ) : error ? (
+        <p className="text-[11.5px] text-[var(--haip-fg-subtle)]">
+          {httpStatus(error) === 403 ? "Only owners and managers can see this address: it contains your webhook secret." : "Couldn't load the webhook address. Try again in a moment."}
+        </p>
       ) : url ? (
         <>
           <div className="flex items-center gap-2 bg-[var(--haip-surface)] rounded-lg px-2.5 py-1.5">
@@ -755,10 +761,10 @@ function VobizDidNumberEditor() {
 
   const save = useMutation({
     mutationFn: (did_number: string) => api.patch("/integrations/vobiz/did-number", { did_number }),
-    onSuccess: () => { setSavedMsg("Saved — outbound calling is ready."); setValue(""); },
+    onSuccess: () => { setSavedMsg("Saved: outbound calling is ready."); setValue(""); },
     onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setSavedMsg(typeof msg === "string" ? msg : "Could not save — please try again.");
+      setSavedMsg(typeof msg === "string" ? msg : "Could not save. Please try again.");
     },
   });
 
@@ -791,6 +797,9 @@ function VobizDidNumberEditor() {
     </div>
   );
 }
+
+const CATEGORY_LABEL: Record<string, string> = { pms: "PMS", ai: "AI" };
+const categoryLabel = (cat: string) => CATEGORY_LABEL[cat] ?? cat.charAt(0).toUpperCase() + cat.slice(1);
 
 function IntegrationCard({
   item,
@@ -841,7 +850,7 @@ function IntegrationCard({
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <StatusBadge status={status} />
-            <span className="text-[11.5px] text-[var(--haip-fg-subtle)] capitalize">{item.category}</span>
+            <span className="text-[11.5px] text-[var(--haip-fg-subtle)]">{categoryLabel(item.category)}</span>
             <TokenExpiryBadge expiry={integration?.config?.token_expires_at ?? integration?.config?.token_expiry} />
           </div>
         </div>
@@ -959,7 +968,7 @@ function IntegrationCard({
             <button
               onClick={() => onConnect(item.provider)}
               disabled={isConnecting}
-              title="Update credentials without disconnecting — e.g. a rotated token or the wrong number pasted the first time"
+              title="Update credentials without disconnecting. E.g. a rotated token or the wrong number pasted the first time"
               className="flex items-center justify-center gap-1.5 px-3 py-2 border border-[var(--haip-border)] rounded-xl text-xs font-medium text-[var(--haip-fg-muted)] hover:bg-[var(--haip-surface)] transition-colors disabled:opacity-50"
             >
               {isConnecting ? <Loader2 size={12} className="animate-spin" /> : <Pencil size={12} />}
@@ -1057,7 +1066,7 @@ export default function IntegrationsPage() {
   const STATIC_CATALOG: CatalogItem[] = [
     { provider: "whatsapp_meta", name: "WhatsApp",      description: "Connect WhatsApp Business via Meta Cloud API to send & receive messages.", category: "messaging",  auth_type: "whatsapp_meta", logo: "whatsapp", popular: true },
     { provider: "instagram",     name: "Instagram DM",  description: "Receive and reply to Instagram Direct Messages from your hospitality page.", category: "messaging",  auth_type: "instagram",     logo: "instagram", popular: true },
-    { provider: "haip_ivr",       name: "HAIP IVR",      description: "Route inbound calls across your team — round robin, parallel ring, or fixed order — with a greeting before the call connects.", category: "telephony", auth_type: "ivr_settings", logo: "ivr", popular: true },
+    { provider: "haip_ivr",       name: "HAIP IVR",      description: "Route inbound calls across your team. Round robin, parallel ring, or fixed order. With a greeting before the call connects.", category: "telephony", auth_type: "ivr_settings", logo: "ivr", popular: true },
     { provider: "callerdesk",    name: "CallerDesk",    description: "Inbound & outbound IVR calls with auto-transcription and QA scoring.", category: "telephony",   auth_type: "api_key",       logo: "phone",  popular: true },
     { provider: "acefone",       name: "Acefone",       description: "Cloud telephony for inbound call handling, call routing, and recordings.", category: "telephony",   auth_type: "api_key",       logo: "phone",  popular: false },
     { provider: "exotel",        name: "Exotel",        description: "Indian cloud telephony platform for voice calls and SMS automation.", category: "telephony",   auth_type: "api_key",       logo: "phone",  popular: false },
@@ -1078,12 +1087,13 @@ export default function IntegrationsPage() {
 
   // Fetch connected integrations — auth-required; only affects connection badges,
   // never blocks the catalog from rendering
-  const { data: integrations = [] } = useQuery<Integration[]>({
+  const integrationsQ = useQuery<Integration[]>({
     queryKey: ["integrations"],
     queryFn: () => api.get("/integrations").then(r => r.data),
     staleTime: 30_000,
-    retry: false,   // don't retry on 401 — just show cards as disconnected
+    retry: false,
   });
+  const integrations = integrationsQ.data ?? [];
 
   // Backend returns `kind` (e.g. "whatsapp"), catalog uses `provider` (e.g. "whatsapp_meta").
   // Build a map keyed by both kind and provider so catalog lookups always hit.
@@ -1110,7 +1120,7 @@ export default function IntegrationsPage() {
       const providerName = catalog.find(c => c.provider === provider)?.name ?? integrationMap[provider]?.config?.provider_name ?? provider;
       const warning = (res as any)?.data?.warning;
       if (warning) {
-        showToast(`${providerName} saved — ${warning}`, "warning");
+        showToast(`${providerName} saved: ${warning}`, "warning");
       } else {
         showToast(`${providerName} connected successfully!`, "success");
       }
@@ -1141,12 +1151,12 @@ export default function IntegrationsPage() {
       if (data.status === "active" || data.status === "connected") {
         showToast(data.message || "Connection verified!", "success");
       } else {
-        showToast(data.message || "Verification failed — check your credentials.", "error");
+        showToast(data.message || "Verification failed. Check your credentials.", "error");
       }
     },
     onError: (err: any) => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
-      const msg = err?.response?.data?.detail || "Verification failed — check your credentials.";
+      const msg = err?.response?.data?.detail || "Verification failed. Check your credentials.";
       showToast(msg, "error");
     },
     onSettled: () => setVerifyingProvider(null),
@@ -1193,34 +1203,51 @@ export default function IntegrationsPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-6 py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div>
+      <div className="px-4 py-3 md:px-6 md:py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="max-md:hidden">
             <h1 className="haip-page-title">Integrations</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
-              Connect your tools directly — each client uses their own API credentials.
+              Connect your tools directly. Each client uses their own API credentials.
             </p>
           </div>
+          {/* Phone: the category pills become one select, on the same row as the count. */}
+          <select aria-label="Category" value={activeCategory} onChange={(e) => setActiveCategory(e.target.value)}
+            className="min-h-11 min-w-0 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-4 text-base font-semibold text-[var(--haip-fg)] md:hidden">
+            {categories.map(cat => (
+              <option key={cat} value={cat}>
+                {cat === "all" ? "All integrations" : `${categoryLabel(cat)} (${catalog.filter(c => c.category === cat).length})`}
+              </option>
+            ))}
+          </select>
           {connectedCount > 0 && (
-            <div className="flex items-center gap-2 bg-[var(--haip-status-success-bg)] border border-[var(--haip-status-success-border)] rounded-xl px-3 py-1.5">
+            <div className="flex shrink-0 items-center gap-2 bg-[var(--haip-status-success-bg)] border border-[var(--haip-status-success-border)] rounded-xl px-3 py-1.5">
               <CheckCircle2 size={14} className="text-[var(--haip-status-success-fg)]" />
               <span className="text-xs font-semibold text-[var(--haip-status-success-fg)]">{connectedCount} active</span>
             </div>
           )}
         </div>
 
+        {/* If the status check fails every card reads "not connected": say so, so nobody reconnects a working tool. */}
+        {integrationsQ.isError && (
+          <p role="alert" className="mt-3 rounded-xl border border-[var(--haip-status-warning-border)] bg-[var(--haip-status-warning-bg)] px-3 py-2 text-[13px] text-[var(--haip-status-warning-fg)]">
+            Couldn&apos;t check which tools are connected, so the cards below may show a connected tool as not connected. Don&apos;t reconnect anything yet.{" "}
+            <button type="button" onClick={() => integrationsQ.refetch()} className="font-semibold underline">Check again</button>
+          </p>
+        )}
+
         {/* Category tabs */}
-        <div className="flex items-center gap-1 mt-4 flex-wrap">
+        <div className="flex items-center gap-1 mt-4 flex-wrap max-md:hidden">
           {categories.map(cat => (
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
               className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors",
+                "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors",
                 activeCategory === cat ? "bg-[var(--haip-tab-active-bg)] text-[var(--haip-tab-active-fg)]" : "text-[var(--haip-fg-subtle)] hover:bg-[var(--haip-status-neutral-bg)] hover:text-[var(--haip-fg-2)]"
               )}
             >
-              {cat === "all" ? "All integrations" : cat}
+              {cat === "all" ? "All integrations" : categoryLabel(cat)}
               {cat !== "all" && (
                 <span className="ml-1.5 text-[11.5px] opacity-70">({catalog.filter(c => c.category === cat).length})</span>
               )}
@@ -1321,8 +1348,8 @@ export default function IntegrationsPage() {
             <p className="text-xs text-[var(--haip-fg-subtle)] leading-relaxed">
               All credentials are encrypted at rest using AES-256 (Fernet) before being stored in the database.
               Tokens are never exposed to the frontend or API responses.
-              Each organisation has fully isolated credentials — no cross-tenant data access.
-              Each client brings their own Meta Cloud API / Graph API credentials — HAIP never holds shared tokens.
+              Each organisation has fully isolated credentials. No cross-tenant data access.
+              Each client brings their own Meta Cloud API / Graph API credentials. HAIP never holds shared tokens.
             </p>
           </div>
         </div>

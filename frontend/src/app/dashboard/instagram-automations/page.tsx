@@ -4,10 +4,11 @@
 import { useState } from "react";
 import { AutomationsNav } from "@/components/automations/AutomationsNav";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Pencil, Trash2, MessageSquare } from "@/lib/icons";
+import { MoreHorizontal, Plus, Pencil, Trash2, MessageSquare } from "@/lib/icons";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Card, EmptyState, PageHeader, StatusPill, Tabs } from "@/components/ui/kit";
+import { BottomSheet, Card, EmptyState, PageHeader, StatusPill, Tabs, failedText } from "@/components/ui/kit";
+import { useToast } from "@/components/ui/toast";
 import { PeriodBar } from "@/components/dashboard/PeriodBar";
 import { AutomationsOverview } from "@/components/instagram/AutomationsOverview";
 import { WelcomeSettings } from "@/components/instagram/WelcomeSettings";
@@ -26,15 +27,18 @@ function scopeLabel(r: IgRule): string {
   return s === "post" ? "One post" : "Any post";
 }
 
-function RuleCard({ rule, stats, onEdit }: { rule: IgRule; stats?: IgRuleStats; onEdit: () => void }) {
+function RuleCard({ rule, stats, statsFailed, onEdit }: { rule: IgRule; stats?: IgRuleStats; statsFailed?: boolean; onEdit: () => void }) {
   const qc = useQueryClient();
+  const { toast } = useToast();
   const toggle = useMutation({
     mutationFn: () => api.patch(`/automations/${rule.id}`, { is_active: !rule.is_active }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["automations"] }),
+    onError: e => toast({ variant: "error", title: rule.is_active ? "Not paused" : "Not turned on", description: failedText(e, "Try again in a moment.") }),
   });
   const remove = useMutation({
     mutationFn: () => api.delete(`/automations/${rule.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["automations"] }),
+    onError: e => toast({ variant: "error", title: "Not deleted", description: failedText(e, "Try again in a moment.") }),
   });
   const tc = rule.trigger_config;
   const words = rule.trigger === "ig_dm_default" ? ["Anything else"] : tc.mention_only ? ["Tags someone"] : tc.reply_all ? ["Every comment"] : (tc.keywords ?? []);
@@ -61,7 +65,7 @@ function RuleCard({ rule, stats, onEdit }: { rule: IgRule; stats?: IgRuleStats; 
           </div>
         )}
         <p className="mt-2 text-[13px] tabular-nums text-[var(--haip-fg-muted)]">
-          {stats ? `${stats.people} reached · ${stats.dm_sent} DMs · ${stats.clicked} clicks · ${stats.leads} leads` : "No activity in this period"}
+          {stats ? `${stats.people} reached · ${stats.dm_sent} DMs · ${stats.clicked} clicks · ${stats.leads} leads` : statsFailed ? "Couldn't load the numbers for this period" : "No activity in this period"}
           {stats && stats.dm_failed > 0 && <span className="text-[var(--haip-status-danger-fg)]"> · {stats.dm_failed} failed</span>}
           {stats && (stats.form_started ?? 0) > 0 && <span> · {stats.form_completed ?? 0} of {stats.form_started} finished the questions</span>}
           {stats && (stats.sequence_sent ?? 0) > 0 && <span> · {stats.sequence_sent} follow-ups sent</span>}
@@ -91,6 +95,7 @@ export default function InstagramAutomationsPage() {
   const [tab, setTab] = useState("automations");
   const [open, setOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const rules = useQuery<IgRule[]>({ queryKey: ["automations"], queryFn: () => api.get("/automations").then(r => r.data) });
   const stats = useQuery<{ automations: IgRuleStats[] }>({
@@ -108,7 +113,7 @@ export default function InstagramAutomationsPage() {
   return (
     <div className="mx-auto grid max-w-5xl gap-5 px-3 py-4 sm:px-6">
       <AutomationsNav />
-      <PageHeader title="Instagram automations" subtitle="Auto-reply to comments, stories and DMs."
+      <PageHeader className="max-md:hidden" title="Instagram automations" subtitle="Auto-reply to comments, stories and DMs."
         actions={
           <button type="button" onClick={openNew}
             className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-[14.5px] font-semibold text-primary-foreground transition-transform active:scale-[0.97]">
@@ -117,17 +122,35 @@ export default function InstagramAutomationsPage() {
         } />
 
       <PauseAll banner />
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs label="Instagram automations" value={tab} onChange={setTab}
+      {/* ONE row on a phone (owner, 28 Nov 2026): the two tabs, More (welcome + pause, in a sheet) and New. */}
+      <div className="flex items-center gap-2 md:flex-wrap">
+        <Tabs label="Instagram automations" value={tab} onChange={setTab} className="max-md:min-w-0 max-md:flex-1 max-md:[&>button]:flex-1 max-md:[&>button]:justify-center"
           items={[{ value: "automations", label: "Automations" }, { value: "posts", label: "Posts" }]} />
-        <div className="ml-auto flex flex-wrap gap-2">
+        <div className="ml-auto hidden flex-wrap gap-2 md:flex">
           <button type="button" onClick={() => setWelcomeOpen(true)}
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--haip-border)] px-4 text-[14px] font-medium">
             <MessageSquare size={16} /> Welcome and menu
           </button>
           <PauseAll />
         </div>
+        <button type="button" onClick={() => setMoreOpen(true)} aria-label="Welcome message and pause all"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] text-[var(--haip-fg-2)] active:scale-[0.97] md:hidden">
+          <MoreHorizontal size={18} aria-hidden />
+        </button>
+        <button type="button" onClick={openNew} aria-label="New automation"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground active:scale-[0.97] md:hidden">
+          <Plus size={20} aria-hidden />
+        </button>
       </div>
+      <BottomSheet open={moreOpen} onOpenChange={setMoreOpen} title="Instagram automations">
+        <div className="grid gap-3">
+          <button type="button" onClick={() => { setMoreOpen(false); setWelcomeOpen(true); }}
+            className="inline-flex min-h-12 w-full items-center gap-2 rounded-xl border border-[var(--haip-border)] px-4 text-[15px] font-semibold">
+            <MessageSquare size={17} aria-hidden /> Welcome and menu
+          </button>
+          <PauseAll />
+        </div>
+      </BottomSheet>
       {tab === "posts" ? <PostsBoard rules={ig} onSetUp={openForPost} onEdit={openEdit} onCopy={openCopy} /> : <>
       <PeriodBar value={period} onChange={setPeriod} />
       <AutomationsOverview period={period} onAdd={openForPost} />
@@ -146,7 +169,7 @@ export default function InstagramAutomationsPage() {
           action={<button type="button" onClick={openNew} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-[14px] font-semibold text-primary-foreground"><Plus size={15} /> Create the first one</button>} /></Card>
       ) : (
         <div className="grid gap-3">
-          {ig.map(r => <RuleCard key={r.id} rule={r} stats={byRule.get(r.id)} onEdit={() => openEdit(r)} />)}
+          {ig.map(r => <RuleCard key={r.id} rule={r} stats={byRule.get(r.id)} statsFailed={stats.isError} onEdit={() => openEdit(r)} />)}
         </div>
       )}
       </>}

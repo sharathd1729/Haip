@@ -249,24 +249,25 @@ export default function SubscribersPage() {
   return (
     <div className="h-full flex flex-col">
       {/* Header */}
-      <div className="px-4 sm:px-6 py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
+      <div className="px-4 sm:px-6 py-3 md:py-5 bg-white border-b border-[var(--haip-border)] flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 max-md:flex-nowrap">
+          <div className="max-md:hidden">
             <h1 className="haip-page-title">WhatsApp contacts</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">Everyone you can send WhatsApp campaigns to. Tick contacts to tag them, put them on a list or start a drip.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Phone: one row, Import and Export as icon buttons (names stay for screen readers). */}
+          <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:flex-nowrap">
             <button
-              onClick={() => setShowImport(true)}
-              className="flex items-center gap-1.5 text-xs border border-[var(--haip-border)] text-[var(--haip-fg-muted)] px-3 py-2 rounded-xl hover:bg-[var(--haip-surface)] transition-colors font-medium"
+              onClick={() => setShowImport(true)} title="Import CSV"
+              className="flex items-center gap-1.5 text-xs border border-[var(--haip-border)] text-[var(--haip-fg-muted)] px-3 py-2 rounded-xl hover:bg-[var(--haip-surface)] transition-colors font-medium max-md:size-11 max-md:justify-center max-md:px-0"
             >
-              <Upload size={13} /> Import CSV
+              <Upload size={13} aria-hidden /><span className="max-md:sr-only">Import CSV</span>
             </button>
-            <button onClick={handleExport} className="flex items-center gap-1.5 text-xs border border-[var(--haip-border)] text-[var(--haip-fg-muted)] px-3 py-2 rounded-xl hover:bg-[var(--haip-surface)] transition-colors font-medium">
-              <Download size={13} /> Export
+            <button onClick={handleExport} title="Export" className="flex items-center gap-1.5 text-xs border border-[var(--haip-border)] text-[var(--haip-fg-muted)] px-3 py-2 rounded-xl hover:bg-[var(--haip-surface)] transition-colors font-medium max-md:size-11 max-md:justify-center max-md:px-0">
+              <Download size={13} aria-hidden /><span className="max-md:sr-only">Export</span>
             </button>
             <button onClick={() => setShowAdd(true)}
-              className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)]">
+              className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-primary transition-colors shadow-sm shadow-[color-mix(in_srgb,var(--primary)_18%,transparent)] max-md:ml-auto max-md:min-h-11">
               <Plus size={15} /> Add contact
             </button>
           </div>
@@ -333,7 +334,7 @@ export default function SubscribersPage() {
           <div className="py-20 text-center">
             <AlertCircle size={32} className="text-[var(--haip-status-danger-fg)] mx-auto mb-3" />
             <p className="text-sm text-[var(--haip-fg-2)] font-medium">Couldn't load subscribers</p>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond — this isn't your saved subscriber list.</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond. This isn't your saved subscriber list.</p>
             <button
               onClick={() => refetch()}
               disabled={isFetching}

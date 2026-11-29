@@ -47,7 +47,7 @@ interface QualityResponse {
 
 const RATING_CONFIG = {
   GREEN: {
-    label: "Green — Healthy",
+    label: "Green: Healthy",
     color: "var(--primary)",
     bg: "bg-[var(--haip-status-success-bg)]",
     border: "border-[var(--haip-status-success-border)]",
@@ -56,7 +56,7 @@ const RATING_CONFIG = {
     dot: "bg-primary",
   },
   YELLOW: {
-    label: "Yellow — At Risk",
+    label: "Yellow: At Risk",
     color: "var(--haip-accent-ink)",
     bg: "bg-[var(--haip-status-warning-bg)]",
     border: "border-[var(--haip-status-warning-border)]",
@@ -65,7 +65,7 @@ const RATING_CONFIG = {
     dot: "bg-[var(--haip-amber)]",
   },
   RED: {
-    label: "Red — Critical",
+    label: "Red: Critical",
     color: "var(--haip-status-danger-fg)",
     bg: "bg-[var(--haip-status-danger-bg)]",
     border: "border-[var(--haip-status-danger-border)]",
@@ -104,7 +104,7 @@ function formatTier(tier: string | null): string {
 }
 
 const YELLOW_FIXES = [
-  "Review template opt-out rates — remove templates with >10% opt-outs",
+  "Review template opt-out rates. Remove templates with >10% opt-outs",
   "Ensure all marketing messages have clear value and aren't misleading",
   "Check for high block rates by reviewing recent broadcast reports",
   "Verify templates follow the approved category (utility vs. marketing)",
@@ -167,7 +167,7 @@ export default function MetaQualityPage() {
             Meta WABA Quality
           </h1>
           <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
-            WhatsApp Business API quality rating and messaging tier — polled hourly
+            WhatsApp Business API quality rating and messaging tier. Polled hourly
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -253,7 +253,7 @@ export default function MetaQualityPage() {
               <div className="flex items-start gap-3">
                 <AlertTriangle size={18} className="text-[var(--haip-status-warning-fg)] mt-0.5 flex-shrink-0" />
                 <div>
-                  <p className="text-sm font-bold text-[var(--haip-status-warning-fg)] mb-2">Rating at risk — action recommended</p>
+                  <p className="text-sm font-bold text-[var(--haip-status-warning-fg)] mb-2">Rating at risk. Action recommended</p>
                   <p className="text-xs text-[var(--haip-status-warning-fg)] mb-3">
                     Meta may restrict your messaging tier if the quality score doesn&apos;t improve.
                     Take these steps to recover:
@@ -276,7 +276,7 @@ export default function MetaQualityPage() {
               <div className="flex items-start gap-3">
                 <AlertTriangle size={18} className="text-[var(--haip-status-danger-fg)] mt-0.5 flex-shrink-0" />
                 <div>
-                  <p className="text-sm font-bold text-[var(--haip-status-danger-fg)] mb-2">⚠️ Critical — messaging may be restricted</p>
+                  <p className="text-sm font-bold text-[var(--haip-status-danger-fg)] mb-2">⚠️ Critical. Messaging may be restricted</p>
                   <p className="text-xs text-[var(--haip-status-danger-fg)] mb-3">
                     Your WABA quality is RED. Meta may have already reduced your messaging tier.
                     Take immediate action:
@@ -311,7 +311,7 @@ export default function MetaQualityPage() {
 
             {chartData.length < 2 ? (
               <div className="h-40 flex items-center justify-center text-sm text-[var(--haip-fg-subtle)]">
-                Not enough data yet — check back after the first few poll cycles.
+                Not enough data yet. Check back after the first few poll cycles.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={180}>

@@ -3,6 +3,7 @@
 // compared with the period before; top posts; posts with no automation; what needs a look.
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Eye, IndianRupee, Link2, MessageSquare, Plus } from "@/lib/icons";
+import { useSegment } from "@/lib/segments";
 import api from "@/lib/api";
 import { cn, formatINR } from "@/lib/utils";
 import { Card, EmptyState, Stat } from "@/components/ui/kit";
@@ -61,6 +62,7 @@ const postLabel = (m?: IgMedia, id?: string) => (m?.caption?.trim() ? m.caption.
 const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
 export function AutomationsOverview({ period, onAdd }: { period: string; onAdd: (media: { id: string; thumb?: string; caption?: string }) => void }) {
+  const seg = useSegment();
   const q = useQuery<Overview>({
     queryKey: ["ig-automation-overview", period],
     queryFn: () => api.get("/instagram/automations/overview", { params: { period } }).then(r => r.data),
@@ -96,8 +98,8 @@ export function AutomationsOverview({ period, onAdd }: { period: string; onAdd: 
         <Stat label="Link clicks" value={k?.clicked ?? 0} hint={covers} change={k && p ? change(k.clicked, p.clicked) : null} icon={Link2} loading={loading} />
         <Stat label="Leads" value={k?.leads ?? 0} hint="shared a WhatsApp number" change={k && p ? change(k.leads, p.leads) : null} icon={BadgeCheck} loading={loading} />
         <Stat label="Booked" variant="accent" icon={IndianRupee} loading={loading}
-          value={d && !d.money_restricted && k?.booked_amount != null ? formatINR(k.booked_amount) : `${k?.bookings ?? 0} ${k?.bookings === 1 ? "stay" : "stays"}`}
-          hint={d && !d.money_restricted ? `${k?.bookings ?? 0} ${k?.bookings === 1 ? "stay" : "stays"} from these leads` : "stays from these leads"}
+          value={d && !d.money_restricted && k?.booked_amount != null ? formatINR(k.booked_amount) : `${k?.bookings ?? 0} ${k?.bookings === 1 ? seg.booking.one : seg.booking.many}`}
+          hint={d && !d.money_restricted ? `${k?.bookings ?? 0} ${k?.bookings === 1 ? seg.booking.one : seg.booking.many} from these leads` : `${seg.booking.many} from these leads`}
           change={k && p ? change(k.bookings, p.bookings) : null} />
       </div>
       {d && <p className="-mt-2 text-[12.5px] text-[var(--haip-fg-subtle)]">Changes compare {covers} {vs}.</p>}

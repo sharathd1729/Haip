@@ -151,7 +151,7 @@ export default function MessagingOverviewPage() {
           </div>
         ) : data && t && p && (
           <>
-            {data.truncated && <p className="text-xs text-[var(--haip-status-warning-fg)] bg-[var(--haip-status-warning-bg)] rounded-xl px-3 py-2">Very large period — only the first 300,000 messages are counted. Choose a shorter range for exact numbers.</p>}
+            {data.truncated && <p className="text-xs text-[var(--haip-status-warning-fg)] bg-[var(--haip-status-warning-bg)] rounded-xl px-3 py-2">Very large period. Only the first 300,000 messages are counted. Choose a shorter range for exact numbers.</p>}
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <Tile label="Sent" value={fmt(t.sent)} sub={`across ${fmt(t.campaigns)} campaign${t.campaigns === 1 ? "" : "s"}`} icon={<Send size={13} />} delta={change(t.sent, p.sent, "count")} />

@@ -144,7 +144,7 @@ export function StructuredDataTab() {
     <div className="flex-1 overflow-y-auto p-4 sm:p-6">
       <div className="mx-auto max-w-4xl space-y-4">
         <p className="text-[13px] leading-snug text-[var(--haip-fg-subtle)]">
-          Exact prices, rules and routes the AI is allowed to state. Changes stay as drafts — the AI never sees a draft — until you publish them.
+          Exact prices, rules and routes the AI is allowed to state. Changes stay as drafts. The AI never sees a draft. Until you publish them.
           Published changes apply to new answers and quotes straight away; quotes already sent keep the terms they were issued with.
         </p>
         <Tabs label="Kind of data" value={kind} onChange={setKind} items={KIND_SPECS.map(k => ({ value: k.kind, label: k.plural, count: counts(k.kind) || undefined }))} />
@@ -288,7 +288,7 @@ function ReviewPanel({ review, effective, onEffective }: { review: { check: Chec
       <p className="text-sm font-bold text-[var(--haip-fg)]">Review before publishing</p>
       {check.errors.length > 0 && (
         <div role="alert" className="space-y-1">
-          <p className="text-xs font-semibold text-[var(--haip-status-danger-fg)]">Fix these first — publishing is blocked:</p>
+          <p className="text-xs font-semibold text-[var(--haip-status-danger-fg)]">Fix these first. Publishing is blocked:</p>
           <ul className="list-disc space-y-0.5 pl-5 text-xs text-[var(--haip-status-danger-fg)]">{check.errors.map(e => <li key={e}>{e}</li>)}</ul>
         </div>
       )}
@@ -347,7 +347,7 @@ function HistoryDrawer({ target, onClose, onChanged }: { target: { kind: string;
               </div>
               <p className="text-[11px] text-[var(--haip-fg-subtle)]">
                 {r.published_at ? `Published ${timeAgo(r.published_at)}` : r.created_at ? `Drafted ${timeAgo(r.created_at)}` : ""}
-                {r.change_note ? ` — ${r.change_note}` : ""}{r.rejected_reason ? ` — ${r.rejected_reason}` : ""}
+                {r.change_note ? `: ${r.change_note}` : ""}{r.rejected_reason ? `: ${r.rejected_reason}` : ""}
               </p>
               {(r.status === "superseded" || r.status === "published") && (
                 <div className="flex flex-wrap gap-2">

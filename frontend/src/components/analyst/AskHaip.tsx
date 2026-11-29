@@ -115,7 +115,8 @@ export function AskHaip({ initialQuestion, compact = false, prompts = ASK_PROMPT
       const res = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
       const detail = typeof res?.data?.detail === "string" ? res.data.detail : null;
       update(temp, { status: "failed",
-        error: res?.status === 403 ? "Ask HAIP is for the workspace owner, on plans that include it." : detail ?? "Check your connection and try again." });
+        error: res?.status === 403 ? "Ask HAIP is for the workspace owner, on plans that include it."
+          : detail ?? (res ? `HAIP had a problem answering (error ${res.status}). Try again in a moment.` : "HAIP didn't answer. Check your connection and try again.") });
     } finally {
       setBusy(false);
     }

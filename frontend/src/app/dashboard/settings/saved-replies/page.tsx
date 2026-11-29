@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
+import { LoadFailed, failedText } from "@/components/ui/page";
 
 interface SavedReply {
   id: string;
@@ -21,10 +22,10 @@ interface SavedReply {
 const SEED_REPLIES = [
   { title: "Welcome back", body: "Welcome back, {{guest.name}}! How can we help you today?" },
   { title: "Sending rate quote", body: "Hi {{guest.name}}, here's the rate for {{property.name}}: ₹{{rate}} per night for {{check_in}} – {{check_out}}." },
-  { title: "Check-in tomorrow", body: "Hi {{guest.name}}, just a reminder — your check-in at {{property.name}} is tomorrow. Looking forward to welcoming you!" },
+  { title: "Check-in tomorrow", body: "Hi {{guest.name}}, just a reminder. Your check-in at {{property.name}} is tomorrow. Looking forward to welcoming you!" },
   { title: "Following up", body: "Hi {{guest.name}}, following up on your inquiry. Would you like to proceed with a booking for {{check_in}}?" },
   { title: "Available! Confirm dates?", body: "Great news, {{property.name}} is available for your dates! Would you like to confirm {{check_in}} – {{check_out}}?" },
-  { title: "Apology — checking", body: "I'm so sorry for the inconvenience, {{guest.name}}. Let me check on this right away and get back to you shortly." },
+  { title: "Apology: checking", body: "I'm so sorry for the inconvenience, {{guest.name}}. Let me check on this right away and get back to you shortly." },
 ];
 
 export default function SavedRepliesPage() {
@@ -32,10 +33,13 @@ export default function SavedRepliesPage() {
   const { toast } = useToast();
   const [form, setForm] = useState<{ id?: string; title: string; body: string; language: string } | null>(null);
 
-  const { data: replies = [], isLoading } = useQuery<SavedReply[]>({
+  const repliesQ = useQuery<SavedReply[]>({
     queryKey: ["saved-replies"],
     queryFn: () => api.get("/saved-replies").then(r => r.data),
   });
+  const { data: replies = [], isLoading } = repliesQ;
+  // "Seed defaults" only when the list is really empty: after a failed load it would add duplicates.
+  const reallyEmpty = repliesQ.isSuccess && replies.length === 0;
 
   const saveMutation = useMutation({
     mutationFn: (data: { id?: string; title: string; body: string; language: string }) =>
@@ -47,7 +51,7 @@ export default function SavedRepliesPage() {
       setForm(null);
       toast({ variant: "success", title: "Saved reply saved" });
     },
-    onError: () => toast({ variant: "error", title: "Failed to save" }),
+    onError: e => toast({ variant: "error", title: "Reply not saved", description: failedText(e, "Try again in a moment.") }),
   });
 
   const deleteMutation = useMutation({
@@ -56,6 +60,7 @@ export default function SavedRepliesPage() {
       queryClient.invalidateQueries({ queryKey: ["saved-replies"] });
       toast({ variant: "success", title: "Deleted" });
     },
+    onError: e => toast({ variant: "error", title: "Not deleted", description: failedText(e, "Try again in a moment.") }),
   });
 
   const seedMutation = useMutation({
@@ -64,6 +69,10 @@ export default function SavedRepliesPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["saved-replies"] });
       toast({ variant: "success", title: `Seeded ${SEED_REPLIES.length} replies` });
+    },
+    onError: e => {
+      queryClient.invalidateQueries({ queryKey: ["saved-replies"] });       // some may have been added: show what is there
+      toast({ variant: "error", title: "Not all default replies were added", description: failedText(e, "Check the list, then try again.") });
     },
   });
 
@@ -78,7 +87,7 @@ export default function SavedRepliesPage() {
           <p className="text-xs text-[var(--haip-fg-subtle)]">Canned responses · trigger with / in composer</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {replies.length === 0 && (
+          {reallyEmpty && (
             <button
               onClick={() => seedMutation.mutate()}
               disabled={seedMutation.isPending}
@@ -100,6 +109,8 @@ export default function SavedRepliesPage() {
         <div className="space-y-3">
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}
         </div>
+      ) : repliesQ.isError ? (
+        <LoadFailed what="your saved replies" error={repliesQ.error} onRetry={() => repliesQ.refetch()} />
       ) : replies.length === 0 ? (
         <div className="text-center py-16 text-[var(--haip-fg-subtle)] text-sm">
           No saved replies yet. Click "New reply" or "Seed defaults".
@@ -122,15 +133,15 @@ export default function SavedRepliesPage() {
                 <p className="text-xs text-[var(--haip-fg-subtle)] truncate">{r.body}</p>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
-                <button
+                <button aria-label={`Edit ${r.title}`}
                   onClick={() => setForm({ id: r.id, title: r.title, body: r.body, language: r.language })}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--haip-fg-subtle)] hover:text-[var(--haip-fg-2)] hover:bg-[var(--haip-status-neutral-bg)] transition-colors"
+                  className="size-11 rounded-lg flex items-center justify-center text-[var(--haip-fg-subtle)] hover:text-[var(--haip-fg-2)] hover:bg-[var(--haip-status-neutral-bg)] transition-colors"
                 >
                   <Pencil size={13} />
                 </button>
-                <button
-                  onClick={() => deleteMutation.mutate(r.id)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--haip-fg-subtle)] hover:text-[var(--haip-status-danger-fg)] hover:bg-[var(--haip-status-danger-bg)] transition-colors"
+                <button aria-label={`Delete ${r.title}`} disabled={deleteMutation.isPending}
+                  onClick={() => { if (confirm(`Delete the saved reply "${r.title}"? This cannot be undone.`)) deleteMutation.mutate(r.id); }}
+                  className="size-11 rounded-lg flex items-center justify-center text-[var(--haip-fg-subtle)] hover:text-[var(--haip-status-danger-fg)] hover:bg-[var(--haip-status-danger-bg)] transition-colors"
                 >
                   <Trash2 size={13} />
                 </button>

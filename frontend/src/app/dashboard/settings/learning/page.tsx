@@ -107,7 +107,8 @@ export default function LearningSettingsPage() {
           <CardHeader title="Limits and test rules" />
           <CardBody className="space-y-3 text-sm">
             {([
-              ["Build Your Own: most driving hours a day", cfg.byo_max_drive_hours_per_day, 2, 14, 0.5, (v: number) => set({ byo_max_drive_hours_per_day: v })],
+              // Driving hours only mean something to a business that drives routes (caravans), not to a stay
+              ...(tripWords ? [["Build Your Own: most driving hours a day", cfg.byo_max_drive_hours_per_day, 2, 14, 0.5, (v: number) => set({ byo_max_drive_hours_per_day: v })]] : []),
               ["Conversations per side before deciding", cfg.experiments.min_sample_per_arm, 10, 2000, 1, (v: number) => setExp({ min_sample_per_arm: v })],
               ["Longest a test runs (days)", cfg.experiments.max_days, 3, 60, 1, (v: number) => setExp({ max_days: v })],
               ["Roll back when worse by (share, 0.3 = 30%)", cfg.experiments.stop_loss_relative, 0.05, 0.9, 0.05, (v: number) => setExp({ stop_loss_relative: v })],

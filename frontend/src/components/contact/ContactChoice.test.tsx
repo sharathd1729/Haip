@@ -119,3 +119,24 @@ describe("openContact", () => {
     window.matchMedia = mm; open.mockRestore();
   });
 });
+
+describe("on a computer", () => {
+  it("opens beside the pressed button as a popover, and still runs the choice", async () => {
+    const mm = window.matchMedia;
+    const rects = HTMLElement.prototype.getClientRects;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("min-width: 768px"), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    HTMLElement.prototype.getClientRects = function () { return [{ width: 40, height: 40 }] as unknown as DOMRectList; };
+    try {
+      wrap(<Harness />);
+      await userEvent.click(screen.getByRole("button", { name: "go" }));
+      expect(await screen.findByText("Call Ravi")).toBeTruthy();
+      expect(document.querySelector('[data-slot="contact-popover"]')).toBeTruthy();
+      expect(document.querySelector('[data-slot="bottom-sheet"]')).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: /Office line/ }));
+      expect(office).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = mm;
+      HTMLElement.prototype.getClientRects = rects;
+    }
+  });
+});

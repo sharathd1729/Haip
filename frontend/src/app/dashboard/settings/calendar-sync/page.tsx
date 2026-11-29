@@ -5,7 +5,7 @@ import { Calendar, Plus, RefreshCw, Trash2, Copy, X, CheckCircle2, AlertCircle }
 import api from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { PageHeader } from "@/components/ui/page";
+import { LoadFailed, PageHeader } from "@/components/ui/page";
 import { CalendarActivity } from "@/components/settings/CalendarActivity";
 import { useSegment } from "@/lib/segments";
 
@@ -65,10 +65,11 @@ export default function CalendarSyncPage() {
   const { toast } = useToast();
   const [form, setForm] = useState<FormState | null>(null);
 
-  const { data: feeds = [], isLoading } = useQuery<Feed[]>({
+  const feedsQ = useQuery<Feed[]>({
     queryKey: ["ical-feeds"],
     queryFn: () => api.get("/ical-feeds").then(r => r.data),
   });
+  const { data: feeds = [], isLoading } = feedsQ;
   const { data: properties = [] } = useQuery<Property[]>({
     queryKey: ["properties"],
     queryFn: () => api.get("/properties").then(r => r.data),
@@ -154,6 +155,8 @@ export default function CalendarSyncPage() {
 
       {isLoading ? (
         <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
+      ) : feedsQ.isError ? (
+        <LoadFailed what="your calendar links" error={feedsQ.error} onRetry={() => feedsQ.refetch()} />
       ) : feeds.length === 0 ? (
         <div className="text-center py-14 text-[var(--haip-fg-subtle)] text-sm">
           No calendar links yet. Click &ldquo;Add calendar link&rdquo; to connect your first one.

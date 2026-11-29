@@ -104,6 +104,7 @@ def update_settings(db: Session, tenant_id: str, actor_user_id: str, patch: dict
 
 def settings_stats(db: Session, tenant_id: str) -> dict:
     since = datetime.now(timezone.utc) - timedelta(days=30)
+    m = StageMap.load(db, tenant_id)
     q = db.query(LeadAutopilotEvent).filter(LeadAutopilotEvent.tenant_id == tenant_id)
     return {
         "applied_30d": q.filter(LeadAutopilotEvent.created_at >= since,
@@ -111,6 +112,9 @@ def settings_stats(db: Session, tenant_id: str) -> dict:
                                 LeadAutopilotEvent.mode == "autopilot").count(),
         "undone_30d": q.filter(LeadAutopilotEvent.status == "undone", LeadAutopilotEvent.resolved_at >= since).count(),
         "suggested_open": q.filter(LeadAutopilotEvent.status == "suggested").count(),
+        # The client's own names for the stages the rules move leads to (the same StageMap the rules use), so the
+        # settings page names no stage itself. None = this pipeline has no such stage, so that rule never moves.
+        "stages": {k: (getattr(m, k).label if getattr(m, k) is not None else None) for k in ("won", "lost", "rnr", "qualified")},
     }
 
 

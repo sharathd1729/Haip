@@ -271,7 +271,7 @@ export default function BrandingPage() {
           <div>
             <h1 className="haip-page-title">Brand & Theme</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
-              Tailor HAIP's look to match your brand — colours, logo, fonts, and shape. Changes apply instantly.
+              Tailor HAIP's look to match your brand. Colours, logo, fonts, and shape. Changes apply instantly.
             </p>
           </div>
           <div className="flex items-center gap-2">
