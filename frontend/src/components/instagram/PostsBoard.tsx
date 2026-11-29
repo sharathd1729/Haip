@@ -43,6 +43,7 @@ export function PostsBoard({ rules, onSetUp, onEdit, onCopy }: {
       queryFn: () => api.get("/instagram/automations/posts", { params: { ids } }).then(r => r.data as { posts: Record<string, PostStat> }) };
   }) });
   const statMap: Record<string, PostStat> = Object.assign({}, ...statQs.map(x => x.data?.posts ?? {}));
+  const statsFailed = statQs.some(q => q.isError);       // then "No automation" would be a guess: say it could not check
   const byId = new Map(rules.map(r => [r.id, r]));
   const commentRules = rules.filter(r => r.trigger === "ig_comment_received");
   const linked = (p: IgMedia) => (statMap[p.id]?.rules.length ?? 0) > 0;
@@ -68,7 +69,7 @@ export function PostsBoard({ rules, onSetUp, onEdit, onCopy }: {
           <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">{when(p.timestamp)}{p.comments ? ` · ${p.comments} comments` : ""}</p>
           <div className="flex flex-wrap items-center gap-1.5">
             {own.length ? <StatusPill tone={own.some(r => r.is_active) ? "success" : "neutral"}>{own.some(r => r.is_active) ? "Automation on" : "Paused"}</StatusPill>
-              : st?.covered_by_any ? <StatusPill tone="info">Any-post automation</StatusPill> : <StatusPill tone="neutral">No automation</StatusPill>}
+              : st?.covered_by_any ? <StatusPill tone="info">Any-post automation</StatusPill> : !st && statsFailed ? <StatusPill tone="warning">Couldn&apos;t check</StatusPill> : <StatusPill tone="neutral">No automation</StatusPill>}
           </div>
           {st && (st.sent || st.public_replies) ? (
             <p className="text-[12.5px] tabular-nums text-[var(--haip-fg-muted)]">{st.sent} DMs · {st.opened} opened · {st.clicks} clicks · {st.public_replies} public replies</p>

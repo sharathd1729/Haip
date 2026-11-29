@@ -8,6 +8,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, CheckCircle2, Loader2, Trash2, Link2, Clock } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
+import { LoadFailed, failedText } from "@/components/ui/page";
 
 interface OAuthGrant {
   id: string;
@@ -95,15 +96,17 @@ function ago(iso: string | null): string {
   return `Used ${Math.floor(hours / 24)}d ago`;
 }
 
-export function McpConnectPanel({ mcpUrl, onToast }: { mcpUrl: string; onToast: (msg: string, type: "success" | "error") => void }) {
+/** `mcpUrl`: "" while it loads, null when it could not load (then nothing is offered to copy). */
+export function McpConnectPanel({ mcpUrl, onToast, onRetryUrl }: { mcpUrl: string | null; onToast: (msg: string, type: "success" | "error") => void; onRetryUrl?: () => void }) {
   const queryClient = useQueryClient();
   const [client, setClient] = useState<ClientKey>("claude");
 
-  const { data: grants = [], isLoading } = useQuery<OAuthGrant[]>({
+  const grantsQ = useQuery<OAuthGrant[]>({
     queryKey: ["oauth-grants"],
     queryFn: () => api.get("/oauth/grants").then(r => r.data),
     staleTime: 10_000,
   });
+  const { data: grants = [], isLoading } = grantsQ;
 
   const disconnect = useMutation({
     mutationFn: (id: string) => api.delete(`/oauth/grants/${id}`),
@@ -111,7 +114,7 @@ export function McpConnectPanel({ mcpUrl, onToast }: { mcpUrl: string; onToast: 
       queryClient.invalidateQueries({ queryKey: ["oauth-grants"] });
       onToast("Disconnected. That app can no longer reach HAIP.", "success");
     },
-    onError: () => onToast("Couldn't disconnect. Try again.", "error"),
+    onError: (e: unknown) => onToast(`Not disconnected. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const active = grants.filter(g => !g.revoked_at);
@@ -126,7 +129,11 @@ export function McpConnectPanel({ mcpUrl, onToast }: { mcpUrl: string; onToast: 
           </p>
         </div>
 
-        <CodeLine text={mcpUrl || "Loading…"} />
+        {mcpUrl ? <CodeLine text={mcpUrl} />
+          : mcpUrl === null ? (
+            <p role="alert" className="text-xs text-[var(--haip-status-danger-fg)]">Couldn&apos;t load the connection address.{" "}
+              {onRetryUrl && <button type="button" onClick={onRetryUrl} className="font-semibold underline">Try again</button>}</p>
+          ) : <p className="text-xs text-[var(--haip-fg-subtle)]">Loading the connection address…</p>}
 
         <div role="tablist" className="flex gap-1 overflow-x-auto">
           {CLIENTS.map(c => (
@@ -145,7 +152,7 @@ export function McpConnectPanel({ mcpUrl, onToast }: { mcpUrl: string; onToast: 
           ))}
         </div>
         <div className="text-xs text-[var(--haip-fg-muted)] leading-relaxed">
-          <Steps client={client} url={mcpUrl} />
+          <Steps client={client} url={mcpUrl ?? ""} />
         </div>
         <p className="text-[11px] text-[var(--haip-fg-subtle)] leading-relaxed">
           Only owners and managers can connect. The assistant sees what you see, guest phone numbers stay masked,
@@ -157,6 +164,8 @@ export function McpConnectPanel({ mcpUrl, onToast }: { mcpUrl: string; onToast: 
         <h2 className="text-sm font-semibold text-[var(--haip-fg)]">Connected apps</h2>
         {isLoading ? (
           <p className="text-xs text-[var(--haip-fg-subtle)]">Loading…</p>
+        ) : grantsQ.isError ? (
+          <LoadFailed what="the connected apps" error={grantsQ.error} onRetry={() => grantsQ.refetch()} className="py-6" />
         ) : active.length === 0 ? (
           <p className="text-xs text-[var(--haip-fg-subtle)]">Nothing connected yet.</p>
         ) : (
@@ -177,7 +186,7 @@ export function McpConnectPanel({ mcpUrl, onToast }: { mcpUrl: string; onToast: 
                 </div>
               </div>
               <button
-                onClick={() => disconnect.mutate(g.id)}
+                onClick={() => { if (confirm("Disconnect this app? It loses access to HAIP at once.")) disconnect.mutate(g.id); }}
                 disabled={disconnect.isPending && disconnect.variables === g.id}
                 className="flex items-center gap-1 text-xs font-medium text-[var(--haip-status-danger-fg)] hover:bg-[var(--haip-status-danger-bg)] px-2.5 py-1.5 rounded-lg transition-colors disabled:opacity-50 flex-shrink-0"
               >

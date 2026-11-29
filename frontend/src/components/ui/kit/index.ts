@@ -6,7 +6,7 @@ export { DataTable, type Column, type Density } from "./DataTable";
 export { Drawer } from "./Drawer";
 export { SectionNav, type SectionNavItem } from "./SectionNav";
 export { Timeline, type TimelineEntry } from "./Timeline";
-export { PageHeader, EmptyState, StatusPill, type Tone } from "@/components/ui/page";
+export { PageHeader, EmptyState, LoadFailed, loadFailureText, failedText, StatusPill, type Tone } from "@/components/ui/page";
 // Phone primitives (mobile-first plan, Oct 2026): rows not cards, one chip row, details in a bottom sheet.
 export { CompactRow, RowAction, RowList, RowSection, RowTag } from "./CompactRow";
 export { ChipRow, type ChipItem } from "./ChipRow";

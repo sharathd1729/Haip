@@ -6,6 +6,7 @@ import { Zap, Plus, CheckCircle2, PauseCircle, XCircle, MessageSquare, Phone, Cl
 import { ToggleLeft, ToggleRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
+import { LoadFailed, failedText } from "@/components/ui/page";
 import { VariableMapping, defaultMap, unmappedVariables, type VariableMap } from "@/components/messaging/VariableMapping";
 import type { Template } from "@/components/messaging/templateModel";
 import { AWAY_PRESET, WaReplyExtras, WaReplyStatsLine, WaTriggerExtras, type WaReplyStat } from "@/components/automations/WaReplyExtras";
@@ -191,9 +192,9 @@ function RuleModal({ initial, onClose, onSaved }: {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const { data: templates = [] } = useQuery<{ id: string; name: string; status: string }[]>({
+  const { data: templates = [], isError: templatesFailed, refetch: refetchTemplates } = useQuery<{ id: string; name: string; status: string }[]>({
     queryKey: ["wa-templates"],
-    queryFn: () => api.get("/messaging/templates").then(r => r.data).catch(() => []),
+    queryFn: () => api.get("/messaging/templates").then(r => r.data),
     staleTime: 60_000,
   });
   const approvedTemplates = (templates as any[]).filter((t: any) => t.status === "approved");
@@ -255,7 +256,7 @@ function RuleModal({ initial, onClose, onSaved }: {
       onSaved();
       onClose();
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Save failed");
+      setError(failedText(err, "The automation was not saved. Check the fields above and try again."));
     } finally {
       setSubmitting(false);
     }
@@ -391,7 +392,9 @@ function RuleModal({ initial, onClose, onSaved }: {
           {form.action === "send_whatsapp_template" && (
             <div className="border border-[var(--haip-status-warning-border)] bg-[var(--haip-status-warning-bg)] rounded-xl p-4">
               <label className="text-xs font-semibold text-[var(--haip-fg-2)] block mb-1.5">Template to send <span className="text-[var(--haip-status-danger-fg)]">*</span></label>
-              {approvedTemplates.length === 0 ? (
+              {templatesFailed ? (
+                <p role="alert" className="text-xs text-[var(--haip-status-danger-fg)]">Couldn&apos;t load your WhatsApp templates. <button type="button" onClick={() => refetchTemplates()} className="underline font-medium">Try again</button></p>
+              ) : approvedTemplates.length === 0 ? (
                 <p className="text-xs text-[var(--haip-status-warning-fg)]">No approved templates. <a href="/dashboard/messaging/templates" className="underline font-medium">Create one first.</a></p>
               ) : (
                 <select value={form.action_config.template_id ?? ""}
@@ -630,17 +633,20 @@ export default function AutomationsPage() {
     setTimeout(() => setToast(null), 3500);
   }
 
-  const { data: rules = [], isLoading: rulesLoading } = useQuery<AutomationRule[]>({
+  // A failed load is shown as a failure, never as "No automations yet" (which would invite creating duplicates).
+  const rulesQ = useQuery<AutomationRule[]>({
     queryKey: ["automations"],
-    queryFn: () => api.get("/automations").then(r => r.data).catch(() => []),
+    queryFn: () => api.get("/automations").then(r => r.data),
     staleTime: 30_000,
   });
+  const { data: rules = [], isLoading: rulesLoading } = rulesQ;
 
-  const { data: runs = [], isLoading: runsLoading } = useQuery<AutomationRun[]>({
+  const runsQ = useQuery<AutomationRun[]>({
     queryKey: ["automation-runs"],
-    queryFn: () => api.get("/automations/runs?limit=20").then(r => r.data).catch(() => []),
+    queryFn: () => api.get("/automations/runs?limit=20").then(r => r.data),
     staleTime: 30_000,
   });
+  const { data: runs = [], isLoading: runsLoading } = runsQ;
 
   const hasWaReplies = rules.some(r => r.action === "send_whatsapp_reply");
   const { data: waStats } = useQuery<Record<string, WaReplyStat>>({
@@ -655,13 +661,13 @@ export default function AutomationsPage() {
     mutationFn: (rule: AutomationRule) =>
       api.patch(`/automations/${rule.id}`, { is_active: !rule.is_active }),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["automations"] }); showToast("success", "Automation updated"); },
-    onError: () => showToast("error", "Update failed"),
+    onError: e => showToast("error", `Not switched. ${failedText(e, "Try again in a moment.")}`),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/automations/${id}`),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["automations"] }); showToast("success", "Rule deleted"); },
-    onError: () => showToast("error", "Delete failed"),
+    onError: e => showToast("error", `Not deleted. ${failedText(e, "Try again in a moment.")}`),
   });
 
   const activeCount = rules.filter(r => r.is_active).length;
@@ -678,7 +684,7 @@ export default function AutomationsPage() {
           <div>
             <h1 className="text-[22px] font-bold text-[var(--haip-fg)]">Automations</h1>
             <p className="text-[13px] mt-0.5 text-[var(--haip-fg-subtle)]">
-              {rulesLoading ? "Loading…" : `${rules.length} rules · ${activeCount} active`}
+              {rulesLoading ? "Loading…" : rulesQ.isError ? "Couldn't load your rules" : `${rules.length} rules · ${activeCount} active`}
             </p>
           </div>
           <button
@@ -692,7 +698,7 @@ export default function AutomationsPage() {
         {!rulesLoading && runs.length > 0 && (
           <div className="flex items-center gap-6 mt-4">
             <div>
-              <p className="text-[11px] text-[var(--haip-fg-subtle)]">Total runs</p>
+              <p className="text-[11px] text-[var(--haip-fg-subtle)]">{runs.length >= 20 ? "Last 20 runs" : "Recent runs"}</p>
               <p className="text-[22px] font-bold text-[var(--haip-fg)]">{runs.length}</p>
             </div>
             <div className="w-px h-8 bg-[var(--haip-border)]" />
@@ -732,6 +738,10 @@ export default function AutomationsPage() {
                   <div className="flex gap-2"><div className="w-20 h-5 rounded-full bg-[var(--haip-status-neutral-bg)]" /><div className="w-28 h-5 rounded-full bg-[var(--haip-status-neutral-bg)]" /></div>
                 </div>
               ))
+            ) : rulesQ.isError ? (
+              <div className="rounded-2xl border border-[var(--haip-border)] bg-[var(--haip-card)]">
+                <LoadFailed what="your automations" error={rulesQ.error} onRetry={() => rulesQ.refetch()} />
+              </div>
             ) : rules.length === 0 ? (
               <div className="bg-white rounded-2xl p-10 text-center border border-[var(--haip-border)]">
                 <div className="w-14 h-14 rounded-2xl mx-auto mb-4 flex items-center justify-center bg-[var(--haip-primary-tint)]">
@@ -815,6 +825,10 @@ export default function AutomationsPage() {
                   <div className="h-2.5 bg-[var(--haip-status-neutral-bg)] rounded w-1/2" />
                 </div>
               ))
+            ) : runsQ.isError ? (
+              <div className="rounded-2xl border border-[var(--haip-border)] bg-[var(--haip-card)]">
+                <LoadFailed what="the recent runs" error={runsQ.error} onRetry={() => runsQ.refetch()} />
+              </div>
             ) : runs.length === 0 ? (
               <div className="bg-white rounded-2xl p-6 text-center border border-[var(--haip-border)]">
                 <Settings2 size={22} className="mx-auto mb-2 text-[var(--haip-fg-subtle)]/70" />

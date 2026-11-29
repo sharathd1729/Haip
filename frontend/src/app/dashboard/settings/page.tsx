@@ -3,7 +3,8 @@ import { useState, useEffect } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { Building2, Shield, QrCode, Loader2, CheckCircle, AlertCircle, Bell, BellOff, BellRing, Bot, KeyRound, Lock, BookOpen, MessageCircle } from "@/lib/icons";
-import { PageHeader } from "@/components/ui/page";
+import { PageHeader, LoadFailed, failedText } from "@/components/ui/page";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { getPushStatus, subscribeToPush, isIOSStandaloneRequired, type PushStatus } from "@/components/PWARegister";
@@ -60,11 +61,13 @@ function WorkspaceSettings() {
   // has no place in React's data model (initializers are for computing
   // state synchronously, not side effects) and bypassed react-query's
   // cache entirely, unlike every other data read in this app.
-  const { data: tenant } = useQuery({
+  const { toast } = useToast();
+  const tenantQ = useQuery({
     queryKey: ["tenants", "me"],
     queryFn: () => api.get("/tenants/me").then(r => r.data),
     staleTime: 60_000,
   });
+  const tenant = tenantQ.data;
 
   useEffect(() => {
     if (!tenant) return;
@@ -77,6 +80,16 @@ function WorkspaceSettings() {
       language: tenant.brand_config?.language || "en",
     }));
   }, [tenant]);
+
+  // The form saves every field: never show it before the real values have loaded, or Save would blank the name.
+  if (!tenant) return (
+    <div className="space-y-6">
+      <SectionHeader title="Workspace" sub="Your organisation's brand and regional settings" />
+      <Card>{tenantQ.isError
+        ? <LoadFailed what="your workspace details" error={tenantQ.error} onRetry={() => tenantQ.refetch()} />
+        : <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-[var(--haip-status-neutral-bg)]" />}</Card>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -143,29 +156,11 @@ function WorkspaceSettings() {
             </select>
           </div>
 
-          {/* B10: Business hours — shown below timezone */}
-          <div>
-            <label className="block text-sm font-medium text-[var(--haip-fg-2)] mb-2">Business hours</label>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mb-3">Used for SLA timers, daily digest scheduling, and AI concierge availability.</p>
-            <div className="border border-[var(--haip-border)] rounded-xl overflow-hidden">
-              {["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((day, idx) => (
-                <div key={day} className="flex items-center gap-3 px-4 py-2.5 border-b border-[var(--haip-border)] last:border-0 hover:bg-[var(--haip-surface)]/50">
-                  <span className="w-24 text-xs font-medium text-[var(--haip-fg-2)]">{day}</span>
-                  <span className="text-xs text-[var(--haip-fg-subtle)]">{idx < 5 ? "09:00 – 21:00" : idx === 5 ? "10:00 – 18:00" : "10:00 – 14:00"}</span>
-                  <span className="ml-auto text-[11.5px] text-primary bg-[var(--haip-primary-tint)] px-2 py-0.5 rounded-full font-medium">Open</span>
-                </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-[var(--haip-fg-subtle)] mt-2">Full business hours editor coming in the next release.</p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[var(--haip-fg-2)] mb-1">Current plan</label>
-            <div className="flex items-center gap-3">
-              <span className="bg-[var(--haip-primary-tint)] text-primary text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide">Growth</span>
-              <span className="text-sm text-[var(--haip-fg-subtle)]">1,500 calls/mo · 4,500 WA conv · 5 users</span>
-              <a href="/dashboard/billing" className="ml-auto text-xs text-primary hover:underline font-medium">Manage billing →</a>
-            </div>
+          {/* The fixed business-hours list and the "Growth" plan line were made-up values with no editor or API behind
+              them, so they are gone; billing (the real plan) has its own page. */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-[var(--haip-fg-2)]">Plan and billing</span>
+            <a href="/dashboard/billing" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Open billing</a>
           </div>
         </div>
         <SaveButton
@@ -185,7 +180,9 @@ function WorkspaceSettings() {
               queryClient.invalidateQueries({ queryKey: ["tenants", "me"] });
               setSaved(true);
               setTimeout(() => setSaved(false), 3000);
-            } catch {}
+            } catch (e) {
+              toast({ variant: "error", title: "Workspace not saved", description: failedText(e, "Try again in a moment.") });
+            }
             setSaving(false);
           }}
         />
@@ -215,11 +212,13 @@ function KillSwitchCard() {
   const [kwDraft, setKwDraft] = useState<string[] | null>(null);
   const [kwSaved, setKwSaved] = useState(false);
 
-  const { data: safety } = useQuery<AISafety>({
+  const { toast } = useToast();
+  const safetyQ = useQuery<AISafety>({
     queryKey: ["ai-safety"],
     queryFn: () => api.get("/tenants/me/ai-safety").then(r => r.data),
     retry: 1,
   });
+  const safety = safetyQ.data;
 
   const toggleKill = useMutation({
     mutationFn: (enabled: boolean) =>
@@ -228,6 +227,9 @@ function KillSwitchCard() {
       queryClient.invalidateQueries({ queryKey: ["ai-safety"] });
       queryClient.invalidateQueries({ queryKey: ["settings-ai"] });
     },
+    // A stop that did not go through must never look like it did: said here and on the card itself.
+    onError: (e, enabled) => toast({ variant: "error", title: enabled ? "The AI was NOT stopped" : "The AI was not resumed",
+      description: failedText(e, "HAIP didn't confirm the change. Try again; if it keeps failing, tell your HAIP contact.") }),
   });
 
   const saveKeywords = useMutation({
@@ -238,9 +240,13 @@ function KillSwitchCard() {
       setKwSaved(true);
       setTimeout(() => setKwSaved(false), 2500);
     },
+    onError: e => toast({ variant: "error", title: "Keywords not saved", description: failedText(e, "Try again in a moment.") }),
   });
 
   const stopped = !!safety?.ai_kill_switch;
+  // While the state is unknown (loading or failed) the card never claims "running"; stopping stays possible, since
+  // stopping is always safe, but resuming is only offered once HAIP has said the AI is stopped.
+  const known = !!safety;
   const keywords = kwDraft ?? safety?.ai_escalation_keywords ?? [];
   const defaultCount = Object.values(safety?.default_escalation_categories ?? {})
     .reduce((n, arr) => n + arr.length, 0);
@@ -272,6 +278,17 @@ function KillSwitchCard() {
                 ? "The AI is not sending anything to guests. It still writes drafts for your team to review and send."
                 : "Immediately stops the AI sending messages to guests on every channel. Drafts keep appearing for your team, so nothing is lost."}
             </p>
+            {safetyQ.isError && (
+              <p role="alert" className="text-[12.5px] font-semibold text-[var(--haip-status-danger-fg)] mt-1.5">
+                Couldn&apos;t check whether the AI is stopped right now. You can still stop it.{" "}
+                <button type="button" onClick={() => safetyQ.refetch()} className="underline">Check again</button>
+              </p>
+            )}
+            {toggleKill.isError && (
+              <p role="alert" className="text-[12.5px] font-semibold text-[var(--haip-status-danger-fg)] mt-1.5">
+                {toggleKill.variables ? "The stop did not go through. The AI may still be sending. Press Stop AI now again." : "The AI was not resumed. Try again."}
+              </p>
+            )}
             {stopped && safety?.ai_kill_switch_at && (
               <p className="text-[11px] text-[var(--haip-status-danger-fg)] mt-1.5">
                 Stopped {new Date(safety.ai_kill_switch_at).toLocaleString()}
@@ -287,17 +304,24 @@ function KillSwitchCard() {
             }}
             disabled={toggleKill.isPending}
             className={cn(
-              "px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex-shrink-0 disabled:opacity-50",
+              "min-h-11 px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex-shrink-0 disabled:opacity-50",
               stopped
                 ? "bg-white border border-[var(--haip-status-danger-border)] text-[var(--haip-status-danger-fg)] hover:bg-[var(--haip-status-danger-bg)]"
                 : "bg-[var(--haip-status-danger-fg)] text-white hover:bg-[var(--haip-status-danger-fg)]",
             )}
           >
-            {toggleKill.isPending ? "…" : stopped ? "Resume AI" : "Stop AI now"}
+            {toggleKill.isPending ? (stopped ? "Resuming…" : "Stopping…") : stopped ? "Resume AI" : "Stop AI now"}
           </button>
         </div>
       </div>
 
+      {/* The keyword list and the limits are saved whole: never offer them before the real values have loaded, or a
+          save would wipe the keywords and write made-up limits. */}
+      {!known ? (
+        safetyQ.isError
+          ? <Card><LoadFailed what="the AI safety settings" error={safetyQ.error} onRetry={() => safetyQ.refetch()} /></Card>
+          : <Card><div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-[var(--haip-status-neutral-bg)]" /></Card>
+      ) : <>
       {/* Escalation keywords */}
       <Card title="Always send to a human">
         <p className="text-xs text-[var(--haip-fg-subtle)] mb-3">
@@ -349,12 +373,14 @@ function KillSwitchCard() {
       </Card>
 
       <RateLimitCard safety={safety} />
+      </>}
     </>
   );
 }
 
-function RateLimitCard({ safety }: { safety?: AISafety }) {
+function RateLimitCard({ safety }: { safety: AISafety }) {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [draft, setDraft] = useState<Record<string, number> | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -367,6 +393,7 @@ function RateLimitCard({ safety }: { safety?: AISafety }) {
       setTimeout(() => setSaved(false), 2500);
       setDraft(null);
     },
+    onError: e => toast({ variant: "error", title: "Limits not saved", description: failedText(e, "Try again in a moment.") }),
   });
 
   const FIELDS = [
@@ -391,7 +418,7 @@ function RateLimitCard({ safety }: { safety?: AISafety }) {
   ];
 
   const valueFor = (k: string, fallback: number) =>
-    draft?.[k] ?? (safety ? (safety as unknown as Record<string, number>)[k] : undefined) ?? fallback;
+    draft?.[k] ?? (safety as unknown as Record<string, number>)[k] ?? fallback;
 
   return (
     <Card title="Limits on automatic sending">

@@ -9,6 +9,7 @@ import { useSegment } from "@/lib/segments";
 import { Phone, Loader2, CheckCircle2, AlertCircle, RefreshCw, Upload, Shuffle, ListOrdered, Users, Sparkles, Play } from "@/lib/icons";
 import { GitBranch, Hourglass, UserCheck } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
+import { LoadFailed } from "@/components/ui/page";
 
 // This page used to also carry a "Vobiz SIP Credentials" / DTMF-menu /
 // Dograh-webhook config form (GET/PUT /api/v1/ivr/config), writing to a
@@ -109,10 +110,11 @@ function CallRoutingSection() {
   const { toast } = useToast();
   const booking = useSegment().booking.one;   // the default greetings name no business: each workspace records its own
 
-  const { data, isLoading } = useQuery<IVRRoutingSettings>({
+  const routingQ = useQuery<IVRRoutingSettings>({
     queryKey: ["ivr-routing"],
     queryFn: () => api.get("/tenants/me/ivr-routing").then(r => r.data),
   });
+  const { data, isLoading } = routingQ;
 
   const saveStrategy = useMutation({
     mutationFn: (strategy: string) =>
@@ -127,6 +129,8 @@ function CallRoutingSection() {
     },
   });
 
+  // Without the saved mode, the picker would show nothing chosen and look like routing is off.
+  if (routingQ.isError) return <div className="haip-card"><LoadFailed what="your call routing" error={routingQ.error} onRetry={() => routingQ.refetch()} /></div>;
   if (isLoading) {
     return (
       <div className="haip-card p-5 flex items-center justify-center">

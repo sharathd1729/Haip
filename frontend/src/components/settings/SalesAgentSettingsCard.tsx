@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { Loader2 } from "@/lib/icons";
+import { failedText } from "@/components/ui/page";
+import { httpStatus } from "@/lib/bookings";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
@@ -118,7 +120,7 @@ export function SalesAgentSettingsCard() {
   const save = useMutation({
     mutationFn: () => api.put("/ai/sales-agent", { price_disclosure: price, sales_agent_mode: agent }).then(r => r.data),
     onSuccess: () => { toast({ variant: "success", title: "Sales agent settings saved" }); qc.invalidateQueries({ queryKey: ["ai-sales-agent"] }); },
-    onError: () => toast({ variant: "error", title: "Couldn't save", description: "Only the owner can change these settings." }),
+    onError: e => toast({ variant: "error", title: "Couldn't save", description: httpStatus(e) === 403 ? "Only the owner can change these settings." : failedText(e, "Try again in a moment.") }),
   });
 
   if (isPending) {

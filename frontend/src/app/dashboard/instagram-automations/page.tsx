@@ -7,7 +7,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Trash2, MessageSquare } from "@/lib/icons";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Card, EmptyState, PageHeader, StatusPill, Tabs } from "@/components/ui/kit";
+import { Card, EmptyState, PageHeader, StatusPill, Tabs, failedText } from "@/components/ui/kit";
+import { useToast } from "@/components/ui/toast";
 import { PeriodBar } from "@/components/dashboard/PeriodBar";
 import { AutomationsOverview } from "@/components/instagram/AutomationsOverview";
 import { WelcomeSettings } from "@/components/instagram/WelcomeSettings";
@@ -26,15 +27,18 @@ function scopeLabel(r: IgRule): string {
   return s === "post" ? "One post" : "Any post";
 }
 
-function RuleCard({ rule, stats, onEdit }: { rule: IgRule; stats?: IgRuleStats; onEdit: () => void }) {
+function RuleCard({ rule, stats, statsFailed, onEdit }: { rule: IgRule; stats?: IgRuleStats; statsFailed?: boolean; onEdit: () => void }) {
   const qc = useQueryClient();
+  const { toast } = useToast();
   const toggle = useMutation({
     mutationFn: () => api.patch(`/automations/${rule.id}`, { is_active: !rule.is_active }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["automations"] }),
+    onError: e => toast({ variant: "error", title: rule.is_active ? "Not paused" : "Not turned on", description: failedText(e, "Try again in a moment.") }),
   });
   const remove = useMutation({
     mutationFn: () => api.delete(`/automations/${rule.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["automations"] }),
+    onError: e => toast({ variant: "error", title: "Not deleted", description: failedText(e, "Try again in a moment.") }),
   });
   const tc = rule.trigger_config;
   const words = rule.trigger === "ig_dm_default" ? ["Anything else"] : tc.mention_only ? ["Tags someone"] : tc.reply_all ? ["Every comment"] : (tc.keywords ?? []);
@@ -61,7 +65,7 @@ function RuleCard({ rule, stats, onEdit }: { rule: IgRule; stats?: IgRuleStats; 
           </div>
         )}
         <p className="mt-2 text-[13px] tabular-nums text-[var(--haip-fg-muted)]">
-          {stats ? `${stats.people} reached · ${stats.dm_sent} DMs · ${stats.clicked} clicks · ${stats.leads} leads` : "No activity in this period"}
+          {stats ? `${stats.people} reached · ${stats.dm_sent} DMs · ${stats.clicked} clicks · ${stats.leads} leads` : statsFailed ? "Couldn't load the numbers for this period" : "No activity in this period"}
           {stats && stats.dm_failed > 0 && <span className="text-[var(--haip-status-danger-fg)]"> · {stats.dm_failed} failed</span>}
           {stats && (stats.form_started ?? 0) > 0 && <span> · {stats.form_completed ?? 0} of {stats.form_started} finished the questions</span>}
           {stats && (stats.sequence_sent ?? 0) > 0 && <span> · {stats.sequence_sent} follow-ups sent</span>}
@@ -146,7 +150,7 @@ export default function InstagramAutomationsPage() {
           action={<button type="button" onClick={openNew} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-[14px] font-semibold text-primary-foreground"><Plus size={15} /> Create the first one</button>} /></Card>
       ) : (
         <div className="grid gap-3">
-          {ig.map(r => <RuleCard key={r.id} rule={r} stats={byRule.get(r.id)} onEdit={() => openEdit(r)} />)}
+          {ig.map(r => <RuleCard key={r.id} rule={r} stats={byRule.get(r.id)} statsFailed={stats.isError} onEdit={() => openEdit(r)} />)}
         </div>
       )}
       </>}

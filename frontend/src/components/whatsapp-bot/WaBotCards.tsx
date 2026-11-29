@@ -44,7 +44,7 @@ function fmtDate(iso: string) {
 }
 
 export function HoursCard({ hours, onChange, timezone, openNow, awayRule, disabled }: {
-  hours: Hours; onChange: (h: Hours) => void; timezone: string; openNow: boolean; awayRule: string | null | undefined; disabled: boolean;
+  hours: Hours; onChange: (h: Hours) => void; timezone: string; openNow: boolean; /** undefined = still checking, false = the check failed, null = none set up. */ awayRule: string | null | false | undefined; disabled: boolean;
 }) {
   const [date, setDate] = useState("");
   const [label, setLabel] = useState("");
@@ -115,11 +115,11 @@ export function HoursCard({ hours, onChange, timezone, openNow, awayRule, disabl
 
         <div className="rounded-lg bg-[var(--haip-surface)] p-3 text-[13px] text-[var(--haip-fg-2)]">
           <span className="font-semibold">Replies when you&apos;re away: </span>
-          {awayRule === undefined ? "checking…" : awayRule
+          {awayRule === undefined ? "checking…" : awayRule === false ? "couldn't check right now. " : awayRule
             ? <>on (&ldquo;{awayRule}&rdquo;). </>
             : <>not set up yet. </>}
           <Link href="/dashboard/automations" className="font-semibold text-primary underline">{awayRule ? "Edit it in WhatsApp and rules" : "Set up an away message"}</Link>
-          {!awayRule && awayRule !== undefined && <span className={cn(HINT, "block mt-1")}>In WhatsApp and rules, tap &ldquo;Away message&rdquo;: it uses the hours above.</span>}
+          {awayRule === null && <span className={cn(HINT, "block mt-1")}>In WhatsApp and rules, tap &ldquo;Away message&rdquo;: it uses the hours above.</span>}
         </div>
       </CardBody>
     </Card>

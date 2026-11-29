@@ -6,6 +6,7 @@ import api from "@/lib/api";
 import { cn, timeAgo } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
+import { failedText } from "@/components/ui/page";
 import { Tabs } from "@/components/ui/kit";
 import { KnowledgeTestBox } from "@/components/knowledge/KnowledgeTestBox";
 import { StructuredDataTab } from "@/components/knowledge/StructuredDataTab";
@@ -201,18 +202,22 @@ function KnowledgeAndTrainingTab() {
     },
   });
 
+  // Every change says when it did not go through (they were silent before).
+  const fail = (title: string) => (e: unknown) => toast({ variant: "error", title, description: failedText(e, "Try again in a moment.") });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/knowledge/${id}`),
     onSuccess: () => {
       invalidate();
       toast({ variant: "success", title: "Deleted" });
     },
+    onError: fail("Not deleted"),
   });
 
   const toggleActive = useMutation({
     mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
       api.patch(`/knowledge/${id}`, { is_active }),
     onSuccess: invalidate,
+    onError: fail("Not switched"),
   });
 
   const removePhrasing = useMutation({
@@ -222,6 +227,7 @@ function KnowledgeAndTrainingTab() {
       invalidate();
       toast({ variant: "success", title: "Removed", description: "Re-indexing this entry." });
     },
+    onError: fail("Phrasing not removed"),
   });
 
   const review = useMutation({
@@ -244,6 +250,7 @@ function KnowledgeAndTrainingTab() {
       invalidate();
       toast({ variant: "success", title: "Kept", description: "The AI can use this again." });
     },
+    onError: fail("Not kept"),
   });
 
   const reindexAll = useMutation({
@@ -264,6 +271,7 @@ function KnowledgeAndTrainingTab() {
       invalidate();
       toast({ variant: "success", title: "Re-indexing…" });
     },
+    onError: fail("Re-indexing not started"),
   });
 
   const entries = data?.items ?? [];

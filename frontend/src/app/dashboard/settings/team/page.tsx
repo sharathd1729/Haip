@@ -10,6 +10,7 @@ import { avatarInitials, avatarTintClass } from "@/lib/avatarTint";
 import api from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadFailed, failedText } from "@/components/ui/page";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -397,17 +398,20 @@ export default function TeamPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const { data: members = [], isPending: membersLoading } = useQuery<TeamMember[]>({
+  const membersQ = useQuery<TeamMember[]>({
     queryKey: ["team-members"],
     queryFn: () => api.get("/users").then(r => r.data),
     staleTime: 30_000,
   });
+  const { data: members = [], isPending: membersLoading } = membersQ;
 
-  const { data: invitations = [], isPending: invitationsLoading } = useQuery<Invitation[]>({
+  // A failed load says so; it never reads as "No team members yet" or "No invitations sent yet".
+  const invitesQ = useQuery<Invitation[]>({
     queryKey: ["team-invitations"],
-    queryFn: () => api.get("/users/invitations").then(r => r.data).catch(() => []),
+    queryFn: () => api.get("/users/invitations").then(r => r.data),
     staleTime: 30_000,
   });
+  const { data: invitations = [], isPending: invitationsLoading } = invitesQ;
 
   const toggleActiveMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
@@ -416,6 +420,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Member updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Member not updated. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const toggleIvrRoutingMutation = useMutation({
@@ -425,6 +430,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Call routing updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Call routing not changed. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const updatePhoneMutation = useMutation({
@@ -446,6 +452,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Email updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Email not changed. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const updateNameMutation = useMutation({
@@ -455,6 +462,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-members"] });
       showToast("Name updated.", "success");
     },
+    onError: (e: unknown) => showToast(`Name not changed. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const sendPasswordResetMutation = useMutation({
@@ -473,6 +481,7 @@ export default function TeamPage() {
       queryClient.invalidateQueries({ queryKey: ["team-invitations"] });
       showToast("Invitation revoked.", "success");
     },
+    onError: (e: unknown) => showToast(`Invitation not revoked. ${failedText(e, "Try again in a moment.")}`, "error"),
   });
 
   const pendingInvitations = invitations.filter(i => !i.is_accepted && !i.is_revoked);
@@ -507,7 +516,7 @@ export default function TeamPage() {
           <div>
             <h1 className="haip-page-title">Team</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
-              {membersLoading ? "Loading…" : `${activeMembers.length} active member${activeMembers.length !== 1 ? "s" : ""}`}
+              {membersLoading ? "Loading…" : membersQ.isError ? "Couldn't load the team" : `${activeMembers.length} active member${activeMembers.length !== 1 ? "s" : ""}`}
               {pendingInvitations.length > 0 && ` · ${pendingInvitations.length} pending invite${pendingInvitations.length !== 1 ? "s" : ""}`}
             </p>
           </div>
@@ -548,6 +557,8 @@ export default function TeamPage() {
           <div className="space-y-3">
             {membersLoading ? (
               Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-2xl" />)
+            ) : membersQ.isError ? (
+              <LoadFailed what="your team" error={membersQ.error} onRetry={() => membersQ.refetch()} />
             ) : members.length === 0 ? (
               <div className="py-16 text-center text-sm text-[var(--haip-fg-subtle)]">
                 <Users size={32} className="mx-auto mb-3 text-[var(--haip-fg-subtle)]/70" />
@@ -607,6 +618,8 @@ export default function TeamPage() {
           <div>
             {invitationsLoading ? (
               Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-2xl mb-2" />)
+            ) : invitesQ.isError ? (
+              <LoadFailed what="the invitations" error={invitesQ.error} onRetry={() => invitesQ.refetch()} />
             ) : invitations.length === 0 ? (
               <div className="py-16 text-center text-sm text-[var(--haip-fg-subtle)]">
                 <Mail size={32} className="mx-auto mb-3 text-[var(--haip-fg-subtle)]/70" />

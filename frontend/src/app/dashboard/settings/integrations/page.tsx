@@ -1078,12 +1078,13 @@ export default function IntegrationsPage() {
 
   // Fetch connected integrations — auth-required; only affects connection badges,
   // never blocks the catalog from rendering
-  const { data: integrations = [] } = useQuery<Integration[]>({
+  const integrationsQ = useQuery<Integration[]>({
     queryKey: ["integrations"],
     queryFn: () => api.get("/integrations").then(r => r.data),
     staleTime: 30_000,
-    retry: false,   // don't retry on 401 — just show cards as disconnected
+    retry: false,
   });
+  const integrations = integrationsQ.data ?? [];
 
   // Backend returns `kind` (e.g. "whatsapp"), catalog uses `provider` (e.g. "whatsapp_meta").
   // Build a map keyed by both kind and provider so catalog lookups always hit.
@@ -1208,6 +1209,14 @@ export default function IntegrationsPage() {
             </div>
           )}
         </div>
+
+        {/* If the status check fails every card reads "not connected": say so, so nobody reconnects a working tool. */}
+        {integrationsQ.isError && (
+          <p role="alert" className="mt-3 rounded-xl border border-[var(--haip-status-warning-border)] bg-[var(--haip-status-warning-bg)] px-3 py-2 text-[13px] text-[var(--haip-status-warning-fg)]">
+            Couldn&apos;t check which tools are connected, so the cards below may show a connected tool as not connected. Don&apos;t reconnect anything yet.{" "}
+            <button type="button" onClick={() => integrationsQ.refetch()} className="font-semibold underline">Check again</button>
+          </p>
+        )}
 
         {/* Category tabs */}
         <div className="flex items-center gap-1 mt-4 flex-wrap">
