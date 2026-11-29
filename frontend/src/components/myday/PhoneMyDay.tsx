@@ -3,18 +3,21 @@
 // Mine / Team; one chip row (All, Call backs, New, Replies) with the rest of the kinds behind Filters; then the server's lanes
 // as "Call now", "Waiting for a reply" and "Chase when free". Each row: who, why, how late (the server's `severity`, the same
 // rule the alerts use), and ONE action: Call (click-to-call), Reply, or Open. Same source as the desktop page: GET /work-queue.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import api from "@/lib/api";
-import { ChevronRight, MessageCircle, Phone } from "@/lib/icons";
+import { Check, ChevronDown, ChevronRight, MessageCircle, Phone, SlidersHorizontal } from "@/lib/icons";
+import { cn } from "@/lib/utils";
+import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
+import { canRevealNumbers, useContactChoice } from "@/components/contact/ContactChoice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GuestAvatar } from "@/components/crm/GuestAvatar";
 import { CalendarClashes } from "@/components/dashboard/today/CalendarClashes";
 import { ConsultsPanel } from "@/components/consults/ConsultsPanel";
 import {
-  BottomSheet, ChipRow, CompactRow, EmptyState, RowAction, RowList, RowSection, RowTag, Tabs,
+  BottomSheet, CompactRow, EmptyState, RowAction, RowList, RowSection, RowTag, Tabs,
 } from "@/components/ui/kit";
 import { SEVERITY_TONE, waitText, type Severity } from "@/lib/waitText";
 import { dialPayload, useDial } from "./useDial";
@@ -52,6 +55,8 @@ const MORE: { value: Kind; label: string }[] = [
   { value: "followup", label: "Follow-ups" },
   { value: "clash", label: "Calendar clashes" },
 ];
+// One list of kinds, for the sheet and for the line that says what is shown.
+const KINDS: { value: string; label: string }[] = [{ value: "all", label: "Everyone" }, ...CHIPS.slice(1), ...MORE];
 const LANES: { id: Lane; title: string }[] = [
   { id: "now", title: "Call now" },
   { id: "today", title: "Reply or follow up today" },
@@ -62,13 +67,26 @@ const FLAG_LABEL: Record<string, string> = { not_called: "Not called yet", open_
 
 const laneOf = (i: MyDayItem): Lane => i.lane ?? (i.severity === "stale" ? "chase" : "today");
 
-function Row({ item }: { item: MyDayItem }) {
+// Work rows are tinted by urgency (owner, 28 Nov 2026: colour carries meaning), from the server's own `severity`: very late
+// coral, late amber; on time and "chase when free" stay plain. The wait time beside the row says it in words too.
+const URGENCY_ROW: Partial<Record<Severity, string>> = {
+  critical: "bg-[var(--haip-heat-hot-bg)] shadow-[inset_3px_0_0_var(--haip-heat-hot-bd)]",
+  urgent: "bg-[var(--haip-heat-hot-bg)] shadow-[inset_3px_0_0_var(--haip-heat-hot-bd)]",
+  late: "bg-[var(--haip-heat-warm-bg)] shadow-[inset_3px_0_0_var(--haip-heat-warm-bd)]",
+};
+
+function Row({ item, canReveal }: { item: MyDayItem; canReveal: boolean }) {
   const dial = useDial(item.title);
   const payload = dialPayload(item);
   const fact = item.facts[0];
   const task = item.tasks?.[0];
+  // Call = My phone | Office line (components/contact/ContactChoice). A row that carries its number uses it as is.
+  // A row with a lead gets its number from the logged reveal; only a caller with no lead yet uses the number the queue sent.
+  const callChoice = useContactChoice({ kind: "call", inquiryId: item.inquiry_id ?? "", name: item.title,
+    phone: !item.inquiry_id && canReveal ? item.guest_phone : undefined,
+    canReveal: canReveal && !!item.inquiry_id, onOffice: () => { if (payload) dial.mutate(payload); } });
   const call = payload
-    ? <RowAction icon={Phone} label={`${item.action} ${item.title}`} primary disabled={dial.isPending} onClick={() => dial.mutate(payload)} />
+    ? <><RowAction icon={Phone} label={`${item.action} ${item.title}`} primary disabled={dial.isPending} onClick={callChoice.start} />{callChoice.sheet}</>
     : item.kind === "reply" || item.kind === "no_reply"
       ? <RowAction icon={MessageCircle} label={`Reply to ${item.title}`} href={item.href} />
       : <RowAction icon={ChevronRight} label={`Open ${item.title}`} href={item.href} />;
@@ -78,6 +96,7 @@ function Row({ item }: { item: MyDayItem }) {
       title={fact ? `${item.title} · ${fact}` : item.title}
       subtitle={task ? `${item.detail} · Task: ${task.title}` : item.detail}
       meta={waitText(item.since, item.severity) || undefined} metaTone={SEVERITY_TONE[item.severity]}
+      className={URGENCY_ROW[item.severity]}
       extra={<>
         {item.has_draft && <RowTag tone="info">AI reply ready</RowTag>}
         {WHY[item.kind] && <RowTag tone="brand">{WHY[item.kind]}</RowTag>}
@@ -100,6 +119,9 @@ export function PhoneMyDay() {
   const [filters, setFilters] = useState(false);
   const [allChase, setAllChase] = useState(false);
   const mine = isOwnerView && scope === "mine";
+  const canReveal = canRevealNumbers(role);
+  const scroller = useRef<HTMLDivElement>(null);
+  usePhoneTopHide(scroller);
   const qs = mine ? "mine_only=true" : "";
 
   // Same key as the desktop page, the Now button and Home, so they share one cached answer.
@@ -128,16 +150,31 @@ export function PhoneMyDay() {
   const moreOn = MORE.some(m => m.value === chip);
 
   return (
-    <div className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">
-      <div className="grid gap-3 px-4 pb-8 pt-3">
-        {isOwnerView && (
-          <Tabs label="Whose work" value={scope} onChange={v => setScope(v as "team" | "mine")} className="w-full [&>button]:flex-1 [&>button]:justify-center"
-            items={[{ value: "mine", label: "Mine", count: mine ? count(data) : count(other.data) },
-              { value: "team", label: "Team", count: mine ? count(other.data) : count(data) }]} />
-        )}
+    <div ref={scroller} className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">
+      <div className="grid gap-3 px-4 pb-8">
+        {/* ONE row on top (owner, 28 Nov 2026): whose work (owners and managers) and one filter button whose badge shows a
+            kind is picked. The kinds of work are chosen in the sheet; no chip row. The row hides on scroll down. */}
+        <div className="haip-phone-row -mx-4 grid gap-1 bg-[var(--haip-bg,var(--background))] px-4 pb-1 pt-3">
+          <div className="flex items-center gap-2">
+            {isOwnerView ? (
+              <Tabs label="Whose work" value={scope} onChange={v => setScope(v as "team" | "mine")} className="min-w-0 flex-1 [&>button]:flex-1 [&>button]:justify-center"
+                items={[{ value: "mine", label: "Mine", count: mine ? count(data) : count(other.data) },
+                  { value: "team", label: "Team", count: mine ? count(other.data) : count(data) }]} />
+            ) : <span className="min-w-0 flex-1" />}
+            <button type="button" onClick={() => setFilters(true)} aria-label={chip !== "all" ? "Filters, 1 on" : "Filters"}
+              className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] text-[var(--haip-fg-2)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+              <SlidersHorizontal size={18} aria-hidden />
+              {chip !== "all" && <span aria-hidden className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold tabular-nums text-primary-foreground">1</span>}
+            </button>
+          </div>
+          <button type="button" onClick={() => setFilters(true)}
+            className="flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-lg text-left text-[13px] font-semibold text-[var(--haip-fg-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+            <span>{KINDS.find(k => k.value === chip)?.label ?? "Everyone"}</span>
+            {data && <span className="tabular-nums text-[var(--haip-fg-subtle)]">· {filtered.length}</span>}
+            <ChevronDown size={14} aria-hidden className="text-[var(--haip-fg-subtle)]" />
+          </button>
+        </div>
         <ConsultsPanel />
-        <ChipRow label="What kind" value={moreOn ? "" : chip} onChange={setChip} onFilters={() => setFilters(true)} filterCount={moreOn ? 1 : 0}
-          items={CHIPS.map(c => ({ value: c.value, label: c.label, count: c.kind === "followup" ? (data?.followup_people?.all ?? data?.counts.followup) : c.kind ? data?.counts[c.kind] : count(data) }))} />
         {(flag || moreOn) && (
           <p className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--haip-fg-2)]">
             Showing only: <RowTag tone="brand">{flag ? FLAG_LABEL[flag] : MORE.find(m => m.value === chip)?.label}</RowTag>
@@ -158,7 +195,7 @@ export function PhoneMyDay() {
             <CalendarClashes items={clashes} />
             {unowned.length > 0 && (
               <RowSection title="Nobody owns these yet" count={unowned.length}>
-                <RowList label="Nobody owns these yet">{unowned.map((i, n) => <Row key={`u-${i.guest_id ?? i.inquiry_id ?? n}-${n}`} item={i} />)}</RowList>
+                <RowList label="Nobody owns these yet">{unowned.map((i, n) => <Row key={`u-${i.guest_id ?? i.inquiry_id ?? n}-${n}`} item={i} canReveal={canReveal} />)}</RowList>
               </RowSection>
             )}
             {LANES.map(l => {
@@ -167,7 +204,7 @@ export function PhoneMyDay() {
               const shown = l.id === "chase" && !allChase ? rows.slice(0, CHASE_SHOWN) : rows;
               return (
                 <RowSection key={l.id} title={l.title} count={rows.length}>
-                  <RowList label={l.title}>{shown.map((i, n) => <Row key={`${i.kind}-${i.guest_id ?? i.inquiry_id ?? n}-${n}`} item={i} />)}</RowList>
+                  <RowList label={l.title}>{shown.map((i, n) => <Row key={`${i.kind}-${i.guest_id ?? i.inquiry_id ?? n}-${n}`} item={i} canReveal={canReveal} />)}</RowList>
                   {l.id === "chase" && rows.length > CHASE_SHOWN ? (
                     <button type="button" aria-expanded={allChase} onClick={() => setAllChase(v => !v)}
                       className="min-h-11 justify-self-start text-[13px] font-semibold text-primary">
@@ -181,18 +218,24 @@ export function PhoneMyDay() {
         )}
       </div>
 
-      <BottomSheet open={filters} onOpenChange={setFilters} title="More filters" description="Pick one kind of work to see only that.">
-        <ul className="grid">
-          {MORE.map(m => (
-            <li key={m.value}>
-              <button type="button" aria-pressed={chip === m.value} onClick={() => { setChip(chip === m.value ? "all" : m.value); setFilters(false); }}
-                className="flex min-h-12 w-full items-center justify-between border-t border-[var(--haip-border)] text-left text-[15px] text-[var(--haip-fg)] first:border-t-0">
-                <span className={chip === m.value ? "font-bold text-primary" : undefined}>{m.label}</span>
-                <span className="num text-[13px] font-semibold text-[var(--haip-fg-subtle)]">{data?.counts[m.value] ?? 0}</span>
+      <BottomSheet open={filters} onOpenChange={setFilters} title="Show" description="Pick one kind of work to see only that."
+        footer={<button type="button" onClick={() => setFilters(false)} className="haip-btn-primary min-h-11 w-full cursor-pointer">
+          {data ? `Show ${filtered.length} ${filtered.length === 1 ? "person" : "people"}` : "Show"}</button>}>
+        <div role="radiogroup" aria-label="What kind" className="grid gap-1.5">
+          {KINDS.map(k => {
+            const on = chip === k.value;
+            // "Everyone" counts the rows listed (the tabs count only people waiting now), so it matches the line and the button
+            const n = k.value === "all" ? data?.items.length : k.value === "followup" ? (data?.followup_people?.all ?? data?.counts.followup) : data?.counts[k.value as Kind];
+            return (
+              <button key={k.value} type="button" role="radio" aria-checked={on} onClick={() => setChip(k.value)}
+                className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-left text-[14.5px] font-semibold text-[var(--haip-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                  on ? "border-primary bg-[var(--haip-primary-tint)]" : "border-[var(--haip-border)] bg-[var(--haip-card)]")}>
+                <span className="min-w-0 truncate">{k.label}</span>
+                <span className="flex shrink-0 items-center gap-2 tabular-nums text-[13px] text-[var(--haip-fg-subtle)]">{n ?? ""}{on && <Check size={16} className="text-primary" aria-hidden />}</span>
               </button>
-            </li>
-          ))}
-        </ul>
+            );
+          })}
+        </div>
       </BottomSheet>
     </div>
   );

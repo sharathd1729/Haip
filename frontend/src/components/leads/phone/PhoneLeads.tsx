@@ -4,7 +4,8 @@
 // waiting). Tapping a row opens its sheet: the full AI note, Call, Move stage, Assign and the full lead page. Stage and owner
 // changes reuse the lead page's own sheets (PATCH /inquiries/{id}, the audited path; Lost asks for a reason). No board, bulk
 // actions or column settings on the phone. Data: GET /leads?stage= (one stage at a time) and GET /leads/needs-action.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import dynamic from "next/dynamic";
 import { useSegment } from "@/lib/segments";
 import { useSession } from "next-auth/react";
@@ -76,6 +77,8 @@ export function PhoneLeads() {
   const nFilters = Object.values(filters).filter(Boolean).length;
   const onStage = chip !== NEEDS_ACTION;
   const nOn = nFilters + (onStage ? 1 : 0);          // the filter button's badge: a picked stage counts as one
+  const scroller = useRef<HTMLDivElement>(null);
+  usePhoneTopHide(scroller);
 
   // Counts for every stage chip: any /leads answer carries the full per-stage summary for these filters.
   const meta = useQuery<LeadsPage>({
@@ -111,11 +114,13 @@ export function PhoneLeads() {
   ];
 
   return (
-    <div className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">
-      <div className="grid gap-3 px-4 pb-24 pt-3">
+    <div ref={scroller} className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">
+      <div className="grid gap-3 px-4 pb-24">
         {/* "New lead" in words next to search: the floating "+" alone was missed on phones (owner feedback, Oct 2026). */}
         {/* ONE row on top (owner, 28 Nov 2026): the search bar is the header, with one filter button (its badge counts what is
-            on) and one action. Stage and every other filter live in the sheet; no chip row. */}
+            on) and one action. Stage and every other filter live in the sheet; no chip row. It hides while the list is
+            scrolled down and returns on scroll up (usePhoneTopHide). */}
+        <div className="haip-phone-row -mx-4 grid gap-1 bg-[var(--haip-bg,var(--background))] px-4 pb-1 pt-3">
         <div className="flex items-center gap-2">
           <FilterSearch value={q} onChange={setQ} placeholder={`Name or ${booking}`} label="Search leads" className="min-w-0 max-w-none" />
           <button type="button" onClick={() => setShowFilters(true)} aria-label={nOn ? `Filters, ${nOn} on` : "Filters"}
@@ -127,11 +132,12 @@ export function PhoneLeads() {
         </div>
         {/* one thin line: what is shown and how many; tapping it opens the same sheet */}
         <button type="button" onClick={() => setShowFilters(true)}
-          className="-my-1 flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-lg text-left text-[13px] font-semibold text-[var(--haip-fg-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+          className="flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-lg text-left text-[13px] font-semibold text-[var(--haip-fg-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
           <span>{onStage ? label[chip] ?? "Stage" : "Needs action"}</span>
           {total != null && <span className="tabular-nums text-[var(--haip-fg-subtle)]">· {total}</span>}
           <ChevronDown size={14} aria-hidden className="text-[var(--haip-fg-subtle)]" />
         </button>
+        </div>
         {!onStage && nFilters > 0 && <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Filters apply to the stage lists, not to Needs action.</p>}
         {q && <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Searching the {onStage ? (list.data?.pages.flatMap(p => p.leads).length ?? 0) : needsLeads.length} leads loaded here{onStage && list.hasNextPage ? " · load more to search further" : ""}.</p>}
 

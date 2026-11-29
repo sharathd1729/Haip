@@ -5,6 +5,7 @@
 // from this list. Chips: Our turn (the server's needs_reply view, counted server-side), AI drafts (loaded chats with a draft
 // held for a person) and All; the channel lives in Filters. Tapping a row opens the thread, as before.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import { Check, ChevronDown, SlidersHorizontal, Sparkles } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import { ChannelIcon } from "@/components/inbox/ChannelIcon";
@@ -52,6 +53,8 @@ export function PhoneInboxList({
   const [drafts, setDrafts] = useState(false);
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  usePhoneTopHide(scroller);
   // Phones open on "Our turn" (the approved mockup); once, so picking All afterwards sticks.
   const opened = useRef(false);
   useEffect(() => {
@@ -101,7 +104,8 @@ export function PhoneInboxList({
           <ChevronDown size={14} aria-hidden className="text-[var(--haip-fg-subtle)]" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-3">
+      {/* the app's top bar hides while this list is scrolled down (usePhoneTopHide); the search row above stays */}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-3">
         {isLoading ? (
           <div className="grid gap-1.5" aria-busy="true">{[0, 1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-[64px] rounded-xl" />)}</div>
         ) : rows.length === 0 ? (
