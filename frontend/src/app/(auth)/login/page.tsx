@@ -1,101 +1,79 @@
 "use client";
+// Sign in (design canvas "Sign in", 29 Nov 2026). The panel shows what HAIP is with nothing we cannot back: no testimonial,
+// no ratings, no "AI answers your calls" (the team answers calls, through the IVR). Its guests are a demo, and say so.
 import { Suspense } from "react";
-import Link from "next/link";
-import { Zap, Shield, BarChart3 } from "@/lib/icons";
+import { ShieldCheck } from "@/lib/icons";
+import { ChannelIcon } from "@/components/inbox/ChannelIcon";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { AuthLogo, AuthShell, LegalLine, PanelHeadline } from "@/components/auth/AuthShell";
 
-const SELLING_POINTS = [
-  { icon: Zap, text: "AI answers every missed call, 24/7" },
-  { icon: BarChart3, text: "Revenue insights from call transcripts" },
-  { icon: Shield, text: "DPDP-compliant guest data handling" },
-];
+const DEMO = [
+  { ini: "AR", name: "Ananya Rao", what: "12 to 14 Dec, 4 guests, asked for the price", wait: "8m", ch: "instagram", tint: 2 },
+  { ini: "VI", name: "Vikram Iyer", what: "Missed call, wants a callback", wait: "14m", ch: "call", tint: 4 },
+  { ini: "MK", name: "Meera Kulkarni", what: "Sent the advance, needs a receipt", wait: "22m", ch: "whatsapp", tint: 1 },
+] as const;
+const TINT = {
+  1: "bg-[var(--haip-avatar-1-bg)] text-[var(--haip-avatar-1-fg)]",
+  2: "bg-[var(--haip-avatar-2-bg)] text-[var(--haip-avatar-2-fg)]",
+  4: "bg-[var(--haip-avatar-4-bg)] text-[var(--haip-avatar-4-fg)]",
+} as const;
+
+function Trust() {
+  return (
+    <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+      <ShieldCheck size={16} className="shrink-0 text-[var(--haip-status-success-fg)]" aria-hidden />Guest data handled under India&apos;s DPDP Act
+    </p>
+  );
+}
+
+function Panel() {
+  return (
+    <>
+      <AuthLogo onPanel />
+      <div>
+        <PanelHeadline title="No guest left on read.">
+          Messages and calls from every channel in one place, one record per guest, and the next step for your team.
+        </PanelHeadline>
+        <div className="mt-5 flex gap-2" aria-label="Channels">
+          {(["whatsapp", "instagram", "call"] as const).map(ch => (
+            <ChannelIcon key={ch} channel={ch} className="size-10 rounded-xl [&_svg]:size-5" />
+          ))}
+        </div>
+      </div>
+      <section aria-label="A look inside: who is waiting, demo workspace" className="max-w-[420px] rounded-[18px] border border-white/15 bg-white/[0.07] p-3.5">
+        <h3 className="mb-1.5 flex justify-between text-[13px] font-bold text-white/70"><span>Waiting for you</span><span>Demo workspace</span></h3>
+        <ul>
+          {DEMO.map(g => (
+            <li key={g.name} className="flex items-center gap-2.5 border-t border-white/10 px-1.5 py-2 first:border-t-0">
+              <span className={`relative grid size-10 shrink-0 place-items-center rounded-full text-[13px] font-bold ${TINT[g.tint]}`} aria-hidden>
+                {g.ini}
+                <span className="absolute -bottom-0.5 -right-0.5 grid size-[18px] place-items-center rounded-full bg-[var(--haip-card)]"><ChannelIcon channel={g.ch} showBg={false} className="[&_svg]:size-3" /></span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <b className="block text-[14px]">{g.name}</b>
+                <small className="block truncate text-[12.5px] text-white/70">{g.what}</small>
+              </span>
+              <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--haip-accent)_22%,transparent)] px-2 py-0.5 text-[12px] font-bold tabular-nums text-[var(--haip-panel-accent)]">
+                <span className="sr-only">waiting </span>{g.wait}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen flex">
-      {/* ── Left panel: always-dark brand marketing ── */}
-      <div className="hidden lg:flex lg:w-[52%] flex-col justify-between bg-[var(--haip-brand-panel)] p-12 relative overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-[-80px] right-[-80px] w-[360px] h-[360px] rounded-full bg-[var(--haip-panel-accent)]/10 blur-3xl" />
-          <div className="absolute bottom-[-60px] left-[-60px] w-[280px] h-[280px] rounded-full bg-white/5 blur-3xl" />
-        </div>
-
-        <div className="relative">
-          <Link href="/" className="inline-flex items-center">
-            <div className="bg-white rounded-xl px-2.5 py-1 inline-flex items-center">
-              <img src="/logo-wordmark.png" alt="HAIP" className="h-6 w-auto object-contain" />
-            </div>
-          </Link>
-        </div>
-
-        <div className="relative space-y-10">
-          <div>
-            <h1 className="text-4xl font-bold text-white leading-tight mb-4">
-              Your hospitality team,<br />
-              <span className="text-[var(--haip-panel-accent)]">supercharged by AI</span>
-            </h1>
-            <p className="text-white/75 text-lg leading-relaxed max-w-sm">
-              Every call answered, every guest remembered, every opportunity captured — automatically.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            {SELLING_POINTS.map(({ icon: Icon, text }) => (
-              <div key={text} className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0">
-                  <Icon size={15} className="text-[var(--haip-panel-accent)]" />
-                </div>
-                <span className="text-white/80 text-sm">{text}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="relative">
-          <div className="bg-white/5 border border-white/10 rounded-xl p-5 max-w-sm">
-            <div className="flex items-center gap-1 mb-3">
-              {[...Array(5)].map((_, i) => (
-                <svg key={i} className="w-4 h-4 fill-[var(--haip-amber)]" viewBox="0 0 20 20">
-                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                </svg>
-              ))}
-            </div>
-            <p className="text-white/80 text-sm leading-relaxed italic mb-3">
-              &ldquo;HAIP cut our missed-call rate to zero. The AI handles guest queries before we even wake up.&rdquo;
-            </p>
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[var(--haip-panel-accent)]/15 border border-[var(--haip-panel-accent)]/30 flex items-center justify-center text-[var(--haip-panel-accent)] text-xs font-bold">
-                RK
-              </div>
-              <div>
-                <p className="text-white text-xs font-semibold">Rahul K.</p>
-                <p className="text-white/60 text-xs">Villa manager, Goa</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Right panel: theme-adaptive form ── */}
-      <div className="flex-1 flex flex-col items-center justify-center bg-background px-6 py-12">
-        {/* Mobile logo */}
-        <div className="lg:hidden mb-8">
-          <Link href="/" className="inline-flex items-center">
-            <img src="/logo-wordmark.png" alt="HAIP" className="h-8 w-auto object-contain" />
-          </Link>
-        </div>
-
+    <AuthShell aside={<Panel />}>
+      <div className="flex h-14 shrink-0 items-center px-4 lg:hidden"><AuthLogo /></div>
+      <div className="flex flex-1 flex-col px-4 pb-4 pt-2 lg:items-center lg:justify-center lg:px-6 lg:py-10">
         <Suspense fallback={null}>
-          <LoginForm />
+          <LoginForm pinActions note={<div className="lg:hidden"><Trust /></div>} />
         </Suspense>
-
-        <p className="mt-auto pt-12 text-xs text-muted-foreground text-center">
-          © {new Date().getFullYear()} HAIP Technologies Pvt. Ltd. ·{" "}
-          <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
-          {" · "}
-          <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-        </p>
       </div>
-    </div>
+      <footer className="hidden flex-col items-center gap-2.5 pb-6 lg:flex"><Trust /><LegalLine /></footer>
+    </AuthShell>
   );
 }

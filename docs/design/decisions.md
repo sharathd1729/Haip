@@ -4,6 +4,12 @@ Newest first. One entry per decision that changes how the UI is built. Rule from
 
 ## 2026-11-29
 
+**Sign in and Create a workspace rebuilt from the canvas boards (owner: "Go ahead and build").** Shared frame `components/auth/AuthShell.tsx` (forest panel from 1024px, form on the right; phones get no panel and the main button at the bottom).
+- Removed because they were not true: the "Rahul K." testimonial and its stars, "supercharged by AI", "AI answers every missed call, 24/7", "14-day free trial, no credit card required", "AI call answering live in under 10 minutes", and the "Trusted by" row naming clients plus an invented one. The trial line comes back only when the owner confirms the terms.
+- Sign in says what went wrong: wrong password under the password with a reset link, an unreadable email under the email, no answer = a connection message (never "wrong password"), 429 = wait a minute. The two-step code is six boxes over one input (paste and the keyboard's code suggestion fill it); 400 = wrong code, 401 = the 5-minute sign-in ran out.
+- Sign up is two steps (you, then your business). Business types are icon tiles (no emoji). The address reads genhaip.com/w/... Only Terms is required; product news and usage data are optional switches. Errors go back to the step and field they belong to.
+- Yaad's sign-in uses the same form with its own words.
+
 **On a computer the Call / WhatsApp choice is a popover beside the button (owner OK, 29 Nov).** Same two choices, same reveal, same "Remember my choice". With a mouse at 768px and up it opens under the button that was pressed (`useContactChoice` anchors it to the clicked control, or the last pressed one when a caller passes nothing); on a phone, or when that button has gone (it was inside a menu that closed), it is the bottom sheet as before.
 
 **Phone tops are one row on the Marketing, Automations, Settings and AI pages (audit step 3).** Same rule as the lists: the phone header names the page, so the page's own title and subtitle go, and what is left must fit one row at 320px.

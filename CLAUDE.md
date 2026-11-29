@@ -386,7 +386,7 @@ wholesale by migration `049` — do not write new code against it.
 ## SECURITY — NON-NEGOTIABLE
 
 - No bypass tokens (demo/owner-bypass removed)
-  Fully removed from `frontend/src/lib/auth.ts` (Sept 2026): no hardcoded credentials, in any environment. Sign-in only succeeds if the backend accepts it. `backend/scripts/seed_ratha.py` still seeds users with a fixed demo password -- change those passwords on any environment it has run against.
+  Fully removed from `frontend/src/lib/auth.ts` (Sept 2026): no hardcoded credentials, in any environment. Sign-in only succeeds if the backend accepts it. Sign in / sign up pages (29 Nov) share `components/auth/AuthShell.tsx`; never put an unconfirmed claim (trial length, testimonial, customer names) on them. `backend/scripts/seed_ratha.py` still seeds users with a fixed demo password -- change those passwords on any environment it has run against.
 - No dev fallback encryption keys
 - Per-tenant webhook secrets (not global shared secret); `GET /integrations/{ivr}/webhook-info` returns the secret inside the URL for Mcube/Vobiz (they sign nothing), so it is owner/manager only
 - SSRF protection on all external URL fetches
