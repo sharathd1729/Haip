@@ -139,7 +139,7 @@ export function KnowledgeTestBox({ properties }: { properties: { id: string; nam
               </p>
             )}
             <p className="text-[11px] text-[var(--haip-fg-subtle)]">
-              {result.ai_sees_prices ? "The AI may repeat the prices above and no others." : "Prices are shown here for you only — in hand-off mode the AI never states one."}
+              {result.ai_sees_prices ? "The AI may repeat the prices above and no others." : "Prices are shown here for you only. In hand-off mode the AI never states one."}
             </p>
           </div>
 

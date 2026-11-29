@@ -339,7 +339,7 @@ function ConnectModal({
     if (isInstagram)  return "Save your App Secret, then use \"Connect via Instagram Login\" to finish connecting";
     if (isRentalWise) return "Paste your RentalWise API token (provided by your Engagement Manager)";
     if (isBasicAuth)  return `Enter your ${providerName} username and password`;
-    if (isVobiz)      return "Enter your Vobiz account credentials — this is your client's own Vobiz account, not a shared HAIP one";
+    if (isVobiz)      return "Enter your Vobiz account credentials. This is your client's own Vobiz account, not a shared HAIP one";
     if (isHostaway)   return "Enter your Hostaway Account ID and API Secret";
     return `Enter your API key from the ${providerName} dashboard`;
   })();
@@ -426,11 +426,11 @@ function ConnectModal({
               </div>
               <div>
                 <label className="text-xs font-semibold text-[var(--haip-fg-2)] block mb-1.5">
-                  Access Token <span className="text-[var(--haip-fg-subtle)] font-normal">(not needed — use Instagram Login instead)</span>
+                  Access Token <span className="text-[var(--haip-fg-subtle)] font-normal">(not needed. Use Instagram Login instead)</span>
                 </label>
                 <div className="relative">
                   <Key size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--haip-fg-subtle)]" />
-                  <input type="password" value={fields.access_token ?? ""} onChange={e => set("access_token", e.target.value)} placeholder="Leave blank — use Connect via Instagram Login after saving" className={inputCls} />
+                  <input type="password" value={fields.access_token ?? ""} onChange={e => set("access_token", e.target.value)} placeholder="Leave blank. Use Connect via Instagram Login after saving" className={inputCls} />
                 </div>
               </div>
             </>
@@ -549,7 +549,7 @@ function ConnectModal({
                   <input type="text" value={fields.did_number ?? ""} onChange={e => set("did_number", e.target.value)} placeholder="+9122XXXXXXXX" className={inputCls} />
                 </div>
                 <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mt-1">
-                  Optional for inbound — required for agents to click-to-call guests. From the Vobiz Console → Numbers.
+                  Optional for inbound. Required for agents to click-to-call guests. From the Vobiz Console → Numbers.
                 </p>
               </div>
               <div>
@@ -568,7 +568,7 @@ function ConnectModal({
                   />
                 </div>
                 <p className="text-[11px] text-[var(--haip-fg-subtle)] mt-1">
-                  Generate any random string — it becomes part of the Answer URL you'll copy after connecting.
+                  Generate any random string. It becomes part of the Answer URL you'll copy after connecting.
                 </p>
               </div>
             </>
@@ -626,7 +626,7 @@ function ConnectModal({
                   </div>
                   <p className="text-[11px] text-[var(--haip-fg-subtle)] mt-1">
                     {provider === "mcube"
-                      ? "Generate any random string — it becomes part of the webhook URL you'll copy after connecting."
+                      ? "Generate any random string. It becomes part of the webhook URL you'll copy after connecting."
                       : `Generate any random string, then paste the same value into your ${providerName} dashboard → Webhooks → Secret.`}
                   </p>
                 </div>
@@ -636,7 +636,7 @@ function ConnectModal({
 
           <p className="text-[11px] text-[var(--haip-fg-subtle)] flex items-center gap-1">
             <Shield size={10} />
-            Encrypted with AES-256 before storage — never visible after saving.
+            Encrypted with AES-256 before storage. Never visible after saving.
           </p>
 
           {notes && (
@@ -755,10 +755,10 @@ function VobizDidNumberEditor() {
 
   const save = useMutation({
     mutationFn: (did_number: string) => api.patch("/integrations/vobiz/did-number", { did_number }),
-    onSuccess: () => { setSavedMsg("Saved — outbound calling is ready."); setValue(""); },
+    onSuccess: () => { setSavedMsg("Saved: outbound calling is ready."); setValue(""); },
     onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setSavedMsg(typeof msg === "string" ? msg : "Could not save — please try again.");
+      setSavedMsg(typeof msg === "string" ? msg : "Could not save. Please try again.");
     },
   });
 
@@ -959,7 +959,7 @@ function IntegrationCard({
             <button
               onClick={() => onConnect(item.provider)}
               disabled={isConnecting}
-              title="Update credentials without disconnecting — e.g. a rotated token or the wrong number pasted the first time"
+              title="Update credentials without disconnecting. E.g. a rotated token or the wrong number pasted the first time"
               className="flex items-center justify-center gap-1.5 px-3 py-2 border border-[var(--haip-border)] rounded-xl text-xs font-medium text-[var(--haip-fg-muted)] hover:bg-[var(--haip-surface)] transition-colors disabled:opacity-50"
             >
               {isConnecting ? <Loader2 size={12} className="animate-spin" /> : <Pencil size={12} />}
@@ -1057,7 +1057,7 @@ export default function IntegrationsPage() {
   const STATIC_CATALOG: CatalogItem[] = [
     { provider: "whatsapp_meta", name: "WhatsApp",      description: "Connect WhatsApp Business via Meta Cloud API to send & receive messages.", category: "messaging",  auth_type: "whatsapp_meta", logo: "whatsapp", popular: true },
     { provider: "instagram",     name: "Instagram DM",  description: "Receive and reply to Instagram Direct Messages from your hospitality page.", category: "messaging",  auth_type: "instagram",     logo: "instagram", popular: true },
-    { provider: "haip_ivr",       name: "HAIP IVR",      description: "Route inbound calls across your team — round robin, parallel ring, or fixed order — with a greeting before the call connects.", category: "telephony", auth_type: "ivr_settings", logo: "ivr", popular: true },
+    { provider: "haip_ivr",       name: "HAIP IVR",      description: "Route inbound calls across your team. Round robin, parallel ring, or fixed order. With a greeting before the call connects.", category: "telephony", auth_type: "ivr_settings", logo: "ivr", popular: true },
     { provider: "callerdesk",    name: "CallerDesk",    description: "Inbound & outbound IVR calls with auto-transcription and QA scoring.", category: "telephony",   auth_type: "api_key",       logo: "phone",  popular: true },
     { provider: "acefone",       name: "Acefone",       description: "Cloud telephony for inbound call handling, call routing, and recordings.", category: "telephony",   auth_type: "api_key",       logo: "phone",  popular: false },
     { provider: "exotel",        name: "Exotel",        description: "Indian cloud telephony platform for voice calls and SMS automation.", category: "telephony",   auth_type: "api_key",       logo: "phone",  popular: false },
@@ -1111,7 +1111,7 @@ export default function IntegrationsPage() {
       const providerName = catalog.find(c => c.provider === provider)?.name ?? integrationMap[provider]?.config?.provider_name ?? provider;
       const warning = (res as any)?.data?.warning;
       if (warning) {
-        showToast(`${providerName} saved — ${warning}`, "warning");
+        showToast(`${providerName} saved: ${warning}`, "warning");
       } else {
         showToast(`${providerName} connected successfully!`, "success");
       }
@@ -1142,12 +1142,12 @@ export default function IntegrationsPage() {
       if (data.status === "active" || data.status === "connected") {
         showToast(data.message || "Connection verified!", "success");
       } else {
-        showToast(data.message || "Verification failed — check your credentials.", "error");
+        showToast(data.message || "Verification failed. Check your credentials.", "error");
       }
     },
     onError: (err: any) => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
-      const msg = err?.response?.data?.detail || "Verification failed — check your credentials.";
+      const msg = err?.response?.data?.detail || "Verification failed. Check your credentials.";
       showToast(msg, "error");
     },
     onSettled: () => setVerifyingProvider(null),
@@ -1199,7 +1199,7 @@ export default function IntegrationsPage() {
           <div>
             <h1 className="haip-page-title">Integrations</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5">
-              Connect your tools directly — each client uses their own API credentials.
+              Connect your tools directly. Each client uses their own API credentials.
             </p>
           </div>
           {connectedCount > 0 && (
@@ -1330,8 +1330,8 @@ export default function IntegrationsPage() {
             <p className="text-xs text-[var(--haip-fg-subtle)] leading-relaxed">
               All credentials are encrypted at rest using AES-256 (Fernet) before being stored in the database.
               Tokens are never exposed to the frontend or API responses.
-              Each organisation has fully isolated credentials — no cross-tenant data access.
-              Each client brings their own Meta Cloud API / Graph API credentials — HAIP never holds shared tokens.
+              Each organisation has fully isolated credentials. No cross-tenant data access.
+              Each client brings their own Meta Cloud API / Graph API credentials. HAIP never holds shared tokens.
             </p>
           </div>
         </div>

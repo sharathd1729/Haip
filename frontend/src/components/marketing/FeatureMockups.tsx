@@ -38,7 +38,7 @@ export function InboxMockup() {
         {/* AI draft */}
         <div className="rounded-xl p-2 border" style={{ background: "rgba(255,201,75,0.08)", borderColor: "rgba(255,201,75,0.30)" }}>
           <p className="text-[8px] font-bold mb-1" style={{ color: "#00555a" }}>✦ AI Draft</p>
-          <p style={{ color: "#334155" }}>Early check-in arranged for Dec 20 at 11 AM — no extra charge.</p>
+          <p style={{ color: "#334155" }}>Early check-in arranged for Dec 20 at 11 AM. No extra charge.</p>
         </div>
       </div>
     </div>
@@ -109,7 +109,7 @@ export function WhatsAppMockup() {
     <div className="space-y-3 text-[10px]">
       <p className="text-[9px] font-semibold uppercase tracking-widest mb-2" style={{ color: "#94A3B8" }}>Campaign Builder</p>
       <div className="rounded-xl p-3" style={{ background: "#F8FAFC", border: "1px solid #E2E8F0" }}>
-        <p className="font-semibold mb-1" style={{ color: "#0F172A" }}>New Year Availability — 2024</p>
+        <p className="font-semibold mb-1" style={{ color: "#0F172A" }}>New Year Availability. 2024</p>
         <div className="rounded-lg p-2 mb-2" style={{ background: "#ffffff", border: "1px solid #E2E8F0" }}>
           <p style={{ color: "#334155" }}>Hi {'{{name}}'}, Sunset Villa has limited availability for New Year's. Book by Dec 20 for early-bird rates! 🎉</p>
         </div>
@@ -159,11 +159,11 @@ export function QAMockup() {
 export function InsightsMockup() {
   return (
     <div className="space-y-2.5 text-[10px]">
-      <p className="text-[9px] font-semibold uppercase tracking-widest mb-2" style={{ color: "#94A3B8" }}>AI Insights — This Week</p>
+      <p className="text-[9px] font-semibold uppercase tracking-widest mb-2" style={{ color: "#94A3B8" }}>AI Insights. This Week</p>
       {[
-        { icon: "💡", title: "Top missed upsell", body: "Private chef not offered in 34% of bookings — ₹2.8L potential", type: "mimosa" },
+        { icon: "💡", title: "Top missed upsell", body: "Private chef not offered in 34% of bookings. ₹2.8L potential", type: "mimosa" },
         { icon: "📈", title: "Peak inquiry time", body: "Friday 6–8 PM sees 3× more WhatsApp inquiries than average", type: "teal" },
-        { icon: "🏆", title: "Best performing agent", body: "Rahul Kumar — 94 avg QA score, highest conversion rate this month", type: "teal" },
+        { icon: "🏆", title: "Best performing agent", body: "Rahul Kumar. 94 avg QA score, highest conversion rate this month", type: "teal" },
       ].map((ins, i) => (
         <div
           key={i}

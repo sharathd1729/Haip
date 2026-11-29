@@ -178,7 +178,7 @@ function TokenRevealModal({ token, mcpUrl, onClose }: { token: CreatedToken; mcp
         <div className="px-6 pt-6 pb-4 border-b border-[var(--haip-border)] flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-[var(--haip-fg)]">Token created</h2>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-0.5">Copy this now — it won't be shown again.</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-0.5">Copy this now. It won't be shown again.</p>
           </div>
           <button onClick={onClose}><X size={18} className="text-[var(--haip-fg-subtle)] hover:text-[var(--haip-fg-muted)]" /></button>
         </div>
@@ -212,7 +212,7 @@ function TokenRevealModal({ token, mcpUrl, onClose }: { token: CreatedToken; mcp
             </div>
           </div>
           <div className="bg-[var(--haip-primary-tint)] rounded-xl p-4 text-xs text-[var(--haip-fg-muted)] leading-relaxed">
-            In Perisclaw, add a custom connector with the URL above and paste this token as its access token. Perisclaw will confirm with you before taking any real action (sending a message, moving a lead, adding a note) — reading data doesn't need confirmation.
+            In Perisclaw, add a custom connector with the URL above and paste this token as its access token. Perisclaw will confirm with you before taking any real action (sending a message, moving a lead, adding a note). Reading data doesn't need confirmation.
           </div>
         </div>
       </div>

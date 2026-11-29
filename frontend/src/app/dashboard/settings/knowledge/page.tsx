@@ -59,8 +59,8 @@ interface PropertyLite {
 const CATEGORIES = [
   { key: "faq", label: "FAQ", hint: "Common guest questions and their answers" },
   { key: "pricing", label: "Pricing", hint: "Rates, packages, seasonal pricing notes" },
-  { key: "amenities", label: "Amenities", hint: "What's included — WiFi, AC, kitchen, bedding" },
-  { key: "addons", label: "Add-ons", hint: "Extras guests can book — BBQ, bonfire, chef" },
+  { key: "amenities", label: "Amenities", hint: "What's included. WiFi, AC, kitchen, bedding" },
+  { key: "addons", label: "Add-ons", hint: "Extras guests can book. BBQ, bonfire, chef" },
   { key: "location", label: "Location", hint: "Where you are, landmarks, how to find you" },
   { key: "routes", label: "Routes", hint: "Distances and travel times to destinations" },
   { key: "policy", label: "Policies", hint: "Cancellation, check-in times, house rules" },
@@ -285,7 +285,7 @@ function KnowledgeAndTrainingTab() {
             <h1 className="haip-page-title">AI Knowledge Base</h1>
             <p className="text-sm text-[var(--haip-fg-subtle)] mt-0.5 max-w-2xl">
               What your AI concierge knows about your properties. Live availability and rates come from your
-              calendar and rate card — everything else (amenities, add-ons, routes, policies) it learns here.
+              calendar and rate card. Everything else (amenities, add-ons, routes, policies) it learns here.
               Edits are used only after the entry shows as indexed.
             </p>
           </div>
@@ -336,18 +336,18 @@ function KnowledgeAndTrainingTab() {
             )}
             {stats.embedding_pending > 0 && (
               <span className="inline-flex items-center gap-1.5 text-[var(--haip-fg-subtle)]">
-                <Loader2 size={12} className="animate-spin" /> {stats.embedding_pending} indexing — not usable yet
+                <Loader2 size={12} className="animate-spin" /> {stats.embedding_pending} indexing: not usable yet
               </span>
             )}
             {stats.embedding_failed > 0 && (
               <span className="inline-flex items-center gap-1.5 text-[var(--haip-status-danger-fg)]" title={stats.last_error ?? undefined}>
-                <AlertCircle size={12} /> {stats.embedding_failed} failed to index — the AI cannot use{" "}
+                <AlertCircle size={12} /> {stats.embedding_failed} failed to index. The AI cannot use{" "}
                 {stats.embedding_failed === 1 ? "it" : "them"}
               </span>
             )}
             {!!stats.stale && (
               <span className="inline-flex items-center gap-1.5 text-[var(--haip-status-warning-fg)]">
-                <AlertCircle size={12} /> {stats.stale} out of date — not used
+                <AlertCircle size={12} /> {stats.stale} out of date. Not used
               </span>
             )}
             {(stats.embedding_failed > 0 || stats.embedding_pending > 0) && (
@@ -440,7 +440,7 @@ function KnowledgeAndTrainingTab() {
               <p className="text-sm font-semibold text-[var(--haip-fg-2)]">Nothing here yet</p>
               <p className="text-xs text-[var(--haip-fg-subtle)] mt-1 max-w-sm mx-auto">
                 Until you add something, the AI can only answer availability and pricing questions. Start with
-                your most-asked questions — pets, check-in time, what&apos;s included.
+                your most-asked questions. Pets, check-in time, what&apos;s included.
               </p>
               <button
                 onClick={() => setForm({ ...EMPTY_FORM })}
@@ -474,7 +474,7 @@ function KnowledgeAndTrainingTab() {
                         )}
                         {e.review_status === "pending" && (
                           <span className="text-[11.5px] text-[var(--haip-status-warning-fg)] bg-[var(--haip-status-warning-bg)] px-1.5 py-0.5 rounded">
-                            needs review — not used yet
+                            needs review. Not used yet
                           </span>
                         )}
                         {e.review_status === "rejected" && (
@@ -482,12 +482,12 @@ function KnowledgeAndTrainingTab() {
                         )}
                         {e.stale_since && (
                           <span className="text-[11.5px] text-[var(--haip-status-warning-fg)] bg-[var(--haip-status-warning-bg)] px-1.5 py-0.5 rounded">
-                            no longer on the source — not used
+                            no longer on the source. Not used
                           </span>
                         )}
                         {e.embedding_status === "pending" && (
                           <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--haip-fg-subtle)]">
-                            <Loader2 size={9} className="animate-spin" /> indexing — not usable until done
+                            <Loader2 size={9} className="animate-spin" /> indexing: not usable until done
                           </span>
                         )}
                         {e.embedding_status === "failed" && (
@@ -495,7 +495,7 @@ function KnowledgeAndTrainingTab() {
                             className="text-[11.5px] text-[var(--haip-status-danger-fg)] bg-[var(--haip-status-danger-bg)] px-1.5 py-0.5 rounded"
                             title={e.embedding_error ?? undefined}
                           >
-                            indexing failed — not used
+                            indexing failed. Not used
                           </span>
                         )}
                         {e.embedding_status === "done" && e.embedded_at && (
@@ -569,7 +569,7 @@ function KnowledgeAndTrainingTab() {
                       {e.stale_since && (
                         <button
                           onClick={() => keepOutOfDate.mutate(e.id)}
-                          title="The source no longer has this, but it is still true — let the AI use it"
+                          title="The source no longer has this, but it is still true. Let the AI use it"
                           className="px-2 py-1.5 text-primary hover:text-[var(--accent-foreground)] text-[11px] font-semibold whitespace-nowrap"
                         >
                           Keep
@@ -612,7 +612,7 @@ function KnowledgeAndTrainingTab() {
                       </button>
                       <button
                         onClick={() => setHistoryFor(e.id)}
-                        title="History — who changed this and what it said before"
+                        title="History: who changed this and what it said before"
                         aria-label="History"
                         className="p-1.5 text-[var(--haip-fg-subtle)] hover:text-primary transition-colors"
                       >
@@ -688,7 +688,7 @@ function KnowledgeAndTrainingTab() {
                   className="w-full px-3 py-2 border border-[var(--haip-border)] rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
                 <p className="text-[11px] text-[var(--haip-fg-subtle)] mt-1">
-                  Write it the way a guest would ask — that&apos;s what the AI matches against.
+                  Write it the way a guest would ask. That&apos;s what the AI matches against.
                 </p>
               </div>
 
@@ -704,7 +704,7 @@ function KnowledgeAndTrainingTab() {
                   className="w-full px-3 py-2 border border-[var(--haip-border)] rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 resize-y"
                 />
                 <p className="text-[11px] text-[var(--haip-fg-subtle)] mt-1">
-                  Be specific and factual. The AI will paraphrase this in your brand voice — it won&apos;t quote
+                  Be specific and factual. The AI will paraphrase this in your brand voice. It won&apos;t quote
                   it word for word.
                 </p>
               </div>
@@ -795,8 +795,8 @@ function KnowledgeAndTrainingTab() {
                 className="w-full px-3 py-2 border border-[var(--haip-border)] rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 resize-y font-mono"
               />
               <p className="text-[11px] text-[var(--haip-fg-subtle)]">
-                One URL per line, up to 5 pages at a time. Point it at specific pages that actually matter — your
-                FAQ, amenities, or policies page — not your homepage. Content lands as pending entries for you to
+                One URL per line, up to 5 pages at a time. Point it at specific pages that actually matter. Your
+                FAQ, amenities, or policies page. Not your homepage. Content lands as pending entries for you to
                 review before the AI can use it.
               </p>
             </div>

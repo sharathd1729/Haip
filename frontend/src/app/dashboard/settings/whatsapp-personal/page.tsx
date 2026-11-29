@@ -141,7 +141,7 @@ export default function WhatsAppPersonalPage() {
             <p className="font-semibold mb-1">Not an official WhatsApp integration</p>
             <p>
               This connects the way WhatsApp Web does, not through WhatsApp&apos;s official Business API.
-              WhatsApp can restrict a number that uses this at high volume. Read-only for now — HAIP tracks
+              WhatsApp can restrict a number that uses this at high volume. Read-only for now. HAIP tracks
               your conversations here but never sends messages through this connection.
             </p>
           </div>
@@ -245,7 +245,7 @@ export default function WhatsAppPersonalPage() {
                 </div>
                 <div>
                   <p className="text-sm text-[var(--haip-fg-2)] flex items-center gap-1.5">
-                    <StatusDot status={status} /> Connected — {mySession?.phone_number}
+                    <StatusDot status={status} /> Connected: {mySession?.phone_number}
                   </p>
                   <p className="text-xs text-[var(--haip-fg-subtle)] mt-0.5">Guest messages here now appear in your Inbox.</p>
                 </div>
@@ -264,7 +264,7 @@ export default function WhatsAppPersonalPage() {
           {!qr && status === "disconnected" && (
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm text-[var(--haip-fg-2)] flex items-center gap-1.5">
-                <StatusDot status={status} /> Disconnected — {mySession?.phone_number}
+                <StatusDot status={status} /> Disconnected: {mySession?.phone_number}
               </p>
               <button
                 onClick={() => pairMutation.mutate(undefined)}

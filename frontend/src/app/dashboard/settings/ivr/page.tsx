@@ -57,7 +57,7 @@ const ROUTING_STRATEGIES = [
   },
   {
     id: "longest_idle", label: "Longest idle", icon: <Hourglass size={14} />,
-    desc: "Ring whoever's gone the longest since their last call — spreads calls out instead of favouring whoever answers fastest.",
+    desc: "Ring whoever's gone the longest since their last call. Spreads calls out instead of favouring whoever answers fastest.",
   },
   {
     id: "sticky_agent", label: "Sticky agent", icon: <UserCheck size={14} />,
@@ -65,7 +65,7 @@ const ROUTING_STRATEGIES = [
   },
   {
     id: "sticky_agent_parallel", label: "Sticky agent + parallel", icon: <UserCheck size={14} />,
-    desc: "A repeat caller always rings the specific agent who last answered them — never round robin'd elsewhere. First-time callers (or if that agent is no longer available) ring every opted-in agent at once.",
+    desc: "A repeat caller always rings the specific agent who last answered them. Never round robin'd elsewhere. First-time callers (or if that agent is no longer available) ring every opted-in agent at once.",
   },
 ];
 
@@ -95,7 +95,7 @@ export default function IVRPage() {
           <Phone size={18} className="text-primary" />
         </div>
         <div>
-          <h1 className="haip-page-title">IVR Call Routing</h1>
+          <h1 className="haip-page-title">IVR routing</h1>
           <p className="text-xs text-[var(--haip-fg-subtle)]">Who calls ring, and what plays before they connect</p>
         </div>
       </div>
@@ -164,7 +164,7 @@ function CallRoutingSection() {
             <AlertCircle size={14} className="text-[var(--haip-status-warning-fg)] mt-0.5 flex-shrink-0" />
             <p className="text-xs text-[var(--haip-status-warning-fg)] leading-relaxed">
               No one's in the routing pool yet, so calls still ring your
-              single Vobiz number — this strategy isn't doing anything until
+              single Vobiz number. This strategy isn't doing anything until
               someone is. Go to{" "}
               <Link href="/dashboard/settings/team" className="underline font-medium hover:text-[var(--haip-status-warning-fg)]">
                 Settings → Team
@@ -233,7 +233,7 @@ function CallRoutingSection() {
         slot="voicemail"
         title="Message when no one answers (or outside business hours)"
         uploadLabel="voicemail message"
-        description="Plays instead of ringing agents — either after everyone's Dial leg times out, or immediately if the call comes in outside your business hours (Workspace settings). The whole call is already recorded, so whatever the caller says here lands on the Calls page like any other call."
+        description="Plays instead of ringing agents. Either after everyone's Dial leg times out, or immediately if the call comes in outside your business hours (Workspace settings). The whole call is already recorded, so whatever the caller says here lands on the Calls page like any other call."
         actionLabel="Generate & set as voicemail message"
         placeholder="What the caller hears when nobody's available to answer…"
         hasAudio={!!data?.has_voicemail_audio}
@@ -371,7 +371,7 @@ function AudioSlotEditor({
           </p>
           {generate.isSuccess && !ttsError && (
             <p className="text-xs text-primary mt-1 flex items-center gap-1">
-              <CheckCircle2 size={12} /> Generated and set above — use "Play" to hear it.
+              <CheckCircle2 size={12} /> Generated and set above. Use "Play" to hear it.
             </p>
           )}
           {ttsError && (

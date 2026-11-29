@@ -35,7 +35,7 @@ export function ImportSubscribersDialog({ onClose, onImported }: { onClose: () =
   const pick = (f: File | undefined) => {
     setError("");
     if (!f) return;
-    if (f.size > MAX_MB * 1024 * 1024) { setError(`That file is ${(f.size / 1048576).toFixed(1)} MB. The limit is ${MAX_MB} MB — split it into smaller files.`); return; }
+    if (f.size > MAX_MB * 1024 * 1024) { setError(`That file is ${(f.size / 1048576).toFixed(1)} MB. The limit is ${MAX_MB} MB: split it into smaller files.`); return; }
     setFile(f);
   };
 
@@ -85,7 +85,7 @@ export function ImportSubscribersDialog({ onClose, onImported }: { onClose: () =
                   className="w-full flex flex-col items-center justify-center gap-1.5 py-7 border-2 border-dashed border-[var(--haip-border)] rounded-xl text-[var(--haip-fg-subtle)] hover:border-[color-mix(in_srgb,var(--primary)_25%,transparent)] hover:bg-[var(--haip-primary-tint)] transition-colors">
                   <Upload size={18} />
                   <span className="text-xs font-medium">{file ? file.name : "Choose a CSV file"}</span>
-                  <span className="text-[11.5px] text-[var(--haip-fg-subtle)]">{file ? `${(file.size / 1024).toFixed(0)} KB — click to change` : `Up to ${MAX_MB} MB · 20,000 contacts`}</span>
+                  <span className="text-[11.5px] text-[var(--haip-fg-subtle)]">{file ? `${(file.size / 1024).toFixed(0)} KB: click to change` : `Up to ${MAX_MB} MB · 20,000 contacts`}</span>
                 </button>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--haip-fg-subtle)]">
                   <span>One contact per row. Needs a <strong>phone</strong> column; <strong>name</strong> and <strong>tags</strong> are optional.</span>
@@ -113,7 +113,7 @@ export function ImportSubscribersDialog({ onClose, onImported }: { onClose: () =
             </>
           ) : (
             <>
-              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--haip-status-success-fg)]"><CheckCircle2 size={16} /> Import finished — {result.total_rows.toLocaleString()} rows read</div>
+              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--haip-status-success-fg)]"><CheckCircle2 size={16} /> Import finished. {result.total_rows.toLocaleString()} rows read</div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <Stat label="Added" value={result.added} tone="text-primary" />
                 <Stat label="Already on your list, updated" value={result.updated} tone="text-[var(--haip-fg)]" />

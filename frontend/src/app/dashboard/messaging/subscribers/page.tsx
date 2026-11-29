@@ -333,7 +333,7 @@ export default function SubscribersPage() {
           <div className="py-20 text-center">
             <AlertCircle size={32} className="text-[var(--haip-status-danger-fg)] mx-auto mb-3" />
             <p className="text-sm text-[var(--haip-fg-2)] font-medium">Couldn't load subscribers</p>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond — this isn't your saved subscriber list.</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond. This isn't your saved subscriber list.</p>
             <button
               onClick={() => refetch()}
               disabled={isFetching}

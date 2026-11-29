@@ -91,7 +91,7 @@ export default function FlowsPage() {
           <div className="py-20 text-center">
             <AlertCircle size={32} className="text-[var(--haip-status-danger-fg)] mx-auto mb-3" />
             <p className="text-sm text-[var(--haip-fg-2)] font-medium">Couldn't load flows</p>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond — this isn't your saved flow list.</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond. This isn't your saved flow list.</p>
             <button
               onClick={() => refetch()}
               disabled={isFetching}
@@ -175,7 +175,7 @@ export default function FlowsPage() {
             {[
               { step: "1", title: "Set a trigger", desc: "Choose what event starts the flow (opt-in, keyword, check-in…)" },
               { step: "2", title: "Add blocks", desc: "Drag messages, buttons, questions and actions onto the canvas and connect them" },
-              { step: "3", title: "Activate", desc: "Turn on the flow — it runs automatically for new contacts" },
+              { step: "3", title: "Activate", desc: "Turn on the flow. It runs automatically for new contacts" },
               { step: "4", title: "Measure", desc: "Track delivery, read rates, and drop-off per step" },
             ].map(s => (
               <div key={s.step} className="flex gap-3">

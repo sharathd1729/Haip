@@ -325,7 +325,7 @@ function KillSwitchCard() {
       {/* Escalation keywords */}
       <Card title="Always send to a human">
         <p className="text-xs text-[var(--haip-fg-subtle)] mb-3">
-          If a guest&apos;s message mentions any of these, the AI will never reply on its own — it holds the
+          If a guest&apos;s message mentions any of these, the AI will never reply on its own. It holds the
           draft for your team and sends an alert. {defaultCount} common triggers (refunds, legal, cancellations,
           safety, asking for a manager) are built in and always active.
         </p>
@@ -362,7 +362,7 @@ function KillSwitchCard() {
             ))}
           </div>
         ) : (
-          <p className="text-xs text-[var(--haip-fg-subtle)] mb-3">No extra keywords — the built-in list is still active.</p>
+          <p className="text-xs text-[var(--haip-fg-subtle)] mb-3">No extra keywords. The built-in list is still active.</p>
         )}
 
         <SaveButton
@@ -559,7 +559,7 @@ function PushSubscriptionCard() {
           {status === "checking" && <p className="text-sm text-[var(--haip-fg-subtle)]">Checking…</p>}
 
           {status === "subscribed" && (
-            <p className="text-sm text-[var(--haip-fg-2)]">Enabled — you&apos;ll get calls and new messages as notifications here.</p>
+            <p className="text-sm text-[var(--haip-fg-2)]">Enabled: you&apos;ll get calls and new messages as notifications here.</p>
           )}
 
           {status === "unsupported" && (
@@ -741,7 +741,7 @@ function MFACard() {
     try {
       const { data } = await api.post("/auth/mfa/setup");
       setQrUri(data.qr_data_uri); setSecret(data.secret); setStage("setup");
-    } catch { setError("Could not generate MFA secret — is the backend running?"); }
+    } catch { setError("Could not generate MFA secret. Is the backend running?"); }
     finally { setLoading(false); }
   }
 
@@ -751,7 +751,7 @@ function MFACard() {
     try {
       await api.post("/auth/mfa/verify", { code });
       setStage("enabled");
-    } catch { setError("Invalid code — try again"); setCode(""); }
+    } catch { setError("Invalid code. Try again"); setCode(""); }
     finally { setLoading(false); }
   }
 
@@ -791,7 +791,7 @@ function MFACard() {
             <code className="text-xs font-mono text-[var(--haip-fg)] break-all select-all">{secret}</code>
           </div>
           <button onClick={() => setStage("verify")} className="w-full py-2 bg-primary hover:bg-primary text-white font-semibold rounded-lg text-sm">
-            I&apos;ve scanned — continue
+            I&apos;ve scanned. Continue
           </button>
         </div>
       )}

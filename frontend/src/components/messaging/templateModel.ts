@@ -294,12 +294,12 @@ export function localProblems(form: TemplateForm): string[] {
   for (const b of form.buttons) {
     if (b.type === "COPY_CODE" && !/^[A-Za-z0-9]{1,15}$/.test(b.code.trim())) { problems.push("The offer code button needs a sample code (letters and numbers, up to 15)."); break; }
   }
-  if (form.headerKind === "text" && !form.headerText.trim()) problems.push("Header text is empty — choose \"None\" or write it.");
+  if (form.headerKind === "text" && !form.headerText.trim()) problems.push("Header text is empty. Choose \"None\" or write it.");
   if (form.headerKind !== "none" && form.headerKind !== "text" && !form.media) problems.push(`Upload the header ${form.headerKind}.`);
   if (headerVars.length > 1) problems.push("A text header can have only one variable.");
   if (headerVars.length && !form.headerExample.trim()) problems.push("Add an example for the header variable.");
   for (const i of bodyVars) {
-    if (!(form.bodyExamples[i] ?? "").trim()) problems.push(`Add an example for {{${i}}} — Meta needs it to review the template.`);
+    if (!(form.bodyExamples[i] ?? "").trim()) problems.push(`Add an example for {{${i}}}: Meta needs it to review the template.`);
   }
   if (extractVarIndices(form.footer).length) problems.push("A footer can't contain variables.");
   for (const b of form.buttons) {

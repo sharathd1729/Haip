@@ -134,7 +134,7 @@ export default function MarketingPage() {
             )}
             <BackfillPanel status={s} canStart={canChoose} />
 
-            <Group title="What you paid for">
+            <Group title={`What you paid for · ${range}`}>
               <Stat label="Spend" value={money(t?.spend)} hint={range} loading={!t} />
               <Stat label="Shown" value={t ? num(t.impressions) : "—"} hint="impressions" loading={!t} />
               <Stat label="Clicks" value={t ? num(t.clicks) : "—"} hint={t ? `${num(t.link_clicks)} on links` : ""} loading={!t} />
@@ -143,7 +143,7 @@ export default function MarketingPage() {
               <Stat label="Per click" value={money2(t?.cpc)} hint="cost (CPC)" loading={!t} />
             </Group>
 
-            <Group title="What it brought in">
+            <Group title={`What it brought in · ${range}`}>
               <Stat label="Chats started" value={t ? num(t.meta_conversations) : "—"} hint="counted by Meta" loading={!t} />
               <Stat label="Cost per chat" value={money2(t?.cost_per_conversation)} hint="spend ÷ chats" loading={!t} />
               <Stat label="Leads in HAIP" value={t ? num(t.haip_leads) : "—"} hint="traced to these ads" loading={!t} />
@@ -152,7 +152,7 @@ export default function MarketingPage() {
               <Stat label="Return on spend" value={times(t?.roas)} hint={t?.roas == null ? "needs spend" : "revenue ÷ spend"} loading={!t} />
             </Group>
 
-            <Group title="Engagement">
+            <Group title={`Engagement · ${range}`}>
               <Stat label="Engagements" value={t ? num(t.post_engagement) : "—"} hint="reactions, comments, shares" loading={!t} />
               <Stat label="Video views" value={t ? num(t.video_views) : "—"} hint={range} loading={!t} />
               <Stat label="First replies" value={t ? num(t.first_replies) : "—"} hint="chats we answered" loading={!t} />

@@ -22,10 +22,10 @@ interface SavedReply {
 const SEED_REPLIES = [
   { title: "Welcome back", body: "Welcome back, {{guest.name}}! How can we help you today?" },
   { title: "Sending rate quote", body: "Hi {{guest.name}}, here's the rate for {{property.name}}: ₹{{rate}} per night for {{check_in}} – {{check_out}}." },
-  { title: "Check-in tomorrow", body: "Hi {{guest.name}}, just a reminder — your check-in at {{property.name}} is tomorrow. Looking forward to welcoming you!" },
+  { title: "Check-in tomorrow", body: "Hi {{guest.name}}, just a reminder. Your check-in at {{property.name}} is tomorrow. Looking forward to welcoming you!" },
   { title: "Following up", body: "Hi {{guest.name}}, following up on your inquiry. Would you like to proceed with a booking for {{check_in}}?" },
   { title: "Available! Confirm dates?", body: "Great news, {{property.name}} is available for your dates! Would you like to confirm {{check_in}} – {{check_out}}?" },
-  { title: "Apology — checking", body: "I'm so sorry for the inconvenience, {{guest.name}}. Let me check on this right away and get back to you shortly." },
+  { title: "Apology: checking", body: "I'm so sorry for the inconvenience, {{guest.name}}. Let me check on this right away and get back to you shortly." },
 ];
 
 export default function SavedRepliesPage() {

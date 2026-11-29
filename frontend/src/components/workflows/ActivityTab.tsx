@@ -78,7 +78,7 @@ export function ActivityTab() {
                       : <span className="font-semibold">{a.guest_name || "Team"}</span>}
                     {" · "}{ACTION_LABEL[a.action] ?? a.action}
                   </p>
-                  <p className="text-xs text-[var(--haip-fg-subtle)]">{a.playbook_name}{a.reason ? ` — ${a.reason}` : ""}</p>
+                  <p className="text-xs text-[var(--haip-fg-subtle)]">{a.playbook_name}{a.reason ? `: ${a.reason}` : ""}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusPill tone={STATUS_TONE[a.status] ?? "neutral"}>{STATUS_LABEL[a.status] ?? a.status}</StatusPill>

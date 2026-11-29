@@ -463,7 +463,7 @@ function CampaignCard({ campaign, onLaunch, onDelete, onReport, onUnschedule, on
       )}
       {campaign.status === "paused" && (
         <p className="text-[11px] text-[var(--haip-status-warning-fg)] bg-[var(--haip-status-warning-bg)] rounded-lg px-3 py-2 mt-3">
-          {campaign.paused_reason || "Paused after repeated failures — usually the WhatsApp connection or the template. Open the report to see why, fix it, then Resume."} Guests already messaged won&apos;t be messaged again.
+          {campaign.paused_reason || "Paused after repeated failures. Usually the WhatsApp connection or the template. Open the report to see why, fix it, then Resume."} Guests already messaged won&apos;t be messaged again.
         </p>
       )}
       {campaign.status === "scheduled" && campaign.paused_reason && (
@@ -556,8 +556,8 @@ export default function CampaignsPage() {
         {totalSent > 0 && (
           <div className="grid grid-cols-3 gap-4">
             {[
-              { label: "Total sent", value: totalSent.toLocaleString(), icon: <Send size={14} className="text-[var(--haip-fg-subtle)]" /> },
-              { label: "Total read", value: totalRead.toLocaleString(), icon: <Eye size={14} className="text-primary" /> },
+              { label: "Sent, all campaigns", value: totalSent.toLocaleString(), icon: <Send size={14} className="text-[var(--haip-fg-subtle)]" /> },
+              { label: "Read, all campaigns", value: totalRead.toLocaleString(), icon: <Eye size={14} className="text-primary" /> },
               { label: "Read rate", value: rate(totalRead.toString(), totalSent.toString()), icon: <TrendingUp size={14} className="text-[var(--haip-status-info-fg)]" /> },
             ].map(s => (
               <div key={s.label} className="bg-[var(--haip-surface)] rounded-xl p-3 flex items-center gap-3">
@@ -577,7 +577,7 @@ export default function CampaignsPage() {
           <div className="py-20 text-center">
             <AlertCircle size={32} className="text-[var(--haip-status-danger-fg)] mx-auto mb-3" />
             <p className="text-sm text-[var(--haip-fg-2)] font-medium">Couldn't load campaigns</p>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond — this isn't your saved campaign history.</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond. This isn't your saved campaign history.</p>
             <button
               onClick={() => refetch()}
               disabled={isFetching}

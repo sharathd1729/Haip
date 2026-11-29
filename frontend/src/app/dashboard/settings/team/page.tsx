@@ -562,7 +562,7 @@ export default function TeamPage() {
             ) : members.length === 0 ? (
               <div className="py-16 text-center text-sm text-[var(--haip-fg-subtle)]">
                 <Users size={32} className="mx-auto mb-3 text-[var(--haip-fg-subtle)]/70" />
-                No team members yet — invite your first member above.
+                No team members yet. Invite your first member above.
               </div>
             ) : (
               <>
@@ -713,8 +713,8 @@ function MemberRow({ member, focused, onRoleChanged, onToggleActive, onToggleIvr
           !hasPhone
             ? "Add a phone number in this member's profile to enable call routing"
             : member.ivr_call_routing_enabled
-              ? "Rings on inbound calls (round robin / parallel) — click to remove"
-              : "Not in the call-routing pool — click to add"
+              ? "Rings on inbound calls (round robin / parallel). Click to remove"
+              : "Not in the call-routing pool. Click to add"
         }
         className={cn(
           "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors flex-shrink-0",
@@ -725,8 +725,8 @@ function MemberRow({ member, focused, onRoleChanged, onToggleActive, onToggleIvr
               : "text-[var(--haip-fg-subtle)] bg-[var(--haip-card)] border-[var(--haip-border)] hover:border-[var(--haip-border-strong)]"
         )}
       >
-        <PhoneCall size={12} />
-        IVR calls
+        <PhoneCall size={12} aria-hidden />
+        IVR
       </button>
 
       <RoleDropdown currentRole={member.role} userId={member.id} onChanged={onRoleChanged} />

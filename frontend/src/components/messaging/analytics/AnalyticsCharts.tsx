@@ -197,7 +197,7 @@ export function FailureBars({ failures, title = "Why messages failed", subtitle 
               <div className="h-2.5 rounded-[4px] bg-[var(--viz-grid)] overflow-hidden" role="presentation">
                 <div className="h-full rounded-[4px]" style={{ width: `${(f.count / max) * 100}%`, background: "var(--viz-seq-2)" }} />
               </div>
-              <p className="text-[11px] text-[var(--viz-ink-2)] mt-1 leading-snug">{f.reason}{f.hint ? ` — ${f.hint}` : ""}</p>
+              <p className="text-[11px] text-[var(--viz-ink-2)] mt-1 leading-snug">{f.reason}{f.hint ? `: ${f.hint}` : ""}</p>
             </li>
           ))}
         </ul>

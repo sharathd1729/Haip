@@ -5,24 +5,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Zap, Plus, CheckCircle2, PauseCircle, XCircle, MessageSquare, Phone, Clock, ChevronRight, AlertCircle, Loader2, Settings2, Pencil, Trash2, X, ChevronDown, Info, CornerDownRight, Tag } from "@/lib/icons";
 import { ToggleLeft, ToggleRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ChannelIcon } from "@/components/inbox/ChannelIcon";
 import api from "@/lib/api";
 import { LoadFailed, failedText } from "@/components/ui/page";
 import { VariableMapping, defaultMap, unmappedVariables, type VariableMap } from "@/components/messaging/VariableMapping";
 import type { Template } from "@/components/messaging/templateModel";
 import { AWAY_PRESET, WaReplyExtras, WaReplyStatsLine, WaTriggerExtras, type WaReplyStat } from "@/components/automations/WaReplyExtras";
-
-// Instagram glyph was removed from lucide v1+ -- same inline SVG pattern
-// already used in components/inbox/ChannelIcon.tsx.
-function InstagramIcon({ size = 13 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -56,15 +44,15 @@ interface AutomationRun {
 
 const TRIGGERS: { value: string; label: string; icon: React.ReactNode; hint: string }[] = [
   { value: "new_inquiry",       label: "New inquiry",        icon: <MessageSquare size={13} />, hint: "Fires when a new inquiry is created" },
-  { value: "call_completed",    label: "Call completed",     icon: <Phone size={13} />,         hint: "Fires after every call wrap-up" },
+  { value: "call_completed",    label: "Completed",          icon: <ChannelIcon channel="call" showBg={false} />,         hint: "Fires after every call wrap-up" },
   { value: "no_response_2h",    label: "No response 2h",     icon: <Clock size={13} />,         hint: "Guest messaged but no reply in 2 hours" },
   { value: "no_response_24h",   label: "No response 24h",    icon: <Clock size={13} />,         hint: "Guest messaged but no reply in 24 hours" },
   { value: "inquiry_lost",      label: "Inquiry lost",       icon: <XCircle size={13} />,       hint: "The lead is closed as lost" },
   { value: "stay_check_in_1d",  label: "Check-in tomorrow",  icon: <CheckCircle2 size={13} />,  hint: "Guest checks in tomorrow" },
   { value: "stay_check_out_1d", label: "Check-out tomorrow", icon: <CheckCircle2 size={13} />,  hint: "Guest checks out tomorrow" },
-  { value: "ig_dm_received",    label: "Instagram DM received",      icon: <InstagramIcon size={13} />, hint: "Guest sends an Instagram DM matching your keywords" },
-  { value: "ig_comment_received", label: "Instagram comment received", icon: <InstagramIcon size={13} />, hint: "Guest comments on a post matching your keywords" },
-  { value: "wa_message_received", label: "WhatsApp message with a keyword", icon: <MessageSquare size={13} />, hint: "Guest sends a WhatsApp message containing one of your keywords. Answered before the AI." },
+  { value: "ig_dm_received",    label: "DM received",                icon: <ChannelIcon channel="instagram" showBg={false} />, hint: "Guest sends an Instagram DM matching your keywords" },
+  { value: "ig_comment_received", label: "Comment received",         icon: <ChannelIcon channel="instagram" showBg={false} />, hint: "Guest comments on a post matching your keywords" },
+  { value: "wa_message_received", label: "Message with a keyword", icon: <ChannelIcon channel="whatsapp" showBg={false} />, hint: "Guest sends a WhatsApp message containing one of your keywords. Answered before the AI." },
 ];
 
 const ACTIONS: { value: string; label: string; hint: string; configFields: string[] }[] = [
@@ -73,7 +61,7 @@ const ACTIONS: { value: string; label: string; hint: string; configFields: strin
   { value: "notify_team",            label: "Notify team",            hint: "Sends a WhatsApp message to a team number",  configFields: ["to", "message"] },
   { value: "move_to_followup",       label: "Move to follow-up",      hint: "Moves a lead nobody has worked yet to your next stage",       configFields: [] },
   { value: "tag_guest",              label: "Tag guest",               hint: "Adds tags to the subscriber record",         configFields: ["tags"] },
-  { value: "send_instagram_quick_reply", label: "Send Instagram quick reply", hint: "Sends a canned DM reply — instant, no AI involved", configFields: ["message", "public_ack_pool"] },
+  { value: "send_instagram_quick_reply", label: "Send Instagram quick reply", hint: "Sends a canned DM reply. Instant, no AI involved", configFields: ["message", "public_ack_pool"] },
   { value: "send_whatsapp_reply", label: "Reply on WhatsApp", hint: "Text with reply buttons or a link button, and a PDF or photo if you like. Instant, no AI.", configFields: ["message"] },
 ];
 
@@ -325,7 +313,7 @@ function RuleModal({ initial, onClose, onSaved }: {
                 <ChipInput
                   values={form.trigger_config.keywords ?? []}
                   onChange={vals => setForm(f => ({ ...f, trigger_config: { ...f.trigger_config, keywords: vals } }))}
-                  placeholder="price, rate, availability — press Enter to add"
+                  placeholder="price, rate, availability. Press Enter to add"
                 />
                 {form.trigger !== "wa_message_received" && <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mt-1">Matches whole words, case-insensitive. Unlimited keywords.</p>}
               </div>
@@ -335,10 +323,10 @@ function RuleModal({ initial, onClose, onSaved }: {
                 <ChipInput
                   values={form.trigger_config.exclude_keywords ?? []}
                   onChange={vals => setForm(f => ({ ...f, trigger_config: { ...f.trigger_config, exclude_keywords: vals } }))}
-                  placeholder="cancel — press Enter to add"
+                  placeholder="cancel: press Enter to add"
                   chipClassName="bg-[var(--haip-status-danger-bg)] text-[var(--haip-status-danger-fg)] border border-[var(--haip-status-danger-border)]"
                 />
-                <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mt-1">If any of these appear, the rule never fires — even if a keyword above also matched.</p>
+                <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mt-1">If any of these appear, the rule never fires. Even if a keyword above also matched.</p>
               </div>
 
               {form.trigger === "wa_message_received" && (
@@ -352,7 +340,7 @@ function RuleModal({ initial, onClose, onSaved }: {
                     <input
                       value={form.trigger_config.media_id ?? ""}
                       onChange={e => setForm(f => ({ ...f, trigger_config: { ...f.trigger_config, media_id: e.target.value || undefined } }))}
-                      placeholder="Instagram media/post ID — leave blank to match on any post"
+                      placeholder="Instagram media/post ID. Leave blank to match on any post"
                       className="w-full px-3 py-2 border border-[var(--haip-border)] rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30"
                     />
                   </div>
@@ -430,7 +418,7 @@ function RuleModal({ initial, onClose, onSaved }: {
                 <label className="text-xs font-semibold text-[var(--haip-fg-2)] block mb-1.5">Message</label>
                 <input value={form.action_config.message ?? ""}
                   onChange={e => setForm(f => ({ ...f, action_config: { ...f.action_config, message: e.target.value } }))}
-                  placeholder="New high-priority inquiry — check HAIP"
+                  placeholder="New high-priority inquiry. Check HAIP"
                   className="w-full px-3 py-2 border border-[var(--haip-border)] rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30" />
               </div>
             </div>
@@ -522,7 +510,7 @@ function RuleModal({ initial, onClose, onSaved }: {
                   <ChipInput
                     values={form.action_config.public_ack_pool ?? []}
                     onChange={vals => setForm(f => ({ ...f, action_config: { ...f.action_config, public_ack_pool: vals } }))}
-                    placeholder="Check your DMs! 📥 — press Enter to add"
+                    placeholder="Check your DMs! 📥. Press Enter to add"
                     chipClassName="bg-white text-[var(--haip-fg-2)] border border-[var(--haip-border)]"
                   />
                   <p className="text-[11.5px] text-[var(--haip-fg-subtle)] mt-1">Posted publicly as a reply to the comment. One short idea: no prices, offers or links (those are refused). Falls back to a default if left empty.</p>
@@ -832,7 +820,7 @@ export default function AutomationsPage() {
             ) : runs.length === 0 ? (
               <div className="bg-white rounded-2xl p-6 text-center border border-[var(--haip-border)]">
                 <Settings2 size={22} className="mx-auto mb-2 text-[var(--haip-fg-subtle)]/70" />
-                <p className="text-[12px] text-[var(--haip-fg-subtle)]">No runs yet — rules haven&apos;t triggered</p>
+                <p className="text-[12px] text-[var(--haip-fg-subtle)]">No runs yet. Rules haven&apos;t triggered</p>
               </div>
             ) : (
               <div className="bg-white rounded-2xl overflow-hidden border border-[var(--haip-border)]">

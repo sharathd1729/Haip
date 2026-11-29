@@ -194,7 +194,7 @@ export default function TemplatesPage() {
           <div className="py-20 text-center">
             <AlertCircle size={32} className="text-[var(--haip-status-danger-fg)] mx-auto mb-3" />
             <p className="text-sm text-[var(--haip-fg-2)] font-medium">Couldn't load templates</p>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond — this isn't your saved template list.</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">The server didn't respond. This isn't your saved template list.</p>
             <button onClick={() => refetch()} disabled={isFetching}
               className="mt-4 text-xs font-semibold text-primary border border-[color-mix(in_srgb,var(--primary)_25%,transparent)] bg-[var(--haip-primary-tint)] hover:bg-[var(--haip-primary-tint)] px-3 py-1.5 rounded-lg transition-colors">
               {isFetching ? "Retrying…" : "Retry"}
@@ -281,8 +281,8 @@ export default function TemplatesPage() {
           <div>
             <p className="text-sm font-semibold text-[var(--haip-fg)] mb-1">How template approval works</p>
             <ol className="text-xs text-[var(--haip-fg-subtle)] space-y-1 list-decimal list-inside leading-relaxed">
-              <li>Create your template — add an image, video or PDF header, variables like {`{{1}}`}, and buttons.</li>
-              <li>Click <strong>Submit</strong> — this sends it to Meta for review (usually 24–48 hours).</li>
+              <li>Create your template. Add an image, video or PDF header, variables like {`{{1}}`}, and buttons.</li>
+              <li>Click <strong>Submit</strong>: this sends it to Meta for review (usually 24–48 hours).</li>
               <li>If Meta rejects it, <strong>Edit</strong> it and <strong>Resubmit</strong>. An approved template is locked; <strong>Duplicate</strong> it to change it.</li>
               <li>Once approved, use it in campaigns or automated concierge replies. Marketing templates require opt-in.</li>
             </ol>

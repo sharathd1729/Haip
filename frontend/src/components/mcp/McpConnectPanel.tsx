@@ -35,7 +35,7 @@ function Steps({ client, url }: { client: ClientKey; url: string }) {
       <ol className="list-decimal pl-5 space-y-1.5">
         <li className={li}>In Claude (web or desktop), open <b>Settings → Connectors</b>.</li>
         <li className={li}>Choose <b>Add custom connector</b>, name it <b>HAIP</b>, and paste the URL above.</li>
-        <li className={li}>Click <b>Connect</b>. You'll land on HAIP's sign-in — log in and press <b>Allow access</b>.</li>
+        <li className={li}>Click <b>Connect</b>. You'll land on HAIP's sign-in. Log in and press <b>Allow access</b>.</li>
         <li className={li}>In a chat, enable HAIP from the tools menu and ask, e.g. <i>“How many leads came in this week, by source?”</i></li>
       </ol>
     );
@@ -61,7 +61,7 @@ function Steps({ client, url }: { client: ClientKey; url: string }) {
   return (
     <div className="space-y-2">
       <p>
-        The Gemini app on the web and phone can't add custom connectors yet — that's a Google limitation.
+        The Gemini app on the web and phone can't add custom connectors yet. That's a Google limitation.
         <b> Gemini CLI</b> can: add this to <code className="font-mono">~/.gemini/settings.json</code>, then run
         <code className="font-mono"> /mcp auth haip</code> inside Gemini CLI.
       </p>
