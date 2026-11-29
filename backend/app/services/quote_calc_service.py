@@ -124,11 +124,18 @@ def _not_engaged(st: PipelineStage) -> bool:
     return st.category == "invalid" or bool(st.is_valid_lead_entry) or bool(st.is_default_entry)
 
 
-def _engaged_stage(db: Session, tenant_id: str) -> Optional[PipelineStage]:
-    """Where a quoted lead goes: the tenant's "active" stage; without one, its valid-lead entry stage."""
-    stages = db.query(PipelineStage).filter_by(tenant_id=tenant_id).all()
-    return (next((s for s in stages if s.key == "active" and not (s.is_closed_won or s.is_closed_lost)), None)
-            or next((s for s in stages if s.is_valid_lead_entry), None))
+def quote_target(cur: Optional[PipelineStage], stages) -> Optional[PipelineStage]:
+    """The stage a sent or copied quote moves a lead standing in `cur` to, or None when it stays where it is. ONE rule for
+    the move itself (promote_stage) and for the line that tells the agent about it beforehand (quote_calc_leads.lead_out).
+    Where a quoted lead goes: the tenant's "active" stage; without one, its valid-lead entry stage; never backwards."""
+    if cur is None or not _not_engaged(cur):
+        return None
+    stages = list(stages)
+    target = (next((s for s in stages if s.key == "active" and not (s.is_closed_won or s.is_closed_lost)), None)
+              or next((s for s in stages if s.is_valid_lead_entry), None))
+    if target is None or target.id == cur.id or target.order <= cur.order:
+        return None
+    return target
 
 
 def promote_stage(db: Session, user: User, inquiry: Inquiry, how: str) -> dict:
@@ -138,11 +145,9 @@ def promote_stage(db: Session, user: User, inquiry: Inquiry, how: str) -> dict:
     reason = f"Quote {how} to the guest"
     try:
         if inquiry.stage_id:
-            cur = db.query(PipelineStage).filter_by(id=inquiry.stage_id, tenant_id=inquiry.tenant_id).first()
-            if cur is None or not _not_engaged(cur):
-                return {"from": before, "to": before, "moved": False}
-            target = _engaged_stage(db, inquiry.tenant_id)
-            if target is None or target.id == cur.id or target.order <= cur.order:
+            stages = db.query(PipelineStage).filter_by(tenant_id=inquiry.tenant_id).all()
+            target = quote_target(next((s for s in stages if s.id == inquiry.stage_id), None), stages)
+            if target is None:
                 return {"from": before, "to": before, "moved": False}
             isvc.update_stage_by_id(db, tenant_id=inquiry.tenant_id, inquiry_id=inquiry.id, new_stage_id=target.id,
                                     actor_user_id=user.id, actor_role=user.role.value, reason=reason)

@@ -100,6 +100,8 @@ export interface LeadRow {
   source_label: string;
   stage_label: string;
   stage_category: string | null;
+  /** The client's own stage a sent or copied quote will move this lead to; null = it stays. Decided by the server. */
+  moves_to?: string | null;
   open: boolean;
   check_in: string | null;
   check_out: string | null;

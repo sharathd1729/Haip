@@ -73,10 +73,16 @@ SOURCE_LABEL = {"wa_direct": "WhatsApp", "click_to_wa": "WhatsApp ad", "meta_ig"
 def lead_out(inq: Inquiry, guest: Guest, stages: dict) -> dict:
     """One "Send to" row. kind "lead" = an open lead (the quote is saved on it); "new_trip" = a closed lead, so saving makes a
     new lead for this person (guest_id)."""
+    from app.services.quote_calc_service import quote_target      # the service imports this module; the rule lives there
     label, category = _stage_label(inq, stages)
     open_ = is_open(inq, stages)
     src = inq.source.value if inq.source else None
+    # Where a sent or copied quote will move this lead (the stage's own name), or None when it stays: the screen says so
+    # beforehand without knowing any stage name. A legacy-enum lead moves New -> Responding (promote_stage).
+    target = quote_target(stages.get(inq.stage_id), stages.values()) if inq.stage_id else None
+    moves_to = target.label if target is not None else ("Responding" if not inq.stage_id and inq.stage == InquiryStage.NEW else None)
     return {
+        "moves_to": moves_to if open_ else None,
         "kind": "lead" if open_ else "new_trip", "inquiry_id": inq.id, "guest_id": guest.id, "guest_name": guest.name or "Unnamed guest",
         "phone_last4": _last4(guest.phone), "source": src, "source_label": SOURCE_LABEL.get(src or "", "Not recorded"),
         "stage_label": label, "stage_category": category, "open": open_, "check_in": inq.check_in, "check_out": inq.check_out,

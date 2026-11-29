@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Loader2 } from "@/lib/icons";
 import { ChannelIcon } from "@/components/inbox/ChannelIcon";
+import { useWonLabel } from "@/components/bookings/new/ui";
 import { Card, CardBody, StatusPill } from "@/components/ui/kit";
 import { cn } from "@/lib/utils";
 import { BTN, BTN_GHOST, BTN_PRIMARY, Field, INPUT } from "../ui";
@@ -56,7 +57,7 @@ export function Totals({ r }: { r: PriceResult }) {
 }
 
 export function ReceiptBox({ receipt, lead, onOpenLead, copied }: { receipt: Receipt; lead: LeadRow | null; onOpenLead?: () => void; copied: boolean | null }) {
-  const s = receiptSteps(receipt, lead);
+  const s = receiptSteps(receipt, lead, useWonLabel());
   return (
     <div aria-live="polite" className="grid gap-2 rounded-xl bg-[var(--haip-primary-tint)] px-3.5 py-3">
       <h3 className="font-[family-name:var(--font-display)] text-[15px] font-semibold">{s.title}</h3>

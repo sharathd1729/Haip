@@ -122,7 +122,7 @@ export function QuoteCalculator({ args, onHeader, inSheet = false }: {
       const r = await save.mutateAsync("copy");
       setReceipt({ r, lead: before });
       setLead({ ...before, kind: "lead", open: true, inquiry_id: r.lead.inquiry_id, stage_label: r.stage.to,
-        stage_category: r.stage.moved ? "valid" : before.stage_category, created: false });
+        stage_category: r.stage.moved ? "valid" : before.stage_category, created: false, moves_to: null });
       REFRESH_KEYS.forEach(k => qc.invalidateQueries({ queryKey: [k] }));
       if (r.how === "pending_approval") { toast({ variant: "success", title: "Sent to the owner for OK" }); return; }
       let phone: string | null = null;
@@ -163,7 +163,7 @@ export function QuoteCalculator({ args, onHeader, inSheet = false }: {
       setCopied(action === "copy" && r.how === "copied" ? didCopy : null);
       setReceipt({ r, lead: before });
       setLead({ ...before, kind: "lead", open: true, inquiry_id: r.lead.inquiry_id, stage_label: r.stage.to,
-        stage_category: r.stage.moved ? "valid" : before.stage_category, created: false });
+        stage_category: r.stage.moved ? "valid" : before.stage_category, created: false, moves_to: null });
       REFRESH_KEYS.forEach(k => qc.invalidateQueries({ queryKey: [k] }));
       const title = r.how === "pending_approval" ? "Sent to the owner for OK" : r.how === "sent" ? "Quote sent on WhatsApp"
         : r.how === "copied" ? "Quote copied and saved" : action === "send" ? "Saved, not sent" : "Saved to the lead";
