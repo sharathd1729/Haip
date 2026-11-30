@@ -111,6 +111,49 @@ def is_acknowledgement(text: str) -> bool:
     return any(w in _ACK_WORDS for w in words) and all(w in _ACK_WORDS or w in _ACK_FILLER for w in words)
 
 
+# "Looking forward to hearing from you": a closing line, never a question (live: it opened consults at Rathaa).
+_LOOKING_FORWARD_RE = re.compile(r"^\W*(?:(?:i\s*'?\s*a?m|we\s*'?\s*re|we\s+are|am)\s+)?looking\s+forward\b[^?]*$", re.IGNORECASE)
+# Only a phone number or an email: the guest answering our "share your number" ask. Nothing for a person to answer.
+_CONTACT_ONLY_RE = re.compile(r"^\s*(?:\+?[\d\s\-().]{8,}|[\w.+-]+@[\w-]+\.[\w.]+)\s*$")
+# Placeholders the inbox stores for a message with no text: sticker, reel, shared post, template, media.
+_PLACEHOLDER_RE = re.compile(r"^\s*(?:[\[(][a-z_ ]{2,30}[\])]\s*)+$", re.IGNORECASE)
+
+
+def is_no_question(text: str) -> bool:
+    """True when the guest's turn holds nothing a person needs to answer: empty, only media placeholders, only a phone number or
+    email, or a closing line ("Looking forward to hearing from you"). Acknowledgements are covered by is_acknowledgement."""
+    t = (text or "").strip()
+    if not t or _PLACEHOLDER_RE.match(t) or _CONTACT_ONLY_RE.match(t):
+        return True
+    lines = [ln for ln in t.splitlines() if ln.strip()]
+    return bool(lines) and all(_LOOKING_FORWARD_RE.match(ln) or _CONTACT_ONLY_RE.match(ln) or _PLACEHOLDER_RE.match(ln)
+                               or is_acknowledgement(ln) for ln in lines)
+
+
+# Another business's advert or its own auto-reply to our message ("Thanks for messaging us... call us on ...", "Greetings from
+# Sree Taurus Clothing", "WELCOME TO RANTHAMBORE TIGER SAFARI ... BOOK YOUR SAFARI TODAY"). Two or more of these marks, in a long
+# message with no question to us, is a broadcast: nobody is asking Ratha anything, so it never opens a consult or gets a reply.
+_BROADCAST_MARKS = [re.compile(p, re.IGNORECASE) for p in (
+    r"thanks?\s*(?:you\s*)?for\s+(?:messaging|contacting|reaching\s+out\s+to|your\s+message|u\s*r\s+message)",
+    r"\bgreetings\s+from\b",
+    r"\bwelcome\s+to\s+(?:our|the)\b",
+    r"\bfor\s+(?:more\s+details|enquiries|inquiries|bookings?|any\s+kind\s+of\s+inquiry)\b",
+    r"\b(?:call|whatsapp|reach|contact)\s+us\b",
+    r"\bbook\s+(?:your|now)\b",
+    r"\blimited\s+(?:slots|offer|period)\b",
+    r"\bwe\s+(?:create|offer|provide|deal\s+in|specialise|specialize)\b",
+    r"\b(?:starting|prices?)\s+from\s+(?:rs\.?|₹|inr)?\s*\d",
+    r"\bfeel\s+free\s+to\s+(?:call|contact|reach)\b",
+)]
+
+
+def is_business_broadcast(text: str) -> bool:
+    t = (text or "").strip()
+    if len(t) < 60 or "?" in t[-200:]:
+        return False
+    return sum(1 for rx in _BROADCAST_MARKS if rx.search(t)) >= 2
+
+
 # Words in a "destination" that are not a place ("a wildlife trip near Bangalore"): never a custom route by themselves.
 _GENERIC_PLACE = frozenset("trip tour travel nature wildlife beach beaches hill hills mountain mountains forest forests jungle weekend "
                            "getaway somewhere place places near nearby around bangalore bengaluru city drive road outing day days "
