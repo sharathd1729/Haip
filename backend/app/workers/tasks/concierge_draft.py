@@ -1470,7 +1470,10 @@ def concierge_draft(self, message_id: str, conversation_id: str, tenant_id: str,
         ai_mode, confidence_threshold = ai_mode_service.resolve(tenant, conversation, trigger_msg)
         if confidence_threshold is None:
             confidence_threshold = CONFIDENCE_THRESHOLD
-        should_auto_send = (ai_mode == "autonomous" and confidence >= confidence_threshold and not hard_block)
+        # Confidence is decided after the consult check below: low confidence alone no longer holds a reply where the owner's
+        # "Ask a manager" step is on (agent_consult_flow.ConsultTurn.send_anyway); everywhere else it still does.
+        confident = confidence >= confidence_threshold
+        should_auto_send = (ai_mode == "autonomous" and not hard_block)
 
         # Rate limit -- the last gate before a message leaves unsupervised.
         # Blocking only withholds the automatic send: the draft is still
@@ -1534,6 +1537,8 @@ def concierge_draft(self, message_id: str, conversation_id: str, tenant_id: str,
         consult_turn = agent_consult_flow.check_turn(db, tenant, conversation, guest, inquiry, message_id=message_id, ai_mode=ai_mode, force=force, burst_text=burst_text, intent=_intent, details=details, grounded_facts=grounded_facts, reply_text=reply_text, model_confidence=draft["confidence"], threshold=confidence_threshold, escalation=escalation, price_mode=price_mode, price_leak=price_leak, ungrounded=(violation if not is_grounded else media_violation), model_failed=bool(_malformed) or any("AI reply generation" in r for r in needs_human_reasons), sales_turn=sales_turn, rate_limited=bool(rate_limited_reason), in_stay=stay_ticket is not None)
         if consult_turn.hold:
             should_auto_send, needs_human = False, True; needs_human_reasons.append(consult_turn.note)
+        elif should_auto_send and not confident and not consult_turn.send_anyway:
+            should_auto_send = False
 
         # A collaboration / barter request waiting for a person (services/collab_requests.py). In autonomous mode the consult
         # above holds it and tells the team; where no consult opened (draft mode, consults off, a forced draft) ONE task is

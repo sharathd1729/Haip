@@ -2,7 +2,8 @@
 
   check_turn   after every guard ran and BEFORE the draft is stored or sent: gather the inputs, run the deterministic rules
                (agent_escalation_rules). A fired trigger means the guessed answer is NOT sent (it stays a pending draft and
-               becomes the consult's proposed answer).
+               becomes the consult's proposed answer). Low confidence alone, an acknowledgement, a phone number or a sticker
+               opens nothing and lets the AI's reply go (``send_anyway``); another business's advert is held with no reply.
   after_draft  once the draft is stored: open (or append to) the conversation's ONE open consult, send ONE honest holding reply
                where allowed, and tell the team (agent_consult_notify).
 
@@ -43,6 +44,10 @@ class ConsultTurn:
     message_id: Optional[str] = None
     rate_limited: bool = False
     consult_id: Optional[str] = None
+    # Low confidence is not, on its own, a reason to hold the AI's reply: the guest gets that reply (every other guard still
+    # applies) instead of a "let me check with the team" promise nobody keeps (Rathaa, Nov 2026: 54 of 60 consults expired
+    # unanswered, most opened only for low confidence on easy turns).
+    send_anyway: bool = False
 
     @property
     def owns_price(self) -> bool:
@@ -87,8 +92,12 @@ def check_turn(db: Session, tenant, conversation: Conversation, guest, inquiry, 
         if svc.recently_taken_over(db, tenant.id, conversation.id):
             turn.hold, turn.note = True, "a person took this conversation over: the AI only drafts"
             return turn
-        if rules.is_acknowledgement(burst_text):
-            return turn                                              # "Okay" / "thanks" / "👍": nothing to ask a person about
+        if rules.is_business_broadcast(burst_text):
+            turn.hold, turn.note = True, "another business's advert or auto-reply: not answered"
+            return turn                                              # nobody is asking us anything: no consult, no reply
+        if rules.is_acknowledgement(burst_text) or rules.is_no_question(burst_text):
+            turn.send_anyway = True                                  # "Okay", a phone number, a sticker: nothing to ask a person
+            return turn
         from app.services.sales_agent_service import OWN_WORK_STATUSES
         sales_owns = bool(sales_turn is not None and (getattr(sales_turn, "action_id", None)
                                                       or getattr(sales_turn, "status", None) in OWN_WORK_STATUSES))
@@ -113,6 +122,9 @@ def check_turn(db: Session, tenant, conversation: Conversation, guest, inquiry, 
                 verdict.evidence["ops_ticket"] = dropped
         if notes:
             verdict.evidence["policy"] = notes
+        if set(reasons) == {"low_confidence"} and not policy_hold:
+            turn.send_anyway = True
+            return turn
         if reasons:
             turn.reasons, turn.evidence, turn.hold = reasons, verdict.evidence, True
             turn.note = "asked a manager: " + ", ".join(reasons)
