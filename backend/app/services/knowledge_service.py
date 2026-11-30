@@ -100,18 +100,18 @@ def is_clipped(value) -> bool:
 KB_NAMESPACE = "kb"
 KB_REF_TYPE = "knowledge_entry"
 
-# Measured for NVIDIA nemotron-3-embed-1b (2026-08-30: match ~0.64, near miss ~0.40, off topic ~0.03-0.11). Embeddings
-# moved to Gemini gemini-embedding-001 (embeddings.py, migration 221), whose scores sit in a different band: re-measure with
-# scripts/measure_kb_scores.py and set this between the off-topic top and the near-miss bottom before trusting search.
-MIN_SCORE = 0.25
+# Measured live 1 Dec 2026 for Gemini gemini-embedding-001 at 1536 dims (scripts/measure_kb_scores.py): exact match
+# 0.678-0.757, same-topic near miss 0.610-0.695, off topic 0.546-0.585. Gemini scores sit high and close together, so the
+# floor goes just above the off-topic top while keeping the near miss. Re-measure whenever the embedding model changes.
+MIN_SCORE = 0.60
 DEFAULT_TOP_K = 5
 
 # An entry's answer plus its alternate phrasings.
 MAX_VECTORS_PER_ENTRY = 10
 
-# How close a generated phrasing must sit to its own answer to be kept. Measured for nemotron-3-embed-1b (on-topic 0.896,
-# drift 0.372); re-measure for Gemini with scripts/measure_kb_scores.py (see MIN_SCORE).
-PHRASING_MIN_SIMILARITY = 0.65
+# How close a generated phrasing must sit to its own answer to be kept. Measured live 1 Dec 2026 for gemini-embedding-001:
+# on-topic phrasings 0.832-0.919 against off-topic answers at 0.546-0.585; set between the two with margin on both sides.
+PHRASING_MIN_SIMILARITY = 0.72
 
 # After this many consecutive failed indexing attempts the periodic sweep stops retrying an entry on its own (a person can
 # still force it from the settings page). Without a cap a permanently failing entry cost one provider call per sweep, forever.
