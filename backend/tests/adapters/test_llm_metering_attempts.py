@@ -120,7 +120,7 @@ def test_claude_adapter_records_a_billed_reply_without_the_tool_call(captured, m
 def test_record_follows_the_scope_and_logs_without_a_tenant(captured, monkeypatch):
     with llm_scope(tenant_id="t7", module="knowledge", ref_type="knowledge_entry", ref_id="e1"):
         metered.record(
-            "embedding_call", task="embed_passage", provider="nvidia", model="m", input_units=12, cost_usd=0.0
+            "embedding_call", task="embed_passage", provider="gemini", model="m", input_units=12, cost_usd=0.0
         )
     (row,) = captured
     assert row["tenant_id"] == "t7" and row["kind"] == "embedding_call" and row["ref_id"] == "e1" and row["units"] == 12
@@ -131,25 +131,19 @@ def test_record_follows_the_scope_and_logs_without_a_tenant(captured, monkeypatc
 
 
 def test_embeddings_are_metered(captured, monkeypatch):
-    import openai
-
     from app.adapters.llm import embeddings
     from app.core.config import settings
 
-    class _Emb:
-        async def create(self, model, input, extra_body):
-            return SimpleNamespace(
-                data=[SimpleNamespace(index=i, embedding=[0.0] * embeddings.EMBED_DIM) for i in range(len(input))],
-                usage=SimpleNamespace(prompt_tokens=7 * len(input)),
-            )
+    async def _post(url, body, timeout):
+        return {"embeddings": [{"values": [1.0] + [0.0] * (embeddings.EMBED_DIM - 1)} for _ in body["requests"]]}
 
-    monkeypatch.setattr(settings, "NVIDIA_API_KEY", "k")
-    monkeypatch.setattr(openai, "AsyncOpenAI", lambda **_: SimpleNamespace(embeddings=_Emb()))
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "k")
+    monkeypatch.setattr(embeddings, "_post", _post)
     with llm_scope(tenant_id="t3", module="knowledge"):
-        assert len(embeddings.embed_texts_sync(["a", "b"], "passage")) == 2
+        assert len(embeddings.embed_texts_sync(["aaaa", "bbbbbbbb"], "passage")) == 2
     (row,) = captured
-    assert row["kind"] == "embedding_call" and row["tenant_id"] == "t3" and row["input_units"] == 14
-    assert row["meta"]["task"] == "embed_passage" and row["meta"]["cost_usd"] == 0.0
+    assert row["kind"] == "embedding_call" and row["tenant_id"] == "t3" and row["input_units"] == 3   # 12 chars / 4
+    assert row["meta"]["task"] == "embed_passage" and row["provider"] == "gemini" and row["meta"]["cost_usd"] is not None
 
 
 def test_vision_is_metered_even_when_the_answer_is_unreadable(captured, monkeypatch):

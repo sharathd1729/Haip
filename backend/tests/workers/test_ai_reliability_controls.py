@@ -91,21 +91,16 @@ def test_the_send_log_never_contains_the_guests_phone_number(db, message):
 # ─── provider calls are bounded ───────────────────────────────────────────────
 
 def test_embedding_calls_are_time_bounded_and_not_silently_retried():
-    seen = {}
+    seen = []
 
-    class _Client:
-        def __init__(self, **kw):
-            seen.update(kw)
-            self.embeddings = SimpleNamespace(create=self._create)
+    async def _post(url, body, timeout):
+        seen.append(timeout)
+        return {"embeddings": [{"values": [1.0] + [0.0] * (embeddings.EMBED_DIM - 1)}]}
 
-        async def _create(self, **kw):
-            return SimpleNamespace(data=[SimpleNamespace(index=0, embedding=[0.0] * embeddings.EMBED_DIM)])
-
-    with patch("openai.AsyncOpenAI", _Client), patch.object(embeddings, "_api_key", return_value="k"):
+    with patch.object(embeddings, "_post", _post), patch.object(embeddings, "_api_key", return_value="k"):
         asyncio.run(embeddings.embed_texts(["can I bring my dog"], "query"))
-        assert seen["timeout"] == embeddings.QUERY_TIMEOUT_SECONDS and seen["max_retries"] == 0
         asyncio.run(embeddings.embed_texts(["Pets are welcome."], "passage"))
-        assert seen["timeout"] == embeddings.PASSAGE_TIMEOUT_SECONDS and seen["max_retries"] == 0
+    assert seen == [embeddings.QUERY_TIMEOUT_SECONDS, embeddings.PASSAGE_TIMEOUT_SECONDS]   # one call each: no silent retry
     assert embeddings.QUERY_TIMEOUT_SECONDS < 15            # the guest is waiting on a query; indexing is in the background
 
 

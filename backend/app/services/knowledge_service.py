@@ -100,25 +100,18 @@ def is_clipped(value) -> bool:
 KB_NAMESPACE = "kb"
 KB_REF_TYPE = "knowledge_entry"
 
-# nv-embedqa-e5-v5 (the model these numbers were originally tuned for)
-# reached NIM end-of-life 2026-08-25 -- replaced with nemotron-3-embed-1b
-# (see embeddings.py, migration 094), which has a materially different,
-# better-separated score distribution. Re-measured live 2026-08-30 against
-# a realistic on-topic/near-miss/off-topic sample: exact-topic match ~0.64,
-# same-topic near-miss ~0.40, off-topic noise ~0.03-0.11. Floor set to sit
-# clearly above the noise band while still keeping the near-miss case.
-MIN_SCORE = 0.25
+# Measured live 1 Dec 2026 for Gemini gemini-embedding-001 at 1536 dims (scripts/measure_kb_scores.py): exact match
+# 0.678-0.757, same-topic near miss 0.610-0.695, off topic 0.546-0.585. Gemini scores sit high and close together, so the
+# floor goes just above the off-topic top while keeping the near miss. Re-measure whenever the embedding model changes.
+MIN_SCORE = 0.60
 DEFAULT_TOP_K = 5
 
 # An entry's answer plus its alternate phrasings.
 MAX_VECTORS_PER_ENTRY = 10
 
-# How close a generated phrasing must sit to its own answer to be kept.
-# Re-measured live 2026-08-30 against nemotron-3-embed-1b (see MIN_SCORE
-# above for why): on-topic phrasings scored 0.896, off-topic drift 0.372 --
-# a much wider, cleaner gap than the previous model's 0.52-0.62 vs
-# 0.40-0.48. Set with generous margin on both sides of that gap.
-PHRASING_MIN_SIMILARITY = 0.65
+# How close a generated phrasing must sit to its own answer to be kept. Measured live 1 Dec 2026 for gemini-embedding-001:
+# on-topic phrasings 0.832-0.919 against off-topic answers at 0.546-0.585; set between the two with margin on both sides.
+PHRASING_MIN_SIMILARITY = 0.72
 
 # After this many consecutive failed indexing attempts the periodic sweep stops retrying an entry on its own (a person can
 # still force it from the settings page). Without a cap a permanently failing entry cost one provider call per sweep, forever.
