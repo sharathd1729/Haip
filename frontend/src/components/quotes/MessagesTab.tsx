@@ -13,7 +13,7 @@ export function MessagesTab({ catalog }: { catalog: Catalog }) {
       <Callout tone={quoteReady ? "success" : "warning"}>
         {quoteReady
           ? "The quote template is approved: \"Send quote + payment link\" sends the quote PDF and the pay button on WhatsApp."
-          : "Until Meta approves ratha_quote_payment_v1, sending a quote only creates the payment links for you to copy."}
+          : "Until Meta approves the quote template, sending a quote only creates the payment links for you to copy."}
         {!catalog.send_setup.razorpay_connected && (
           <> Razorpay is not connected yet: <Link href="/dashboard/settings/payments" className="font-semibold underline">connect it</Link>.</>
         )}

@@ -61,7 +61,7 @@ def _what(name: str, c: dict, check_in: date, check_out: date) -> str:
         reason = (c.get("reason") or "").lower()
         why = {"maintenance": "for maintenance", "offline_booking": "by a booking outside HAIP"}.get(reason, "on the calendar")
         return f"{name} is blocked {span(a, b)} {why}"
-    return f"{name} is needed on {span(a, b)} for bookings that have no caravan yet"
+    return f"{name} is needed on {span(a, b)} for bookings that have no property yet"
 
 
 def clash_message(name: str, conflict: dict, check_in: date, check_out: date, others_free: list[str], others: list[str]) -> str:
@@ -115,10 +115,10 @@ def states(db: Session, tenant_id: str, check_in: date, check_out: date, check_i
     message = None
     if auto is None:
         if not rows:
-            message = "There is no caravan to book. Add one under Portfolio first."
+            message = "There is nothing to book yet. Add a property under Portfolio first."
         else:
             parts = [f"{r['name']}: {_holder(r['other'])}" for r in rows]
-            message = f"{'Both caravans are' if len(rows) == 2 else 'Every caravan is'} booked on these dates ({'; '.join(parts)}). Try other dates."
+            message = f"{'Both properties are' if len(rows) == 2 else 'Every property is'} booked on these dates ({'; '.join(parts)}). Try other dates."
     return {"vehicles": rows, "auto": {k: auto[k] for k in ("property_id", "name", "state")} if auto else None, "message": message}
 
 

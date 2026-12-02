@@ -116,7 +116,8 @@ def send_guest_template(db: Session, tenant_id: str, guest, template_name: str, 
     if prior:
         return {"status": "duplicate", "reason": "Already sent.", "message_id": prior[0]}
 
-    tmpl = (db.query(WATemplate).filter_by(tenant_id=tenant_id, name=template_name, status=TemplateStatus.APPROVED)
+    tmpl = (db.query(WATemplate).filter(WATemplate.tenant_id == tenant_id, WATemplate.name.in_(pack.aliases(template_name)),
+                                         WATemplate.status == TemplateStatus.APPROVED)
             .order_by(WATemplate.language).first())
     if tmpl is None:
         return _skip(db, tenant_id, target, template_name, event, "template not approved", actor_user_id)
@@ -194,7 +195,7 @@ def _trip(db: Session, tenant: Tenant, stay: Stay) -> str:
         inq = db.query(Inquiry.route_mentioned).filter_by(id=stay.inquiry_id, tenant_id=tenant.id).first()
         if inq and inq[0]:
             return str(inq[0])[:80]
-    return f"{tenant.brand_name or tenant.name} trip"
+    return f"{tenant.brand_name or tenant.name} booking"
 
 
 def _doc(inv) -> Optional[dict]:
@@ -207,18 +208,18 @@ def _doc(inv) -> Optional[dict]:
 def send_confirmation(db: Session, tenant: Tenant, stay: Stay, invoice, fin: dict) -> dict:
     from app.services.invoice_service import booking_ref
     variables = [_first(db, tenant, stay), booking_ref(stay), _trip(db, tenant, stay), day(stay.check_in), day(stay.check_out),
-                 stay.property.name if stay.property else "your caravan", inr(fin["paid"]), inr(fin["outstanding"])]
+                 stay.property.name if stay.property else "your stay", inr(fin["paid"]), inr(fin["outstanding"])]
     return send_booking_template(db, tenant.id, stay, pack.BOOKING_CONFIRMED, variables, event="confirmed", document=_doc(invoice))
 
 
 def send_payment_received(db: Session, tenant: Tenant, stay: Stay, receipt, payment, fin: dict, next_due: Optional[dict]) -> dict:
     from app.services.invoice_service import booking_ref
     if fin["outstanding"] <= 0:
-        status = "Your trip is fully paid."
+        status = "Your booking is fully paid."
     elif next_due:
         status = f"Balance {inr(fin['outstanding'])}, next {inr(next_due['amount'])} due by {day(date.fromisoformat(next_due['due_date']))}."
     else:
-        status = f"Balance {inr(fin['outstanding'])} is due before travel."
+        status = f"Balance {inr(fin['outstanding'])} is due before check-in."
     variables = [_first(db, tenant, stay), inr(payment.amount), booking_ref(stay), status]
     return send_booking_template(db, tenant.id, stay, pack.PAYMENT_RECEIVED, variables, event=f"paid:{payment.id[:12]}",
                                  document=_doc(receipt))
@@ -328,7 +329,7 @@ def send_guest_text(db: Session, tenant_id: str, guest, text: str, *, target: Ta
 def messages_for_stay(db: Session, tenant_id: str, stay_id: str, limit: int = 30) -> list[dict]:
     rows = (db.query(Message).filter(Message.tenant_id == tenant_id, Message.idempotency_key.like(f"{IDEM_PREFIX}{stay_id}:%"))
             .order_by(Message.created_at.desc()).limit(limit).all())
-    labels = {t["name"]: t["label"] for t in pack.PACK}
+    labels = {name: pack.BY_NAME[key]["label"] for name, key in pack.KEY_OF.items()}
     out = []
     for m in rows:
         meta = m.channel_metadata or {}

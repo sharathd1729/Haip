@@ -24,7 +24,6 @@ from app.models.invoice import Invoice
 
 log = structlog.get_logger()
 
-TOLLS_NOTE = "Tolls and parking are billed at actuals after the trip."
 _INK = colors.HexColor("#1F2A27")
 _MUTED = colors.HexColor("#5F6B66")
 _RULE = colors.HexColor("#D9DED9")
@@ -135,8 +134,8 @@ def render(inv: Invoice, logo: Optional[bytes] = None) -> bytes:
     story.append(Spacer(1, 4 * mm))
     story.append(_totals_table(inv, body, right))
     story.append(Spacer(1, 8 * mm))
-    if inv.kind == "invoice":
-        story.append(p(TOLLS_NOTE, small))
+    if seller.get("invoice_note") and inv.kind == "invoice":       # the workspace's own line (Settings > Invoice details)
+        story.append(p(escape(seller["invoice_note"]), small))
     if seller.get("sac_code") and inv.kind == "invoice":
         story.append(p(f"SAC {seller['sac_code']}", small))
     story.append(p("This is a computer-generated document and needs no signature.", small))

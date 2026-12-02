@@ -122,7 +122,7 @@ def test_vehicle_taken_means_no_booking_and_a_staff_task(client, db, w, rzp, q):
     assert db.query(StayPayment).filter_by(tenant_id=w.t.id).count() == 0
     assert db.query(StayPaymentLink).filter_by(id=lp.id).one().status == "paid"              # the payment stays on the link
     assert db.query(InquiryQuote).filter_by(id=p["id"]).one().status == "issued"             # staff decide
-    task = db.query(Task).filter(Task.tenant_id == w.t.id, Task.title.like("Paid, but the caravan is no longer free%")).one()
+    task = db.query(Task).filter(Task.tenant_id == w.t.id, Task.title.like("Paid, but the property is no longer free%")).one()
     assert task.priority == "high" and "pay_X" in task.title and "Rs. 44,940" in task.title
     assert db.query(AuditEvent).filter_by(tenant_id=w.t.id, action="quote.paid_no_vehicle").count() == 1
     assert not q.after.called and not q.cancel.called

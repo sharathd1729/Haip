@@ -168,7 +168,7 @@ def _seller(profile: InvoiceProfile, tenant: Tenant) -> dict:
     return {"legal_name": profile.legal_name or tenant.brand_name or tenant.name, "gstin": profile.gstin,
             "address": profile.address, "state_code": profile.state_code,
             "state": GST_STATES.get(profile.state_code or "", None), "sac_code": profile.sac_code,
-            "brand_name": tenant.brand_name or tenant.name}
+            "brand_name": tenant.brand_name or tenant.name, "invoice_note": profile.invoice_note}
 
 
 def _buyer(stay: Stay, buyer_gstin: Optional[str], pos: Optional[str]) -> dict:

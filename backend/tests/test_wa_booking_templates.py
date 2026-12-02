@@ -121,7 +121,7 @@ def test_booking_pack_endpoint_creates_drafts_once(client, db, tenant_and_user):
         r = client.post("/api/v1/messaging/templates/booking-pack", headers=h).json()
         again = client.post("/api/v1/messaging/templates/booking-pack", headers=h).json()
     meta.assert_not_called()
-    assert sorted(r["created"]) == sorted(t["name"] for t in wa_booking_pack.PACK) and again["created"] == []
+    assert sorted(r["created"]) == sorted(wa_booking_pack.NEUTRAL.get(t["name"], t["name"]) for t in wa_booking_pack.PACK) and again["created"] == []
     rows = db.query(WATemplate).filter_by(tenant_id=tid).all()
     assert len(rows) == len(wa_booking_pack.PACK) and {r.status for r in rows} == {TemplateStatus.DRAFT} and {r.category for r in rows} == {TemplateCategory.UTILITY}
     assert db.query(AuditEvent).filter_by(tenant_id=tid, action="messaging.booking_pack_created").count() == 1

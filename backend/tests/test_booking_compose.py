@@ -287,7 +287,7 @@ def test_both_caravans_taken_is_refused_with_the_reason(client, db, w):
     r = go(client, w.res, guest_id=person(db, w.t.id).id)
     assert r.status_code == 422
     p = r.json()["detail"]["problems"][0]
-    assert p["section"] == "veh" and p["message"].startswith("Both caravans are booked on these dates")
+    assert p["section"] == "veh" and p["message"].startswith("Both properties are booked on these dates")
 
 
 # ─── roles and workspaces ─────────────────────────────────────────────────────────────────────────────────

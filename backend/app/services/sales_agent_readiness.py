@@ -139,7 +139,7 @@ def checklist(db: Session, tenant) -> dict:
             "suggest",
             templates.get(pack.QUOTE_PAYMENT) == "approved",
             "Quote message approved by Meta",
-            f"{pack.QUOTE_PAYMENT}: {templates.get(pack.QUOTE_PAYMENT) or 'not created'}. Outside the guest's 24-hour window the quote "
+            f"Quote template: {templates.get(pack.QUOTE_PAYMENT) or 'not created'}. Outside the guest's 24-hour window the quote "
             "can only go as this template.",
             TEMPLATES,
             "Create or submit the quote template",
@@ -195,7 +195,7 @@ def checklist(db: Session, tenant) -> dict:
             "after",
             templates.get(pack.BOOKING_CONFIRMED) == "approved",
             "Booking confirmation approved by Meta",
-            f"{pack.BOOKING_CONFIRMED}: {templates.get(pack.BOOKING_CONFIRMED) or 'not created'}. Without it the guest gets no "
+            f"Booking confirmation template: {templates.get(pack.BOOKING_CONFIRMED) or 'not created'}. Without it the guest gets no "
             "confirmation with the invoice.",
             "/dashboard/settings/invoices",
             "Create or submit the booking templates",
