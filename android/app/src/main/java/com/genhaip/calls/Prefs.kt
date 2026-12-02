@@ -125,6 +125,20 @@ class Prefs(context: Context) {
         sp.edit().putStringSet("handled_files", if (files.size > 2000) files.take(2000).toSet() else files.toSet()).apply()
     }
 
+    /** Recording files given up on (no matching call, or the server refused them). Kept apart from [handledFiles] so an app
+     *  update can re-check them: a newer version may match or accept what the old one did not. */
+    fun skippedFiles(): MutableSet<String> = sp.getStringSet("skipped_files", emptySet())!!.toMutableSet()
+
+    fun saveSkipped(files: Set<String>) {
+        // shortcut: same arbitrary 2000 cap as handled_files.
+        sp.edit().putStringSet("skipped_files", if (files.size > 2000) files.take(2000).toSet() else files.toSet()).apply()
+    }
+
+    /** The app version that last ran (BuildConfig.VERSION_CODE); 0 before the first run of a version that records it. */
+    var seenVersion: Int
+        get() = sp.getInt("seen_version", 0)
+        set(v) = sp.edit().putInt("seen_version", v).apply()
+
     fun clearDevice() = sp.edit().remove("device_token").remove("device_pk").apply()
 
     companion object {

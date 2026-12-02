@@ -10,7 +10,7 @@
   POST   /device-calls/names device token, Yaad: up to 500 {number, name} saved contact names (personal workspaces only)
   POST   /device-calls/{device_call_id}/recording
                              device token, step 2: multipart field "file", the phone's recording of one of ITS calls
-                             (m4a/mp3/amr/aac/wav/ogg by magic bytes, <= 50 MB). 201 attached, 202 waiting for the call
+                             (m4a/mp3/amr/aac/wav/ogg by magic bytes, <= 500 MB). 201 attached, 202 waiting for the call
                              row, 200 duplicate (ignored), 404 not a call this phone uploaded (yet: retry after the call
                              batch said queued), 411/413/415/422 refused.
 
@@ -191,7 +191,7 @@ async def upload_call_recording(
     except ValueError:
         raise HTTPException(status_code=411, detail="Content-Length is required") from None
     if length > mobile_device_service.MAX_RECORDING_BYTES + _FORM_OVERHEAD:
-        raise HTTPException(status_code=413, detail="A recording may be up to 50 MB.")
+        raise HTTPException(status_code=413, detail="A recording may be up to 500 MB.")
     form = await request.form(max_files=1, max_fields=1)
     try:
         upload = form.get("file")

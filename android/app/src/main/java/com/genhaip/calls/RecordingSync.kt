@@ -21,16 +21,17 @@ class RecordingSync(private val ctx: Context, private val prefs: Prefs, private 
         val now = System.currentTimeMillis()
         val personal = prefs.personalKeys
         val handled = prefs.handledFiles()
+        val skipped = prefs.skippedFiles()
         try {
             for (f in files(tree)) {
                 if (calls.isEmpty()) break
                 if (f.modified < now - Prefs.RECORDING_WINDOW_MS || now - f.modified < SETTLE_MS) continue
-                if (f.size <= 0 || f.size > MAX_BYTES || !Logic.isAudioName(f.name)) continue
+                if (f.size <= 0 || !Logic.isAudioName(f.name)) continue // any size: an hour-long call is often over 50 MB
                 val key = "${f.uri}|${f.modified}"
-                if (key in handled) continue
+                if (key in handled || key in skipped) continue
                 val call = match(f, calls, personal)
                 if (call == null) {
-                    if (f.modified < now - Prefs.DAY_MS) handled.add(key) // its call is not coming: stop re-checking it
+                    if (f.modified < now - Prefs.DAY_MS) skipped.add(key) // its call is not coming: stop re-checking it (until the next app update)
                     continue
                 }
                 val r = Api.uploadRecording(token, call.deviceCallId, ctx.contentResolver, f.uri, f.name.substringAfterLast('.').lowercase(), f.size)
@@ -45,13 +46,14 @@ class RecordingSync(private val ctx: Context, private val prefs: Prefs, private 
                     in 500..599 -> return Outcome.RETRY
                     else -> {
                         // 404 / 411 / 413 / 415 / 422: the same file would be refused again.
-                        handled.add(key)
+                        skipped.add(key)
                         prefs.lastError = ctx.getString(R.string.recording_refused, r.detail())
                     }
                 }
             }
         } finally {
             prefs.saveHandled(handled)
+            prefs.saveSkipped(skipped)
         }
         return Outcome.OK
     }
@@ -116,7 +118,6 @@ class RecordingSync(private val ctx: Context, private val prefs: Prefs, private 
     }
 
     companion object {
-        const val MAX_BYTES = 50L * 1024 * 1024
         const val SETTLE_MS = 20_000L // a file changed in the last 20 s may still be being written
     }
 }

@@ -191,13 +191,13 @@ def test_missing_file_field_is_refused(client, db, tenant_and_user, stored):
     assert r.status_code == 422 and stored == []
 
 
-def test_over_50_mb_is_refused(client, db, tenant_and_user, queued, monkeypatch, stored, transcribed):
-    assert mobile_device_service.MAX_RECORDING_BYTES == 50 * 1024 * 1024
+def test_over_the_cap_is_refused(client, db, tenant_and_user, queued, monkeypatch, stored, transcribed):
+    assert mobile_device_service.MAX_RECORDING_BYTES == 500 * 1024 * 1024
     _known_guest(db, _tid(tenant_and_user))
     dev = _register(client, _auth(tenant_and_user["access_token"]))
     _upload_call(client, dev)
     _run_ingest(monkeypatch, db, queued)
-    monkeypatch.setattr(mobile_device_service, "MAX_RECORDING_BYTES", 2048)   # same code path, without a 50 MB test body
+    monkeypatch.setattr(mobile_device_service, "MAX_RECORDING_BYTES", 2048)   # same code path, without a 500 MB test body
     assert _post(client, dev["token"], data=M4A + b"\x00" * 3000).status_code == 413     # file over the cap
     assert _post(client, dev["token"], data=M4A + b"\x00" * 100_000).status_code == 413  # refused on Content-Length
     assert _post(client, dev["token"], data=M4A).status_code == 201                      # under the cap: fine
