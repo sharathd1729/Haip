@@ -40,8 +40,18 @@ SPAM = [
     "Greetings from Sree Taurus Clothing!! Thanks for u r message.. Branded shirts from 650, call us now",
     "WELCOME TO RANTHAMBORE TIGER SAFARI. BOOK YOUR SAFARI TODAY! LIMITED SAFARI SLOTS AVAILABLE! For Bookings, WhatsApp Us",
     "Hi! Welcome to our production channel. We create Short Films, Web Series & Album Songs. For enquiries contact us",
+    # Live replies to the Dec 2026 campaign (synthetic copies of the wording)
+    "Hello! Thank you for contacting me. I'm currently unavailable and my team will reply soon",
+    "Hi! Thank you for contacting *LA VISITA EXOTIC!* We make your travels memorable with curated tours",
+    "Hi...Sir Thank you for contacting spa11calicut! Please let us know how we can help you",
+    "Greetings from Jade Hospitainment! Thank you for considering us for your stay. Please share your dates",
+    "Hey, welcome to *Jade Hospitainment*. We offer 15+ private villas, farmhouses & Event venues across Bangalore",
+    "Hello! Welcome to Pride Fashions! Thank you for messaging us. Discover our latest collection today",
 ]
 REAL = [
+    "Thank you for contacting me back, we are 4 people for 20 Dec, can you share price?",
+    "Hi, welcome back! We want to plan an anniversary trip for 2 in January",
+    "Thanks for your interest earlier, we are 6 adults and want Coorg on 20 Dec",
     "Hello Ratha! I'd like to enquire about a caravan journey. Travel date 18 Dec, 9 guests, Bangalore to Rameshwaram",
     "We are a family of 4, can you call us tomorrow about the Coorg package? thanks for your message earlier",
     "please share JLR x Ratha – Exclusive Caravan Itineraries",
@@ -137,7 +147,29 @@ def test_another_businesss_auto_reply_gets_no_reply_and_no_consult(db):
     assert sent == [] and consults == 0 and not any(HOLDING in (x.body or "") for x in after)
 
 
-def test_a_custom_route_still_asks_a_person(db):
+def test_a_custom_route_gets_the_ai_reply_and_one_follow_up_task(db):
+    from app.models.task import Task
     t, c, m = _world(db, "Can you do a custom route from Bangalore to Rameshwaram and Kanyakumari for 6 of us?")
     sent, after, consults = _run(db, t, c, m, confidence=0.9)
-    assert consults == 1                                                  # real reasons still open a consult
+    assert consults == 0 and len(sent) == 1 and not any(HOLDING in (x.body or "") for x in after)
+    tasks = db.query(Task).filter_by(tenant_id=t.id, conversation_id=c.id).all()
+    assert len(tasks) == 1 and tasks[0].title.startswith("Follow up: ") and "custom route" in tasks[0].title
+
+
+def test_a_second_soft_turn_does_not_add_a_second_task(db):
+    from app.models.task import Task
+    t, c, m = _world(db, "Can you do a custom route from Bangalore to Rameshwaram and Kanyakumari for 6 of us?")
+    _run(db, t, c, m, confidence=0.9)
+    m2 = Message(id=str(uuid.uuid4()), tenant_id=t.id, conversation_id=c.id, direction="inbound", channel="whatsapp",
+                 body="And can we add Madurai on the way back?", created_at=datetime.now(timezone.utc))
+    db.add(m2)
+    db.commit()
+    _run(db, t, c, m2, confidence=0.9)
+    assert db.query(Task).filter_by(tenant_id=t.id, conversation_id=c.id).count() == 1
+
+
+def test_a_discount_request_still_asks_a_person(db):
+    t, c, m = _world(db, "Can you give us a discount on the Coorg trip? Final price please, kuch kam karo")
+    sent, after, consults = _run(db, t, c, m, confidence=0.9)
+    ai_reply = next(x for x in after if "Wild Karnataka" in (x.body or ""))
+    assert consults == 1 and ai_reply.id not in sent                      # hard reasons still hold the AI's reply

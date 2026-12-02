@@ -122,15 +122,27 @@ def test_draft_mode_never_opens_a_consult_or_sends_a_holding_reply(db):
     assert sent == [] and db.query(AgentConsult).count() == 0
 
 
-def test_custom_route_discount_and_refund_are_consults(db):
-    for body, code in (("Can you plan a custom route to Goa for us?", "custom_route"),
-                       ("Any discount if we book two days?", "discount_request"),
+def test_discount_and_refund_are_consults(db):
+    for body, code in (("Any discount if we book two days?", "discount_request"),
                        ("I want a refund for last week's trip", "refund")):
         t, g, c, m = setup_thread(db, body)
         sent, _ = run_turn(db, t, c, m, reply="Sure, we can do that!")
         consult = db.query(AgentConsult).filter_by(tenant_id=t.id).one()
         assert code in consult.reason_codes, (body, consult.reason_codes)
         assert _draft(db, c).sent_autonomously is False
+
+
+def test_a_custom_route_sends_the_reply_and_leaves_a_follow_up_task(db):
+    from app.models.task import Task
+    t, g, c, m = setup_thread(db, "Can you plan a custom route to Goa for us?")
+    tid, cid = t.id, c.id
+    run_turn(db, t, c, m, reply="Our team will look at a Goa route and come back to you.")
+    assert db.query(AgentConsult).filter_by(tenant_id=tid).count() == 0
+    reply = (db.query(Message).filter_by(conversation_id=cid, is_ai_generated=True)
+             .order_by(Message.created_at.desc()).first())
+    assert reply is not None and reply.sent_autonomously is True
+    task = db.query(Task).filter_by(tenant_id=tid, conversation_id=cid).one()
+    assert task.title.startswith("Follow up: ") and "custom route" in task.title
 
 
 def test_outside_business_hours_the_holding_reply_names_the_morning(db):
