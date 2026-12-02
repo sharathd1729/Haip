@@ -234,6 +234,9 @@ def test_starting_prices_are_the_lowest_live_guest_rate_and_only_grounded_mode_s
     assert [(x["package"], x["from_price"], x["unit"]) for x in sp] == [("Signature Caravan - Coorg", "15000.00", "night")]
     assert price_policy.unsupported_figures("Coorg starts from Rs 15,000 per night + GST.", facts) == []
     assert price_policy.unsupported_figures("Coorg starts from Rs 12,000.", facts) == [12000]
+    assert price_policy.unsupported_figures("That comes to Rs 15,000.", facts) == [15000]        # a starting price is not a quote
+    refused = facts + [{"tool": "package_quote", "result": {"refused": "peak_dates"}}]
+    assert price_policy.unsupported_figures("New Year starts from Rs 15,000.", refused) == [15000]  # refused dates: no figure
     assert "starts from 15000.00 per night + GST" in _render(facts, "grounded")
     handoff = _render(facts, "handoff")
     assert "15000" not in handoff and "STARTING PRICES" not in handoff

@@ -10,23 +10,35 @@
 Rathaa, Dec 2026: My day held 151 items, 43 of them campaign replies such as "Stop updates", "Kk" and other businesses'
 "Greetings from ..." auto-replies; "Not called yet" listed a clothing shop that sent a template.
 """
+
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from app.services import agent_escalation_rules as rules
 from app.services.opt_out_detector import detect_opt_out
 
 # Shared reels / posts / stickers / hearts only. Never a photo, video, voice note or document: a guest sends those on purpose
 # (a screenshot of dates, a voice question).
-_MEDIA_ONLY = re.compile(r"^\[(ig_reel|ig_post|ig_story|reel|share|story mention|story_mention|sticker|like_heart|animated_image|gif)\]$",
-                         re.IGNORECASE)
-_LATER = {"maybe later", "later", "not now", "not interested", "no thanks", "no thank you", "will let you know",
-          "will get back", "will get back to you", "will check and let you know"}
+_MEDIA_ONLY = re.compile(
+    r"^\[(ig_reel|ig_post|ig_story|reel|share|story mention|story_mention|sticker|like_heart|animated_image|gif)\]$",
+    re.IGNORECASE,
+)
+_LATER = {
+    "maybe later",
+    "later",
+    "not now",
+    "not interested",
+    "no thanks",
+    "no thank you",
+    "will let you know",
+    "will get back",
+    "will get back to you",
+    "will check and let you know",
+}
 
 
-def reason(text: Optional[str]) -> Optional[str]:
+def reason(text: str | None) -> str | None:
     """Why this message needs no person, or None when someone should look at it."""
     t = (text or "").strip()
     if not t:
@@ -42,19 +54,67 @@ def reason(text: Optional[str]) -> Optional[str]:
     return None
 
 
-def is_business(text: Optional[str]) -> bool:
+def is_business(text: str | None) -> bool:
     return reason(text) == "business"
 
 
 # The same idea as an exact-text list the database can match (inbox_service "Needs reply"): a guest's last message that is
 # only one of these does not put the conversation back on our turn. Every entry has a reason() (test_contact_noise).
-NO_REPLY_BODIES = frozenset({
-    "ok", "okay", "okk", "okie", "ok.", "okay.", "k", "kk", "ok thanks", "okay thanks", "ok thank you", "okay thank you",
-    "thanks", "thanks!", "thank you", "thank you!", "thank you so much", "thanks a lot", "thanku", "thankyou", "thx", "ty", "tq",
-    "noted", "sure", "alright", "fine", "great", "cool", "done", "👍", "🙏", "👍🏻", "🙏🏻", "❤️",
-    "maybe later", "not now", "not interested", "no thanks",
-    "stop", "stop updates", "stop promotions", "unsubscribe",
-    "[template]", "[ig_reel]", "[ig_post]", "[ig_story]", "[share]", "[sticker]", "[like_heart]", "[story mention]", "[reel]",
-    "[animated_image]", "[gif]",
-})
-
+NO_REPLY_BODIES = frozenset(
+    {
+        "ok",
+        "okay",
+        "okk",
+        "okie",
+        "ok.",
+        "okay.",
+        "k",
+        "kk",
+        "ok thanks",
+        "okay thanks",
+        "ok thank you",
+        "okay thank you",
+        "thanks",
+        "thanks!",
+        "thank you",
+        "thank you!",
+        "thank you so much",
+        "thanks a lot",
+        "thanku",
+        "thankyou",
+        "thx",
+        "ty",
+        "tq",
+        "noted",
+        "sure",
+        "alright",
+        "fine",
+        "great",
+        "cool",
+        "done",
+        "👍",
+        "🙏",
+        "👍🏻",
+        "🙏🏻",
+        "❤️",
+        "maybe later",
+        "not now",
+        "not interested",
+        "no thanks",
+        "stop",
+        "stop updates",
+        "stop promotions",
+        "unsubscribe",
+        "[template]",
+        "[ig_reel]",
+        "[ig_post]",
+        "[ig_story]",
+        "[share]",
+        "[sticker]",
+        "[like_heart]",
+        "[story mention]",
+        "[reel]",
+        "[animated_image]",
+        "[gif]",
+    }
+)

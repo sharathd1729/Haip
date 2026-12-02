@@ -12,6 +12,7 @@ deactivated or not an allowed role. A capability denial on tools/call is
 still HTTP 200 -- that's a tool-level refusal, not an auth failure.
 """
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
@@ -239,7 +240,8 @@ class TestCrossTenantIsolation:
         db.commit()
         _seed_capabilities(db, tenant_a.id, tenant_b.id)
 
-        guest_a = Guest(id=str(uuid.uuid4()), tenant_id=tenant_a.id, name="Guest A", phone="+910000000001")
+        guest_a = Guest(id=str(uuid.uuid4()), tenant_id=tenant_a.id, name="Guest A", phone="+910000000001",
+                  lead_identified_at=datetime.now(timezone.utc))  # a person with a number = a lead (Leads list default)
         db.add(guest_a); db.flush()
         inquiry_a = Inquiry(
             id=str(uuid.uuid4()), tenant_id=tenant_a.id, guest_id=guest_a.id,
@@ -266,7 +268,8 @@ class TestCrossTenantIsolation:
         db.commit()
         _seed_capabilities(db, tenant_a.id, tenant_b.id)
 
-        guest_a = Guest(id=str(uuid.uuid4()), tenant_id=tenant_a.id, name="Guest A", phone="+910000000002")
+        guest_a = Guest(id=str(uuid.uuid4()), tenant_id=tenant_a.id, name="Guest A", phone="+910000000002",
+                  lead_identified_at=datetime.now(timezone.utc))  # a person with a number = a lead (Leads list default)
         db.add(guest_a); db.flush()
         db.add(Inquiry(
             id=str(uuid.uuid4()), tenant_id=tenant_a.id, guest_id=guest_a.id,

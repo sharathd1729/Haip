@@ -10,6 +10,7 @@ Usage (inside the API container, against production):
     docker compose -f docker-compose.prod.yml exec api python3 scripts/mark_business_contacts.py --tenant-slug rathaa
     docker compose -f docker-compose.prod.yml exec api python3 scripts/mark_business_contacts.py --tenant-slug rathaa --apply
 """
+
 import argparse
 import os
 import sys
@@ -30,13 +31,28 @@ def wrote_like_a_business(bodies: list) -> bool:
 
 
 def candidates(db, tenant_id: str) -> list:
-    rows = (db.query(Inquiry).filter(Inquiry.tenant_id == tenant_id, Inquiry.guest_id.isnot(None),
-                                     (Inquiry.lead_type.is_(None)) | (Inquiry.lead_type == "guest")).all())
+    rows = (
+        db.query(Inquiry)
+        .filter(
+            Inquiry.tenant_id == tenant_id,
+            Inquiry.guest_id.isnot(None),
+            (Inquiry.lead_type.is_(None)) | (Inquiry.lead_type == "guest"),
+        )
+        .all()
+    )
     out = []
     for inq in rows:
-        bodies = [b for (b,) in db.query(Message.body).join(Conversation, Conversation.id == Message.conversation_id).filter(
-            Conversation.tenant_id == tenant_id, Conversation.guest_id == inq.guest_id,
-            Message.direction == MessageDirection.INBOUND).limit(200)]
+        bodies = [
+            b
+            for (b,) in db.query(Message.body)
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .filter(
+                Conversation.tenant_id == tenant_id,
+                Conversation.guest_id == inq.guest_id,
+                Message.direction == MessageDirection.INBOUND,
+            )
+            .limit(200)
+        ]
         if wrote_like_a_business(bodies):
             out.append(inq)
     return out
@@ -58,9 +74,20 @@ def main() -> int:
             print(f"{'MARK' if args.apply else 'would mark'} vendor: enquiry {inq.id} (guest {inq.guest_id})")
             if args.apply:
                 inq.lead_type = "vendor"
-                append_audit(db, tenant_id=tenant.id, action="lead.type_changed", actor_user_id=None, target_type="inquiry",
-                             target_id=inq.id, payload={"from": "guest", "to": "vendor", "actor": "system",
-                                                          "why": "only business messages (scripts/mark_business_contacts.py)"})
+                append_audit(
+                    db,
+                    tenant_id=tenant.id,
+                    action="lead.type_changed",
+                    actor_user_id=None,
+                    target_type="inquiry",
+                    target_id=inq.id,
+                    payload={
+                        "from": "guest",
+                        "to": "vendor",
+                        "actor": "system",
+                        "why": "only business messages (scripts/mark_business_contacts.py)",
+                    },
+                )
         if args.apply:
             db.commit()
         print(f"{len(found)} enquiry(ies) {'marked' if args.apply else 'to mark (dry run; add --apply)'}")
