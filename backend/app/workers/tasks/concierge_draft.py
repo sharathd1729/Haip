@@ -1061,6 +1061,16 @@ def concierge_draft(self, message_id: str, conversation_id: str, tenant_id: str,
             log.info("concierge_draft_skipped_acknowledgement", conversation_id=conversation_id, message_id=message_id)
             return
 
+        # Another business's auto-reply or advert (a "[template]", "Thank you for contacting <shop> ... we will get back to
+        # you"): nobody asked us anything, so no model call and no draft. Rathaa, Dec 2026: a draft told the sender "your
+        # message looks like an auto-reply from <shop>". A forced "write a draft" click still drafts.
+        if not force:
+            from app.services import contact_noise
+            _burst = unanswered_guest_text(db, tenant_id, conversation_id)       # drops "[...]" lines: a lone "[template]" is ""
+            if contact_noise.is_business(_burst or (trigger_msg.body if trigger_msg else "")):
+                log.info("concierge_draft_skipped_business_message", conversation_id=conversation_id, message_id=message_id)
+                return
+
         ctx = build_concierge_context(db, tenant_id=tenant_id, conversation_id=conversation_id, guest_id=guest_id)
         guest = ctx["guest"]
         tenant = ctx["tenant"]

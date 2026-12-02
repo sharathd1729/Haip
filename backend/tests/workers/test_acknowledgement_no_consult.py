@@ -143,3 +143,22 @@ def test_another_tenants_conversation_is_left_alone(db):
     assert not _closing_acknowledgement(db, other.id, c.id)
     llm, sent, _ = _run(db, other.id, c.id, okay.id)
     assert llm.calls == [] and sent == []
+
+
+@pytest.mark.parametrize("bodies", [
+    ["Hello, Thank you for contacting Sweet Crumbs, your cake artist.\nWe will get back to you shortly.\n"
+     "For cake orders and class inquiries feel free to connect with us at 90000 00000\nRegards", "[template]"],
+    ["[template]"],
+])
+def test_another_business_auto_reply_gets_no_model_call_and_no_draft(db, bodies):
+    """Rathaa, Dec 2026 (synthetic copy): a shop's auto-reply got a draft saying "your message looks like an auto-reply"."""
+    t, c, okay = _world(db, "We'll get back to you as soon as possible.")
+    last = None
+    for i, body in enumerate(bodies):
+        last = Message(id=str(uuid.uuid4()), tenant_id=t.id, conversation_id=c.id, direction="inbound", channel="whatsapp",
+                       body=body, created_at=okay.created_at + timedelta(minutes=1 + i))
+        db.add(last)
+    db.commit()
+    llm, sent, _ = _run(db, t.id, c.id, last.id)
+    assert llm.calls == [] and sent == []
+    assert db.query(Message).filter(Message.conversation_id == c.id, Message.created_at > last.created_at).count() == 0
