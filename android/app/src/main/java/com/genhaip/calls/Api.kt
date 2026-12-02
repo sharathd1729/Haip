@@ -32,8 +32,8 @@ object Api {
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(180, TimeUnit.SECONDS)
+        .readTimeout(300, TimeUnit.SECONDS) // a long recording is converted before the server answers
+        .writeTimeout(600, TimeUnit.SECONDS) // a large recording on a slow connection
         .build()
 
     @Throws(IOException::class)

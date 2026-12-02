@@ -196,7 +196,7 @@ Content-Type: audio/mp4
 
 - Send `Content-Length` (411 without it). OkHttp sends it for a `File` or `ByteArray` body.
 - Accepted: m4a/3gp, mp3, amr, aac, wav, ogg, decided from the file's **first bytes**, never the file name or
-  `Content-Type`. Up to 50 MB.
+  `Content-Type`. Up to 500 MB (the app itself sends any size).
 - HAIP re-encodes every recording to MP3 before storing it, so the app sends the dialer's file as it is.
 
 Response: `{"status": "attached" | "waiting" | "duplicate", "call_id": "c-789" | null}`
@@ -208,7 +208,7 @@ Response: `{"status": "attached" | "waiting" | "duplicate", "call_id": "c-789" |
 | 200 `duplicate` | this call already has a recording; ignored | mark done |
 | 404 | HAIP has no such call from this phone: not uploaded yet, or the call was `skipped_unknown_number` / `invalid_number` | upload the call first; retry later only if the call came back `queued` or `duplicate` |
 | 411 | no `Content-Length` | fix the request |
-| 413 | over 50 MB | mark failed, do not retry |
+| 413 | over 500 MB | mark failed, do not retry |
 | 415 | not an accepted audio type | mark failed, do not retry |
 | 422 | empty file, missing `file` field, or HAIP could not read the audio | mark failed, do not retry |
 | 503 | HAIP cannot process recordings right now | retry with backoff |
@@ -266,5 +266,5 @@ at a time.
 
 - `GET /app/android/version` (in-app update check, spec step 3): not built. The APK comes from the GitHub Actions build
   for now.
-- Upload size through the web origin: the Next.js proxy in front of `/api/v1` may cap request bodies below 50 MB. Check
-  with a long recording during the pilot. If it does, give the app the backend's own host as `HAIP_BASE_URL`.
+- Upload size through the web origin: checked 2 Dec 2026, a 60 MB body through `yaad.genhaip.com/api/v1` (Vercel rewrite)
+  reaches the API. If a larger upload is ever cut off, give the app the backend's own host as `HAIP_BASE_URL`.

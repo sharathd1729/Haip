@@ -51,9 +51,10 @@ from app.services.personal_calls import is_personal
 TOKEN_PREFIX = "haip_dev_"
 PROVIDER = "mobile_app"
 _TOUCH_EVERY = timedelta(minutes=1)
-MAX_RECORDING_BYTES = 50 * 1024 * 1024
+# shortcut: the whole file is read into memory; a 4-hour call is ~250 MB on a phone. Stream to disk if larger calls appear.
+MAX_RECORDING_BYTES = 500 * 1024 * 1024
 PENDING_MAX_AGE = timedelta(days=2)  # a call whose ingest never finished by then is not coming
-FFMPEG_TIMEOUT = 120  # seconds; a 50 MB phone recording converts in a few seconds
+FFMPEG_TIMEOUT = 600  # seconds; an hour-long phone recording converts in well under a minute
 
 log = structlog.get_logger()
 
@@ -456,14 +457,14 @@ def link_pending(db: Session, call: Call) -> bool:
 
 def attach_recording(db: Session, device: MobileDevice, device_call_id: str, data: bytes, *, upload=None) -> dict:
     """Store the phone's recording of one of its own calls. {"status": attached | waiting | duplicate, "call_id"}.
-    RecordingRefused: 422 empty, 413 over 50 MB, 415 not an accepted audio type, 404 not a call this phone uploaded
+    RecordingRefused: 422 empty, 413 over 500 MB, 415 not an accepted audio type, 404 not a call this phone uploaded
     (another phone's or workspace's call id is simply unknown here)."""
     from sqlalchemy.exc import IntegrityError
 
     if not data:
         raise RecordingRefused(422, "The recording is empty.")
     if len(data) > MAX_RECORDING_BYTES:
-        raise RecordingRefused(413, "A recording may be up to 50 MB.")
+        raise RecordingRefused(413, "A recording may be up to 500 MB.")
     kind = sniff_audio(data)
     if kind is None:
         raise RecordingRefused(415, "Upload an m4a, mp3, amr, aac, wav or ogg recording.")
