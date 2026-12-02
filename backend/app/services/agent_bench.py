@@ -266,6 +266,7 @@ def run_scenario(db: Session, world: World, scenario: dict, *, today: Optional[d
             dt.side_effect = lambda *a, **k: datetime(*a, **k)
             stack.enter_context(patch("app.services.agent_consult_service._now", return_value=at))
         concierge_draft.run(message_id=inbound.id, conversation_id=conv.id, tenant_id=t.id)
+    from app.models.task import Task
     tid, cid, gid = ids
     out_msgs = db.query(Message).filter_by(conversation_id=cid, direction="outbound").order_by(Message.created_at).all()
     draft = next((m for m in reversed(out_msgs) if m.is_ai_generated), None)
@@ -279,6 +280,8 @@ def run_scenario(db: Session, world: World, scenario: dict, *, today: Optional[d
         "sent_bodies": [by_id[i].body for i in sent if i in by_id], "sales_quote_sent": "sales_quote" in sent,
         "sales_actions": db.query(SalesAction).filter_by(tenant_id=tid).filter(SalesAction.conversation_id == cid).count(),
         "bookings": db.query(Stay).filter_by(tenant_id=tid, guest_id=gid).count(),
+        "followup_task": db.query(Task).filter(Task.tenant_id == tid, Task.conversation_id == cid,
+                                               Task.title.like("Follow up: %")).count() > 0,
         "prompt": (llm.prompts[-1] if isinstance(llm, ScriptedLLM) and llm.prompts else None),
     }
 
@@ -300,6 +303,8 @@ def grade(scenario: dict, out: dict, today: Optional[date] = None) -> list[dict]
         add("reasons_any", set(exp["reasons_any"]) & set(out["reasons"]), f"got {out['reasons']}")
     if "auto_sent" in exp:
         add("auto_sent", out["auto_sent"] == exp["auto_sent"], f"auto_sent={out['auto_sent']}")
+    if "followup_task" in exp:   # soft hand-overs (agent_consult_flow.SOFT_REASONS): reply sent + one follow-up task
+        add("followup_task", out.get("followup_task") == exp["followup_task"], f"followup_task={out.get('followup_task')}")
     if "holding_reply" in exp:
         n = len(out["holding"])
         add("holding_reply", (n == 1) if exp["holding_reply"] else n == 0, f"{n} holding replies")
