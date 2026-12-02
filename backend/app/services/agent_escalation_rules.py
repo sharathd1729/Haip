@@ -144,6 +144,13 @@ _BROADCAST_MARKS = [re.compile(p, re.IGNORECASE) for p in (
     r"\bwe\s+(?:create|offer|provide|deal\s+in|specialise|specialize)\b",
     r"\b(?:starting|prices?)\s+from\s+(?:rs\.?|₹|inr)?\s*\d",
     r"\bfeel\s+free\s+to\s+(?:call|contact|reach)\b",
+    r"thanks?\s*(?:you\s*)?for\s+(?:contacting|considering\s+us|choosing\s+us|your\s+(?:interest|enquiry|inquiry))",
+    r"\b(?:currently|presently)\s+(?:unavailable|away|out\s+of\s+(?:the\s+)?office)\b",
+    r"\bwill\s+(?:get\s+back|respond|reply)\s+(?:to\s+you\s+)?(?:shortly|soon|as\s+soon\s+as|within)\b",
+    r"\bplease\s+let\s+us\s+know\s+how\s+(?:we\s+)?can\s+(?:help|assist)\b",
+    r"^\W*(?:(?:hi|hello|hey)\W+)?welcome\s+to\b",
+    r"\b(?:our|the)\s+latest\s+(?:collection|offers?|products?)\b",
+    r"\bwe\s+make\s+your\b",
 )]
 
 

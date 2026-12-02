@@ -33,6 +33,19 @@ log = structlog.get_logger()
 HISTORY_WINDOW = timedelta(hours=24)
 HOLDING_KIND = "ai_holding"
 
+# Reasons where the AI's own reply is safe to send and a person only needs to follow up (a route we don't publish, no price
+# for the dates, more guests than one caravan, the AI unsure). The guest gets that reply at once and the team gets one
+# follow-up task, instead of the reply being held for a consult nobody answers (Rathaa, Dec 2026: 16 of 16 consults in two
+# days expired; every website enquiry was held because no published price fitted). Discounts, complaints, a guest asking for
+# a person, collaborations, ungrounded claims and price leaks stay hard: those still hold the reply and open a consult.
+SOFT_REASONS = frozenset({"low_confidence", "quote_refused", "no_rate_for_dates", "custom_route", "over_capacity",
+                          "unanswered_questions", "repeat_question", "unpublished_data"})
+FOLLOWUP_PREFIX = "Follow up: "
+_FOLLOWUP_WHY = {"quote_refused": "no price for this trip", "no_rate_for_dates": "no rate for these dates",
+                 "custom_route": "custom route", "over_capacity": "group bigger than one caravan",
+                 "unanswered_questions": "questions the AI could not answer", "repeat_question": "asked again",
+                 "unpublished_data": "details not published"}
+
 
 @dataclass
 class ConsultTurn:
@@ -48,6 +61,7 @@ class ConsultTurn:
     # applies) instead of a "let me check with the team" promise nobody keeps (Rathaa, Nov 2026: 54 of 60 consults expired
     # unanswered, most opened only for low confidence on easy turns).
     send_anyway: bool = False
+    followup: list = field(default_factory=list)   # soft reasons: one follow-up task for the team, no consult
 
     @property
     def owns_price(self) -> bool:
@@ -122,8 +136,9 @@ def check_turn(db: Session, tenant, conversation: Conversation, guest, inquiry, 
                 verdict.evidence["ops_ticket"] = dropped
         if notes:
             verdict.evidence["policy"] = notes
-        if set(reasons) == {"low_confidence"} and not policy_hold:
+        if reasons and set(reasons) <= SOFT_REASONS and not policy_hold:
             turn.send_anyway = True
+            turn.followup = [r for r in reasons if r != "low_confidence"]   # unsure alone needs no task
             return turn
         if reasons:
             turn.reasons, turn.evidence, turn.hold = reasons, verdict.evidence, True
@@ -191,6 +206,9 @@ def after_draft(db: Session, turn: ConsultTurn, draft: Optional[Message], tenant
                 inquiry) -> Optional[str]:
     """Open/append the consult, send the holding reply, notify. Returns the consult id. Never raises (a failure is logged and the
     held draft is still in the Inbox, as before)."""
+    if turn.followup:
+        _followup_task(db, tenant, conversation, guest, inquiry, turn.followup)
+        return None
     if not turn.reasons:
         return None
     try:
@@ -221,3 +239,25 @@ def after_draft(db: Session, turn: ConsultTurn, draft: Optional[Message], tenant
         db.rollback()
         log.error("consult_open_failed", conversation_id=conversation.id, error=str(exc)[:300])
         return None
+
+
+def _followup_task(db: Session, tenant, conversation: Conversation, guest, inquiry, reasons: list) -> None:
+    """One open follow-up task per conversation for soft reasons: the AI already replied, a person takes it forward. Never
+    raises (the reply has gone either way)."""
+    try:
+        from app.models.task import Task
+        from app.services.task_service import create_task
+        open_task = (db.query(Task.id).filter(Task.tenant_id == tenant.id, Task.conversation_id == conversation.id,
+                                              Task.is_done.is_(False), Task.title.like(FOLLOWUP_PREFIX + "%")).first())
+        if open_task:
+            return
+        who = (getattr(guest, "name", None) or "guest").strip()[:60]
+        why = ", ".join(_FOLLOWUP_WHY.get(r, r.replace("_", " ")) for r in reasons)[:150]
+        create_task(db, tenant.id, f"{FOLLOWUP_PREFIX}{who} ({why})", priority="high",
+                    guest_id=getattr(guest, "id", None) or conversation.guest_id,
+                    inquiry_id=getattr(inquiry, "id", None) or conversation.inquiry_id,
+                    conversation_id=conversation.id, assigned_to=getattr(conversation, "assigned_to", None), commit=False)
+        log.info("consult_soft_followup", tenant_id=tenant.id, conversation_id=conversation.id, reasons=reasons)
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        log.warning("consult_followup_task_failed", conversation_id=conversation.id, error=str(exc)[:200])
