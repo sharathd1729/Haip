@@ -63,6 +63,19 @@ def placeholder_name(db: Session, tenant_id: str) -> str:
     return f"Unassigned ({unit_word(db, tenant_id)} not chosen yet)"
 
 
+def placeholder_type(db: Session, tenant_id: str) -> str:
+    """The placeholder takes the workspace's own kind of property (its most common real one), never a fixed "caravan":
+    the type drives caravan-only pricing and the invoice-note migration. No real properties yet: caravan for a fleet
+    business, else villa."""
+    from collections import Counter
+
+    types = Counter(t for (n, t) in db.query(Property.name, Property.type).filter(Property.tenant_id == tenant_id).all()
+                    if t and not is_placeholder_name(n))
+    if types:
+        return types.most_common(1)[0][0]
+    return "caravan" if units_interchangeable(db, tenant_id) else "villa"
+
+
 def placeholder_property(db: Session, tenant_id: str, prefer_id: Optional[str] = None) -> Property:
     """The tenant's "Unassigned" property (the feed's own if it is one), created on first use."""
     props = [p for p in db.query(Property).filter(Property.tenant_id == tenant_id).all() if is_placeholder_name(p.name)]
@@ -73,7 +86,7 @@ def placeholder_property(db: Session, tenant_id: str, prefer_id: Optional[str] =
     if props:
         return sorted(props, key=lambda p: (not p.is_active, p.name))[0]
     prop = Property(tenant_id=tenant_id, name=placeholder_name(db, tenant_id), slug="unassigned-vehicle-not-chosen",
-                    type="caravan", is_active=True)
+                    type=placeholder_type(db, tenant_id), is_active=True)
     db.add(prop)
     db.flush()
     return prop
