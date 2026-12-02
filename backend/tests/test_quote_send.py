@@ -232,7 +232,7 @@ def test_deliver_sends_the_template_with_pdf_and_primary_link_once(client, db, w
     msg = db.query(Message).filter_by(tenant_id=w.t.id).one()
     meta = msg.channel_metadata
     assert meta["template_name"] == wa_booking_pack.QUOTE_PAYMENT and meta["button_params"] == {"0": "i/Lnk1"}
-    assert meta["document"]["key"] == f"{w.t.id}/quotes/{p['id']}.pdf" and meta["document"]["filename"].startswith("Ratha quote Q-")
+    assert meta["document"]["key"] == f"{w.t.id}/quotes/{p['id']}.pdf" and meta["document"]["filename"].startswith("Quote Q-")
     v = rzp.send_t.call_args.kwargs["variables"]
     assert v[0] == "Kiran" and v[1] == "Coorg, stay in Virajpet (Coorg 48-hour Retreat)" and v[4] == "6" and v[5] == "₹89,880" and v[6] == "₹44,940"
     assert len(v) == 8 and "Rs." not in msg.body

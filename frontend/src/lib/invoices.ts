@@ -23,6 +23,7 @@ export interface BookingMessages { messages: BookingMessage[]; templates: Record
 export interface InvoiceProfile {
   legal_name: string | null; gstin: string | null; address: string | null; state_code: string | null; sac_code: string | null;
   gst_rate: number; invoice_prefix: string; receipt_prefix: string; logo_key: string | null; use_branding_logo: boolean;
+  invoice_note: string | null;
 }
 export interface InvoiceSettings {
   profile: InvoiceProfile;

@@ -156,9 +156,9 @@ def on_quote_link_paid(db: Session, tenant: Tenant, link: StayPaymentLink, pay_i
         return _stop(db, tenant, inquiry, action="quote.paid_no_vehicle", payload={**base, "check_in": str(quote.check_in),
                                                                                     "check_out": str(quote.check_out)},
                      result="paid_no_vehicle",
-                     title=f"Paid, but the caravan is no longer free on these dates - choose another vehicle/date or refund "
+                     title=f"Paid, but the property is no longer free on these dates - choose another property/date or refund "
                            f"(quote {ref} {option}, {money}, {pay_id})",
-                     push=f"{money} paid for quote {ref}, but the caravan is no longer free. Choose another or refund.")
+                     push=f"{money} paid for quote {ref}, but the property is no longer free. Choose another or refund.")
     try:
         with db.begin_nested():
             if not _claim(db, tenant.id, rows, quote):

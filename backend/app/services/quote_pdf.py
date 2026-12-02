@@ -129,8 +129,10 @@ def render(*, number: str, issued_on: date, valid_until, seller: dict, buyer: di
             story.append(Spacer(1, 4 * mm))
     if len(options) > 1:
         story.append(Paragraph("Each option has its own payment link. Pay for the one you choose; the other is withdrawn.", st["small"]))
-    story.append(Paragraph("Tolls and parking are billed at actuals after the trip. Prices are held until the date above; "
-                           "your dates are confirmed when the advance is received and the caravan is still free.", st["small"]))
+    if seller.get("invoice_note"):                                  # the workspace's own line (Settings > Invoice details)
+        story.append(Paragraph(escape(seller["invoice_note"]), st["small"]))
+    story.append(Paragraph("Prices are held until the date above; your dates are confirmed when the advance is received and "
+                           "the dates are still free.", st["small"]))
     story.append(Paragraph("This is a computer-generated document and needs no signature.", st["small"]))
 
     buf = io.BytesIO()

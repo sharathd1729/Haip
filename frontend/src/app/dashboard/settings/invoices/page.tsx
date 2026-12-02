@@ -69,7 +69,7 @@ export default function InvoiceSettingsPage() {
   }
 
   const set = <K extends keyof InvoiceProfile>(k: K, v: InvoiceProfile[K]) => setForm(f => f && { ...f, [k]: v });
-  const text = (k: "legal_name" | "gstin" | "address" | "sac_code") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const text = (k: "legal_name" | "gstin" | "address" | "sac_code" | "invoice_note") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     set(k, e.target.value || null);
   const gstinError = form.gstin ? gstinProblem(form.gstin, data.states) : null;
   const stateMismatch = form.gstin && !gstinError && form.state_code && form.gstin.slice(0, 2) !== form.state_code;
@@ -123,6 +123,10 @@ export default function InvoiceSettingsPage() {
           <label className={label}>Receipt number prefix
             <input className={cn(field, "uppercase")} value={form.receipt_prefix} maxLength={10} onChange={e => set("receipt_prefix", e.target.value.toUpperCase())} />
             <span className="mt-1 block text-xs text-[var(--haip-fg-subtle)]">Receipts for later payments: {form.receipt_prefix || "RCPT"}/{fy}/0001</span>
+          </label>
+          <label className={cn(label, "sm:col-span-2")}>Note at the foot of invoices and quotes (optional)
+            <textarea rows={2} maxLength={500} className={cn(field, "py-2")} value={form.invoice_note ?? ""} onChange={text("invoice_note")}
+              placeholder="For example, what is billed separately after the stay" />
           </label>
         </CardBody>
       </Card>

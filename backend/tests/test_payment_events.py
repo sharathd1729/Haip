@@ -160,7 +160,7 @@ def test_later_payment_gets_receipt_and_payment_received(db, tenant_and_user, q)
     inv = db.query(Invoice).filter_by(tenant_id=tid, kind="invoice").one()
     assert rec.number.startswith("RCPT/") and rec.invoice_id == inv.id and float(rec.balance_due) == 0 and inv.status == "issued"
     last = q.send.call_args.kwargs
-    assert last["template_name"] == wa_booking_pack.PAYMENT_RECEIVED and last["variables"][3] == "Your trip is fully paid."
+    assert last["template_name"] == wa_booking_pack.PAYMENT_RECEIVED and last["variables"][3] == "Your booking is fully paid."
 
 
 def test_no_invoice_details_means_no_invoice_and_staff_told(db, tenant_and_user, q):

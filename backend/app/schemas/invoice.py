@@ -65,8 +65,11 @@ class InvoiceProfile(BaseModel):
     receipt_prefix: str = Field("RCPT", max_length=10)
     logo_key: Optional[str] = Field(None, max_length=300)       # uploaded via POST /settings/invoice-profile/logo
     use_branding_logo: bool = True                              # fall back to Branding's logo when no logo_key
+    # The business's own line at the foot of every invoice and quote (e.g. what is billed separately). Workspace data, never a
+    # code default: one client's terms must not print on another's invoices.
+    invoice_note: Optional[str] = Field(None, max_length=500)
 
-    @field_validator("legal_name", "address", "gstin", "sac_code", "state_code", mode="before")
+    @field_validator("legal_name", "address", "gstin", "sac_code", "state_code", "invoice_note", mode="before")
     @classmethod
     def _strip(cls, v):
         if v is None:
@@ -107,7 +110,7 @@ class InvoiceProfile(BaseModel):
     def _prefix(cls, v):
         v = (v or "").strip().upper()
         if not _PREFIX_RE.match(v):
-            raise ValueError("Use 1 to 10 letters, digits or dashes, e.g. INV or RATHA-INV.")
+            raise ValueError("Use 1 to 10 letters, digits or dashes, e.g. INV or STAY-INV.")
         return v
 
     @model_validator(mode="after")

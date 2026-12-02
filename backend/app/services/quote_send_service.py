@@ -227,7 +227,7 @@ def variables(guest: Optional[Guest], row: InquiryQuote) -> list[str]:
     """The 8 body values of ratha_quote_payment_v1: name, plan, from, to, guests, total, advance, valid till."""
     snap = row.snapshot or {}
     dest = (snap.get("destination") or {}).get("name")
-    plan = snap.get("package_name") or row.package_key or "Ratha trip"
+    plan = snap.get("package_name") or row.package_key or "Your stay"
     first = ((guest.name or "").strip().split(" ")[0] if guest and (guest.name or "").strip() else "") or "there"
     valid = snap.get("valid_until") or (row.valid_until.date().isoformat() if row.valid_until else None)
     return [first, f"{dest} ({plan})" if dest else plan, _day(row.check_in), _day(row.check_out), str(row.guests or 0),
@@ -308,7 +308,7 @@ def deliver(db: Session, tenant_id: str, quote_id: str, link_id: str) -> dict:
     event = f"sent:{link.external_id}"
     target = wbm.Target("inquiry_quote", gid, PREFIX, {"source": "quote", "quote_id": primary.id, "quote_event": event}, "quote")
     res = wbm.send_guest_template(db, tenant_id, guest, pack.QUOTE_PAYMENT, variables(guest, primary), target=target, event=event,
-                                  document={"key": key, "filename": f"Ratha quote {number}.pdf"}, url_suffix=wbm.rzp_suffix(link.short_url))
+                                  document={"key": key, "filename": f"Quote {number}.pdf"}, url_suffix=wbm.rzp_suffix(link.short_url))
     fb = next((r for r in rows if (r.option_rank or 1) == 2), None)
     if res["status"] == "queued" and fb is not None and fb.id in links:
         res["fallback"] = _send_fallback(db, tenant, guest, primary, fb, links[fb.id])

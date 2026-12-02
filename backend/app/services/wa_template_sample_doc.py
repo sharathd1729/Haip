@@ -53,13 +53,13 @@ def _quote_pdf(seller: dict, logo: Optional[bytes], today: date) -> bytes:
     check_in, check_out = _trip_dates(today)
     snapshot = {
         "inputs": {"adults": 6, "children": 0, "check_in": check_in.isoformat(), "check_out": check_out.isoformat()},
-        "destination": {"name": "Coorg"},
-        "package_name": "48-hour Retreat (sample)",
-        "lines": [{"label": "Caravan, 2 nights", "detail": "Sample line", "amount": "70000.00"},
-                  {"label": "Driver and fuel", "detail": "Sample line", "amount": "15600.00"}],
+        "destination": None,
+        "package_name": "Weekend stay (sample)",
+        "lines": [{"label": "Stay, 2 nights", "detail": "Sample line", "amount": "70000.00"},
+                  {"label": "Meals and extras", "detail": "Sample line", "amount": "15600.00"}],
         "gst_percent": 5, "taxable": str(_TAXABLE), "gst": str(_GST), "total": str(_TOTAL),
         "advance": str(_ADVANCE), "advance_percent": 50,
-        "at_actuals": ["Tolls and parking"],
+        "at_actuals": [],
     }
     return quote_pdf.render(number="SAMPLE-0001", issued_on=today, valid_until=today + timedelta(days=3), seller=seller,
                             buyer=SAMPLE_BUYER, options=[{"title": "Sample option", "snapshot": snapshot, "guests": 6}],
@@ -76,9 +76,9 @@ def _invoice_pdf(kind: str, seller: dict, logo: Optional[bytes], now: datetime) 
                       booking_ref="#SAMPLE01", notes=SAMPLE_NOTE)
     else:
         inv = Invoice(kind="invoice", number="SAMPLE-INV-0001", issued_at=now, seller=seller, buyer=SAMPLE_BUYER,
-                      lines=[{"description": "Caravan stay, 2 nights (sample)", "detail": "Coorg", "quantity": 1,
+                      lines=[{"description": "Stay, 2 nights (sample)", "detail": None, "quantity": 1,
                               "amount": "73500.00", "taxable": "70000.00"},
-                             {"description": "Driver and fuel (sample)", "detail": None, "quantity": 1,
+                             {"description": "Meals and extras (sample)", "detail": None, "quantity": 1,
                               "amount": "16380.00", "taxable": "15600.00"}],
                       gst_rate=5, taxable_value=_TAXABLE, cgst=half, sgst=_GST - half, igst=Decimal("0"), total=_TOTAL,
                       amount_received=_ADVANCE, balance_due=_TOTAL - _ADVANCE, booking_ref="#SAMPLE01",
