@@ -129,14 +129,15 @@ def _business_contact(tenant_id: str):
 
 
 def has_conversation(tenant_id: str):
-    """Someone actually talked: the guest wrote, or a person on the team sent something. A thread holding only our campaign
+    """Someone actually talked: the guest wrote, a person on the team sent something, or a note was left (a lead form, a call
+    wrap-up). A thread holding only our campaign
     (or a failed campaign send) is outreach, not a conversation: 657 of them flooded Rathaa's Inbox in 48 h (Dec 2026)."""
     human_out = ((Message.direction == MessageDirection.OUTBOUND) & Message.is_internal.isnot(True)
                  & Message.sent_autonomously.isnot(True)
                  & or_(Message.is_ai_generated.isnot(True), Message.was_approved.is_(True))
                  & or_(Message.sender_kind.is_(None), Message.sender_kind.notin_(_AUTOMATED_KINDS)))
     return exists().where(Message.tenant_id == tenant_id, Message.conversation_id == Conversation.id,
-                          or_(Message.direction == MessageDirection.INBOUND, human_out))
+                          or_(Message.direction == MessageDirection.INBOUND, Message.is_internal.is_(True), human_out))
 
 
 def not_outreach_only(tenant_id: str):
