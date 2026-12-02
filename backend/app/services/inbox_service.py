@@ -12,7 +12,7 @@ All queries are batched and tenant-scoped; nothing here is per-row.
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-from sqlalchemy import case, func, or_
+from sqlalchemy import case, exists, func, or_
 from sqlalchemy.orm import Query, Session
 
 from app.models.call import Call
@@ -75,7 +75,10 @@ def _last_in_out_subquery(db: Session, tenant_id: str):
     only something the guest actually received does (same rule as
     leads_service._batch_response_time). An away message (wa_keyword_replies
     AWAY_KIND) is not an answer either: the guest still waits for the team."""
-    is_in = Message.direction == MessageDirection.INBOUND
+    from app.services.contact_noise import NO_REPLY_BODIES
+    # "ok", "thanks", a shared reel, "Stop updates" (contact_noise): the guest closed the turn, it is not ours again.
+    is_in = (Message.direction == MessageDirection.INBOUND) & or_(
+        Message.body.is_(None), func.lower(func.trim(Message.body)).notin_(NO_REPLY_BODIES))
     is_real_out = (
         (Message.direction == MessageDirection.OUTBOUND)
         & (Message.is_internal.isnot(True))
@@ -106,12 +109,41 @@ def apply_view(db: Session, q: Query, tenant_id: str, view: str, user_id: str) -
             q.join(sq, sq.c.conv_id == Conversation.id)
             .filter(
                 Conversation.is_open.is_(True),
+                ~_business_contact(tenant_id),
                 sq.c.last_in.isnot(None),
                 sq.c.last_in >= datetime.now(timezone.utc) - NEEDS_REPLY_MAX_AGE,
                 or_(sq.c.last_out.is_(None), sq.c.last_in > sq.c.last_out),
             )
         )
     return q
+
+
+# Outbound that no person sent: a campaign, an automation, a playbook, the AI on its own.
+_AUTOMATED_KINDS = ("campaign", "playbook", "system", "automation", "automation_away", "ai_auto", "ai_holding", "bridge_history")
+
+
+def _business_contact(tenant_id: str):
+    """The conversation's person is marked as another business (lead type vendor): never waiting on our reply."""
+    from app.models.inquiry import Inquiry
+    return exists().where(Inquiry.tenant_id == tenant_id, Inquiry.guest_id == Conversation.guest_id, Inquiry.lead_type == "vendor")
+
+
+def has_conversation(tenant_id: str):
+    """Someone actually talked: the guest wrote, or a person on the team sent something. A thread holding only our campaign
+    (or a failed campaign send) is outreach, not a conversation: 657 of them flooded Rathaa's Inbox in 48 h (Dec 2026)."""
+    human_out = ((Message.direction == MessageDirection.OUTBOUND) & Message.is_internal.isnot(True)
+                 & Message.sent_autonomously.isnot(True)
+                 & or_(Message.is_ai_generated.isnot(True), Message.was_approved.is_(True))
+                 & or_(Message.sender_kind.is_(None), Message.sender_kind.notin_(_AUTOMATED_KINDS)))
+    return exists().where(Message.tenant_id == tenant_id, Message.conversation_id == Conversation.id,
+                          or_(Message.direction == MessageDirection.INBOUND, human_out))
+
+
+def not_outreach_only(tenant_id: str):
+    """Keep every thread except one holding ONLY automated sends. A thread with no messages yet (a call, a chat a person just
+    opened) stays."""
+    any_msg = exists().where(Message.tenant_id == tenant_id, Message.conversation_id == Conversation.id)
+    return or_(~any_msg, has_conversation(tenant_id))
 
 
 def inbox_base_query(db: Session, tenant_id: str) -> Query:
@@ -122,6 +154,7 @@ def inbox_base_query(db: Session, tenant_id: str) -> Query:
         Conversation.tenant_id == tenant_id,
         or_(Conversation.source.is_(None), Conversation.source != "personal_bridge"),
         Conversation.channel != ChannelType.INTERNAL,
+        not_outreach_only(tenant_id),
     )
 
 

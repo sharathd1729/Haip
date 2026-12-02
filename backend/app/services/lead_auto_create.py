@@ -68,9 +68,21 @@ _B2B_RE = re.compile(r"\b(" + "|".join(re.escape(k) for k in _B2B_KEYWORDS) + r"
 
 
 def lead_type_for_message(text: str) -> str:
-    """The lead type a fresh chat enquiry starts with: b2b when the collaboration routing fires or a trade word appears in the
-    guest's OWN message, else guest. Read from the message text only, never from a name."""
-    if text and (is_collab_message(text) or _B2B_RE.search(text)):
+    """The lead type a fresh chat enquiry starts with, from the sender's OWN message only, never from a name:
+    vendor   another business writing to us (an auto-reply / advert, or a WhatsApp template: only businesses send those)
+    partner  a collaboration / creator / barter ask (the strict collab_requests words; "my partner and I" stays a guest)
+    b2b      a trade word (travel agent, wedding planner, agency ...)
+    guest    everything else
+    The broad first-message collab words ("partner", "content", "creator") still route the STAGE, but they made real guests
+    b2b leads (Rathaa, Nov 2026), so the type uses the strict test."""
+    from app.services import contact_noise
+    if not text:
+        return "guest"
+    if contact_noise.is_business(text):
+        return "vendor"
+    if is_collab_request(text):
+        return "partner"
+    if _B2B_RE.search(text):
         return "b2b"
     return "guest"
 

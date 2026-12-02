@@ -71,6 +71,30 @@ def template_approved(db: Session, tenant_id: str, name: str) -> Optional[str]:
     return (row.language or "en") if row else None
 
 
+def staff_alert_template(db: Session, tenant_id: str) -> str:
+    """The first-alert template to use. Meta files some workspaces' haip_staff_lead_alert_v1 as MARKETING, and a marketing
+    template to a staff phone fails with 131049 (per-user marketing limit: Rathaa, 70 alerts lost, Nov 2026). Then the alert
+    goes on the escalation template, which is UTILITY and delivers."""
+    from app.api.v1.endpoints.messaging import TemplateCategory, TemplateStatus, WATemplate
+    rows = {r.name: r for r in db.query(WATemplate).filter(
+        WATemplate.tenant_id == tenant_id, WATemplate.status == TemplateStatus.APPROVED,
+        WATemplate.name.in_([pack.STAFF_ALERT, pack.STAFF_ESCALATION]))}
+    alert, esc = rows.get(pack.STAFF_ALERT), rows.get(pack.STAFF_ESCALATION)
+    if alert is not None and alert.category == TemplateCategory.UTILITY:
+        return pack.STAFF_ALERT
+    if esc is not None and esc.category == TemplateCategory.UTILITY:
+        return pack.STAFF_ESCALATION
+    return pack.STAFF_ALERT
+
+
+def first_alert(db: Session, tenant_id: str, values: list[str]) -> tuple[str, list[str]]:
+    """(template, values) for a level-1 alert. On the escalation template "{{5}} has not acted yet" names the owner."""
+    template = staff_alert_template(db, tenant_id)
+    if template == pack.STAFF_ESCALATION and len(values) >= 5 and values[4] == "nobody yet":
+        values = [*values[:4], "the team"]
+    return template, values
+
+
 def wa_credentials(db: Session, tenant_id: str) -> tuple[Optional[str], Optional[str]]:
     from app.models.integration import Integration
     from app.workers.tasks.whatsapp import _get_wa_access_token

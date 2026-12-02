@@ -359,3 +359,36 @@ def test_endpoint_returns_the_queue(client, db, tenant_and_user):
     assert client.get("/api/v1/work-queue?mine_only=true", headers=h).json()["scope"] == "mine"
     assert client.get("/api/v1/work-queue/counts", headers=h).json()["counts"]["new_lead"] == 1
     assert client.get("/api/v1/work-queue?kinds=unassigned", headers=h).status_code == 422
+
+
+# ── what needs no person (contact_noise) ─────────────────────────────────────
+
+def test_another_business_a_stop_and_an_ok_are_not_my_day_work(db):
+    """Rathaa, Dec 2026: My day listed a clothing shop that sent a template, campaign "Stop updates" taps and "Kk"."""
+    t = _tenant(db)
+    shop, _, c1 = _lead(db, t.id, minutes=20, name="camton clothing")
+    _msg(db, t.id, c1, "inbound", 5, body="[template]")
+    ad, _, c2 = _lead(db, t.id, minutes=20, name="Spa11")
+    _msg(db, t.id, c2, "inbound", 5, body="Greetings from Spa11 Luxury Spa! Thanks for your message. For bookings call us on "
+                                          "98450 00000, limited slots this week.")
+    stop, _, c3 = _lead(db, t.id, minutes=20, name="Rudra")
+    _msg(db, t.id, c3, "inbound", 5, body="Stop updates")
+    real, _, _ = _lead(db, t.id, minutes=20, name="Namitha")
+    vendor, _, _ = _lead(db, t.id, minutes=20, name="Travelhomes", lead_type="vendor")
+    db.commit()
+
+    titles = set(_kinds(wq.build(db, t, scope_user_id=None)))
+    assert "Namitha" in titles
+    assert not titles & {"camton clothing", "Spa11", "Rudra"}
+    assert "Travelhomes" not in titles
+
+
+def test_a_reply_that_only_says_ok_or_shares_a_reel_waits_for_nobody(db):
+    t = _tenant(db)
+    for name, body in (("Goma", "ok"), ("Reel", "[ig_reel]"), ("Asks", "Kabini or Bandipur, which is better")):
+        g, inq, c = _lead(db, t.id, minutes=200, name=name)
+        _call(db, t.id, g, CallDirection.OUTBOUND, "completed", minutes_ago=100, duration=120)
+        _msg(db, t.id, c, "inbound", 20, body=body)
+    db.commit()
+    kinds = _kinds(wq.build(db, t, scope_user_id=None))
+    assert kinds.get("Asks") == "reply" and "Goma" not in kinds and "Reel" not in kinds

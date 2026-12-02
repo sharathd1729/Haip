@@ -188,6 +188,18 @@ def _said(text: str, words) -> bool:
     return any(f" {w} " in t or t.strip() == w for w in words)
 
 
+_QUESTION_START = re.compile(r"^\W*(what|whats|what's|how|when|where|why|which|who|is|are|can|could|do|does|will|would|any|pls send|please send|send)\b",
+                             re.IGNORECASE)
+_PRICE_ASK = re.compile(r"\b(price|prices|pricing|cost|costs|rate|rates|tariff|charges?|how much|package details|availability|available)\b",
+                        re.IGNORECASE)
+
+
+def is_question(text: str) -> bool:
+    """A guest asking something rather than answering the form. Many people type no "?" ("what is the price")."""
+    t = (text or "").strip()
+    return t.endswith("?") or (len(t.split()) >= 2 and bool(_QUESTION_START.search(t))) or bool(_PRICE_ASK.search(t))
+
+
 def handle_inbound(db, tenant_id: str, guest_id: str | None, text: str | None, *, guest=None) -> bool:
     """A message from someone in the middle of a form. True when the form consumed it (nothing else should answer).
     Does not commit."""
@@ -200,8 +212,6 @@ def handle_inbound(db, tenant_id: str, guest_id: str | None, text: str | None, *
         session.status = "stopped"
         return False
     session.expires_at = datetime.now(UTC) + WINDOW  # their message reopens Instagram's 24-hour window
-    if text.strip().endswith("?"):
-        return False  # a question, not an answer: the AI answers it and the form waits on the same question
     adapter = engine._adapter(db, tenant_id)
     if adapter is None:
         return False
@@ -216,7 +226,8 @@ def handle_inbound(db, tenant_id: str, guest_id: str | None, text: str | None, *
         engine.log_event(db, tenant_id, rule.id, "form_dropped", guest_id, detail="asked_for_a_person")
         _send(db, tenant_id, session, adapter, "Sure. Someone from our team will reply here shortly.")
         return True
-
+    if is_question(text):
+        return False  # a question, not an answer: the AI answers it and the form waits on the same question
     q = qs[session.step]
     key = q.get("key")
     answer, ok = _read(db, tenant_id, guest_id, key, text)

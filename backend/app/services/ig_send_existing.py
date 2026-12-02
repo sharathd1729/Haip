@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 WINDOW = timedelta(days=7)
 MAX_COMMENTS = 200  # per run, across the rule's posts
-MAX_POSTS = 12  # an "any post" rule: the account's posts from the last 7 days, newest first
+MAX_POSTS = 12  # an "any post" rule: the account's 12 newest posts, whatever their age (an old post still gets comments)
 MAX_PAGES = 20  # of 50 comments, per post
 
 
@@ -35,7 +35,7 @@ def _when(ts: str | None) -> datetime | None:
         return None
 
 
-def _posts(adapter, rule: AutomationRule, since: datetime) -> list[str]:
+def _posts(adapter, rule: AutomationRule) -> list[str]:
     cfg = rule.trigger_config or {}
     if cfg.get("media_id"):  # a post rule, or a "next post" rule once bound
         return [cfg["media_id"]]
@@ -45,8 +45,7 @@ def _posts(adapter, rule: AutomationRule, since: datetime) -> list[str]:
     from app.services.ig_keyword_match import caption_has_code
 
     return [m["id"] for m in adapter.get_recent_media(limit=MAX_POSTS)
-            if m.get("id") and (_when(m.get("timestamp")) or since) >= since
-            and (scope == "any" or caption_has_code(m.get("caption"), cfg.get("caption_code")))]
+            if m.get("id") and (scope == "any" or caption_has_code(m.get("caption"), cfg.get("caption_code")))]
 
 
 def is_comment_rule(rule: AutomationRule) -> bool:
@@ -73,7 +72,7 @@ def run(db: Session, tenant_id: str, rule_id: str, now: datetime | None = None) 
     now = now or datetime.now(UTC)
     since = now - WINDOW
     own = adapter._account_id
-    for media_id in _posts(adapter, rule, since):
+    for media_id in _posts(adapter, rule):
         after = None
         for _page in range(MAX_PAGES):
             if out["read"] >= MAX_COMMENTS:

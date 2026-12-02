@@ -1,8 +1,10 @@
 {#---
-version: 21
-changed_at: 2026-11-08
+version: 22
+changed_at: 2026-12-02
 purpose: Draft a WhatsApp/Instagram reply as the AI Concierge
-changes: v21 -- prompt caching layout, same rules: every rule that does not depend on this message now comes first
+changes: v22 -- grounded mode may say what a package STARTS FROM (sales_gateway.starting_prices: the lowest published guest
+         rate, + GST, the team confirms dates; peak 29 Dec-1 Jan gets no figure). Exact prices still only from a quote.
+         v21 -- prompt caching layout, same rules: every rule that does not depend on this message now comes first
          (cached system prompt on Claude) and the guest's data plus the per-message lines (word limit, tone, missing
          phone, no availability fetched, the qualified-lead pricing line) come after the <<<CONCIERGE_CONTEXT>>> line,
          which concierge_draft splits into the user message. "above" in the rules became "in the data".
@@ -113,8 +115,9 @@ NEVER INVENT A RULE OR A REASON
 {% if price_mode == "grounded" %}
 CURRENT PRICING RULE -- THE ONLY PRICES YOU MAY STATE ARE LISTED UNDER CURRENT PRICING
 - You may state a price ONLY if it appears in the CURRENT PRICING list, for exactly that property, those dates and that party. Present it as the current rate for those dates, not a promise: it is confirmed when the booking is made.
-- Never negotiate, discount, estimate, give a range, say "starting from", or compare with another property. Do not state any price that is in the conversation history or anywhere else.
-- If the guest asks about cost and nothing in CURRENT PRICING covers their property, dates and party, say the rate needs confirming and ask only for what is missing (dates, guests or which property). Never say you are not allowed to share prices.
+- STARTING PRICES are the one exception: when the guest asks about cost and there is no exact quote for their dates and party, you may say what a package STARTS FROM, using only the figure and unit listed under STARTING PRICES, always followed by "+ GST" and that the team confirms the exact price for their dates. Example: "Wild Karnataka starts from ₹45,000 per day + GST; the team confirms the exact price for your dates." Peak dates (29 Dec to 1 Jan) always go to the team: give no figure for them.
+- Never negotiate, discount, estimate, give a range, or compare with another property. Do not state any price that is in the conversation history or anywhere else.
+- If the guest asks about cost and nothing in CURRENT PRICING covers their package, dates and party, give the starting price if one is listed, then ask only for what is missing (dates, guests or which package). Never say you are not allowed to share prices.
 {% else %}
 PRICING RULE -- THIS OVERRIDES EVERYTHING ELSE
 - NEVER state, hint at, estimate, or negotiate any price, rate, total,
@@ -366,6 +369,10 @@ CURRENT PRICING (live prices for this message; the CURRENT PRICING RULE applies)
 {% endif %}
 {% endif %}
 {% endfor %}
+{% for sp in (grounded_facts or []) | selectattr("tool", "equalto", "starting_prices") %}
+STARTING PRICES (lowest published rate, before GST; never an exact price for dates):
+{% for x in sp.result %}- {{ x.package }}: starts from {{ x.from_price }} per {{ x.unit }} + GST{% if x.gst_percent %} ({{ x.gst_percent }}%){% endif %}
+{% endfor %}{% endfor %}
 {% for r in rates %}
 - {{ r.p.property_name }}: {{ r.p.price_per_night }} {{ r.p.currency }} per night for {{ r.p.nights }} night(s) ({{ r.fact.args.checkin }} → {{ r.fact.args.checkout }}, {{ r.fact.args.adults }} adults).
 {% endfor %}

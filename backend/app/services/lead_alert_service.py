@@ -161,6 +161,8 @@ def _texts(item: dict, level: int, now: datetime) -> tuple[str, list[str], str, 
 
 def _fire(db: Session, tenant: Tenant, run: PlaybookRun, item: dict, level: int, now: datetime, quiet: bool) -> int:
     template, values, title, body = _texts(item, level, now)
+    if template == pack.STAFF_ALERT:
+        template, values = sender.first_alert(db, tenant.id, values)
     url = f"/dashboard/leads/{item['inquiry_id']}" if item.get("inquiry_id") else "/dashboard/my-day"
     staff_wa = bool(settings.get(tenant)["staff_whatsapp"])
     sent = 0
@@ -277,13 +279,14 @@ def notify_now(db: Session, tenant: Tenant, run: PlaybookRun, inquiry: Optional[
     if in_quiet_hours(tenant) or not settings.get(tenant)["staff_whatsapp"]:
         return False
     out = False
+    template, values = sender.first_alert(db, tenant.id, values)
     for user in recipients_for(db, tenant.id, 1, getattr(inquiry, "assigned_to", None)):
         phone = staff_phone(user)
         if not phone or (wa_hold(db, tenant, user.id, _now()) or "").startswith("WhatsApp paused"):
             continue
         action = PlaybookAction(tenant_id=tenant.id, run_id=run.id, playbook_key=run.playbook_key, inquiry_id=run.inquiry_id,
                                 guest_id=run.guest_id, recipient_user_id=user.id, action="staff_wa", status="queued",
-                                template_name=pack.STAFF_ALERT, payload={"title": title, "values": values})
+                                template_name=template, payload={"title": title, "values": values})
         db.add(action)
         db.flush()
         out = sender.deliver(db, action, phone, values) or out

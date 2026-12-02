@@ -159,6 +159,7 @@ def _list_leads(db: Session, user: User, tenant_id: str, args: dict) -> Any:
         page=args.get("page", 1),
         page_size=min(int(args.get("page_size", 25)), 100),
         scope_user_id=_visibility_scope(user),
+        people="leads",   # same default as the Leads page: people who shared a phone, not businesses
     )
     out = _dump(result)
     if not _full(args):

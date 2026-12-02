@@ -3,7 +3,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-LeadType = Literal["guest", "b2b", "partner"]
+LeadType = Literal["guest", "b2b", "partner", "vendor"]
 
 
 class LeadTypeIn(BaseModel):

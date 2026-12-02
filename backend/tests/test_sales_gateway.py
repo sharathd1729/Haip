@@ -225,6 +225,20 @@ def test_the_real_prompt_in_grounded_mode_shows_the_quote_and_confirmed_terms_on
     assert "Package quote not possible (over capacity)" in refused and "40320" not in refused
 
 
+def test_starting_prices_are_the_lowest_live_guest_rate_and_only_grounded_mode_shows_them(ws, db):
+    expired = rates("9000", frm=TODAY - timedelta(days=60), to=TODAY - timedelta(days=1))
+    publish(db, ws, "coorg-signature", package(destination_keys=["coorg"], rates=[rates("18000", to=TODAY + timedelta(days=29)), rates("15000", frm=TODAY + timedelta(days=30)), expired]))
+    publish(db, ws, "partner", package(name="Partner base", audience="b2b", rates=[rates("5000")]))
+    facts = gw.concierge_business_facts(db, ws.t.id, {})
+    sp = {f["tool"]: f for f in facts}["starting_prices"]["result"]
+    assert [(x["package"], x["from_price"], x["unit"]) for x in sp] == [("Signature Caravan - Coorg", "15000.00", "night")]
+    assert price_policy.unsupported_figures("Coorg starts from Rs 15,000 per night + GST.", facts) == []
+    assert price_policy.unsupported_figures("Coorg starts from Rs 12,000.", facts) == [12000]
+    assert "starts from 15000.00 per night + GST" in _render(facts, "grounded")
+    handoff = _render(facts, "handoff")
+    assert "15000" not in handoff and "STARTING PRICES" not in handoff
+
+
 def test_a_package_capacity_is_a_known_capacity_for_the_reply_guard(ws, db):
     facts = gw.concierge_business_facts(db, ws.t.id, {})
     assert _check_grounding("The Coorg package sleeps up to 4 guests.", facts)[0] is True

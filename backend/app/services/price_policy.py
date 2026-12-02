@@ -200,6 +200,7 @@ _PRICE_KEYS = {
     "advance_amount", "amount", "rate", "base_rate", "nightly_rate",
     "total_amount", "discount", "addon_total", "grand_total", "balance",
     "taxable", "advance",                      # package quotes (sales_gateway)
+    "from_price",                              # sales_gateway.starting_prices: "starts from" per package
 }
 
 

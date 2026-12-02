@@ -168,6 +168,21 @@ def test_send_existing_answers_matching_recent_comments_once_and_skips_ours_and_
     assert queued[0]["backfill"] is True and queued[0]["comment_id"] == "c2" and queued[0]["sender_username"] == "kiran"
 
 
+def test_send_existing_any_post_rule_reads_old_posts_but_only_recent_comments(db, ig, monkeypatch):
+    queued = []
+    from app.workers.tasks import process_instagram_comment as pic
+    monkeypatch.setattr(pic.process_instagram_comment, "delay", lambda payload: queued.append(payload))
+    t = _tenant(db)
+    now = datetime.now(timezone.utc)
+    ts = lambda d: (now - timedelta(days=d)).strftime("%Y-%m-%dT%H:%M:%S+0000")
+    ig.media = [{"id": "old", "timestamp": ts(30)}]                     # last post a month ago (Rathaa, Nov 2026)
+    ig.comments = {"old": [{"id": "n1", "text": "price", "timestamp": ts(1), "from": {"id": "fresh"}},
+                           {"id": "n2", "text": "price", "timestamp": ts(20), "from": {"id": "stale"}}]}
+    r = _rule(db, t.id, tc={"keywords": ["price"], "scope": "any"})
+    out = ig_send_existing.run(db, t.id, r.id, now=now)
+    assert out["matched"] == 1 and [q["comment_id"] for q in queued] == ["n1"]
+
+
 def test_send_existing_is_for_this_workspaces_comment_rules_only(db, ig):
     t = _tenant(db)
     dm = _rule(db, t.id, trigger="ig_dm_received")

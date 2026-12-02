@@ -244,8 +244,8 @@ def human_touch(db: Session, tenant_id: str, since_by_guest: dict[str, datetime]
     return touched, attempts
 
 
-def _latest_inbound_previews(db: Session, tenant_id: str, guest_ids: list[str]) -> dict[str, str]:
-    """guest_id -> the guest's most recent inbound message text, truncated. One window-function query, not one per guest."""
+def _latest_inbound_previews(db: Session, tenant_id: str, guest_ids: list[str], full: bool = False) -> dict[str, str]:
+    """guest_id -> the guest's most recent inbound message text, truncated unless ``full``. One window-function query."""
     if not guest_ids:
         return {}
     ranked = (
@@ -270,8 +270,36 @@ def _latest_inbound_previews(db: Session, tenant_id: str, guest_ids: list[str]) 
     for guest_id, body in db.query(ranked.c.guest_id, ranked.c.body).filter(ranked.c.rn == 1).all():
         text = (body or "").strip()
         if text:
-            out[guest_id] = (text[:90] + "…") if len(text) > 90 else text
+            out[guest_id] = text if full or len(text) <= 90 else text[:90] + "…"
     return out
+
+
+# What needs no person on My day (contact_noise): per kind, the reasons that drop the item. A new lead shared a number, so
+# only an opt-out or another business drops it; a reply / campaign reply that only says "ok" or shares a reel is done.
+_NOISE_DROPS = {
+    "new_lead": ("opted_out", "business"),
+    "no_reply": ("opted_out", "business"),
+    "reply": ("opted_out", "business", "shared_media", "ack"),
+    "came_back": ("opted_out", "business", "shared_media", "ack"),
+    "campaign_reply": ("opted_out", "business", "shared_media", "ack"),
+    "followup": ("opted_out", "business"),          # a task about another business or someone who said STOP
+}
+_NOT_GUEST_WORK = ("vendor", "partner")     # lead_types: a business selling to us, a collaboration: Inbox, not My day
+
+
+def _drop_noise(db: Session, tenant_id: str, by_kind: dict[str, list[QueueItem]]) -> None:
+    from app.services import contact_noise
+    items = [i for k in _NOISE_DROPS for i in by_kind.get(k, [])]
+    gids = list({i.guest_id for i in items if i.guest_id})
+    if not gids:
+        return
+    last = _latest_inbound_previews(db, tenant_id, gids, full=True)
+    inq_ids = list({i.inquiry_id for i in items if i.inquiry_id})
+    not_guest = {iid for (iid,) in db.query(Inquiry.id).filter(
+        Inquiry.tenant_id == tenant_id, Inquiry.id.in_(inq_ids), Inquiry.lead_type.in_(_NOT_GUEST_WORK))} if inq_ids else set()
+    for kind, drops in _NOISE_DROPS.items():
+        by_kind[kind] = [i for i in by_kind.get(kind, [])
+                         if i.inquiry_id not in not_guest and contact_noise.reason(last.get(i.guest_id)) not in drops]
 
 
 def _facts(inq: Optional[Inquiry]) -> list[str]:
@@ -592,6 +620,7 @@ def build(db: Session, tenant: Tenant, scope_user_id: Optional[str], kinds: Opti
     }
     for item in work_queue_handover.returned(db, tenant.id, scope_user_id, now):
         by_kind[item.kind].append(item)
+    _drop_noise(db, tenant.id, by_kind)
     # Someone who already booked is a guest, not a lead to chase (still a "reply" if they wrote and nobody answered).
     booked = work_queue_signals.booked_guests(
         db, tenant.id, [i.guest_id for k in ("new_lead", "reply", "no_reply") for i in by_kind[k]], today)
