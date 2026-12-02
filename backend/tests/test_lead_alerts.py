@@ -362,3 +362,18 @@ def test_gap_is_a_workspace_setting():
     tenant = Tenant(id="t", name="T", slug="t", plan="growth", brand_config={"lead_playbooks": {"staff_whatsapp_gap_minutes": 0}})
     assert pb_settings.get(tenant)["staff_whatsapp_gap_minutes"] == 0
     assert pb_settings.get(Tenant(id="u", name="U", slug="u", plan="growth"))["staff_whatsapp_gap_minutes"] == 15
+
+
+def test_a_first_alert_uses_the_utility_escalation_template_when_meta_filed_the_alert_as_marketing(db, tenant_and_user):
+    """Rathaa, Nov 2026: haip_staff_lead_alert_v1 was approved as MARKETING and 70 alerts failed with Meta 131049."""
+    tid = _tid(tenant_and_user)
+    tenant = _setup(db, tid, cat.NEW_LEAD_ALERT)
+    db.query(WATemplate).filter_by(tenant_id=tid, name=pack.STAFF_ALERT).update({"category": TemplateCategory.MARKETING})
+    db.commit()
+    agent = _user(db, tid, UserRole.CONCIERGE, phone="+919800000002", name="Asha Kumar")
+    with _fakes() as (meta, push):
+        _tick(db, tenant, [_item(owner=agent)])
+    assert meta.templates[0]["template"] == pack.STAFF_ESCALATION
+    assert [p["text"] for p in meta.templates[0]["components"][0]["parameters"]][0] == "Late"
+    from app.services import lead_alert_sender as sender
+    assert sender.first_alert(db, tid, ["Late", "Kiran, new lead", "Coorg", "20 min", "nobody yet"])[1][4] == "the team"

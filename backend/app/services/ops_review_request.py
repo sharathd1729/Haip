@@ -105,7 +105,7 @@ def _hold(db: Session, f: OpsFile, stay: Stay) -> str | None:
         return "a complimentary creator stay"
     if stay.inquiry_id:
         lead_type = db.query(Inquiry.lead_type).filter_by(tenant_id=f.tenant_id, id=stay.inquiry_id).scalar()
-        if lead_type in ("b2b", "partner"):
+        if lead_type in ("b2b", "partner", "vendor"):
             return "a partner / collaboration booking"
     why = mid.guest_hold(db, f.tenant_id, stay.guest)
     if why:

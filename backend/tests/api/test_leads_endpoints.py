@@ -44,8 +44,10 @@ def _token(user):
     return create_access_token({"sub": user.id, "tenant_id": user.tenant_id, "role": user.role.value})
 
 
-def _make_guest(db, tenant_id, name="Guest", phone=""):
-    g = Guest(id=str(uuid.uuid4()), tenant_id=tenant_id, name=name, phone=phone)
+def _make_guest(db, tenant_id, name="Guest", phone="", is_lead=True):
+    from datetime import datetime, timezone
+    g = Guest(id=str(uuid.uuid4()), tenant_id=tenant_id, name=name, phone=phone,
+              lead_identified_at=datetime.now(timezone.utc) if is_lead else None)   # the list shows leads by default
     db.add(g); db.flush(); return g
 
 
@@ -333,3 +335,29 @@ def test_get_leads_whitespace_date_param_ignored(client, db):
         headers=_auth(_token(user)),
     )
     assert resp.status_code == 200
+
+
+# ── The list shows real leads by default (Rathaa, Dec 2026: 2,336 cards, mostly Instagram DMs with no number) ──
+
+def test_leads_list_shows_only_real_leads_unless_all_contacts_asked(client, db):
+    tenant = _make_tenant(db, "PeopleTenant")
+    user = _make_user(db, tenant.id, UserRole.OWNER)
+    lead = _make_guest(db, tenant.id, "Has phone", "+919800000001")
+    dm = _make_guest(db, tenant.id, "Only a DM", is_lead=False)
+    shop = _make_guest(db, tenant.id, "A shop", "+919800000002")
+    want = _make_inquiry(db, tenant.id, lead.id)
+    _make_inquiry(db, tenant.id, dm.id)
+    biz = _make_inquiry(db, tenant.id, shop.id)
+    biz.lead_type = "vendor"
+    db.commit()
+    h = _auth(_token(user))
+
+    r = client.get("/api/v1/leads", headers=h)
+    assert r.status_code == 200
+    assert [x["inquiry_id"] for x in r.json()["leads"]] == [want.id]
+    assert r.json()["total"] == 1
+
+    everyone = client.get("/api/v1/leads?people=all", headers=h).json()
+    assert everyone["total"] == 3
+    assert [x["inquiry_id"] for x in client.get("/api/v1/leads?lead_type=vendor", headers=h).json()["leads"]] == [biz.id]
+    assert client.get("/api/v1/leads?people=nobody", headers=h).status_code == 422

@@ -53,6 +53,8 @@ _STOP_WORDS = frozenset(
         "optout",
         "stop messages",
         "stop messaging",
+        "stop updates",
+        "stop promotions",
         "band karo",
         "बंद करो",
         "रोको",

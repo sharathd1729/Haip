@@ -297,6 +297,22 @@ def match_package(db: Session, tenant_id: str, details: dict) -> Optional[str]:
     return hits[0] if len(hits) == 1 else None
 
 
+def starting_prices(db: Session, tenant_id: str, today: Optional[date] = None) -> list[dict]:
+    """Per guest package, the lowest published rate still valid today or later: what "starts from" may quote. Partner (b2b)
+    packages never appear (list_packages skips them). Exact prices for dates still come only from a package quote."""
+    today = today or date.today()
+    res = list_packages(db, tenant_id, include_rates=True)
+    out = []
+    for p in (res.data or []) if res.ok else []:
+        live = [r for r in p.get("rates") or [] if r.get("amount") and str(r.get("valid_to") or "9999") >= today.isoformat()]
+        if not live:
+            continue
+        low = min(live, key=lambda r: Decimal(str(r["amount"])))   # amounts are Decimal strings (_s)
+        out.append({"package": p["name"], "from_price": low["amount"], "unit": low.get("unit") or "package",
+                    "gst_percent": p.get("gst_percent")})
+    return out
+
+
 def concierge_business_facts(db: Session, tenant_id: str, details: Optional[dict] = None) -> list[dict]:
     """grounded_facts entries from published business data: `business_data` (descriptive, no prices) and, when the guest has named
     a package, dates and party, `package_quote` (a priced quote or a refusal that carries no price). Empty when nothing is published."""
@@ -326,6 +342,10 @@ def concierge_business_facts(db: Session, tenant_id: str, details: Optional[dict
             flags += [f for f in res.flags if f.startswith("policy_unconfirmed")]
     if body:
         facts.append({"tool": "business_data", "result": body, "sources": sources, "flags": sorted(set(flags))})
+
+    starting = starting_prices(db, tenant_id)
+    if starting:
+        facts.append({"tool": "starting_prices", "result": starting, "sources": [], "flags": []})
 
     key = match_package(db, tenant_id, details)
     if key and details.get("check_in") and details.get("check_out") and details.get("adults"):

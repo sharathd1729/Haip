@@ -94,12 +94,16 @@ def list_conversations(
     limit: int = Query(default=50, le=200),
     before: str | None = Query(None, description="ISO timestamp cursor (last_message_at) -- return conversations older than this, for 'load more'"),
     label: str | None = Query(None, max_length=24, description="Only conversations carrying this chat label"),
+    include_outreach: bool = Query(False, description="Also list threads holding only our campaign / automated sends"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     from sqlalchemy import case, func, or_
     from sqlalchemy.orm import joinedload
     q = db.query(Conversation).filter_by(tenant_id=current_user.tenant_id)
+    if include_outreach is not True:                 # MCP calls this function directly, where the default is a Query() object
+        from app.services import inbox_service as _inbox
+        q = q.filter(_inbox.not_outreach_only(current_user.tenant_id))
     if channel:
         q = q.filter_by(channel=channel)
     if source:

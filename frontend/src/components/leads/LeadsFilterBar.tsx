@@ -34,6 +34,8 @@ export interface LeadsFilters {
   validity?: string;
   // one AI lead tag (services/lead_tags.py vocabulary, GET /leads/tags): GET /leads?tag=
   tag?: string;
+  // unset = real leads only (shared a phone, not a business); "all" = every enquiry incl. plain DMs (GET /leads?people=)
+  people?: string;
 }
 
 type TagGroups = { groups: { label: string; tags: string[] }[] };
@@ -194,9 +196,17 @@ export function FilterControls({
       />
 
       <Select
+        value={filters.people}
+        onChange={v => set({ people: v || undefined })}
+        options={[{ value: "all", label: "All contacts and DMs" }]}
+        placeholder="Leads only"
+        className={fieldCls}
+      />
+
+      <Select
         value={filters.lead_type}
         onChange={v => set({ lead_type: v || undefined })}
-        options={[{ value: "guest", label: "Guests" }, { value: "b2b", label: "B2B / trade" }, { value: "partner", label: "Partners" }]}
+        options={[{ value: "guest", label: "Guests" }, { value: "b2b", label: "B2B / trade" }, { value: "partner", label: "Partners" }, { value: "vendor", label: "Businesses" }]}
         placeholder="Type"
         className={fieldCls}
       />

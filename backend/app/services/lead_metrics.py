@@ -248,6 +248,7 @@ def cohort(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> 
     return {
         "identified": _count(db, base),
         "qualified": _count(db, [*base, _qualified_exists(tenant_id)]),
+        "qualified_dated": _count(db, [*base, _dated_exists(tenant_id)]),     # the owner dashboard's "Qualified" (D-22)
         "booked": _count(db, [*base, _booked_exists(tenant_id)]),
         "paid": _count(db, [*base, _paid_exists(tenant_id)]),
     }

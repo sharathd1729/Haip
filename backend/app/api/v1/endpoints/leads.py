@@ -98,6 +98,7 @@ def list_leads(
     came_from: Optional[str] = Query(None, description="paid | organic | unknown (derived, lead_paid)"),
     validity: Optional[str] = Query(None, description="valid | invalid | not_reviewed (lead_validity: a person's review, else the rule)"),
     tag: Optional[str] = Query(None, description="one AI/lead tag from services/lead_tags.VOCABULARY, e.g. 'anniversary'"),
+    people: Optional[str] = Query(None, description="leads (default: shared a phone, not a business) | all (every enquiry incl. plain DMs)"),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     current_user: User = Depends(get_current_user),
@@ -118,6 +119,7 @@ def list_leads(
     try:
         lead_list_extras.parse_types(lead_type)
         lead_list_extras.check_came_from(came_from)
+        people = lead_list_extras.check_people(people)
         from app.services.lead_validity import check_value
         check_value(validity)
         from app.services.lead_tags import check as check_tag
@@ -159,6 +161,7 @@ def list_leads(
         came_from=came_from,
         validity=validity,
         tag=tag,
+        people=people,
     )
     res.scope = "mine_and_unassigned" if scope else "team"   # the one visibility rule, said on the page and in reports
     return res

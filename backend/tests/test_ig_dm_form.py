@@ -243,3 +243,13 @@ def test_dm_task_gives_a_form_answer_to_the_form_not_rules_or_the_ai(db, monkeyp
     out = task.process_instagram_dm.run({"ig_account_id": "1784", "sender_id": "igsid", "message_id": "mid.ans",
                                          "text": "Next month"})
     assert seen == ["Next month"] and out["status"] == "ok"
+
+
+@pytest.mark.parametrize("text,asked", [
+    ("what is the price", True), ("Price", True), ("How many people can stay", True), ("Is it available on 26th", True),
+    ("send itinerary", True), ("Kabini", False), ("26 Dec", False), ("4", False), ("4 adults 2 kids", False),
+    ("Dec 26 to 28", False), ("Me and my wife", False),
+])
+def test_a_question_without_a_question_mark_is_still_a_question(text, asked):
+    from app.services.ig_dm_form import is_question
+    assert is_question(text) is asked

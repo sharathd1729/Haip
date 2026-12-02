@@ -17,6 +17,8 @@ from typing import Literal
 # The whole message must be one of these.
 OPT_OUT_KEYWORDS: frozenset[str] = frozenset({
     "stop", "unsubscribe", "opt out", "optout", "stop messages", "stop messaging",
+    # our own campaign quick-reply buttons (wa_lead_pack.BTN_STOP_PROMOS; the Dec 2026 campaign's "Stop updates")
+    "stop updates", "stop promotions",
     # Hindi (Devanagari)
     "बंद करो", "रोको", "बंद",
     # Marathi

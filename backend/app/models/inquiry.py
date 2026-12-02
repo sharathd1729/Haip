@@ -145,7 +145,7 @@ class Inquiry(Base, TimestampMixin, TenantMixin):
     heard_about = Column(String(30), nullable=True)
     heard_about_note = Column(String(200), nullable=True)
 
-    # CRM reporting (migration 169). lead_type: guest | b2b | partner (schemas/lead_review.LEAD_TYPES); only "guest" counts
+    # CRM reporting (migration 169). lead_type: guest | b2b | partner | vendor (schemas/lead_review.LEAD_TYPES); only "guest" counts
     # in the guest lead KPIs. Set to b2b at auto-create by the collaboration keywords (lead_auto_create), or by staff.
     lead_type = Column(String(20), nullable=False, default="guest", server_default="guest")
     # A PERSON's review "Valid enquiry?" (lead_review_service): valid | invalid, NULL = not reviewed. Kept apart from the

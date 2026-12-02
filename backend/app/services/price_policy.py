@@ -150,6 +150,8 @@ def grounded_numbers(facts: list) -> set[int]:
 
     def walk(obj):
         if isinstance(obj, dict):
+            if obj.get("tool") == "starting_prices":
+                return                                 # a "starts from" figure is never an exact price (starting_numbers)
             for key, val in obj.items():
                 if key in _MONEY_KEYS and not isinstance(val, (dict, list)) and val is not None:
                     for num in _FIGURE_RE.finditer(str(val)):
@@ -166,9 +168,26 @@ def grounded_numbers(facts: list) -> set[int]:
     return nums
 
 
+# shortcut: the "starts from" wording is checked for the whole reply, not per figure; tie it to each figure if replies start mixing both.
+_STARTS_FROM_RE = re.compile(r"\bstart(?:s|ing)?\s+(?:from|at)\b", re.IGNORECASE)
+
+
+def starting_numbers(facts: list) -> set[int]:
+    """The "starts from" figures (sales_gateway.starting_prices). Usable only as a starting price, never as a quote: none at all
+    when this message's package quote was refused (peak dates, too many nights ...: the team takes over, no figure)."""
+    facts = facts or []
+    if any(f.get("tool") == "package_quote" and isinstance(f.get("result"), dict) and f["result"].get("refused") for f in facts):
+        return set()
+    return {n for f in facts if f.get("tool") == "starting_prices"
+            for r in f.get("result") or [] for n in [_to_int(str(r.get("from_price") or ""), None)] if n is not None}
+
+
 def unsupported_figures(text: str, facts: list) -> list[int]:
-    """Figures in the reply that no grounded fact states. Empty list = every price the reply quotes is a live figure."""
+    """Figures in the reply that no grounded fact states. Empty list = every price the reply quotes is a live figure.
+    A starting price counts only in a reply that says "starts from" ("That comes to Rs 70,000" is a quote, not a starting price)."""
     allowed = grounded_numbers(facts)
+    if _STARTS_FROM_RE.search(text or ""):
+        allowed |= starting_numbers(facts)
     return [n for n in money_figures(text) if n not in allowed]
 
 
@@ -200,6 +219,7 @@ _PRICE_KEYS = {
     "advance_amount", "amount", "rate", "base_rate", "nightly_rate",
     "total_amount", "discount", "addon_total", "grand_total", "balance",
     "taxable", "advance",                      # package quotes (sales_gateway)
+    "from_price",                              # sales_gateway.starting_prices: "starts from" per package
 }
 
 

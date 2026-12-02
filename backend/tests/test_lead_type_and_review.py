@@ -31,7 +31,7 @@ NOW = datetime.now(timezone.utc)
     ("We are a DMC in Bangalore", "b2b"),
     ("Travel agency here, do you give commission?", "b2b"),
     ("Tour operators welcome?", "b2b"),
-    ("Interested in a collab with your brand", "b2b"),        # the existing collaboration routing
+    ("Interested in a collab with your brand", "partner"),    # a collab is a partner, not trade (contact_noise, Dec 2026)
     ("Is Ratha free on 24 Oct for 4 adults?", "guest"),
     ("It's for my wife's birthday event", "guest"),            # "event" alone is not trade
     ("Our regency apartment pickup please", "guest"),          # no match inside a word
@@ -43,8 +43,8 @@ def test_b2b_comes_from_the_message_words(text, expected):
 
 def test_a_chat_enquiry_is_typed_from_the_message_never_the_name(db):
     t = _tenant(db)
-    g1 = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="Travel Agent Ravi", phone="+919800000001")
-    g2 = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="Meena", phone="+919800000002")
+    g1 = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="Travel Agent Ravi", phone="+919800000001", lead_identified_at=NOW)
+    g2 = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="Meena", phone="+919800000002", lead_identified_at=NOW)
     db.add_all([g1, g2]); db.flush()
     by_name = inquiry_service.get_or_create_from_chat(db, t.id, g1.id, source="wa_direct", message_text="Free this Saturday?")
     by_words = inquiry_service.get_or_create_from_chat(db, t.id, g2.id, source="wa_direct",
@@ -162,15 +162,15 @@ def test_the_leads_list_filters_by_type_and_came_from_and_says_whose_leads(clien
     _lead(db, t.id, name="Organic", phone="+919855500003", source=InquirySource.WA_DIRECT, owner=owner)
     db.commit()
     h = _headers(owner)
-    res = client.get("/api/v1/leads", headers=h).json()
+    res = client.get("/api/v1/leads?people=all", headers=h).json()
     assert res["scope"] == "team" and res["total"] == 3
     cards = {c["display_name"]: c for c in res["leads"]}
     assert cards["Trade"]["lead_type"] == "b2b" and cards["Ad"]["came_from"] == "paid" and cards["Organic"]["came_from"] == "organic"
-    assert [c["display_name"] for c in client.get("/api/v1/leads?lead_type=b2b", headers=h).json()["leads"]] == ["Trade"]
-    assert [c["display_name"] for c in client.get("/api/v1/leads?came_from=paid", headers=h).json()["leads"]] == ["Ad"]
+    assert [c["display_name"] for c in client.get("/api/v1/leads?lead_type=b2b&people=all", headers=h).json()["leads"]] == ["Trade"]
+    assert [c["display_name"] for c in client.get("/api/v1/leads?came_from=paid&people=all", headers=h).json()["leads"]] == ["Ad"]
     assert client.get("/api/v1/leads?lead_type=vip", headers=h).status_code == 422
     assert client.get("/api/v1/leads?came_from=tv", headers=h).status_code == 422
-    mine = client.get("/api/v1/leads", headers=_headers(asha)).json()
+    mine = client.get("/api/v1/leads?people=all", headers=_headers(asha)).json()
     assert mine["scope"] == "mine_and_unassigned" and {c["display_name"] for c in mine["leads"]} == {"Ad", "Trade"}
     trade_id = trade.id
     assert client.get(f"/api/v1/leads/{trade_id}", headers=h).json()["lead_type"] == "b2b"

@@ -6,7 +6,7 @@ Totals and pagination must survive the slimming.
 
 import json
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from app.mcp import tools as mcp_tools
 from app.models.call import Call, CallDirection
@@ -17,7 +17,8 @@ from app.models.property import Property, Stay
 
 
 def _seed(db, tid):
-    guest = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="Asha Rao", phone="+919876543210")
+    guest = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="Asha Rao", phone="+919876543210",
+                  lead_identified_at=datetime.now(timezone.utc))  # a person with a number = a lead (Leads list default)
     prop = Property(
         id=str(uuid.uuid4()),
         tenant_id=tid,

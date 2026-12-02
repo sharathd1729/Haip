@@ -5,6 +5,9 @@
                   the reviewer's name, and ``validity`` (lead_validity.view: the rule's answer + reasons/notes and the
                   EFFECTIVE validity, a person's review first). A failure here never breaks the list (the caller logs it).
   ?validity=      valid | invalid (effective) | not_reviewed (no person's review)
+  ?people=        leads (default) = only real leads: the person shared a usable phone (guests.lead_identified_at) and is not
+                  another business (lead_type vendor, unless ?lead_type asks for it); all = every enquiry incl. plain DMs.
+                  Rathaa, Dec 2026: the list held 2,336 cards, most of them Instagram DMs with no number.
 """
 from __future__ import annotations
 
@@ -12,6 +15,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 from app.models.user import User
 from app.services import lead_paid, lead_review_service, lead_types, lead_validity
@@ -32,9 +36,23 @@ def check_came_from(value: Optional[str]) -> Optional[str]:
     return value or None
 
 
+PEOPLE = ("leads", "all")
+
+
+def check_people(value: Optional[str]) -> str:
+    if value and value not in PEOPLE:
+        raise ValueError("people must be leads or all")
+    return value or "leads"
+
+
 def apply_filters(db: Session, q, tenant_id: str, lead_type: Optional[str] = None, came_from: Optional[str] = None,
-                  model=Inquiry, validity: Optional[str] = None):
+                  model=Inquiry, validity: Optional[str] = None, people: Optional[str] = None):
     types = parse_types(lead_type)
+    if people == "leads":   # the endpoint defaults to it (check_people); direct service callers see every enquiry
+        q = q.filter(model.guest_id.in_(db.query(Guest.id).filter(Guest.tenant_id == tenant_id,
+                                                                  Guest.lead_identified_at.isnot(None))))
+        if lead_types.VENDOR not in types:
+            q = q.filter((model.lead_type.is_(None)) | (model.lead_type != lead_types.VENDOR))
     if types:
         q = q.filter(model.lead_type.in_(types)) if lead_types.GUEST not in types else \
             q.filter((model.lead_type.in_(types)) | (model.lead_type.is_(None)))

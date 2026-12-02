@@ -47,7 +47,8 @@ def push():
 
 
 def person(db, tenant_id, name="Kiran Reddy", phone=None):
-    g = Guest(id=str(uuid.uuid4()), tenant_id=tenant_id, name=name, phone=phone or f"+9198{uuid.uuid4().int % 10**8:08d}")
+    g = Guest(id=str(uuid.uuid4()), tenant_id=tenant_id, name=name, phone=phone or f"+9198{uuid.uuid4().int % 10**8:08d}",
+                  lead_identified_at=datetime.now(timezone.utc))  # a person with a number = a lead (Leads list default)
     db.add(g)
     db.commit()
     return g

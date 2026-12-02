@@ -70,7 +70,9 @@ def _lead_numbers(db: Session, p: Params, start: str, end: str) -> dict:
 def _funnel(cur: dict, prev: dict) -> dict:
     stages = [
         ("identified", "Lead identified", cur["identified"], prev["identified"], None),
-        ("qualified", "Qualified", cur["qualified"], prev["qualified"], cur["identified"]),
+        # one "Qualified" everywhere: phone + check-in date (leads.qualified_dated), as on Home (D-22, 19 Oct 2026). The funnel
+        # used "valid pipeline stage", which a lead reaches the moment it shares a number: Home said 0, the funnel said 6.
+        ("qualified", "Qualified", cur["qualified_dated"], prev["qualified_dated"], cur["identified"]),
         ("booked", "Booked", cur["booked"], prev["booked"], cur["identified"]),
         ("paid", "Payment collected", cur["paid"], prev["paid"], cur["booked"]),
     ]
@@ -113,9 +115,9 @@ def _leads_block(db: Session, p: Params, cur: dict, prev: dict, queue: dict) -> 
                            "basis": "unique people whose phone number was captured in the period (their first time as a lead)"},
         "identified_active": {"count": active,
                               "basis": "unique leads (phone known by the end of the period) with a message, call or enquiry in it"},
-        "qualified_new": {"count": cur["qualified"], "change": _change(cur["qualified"], prev["qualified"]),
-                          "rate_of_new": _rate(cur["qualified"], cur["identified"]),
-                          "basis": "of the new leads, those with a non-spam enquiry in a valid pipeline stage, as of now"},
+        "qualified_new": {"count": cur["qualified_dated"], "change": _change(cur["qualified_dated"], prev["qualified_dated"]),
+                          "rate_of_new": _rate(cur["qualified_dated"], cur["identified"]),
+                          "basis": "of the new leads, those with a check-in date on a non-spam enquiry (phone + travel date)"},
         "conversion": {**conversion, "previous_rate": prev_rate},
         "enquiries": {"created": enq["created"], "repeat": enq["repeat"], "change": None,
                       "marked_spam_excluded": spam_q.scalar() or 0, **extras.leads_extras(db, p),

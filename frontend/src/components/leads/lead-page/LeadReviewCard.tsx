@@ -18,6 +18,7 @@ const TYPES = [
   { value: "guest", label: "Guest" },
   { value: "b2b", label: "B2B / trade" },
   { value: "partner", label: "Partner" },
+  { value: "vendor", label: "Business, not a lead" },
 ] as const;
 const CHECKS = [
   { key: "dates_confirmed", label: "Dates confirmed" },

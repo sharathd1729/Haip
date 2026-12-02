@@ -84,12 +84,12 @@ def test_leads_list_filters_and_badges_by_effective_validity(client, db):
     for i in (good, away, elsewhere):
         _identified(db, i)
     db.commit()
-    res = client.get("/api/v1/leads?validity=valid", headers=_headers(owner))
+    res = client.get("/api/v1/leads?validity=valid&people=all", headers=_headers(owner))
     assert res.status_code == 200, res.text
     cards = {c["inquiry_id"]: c for c in res.json()["leads"]}
     assert set(cards) == {good.id, saved.id}
     assert cards[saved.id]["validity"]["source"] == "person" and cards[saved.id]["validity"]["auto_valid"] is False
-    invalid = client.get("/api/v1/leads?validity=invalid", headers=_headers(owner)).json()["leads"]
+    invalid = client.get("/api/v1/leads?validity=invalid&people=all", headers=_headers(owner)).json()["leads"]
     assert [c["inquiry_id"] for c in invalid] == [away.id]
     assert invalid[0]["validity"]["reasons"] == ["Location: Hyderabad (not Bengaluru)"]
     assert client.get("/api/v1/leads?validity=maybe", headers=_headers(owner)).status_code == 422

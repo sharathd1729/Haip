@@ -210,3 +210,33 @@ def test_needs_reply_ignores_guests_waiting_over_7_days(client, db, tenant_and_u
     ids = {r["id"] for r in client.get("/api/v1/conversations?view=needs_reply", headers=h).json()}
     assert fresh.id in ids and stale.id not in ids
     assert client.get("/api/v1/conversations/counts", headers=h).json()["needs_reply"] == 1
+
+
+def test_campaign_only_threads_are_hidden_and_an_ok_or_a_business_is_not_our_turn(client, db, tenant_and_user):
+    """Rathaa, Dec 2026: 657 campaign-only threads flooded the Inbox in 48 h; "Okay" after our answer showed as waiting."""
+    from app.models.inquiry import Inquiry, InquirySource, InquiryStage
+    tid, h = _tid(tenant_and_user), _auth(tenant_and_user)
+    sent = _conv(db, tid, _guest(db, tid, "Campaign only"), ChannelType.WHATSAPP)
+    _msg(db, sent, "outbound", 30, sender_kind="campaign", sent_autonomously=True)
+    started = _conv(db, tid, _guest(db, tid, "Agent started"), ChannelType.WHATSAPP)
+    _msg(db, started, "outbound", 30, sender_kind="human")
+    ok = _conv(db, tid, _guest(db, tid, "Said ok"))
+    _msg(db, ok, "inbound", 10, )
+    _msg(db, ok, "outbound", 9)
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=tid, conversation_id=ok.id, direction="inbound", channel=ok.channel,
+                   body="Okay", created_at=NOW - timedelta(minutes=5)))
+    shop_guest = _guest(db, tid, "Shop")
+    shop = _conv(db, tid, shop_guest, ChannelType.WHATSAPP)
+    _msg(db, shop, "inbound", 5)
+    db.add(Inquiry(id=str(uuid.uuid4()), tenant_id=tid, guest_id=shop_guest.id, stage=InquiryStage.NEW,
+                   source=InquirySource.WA_DIRECT, lead_type="vendor"))
+    asks = _conv(db, tid, _guest(db, tid, "Asks"))
+    _msg(db, asks, "inbound", 5)
+    db.commit()
+
+    listed = {r["id"] for r in client.get("/api/v1/conversations", headers=h).json()}
+    assert sent.id not in listed and {started.id, ok.id, shop.id, asks.id} <= listed
+    assert sent.id in {r["id"] for r in client.get("/api/v1/conversations?include_outreach=true", headers=h).json()}
+    waiting = {r["id"] for r in client.get("/api/v1/conversations?view=needs_reply", headers=h).json()}
+    assert waiting == {asks.id}
+    assert client.get("/api/v1/conversations/counts", headers=h).json()["needs_reply"] == 1

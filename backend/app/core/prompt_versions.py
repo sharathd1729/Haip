@@ -100,7 +100,7 @@ PROMPT_VERSIONS: dict[str, str] = {
     # v20 (2026-11-04): published records show km per day, at-cost items, best months, notes, km per stop, day stops.
     # v21 (2026-11-08): caching layout, same rules: rules first (cached system prompt), the guest's data and per-message
     # lines after <<<CONCIERGE_CONTEXT>>> (the user message; concierge_draft.split_prompt).
-    "concierge_reply": "concierge-reply-v21",   # concierge_reply.jinja
+    "concierge_reply": "concierge-reply-v22",   # concierge_reply.jinja
     "lost_reason":     "lost-reason-v1",        # lost_reason.jinja
     "agent_performance_narrative": "agent-performance-narrative-v1",  # agent_performance_narrative.jinja
     "agent_leads_feedback": "agent-leads-feedback-v1",  # agent_leads_feedback.jinja

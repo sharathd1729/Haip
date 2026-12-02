@@ -169,13 +169,21 @@ def _get(client, headers, **params):
 
 # ── the owner's numbers ──────────────────────────────────────────────────────────────────────────────────────
 
-def test_the_leads_block_counts_people_not_enquiries(client, world):
+def _date_the_qualified(db, world):
+    """Qualified = phone + a check-in date (D-22): l1, l2, l4 name their dates; l3 never did, l5 is spam."""
+    for i in (0, 1, 3):
+        world["leads"][i].check_in = f"2026-10-0{i + 1}"
+    db.commit()
+
+
+def test_the_leads_block_counts_people_not_enquiries(client, db, world):
+    _date_the_qualified(db, world)
     r = _get(client, world["h_owner"])
     assert r.status_code == 200, r.text
     leads = r.json()["leads"]
     assert "usable phone number" in leads["definition"]
     assert leads["identified_new"]["count"] == 5          # l1..l5: people whose number was captured in the period (l6 is earlier)
-    assert leads["qualified_new"]["count"] == 3           # l1, l2, l4: non-spam enquiry in a valid stage (l3 invalid, l5 spam)
+    assert leads["qualified_new"]["count"] == 3           # l1, l2, l4: phone + a check-in date (l3 none, l5 spam)
     assert leads["qualified_new"]["rate_of_new"] == 60.0
     assert leads["enquiries"]["created"] == 4             # l1..l4 (spam is not counted)
     assert leads["enquiries"]["marked_spam_excluded"] == 1
@@ -186,7 +194,8 @@ def test_the_leads_block_counts_people_not_enquiries(client, world):
     assert isinstance(leads["unassigned_now"], int)        # new leads nobody owns: the work queue owns that rule (tested there)
 
 
-def test_the_funnel_is_a_cohort_with_a_rate_from_the_stated_base(client, world):
+def test_the_funnel_is_a_cohort_with_a_rate_from_the_stated_base(client, db, world):
+    _date_the_qualified(db, world)
     f = _get(client, world["h_owner"]).json()["funnel"]
     assert f["basis"] == "cohort"
     by = {s["key"]: s for s in f["stages"]}

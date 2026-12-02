@@ -52,7 +52,8 @@ def world(db, tmp_path):
     a, headers_a = _tenant_with_owner(db, "a")
     b, headers_b = _tenant_with_owner(db, "b")
 
-    guest = Guest(id=str(uuid.uuid4()), tenant_id=a.id, name=SECRET_NAME, phone=SECRET_PHONE)
+    guest = Guest(id=str(uuid.uuid4()), tenant_id=a.id, name=SECRET_NAME, phone=SECRET_PHONE,
+                  lead_identified_at=datetime.now(timezone.utc))  # a person with a number = a lead (Leads list default)
     db.add(guest)
     db.flush()
     inquiry = Inquiry(id=str(uuid.uuid4()), tenant_id=a.id, guest_id=guest.id, stage=InquiryStage.NEW, source=InquirySource.WA_DIRECT)
