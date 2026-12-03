@@ -171,3 +171,22 @@ def test_the_placeholder_is_named_for_the_business_and_old_ones_are_renamed(db, 
     db.commit()
     assert vehicle_pool.placeholder_property(db, villa.id).name == "Unassigned (villa not chosen yet)"  # a new one
     assert vehicle_pool.placeholder_property(db, unknown.id).name == "Unassigned (vehicle not chosen yet)"
+
+
+def test_the_placeholder_takes_the_workspaces_own_property_type_never_a_fixed_caravan(db, tenant_and_user):
+    from app.services import vehicle_pool
+
+    villas = tenant_and_user["tenant"]
+    villas.business_type = "villa_resort"
+    fleet = Tenant(id=str(uuid.uuid4()), name="Fleet", slug=f"f-{uuid.uuid4().hex[:6]}", plan="growth", business_type="caravan")
+    empty_villas = Tenant(id=str(uuid.uuid4()), name="New villas", slug=f"n-{uuid.uuid4().hex[:6]}", plan="growth", business_type="villa_resort")
+    db.add_all([fleet, empty_villas])
+    db.commit()
+    for name, kind in (("Emerald", "villa"), ("Haven", "villa"), ("Lemon Tree", "farmhouse")):
+        db.add(Property(id=gen_uuid(), tenant_id=villas.id, name=name, slug=f"{name.lower()}-{uuid.uuid4().hex[:4]}", type=kind))
+    _prop(db, fleet.id, "Van 1")  # another workspace's caravans never decide this one's type
+    db.commit()
+
+    assert vehicle_pool.placeholder_property(db, villas.id).type == "villa"
+    assert vehicle_pool.placeholder_property(db, empty_villas.id).type == "villa"
+    assert vehicle_pool.placeholder_property(db, fleet.id).type == "caravan"

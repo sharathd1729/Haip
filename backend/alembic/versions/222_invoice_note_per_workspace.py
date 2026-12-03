@@ -4,6 +4,8 @@
 (a villa business included). It is now workspace data (Settings > Invoice details). Workspaces that rent vehicles (a
 property of type caravan or with a vehicle_type) keep the line, so their invoices do not change; every other workspace
 prints no note until its owner writes one. Decided by data, never by tenant name. No new table.
+Only a real vehicle (vehicle_type set) counts: the first version also matched type 'caravan', which the "Unassigned"
+placeholder carried in every workspace, so a villa business got the note (fixed in prod by hand; see 223).
 
 Idempotent (production runs create_all at startup): only workspaces with no invoice_note key yet are touched.
 PostgreSQL only (SQLite tests build tables from models).
@@ -32,7 +34,7 @@ def upgrade():
                )::json
          WHERE (t.brand_config::jsonb -> 'invoice_profile' -> 'invoice_note') IS NULL
            AND EXISTS (SELECT 1 FROM properties p
-                        WHERE p.tenant_id = t.id AND (p.type = 'caravan' OR p.vehicle_type IS NOT NULL))
+                        WHERE p.tenant_id = t.id AND COALESCE(p.vehicle_type, '') <> '')
     """)
 
 
