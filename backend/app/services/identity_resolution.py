@@ -497,6 +497,9 @@ def _attach_signal(
         last_seen_at=now,
     )
     db.add(sig)
+    # Sessions do not autoflush: without this a second lookup in the same transaction misses the row and adds it again
+    # (unique index violation at commit, e.g. one Calls-app batch holding the same number twice).
+    db.flush()
     _mark_identified(db, tenant_id, guest_id, identity_type, identity_value, source, now)
     return sig
 
