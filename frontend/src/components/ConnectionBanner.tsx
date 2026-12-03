@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { WifiOff } from "@/lib/icons";
 import { useConnectionStatusStore } from "@/store/connectionStatus";
 import { queryClient } from "@/lib/queryClient";
-import { API_ROOT } from "@/lib/api";
+import api from "@/lib/api";
 
 // Pairs with api.ts's response interceptor, which flips `offline` to true
 // the moment a request times out / fails with no response (e.g. the API
@@ -12,9 +12,12 @@ import { API_ROOT } from "@/lib/api";
 // any request succeeds again. That alone only recovers when *something*
 // happens to fire a new request -- a user idle on a page with
 // refetchOnWindowFocus/refetchOnReconnect both off (see queryClient.ts)
-// would otherwise sit on a dead page indefinitely. This polls the
-// unauthenticated /health endpoint every few seconds while offline so
-// recovery doesn't depend on user action.
+// would otherwise sit on a dead page indefinitely. This polls the API every
+// few seconds while offline so recovery doesn't depend on user action.
+// It asks /api/v1/auth/me, not /health: in production the API is served under
+// /api/v1 on the site's own host, where /health is a Next.js 404 page, so the
+// old probe could never clear the banner. Any answer below 500 (a 401 here)
+// comes from the API itself; 502/503/504 mean the proxy could not reach it.
 export function ConnectionBanner() {
   const offline = useConnectionStatusStore((s) => s.offline);
   const setOffline = useConnectionStatusStore((s) => s.setOffline);
@@ -23,8 +26,8 @@ export function ConnectionBanner() {
     if (!offline) return;
     const id = setInterval(async () => {
       try {
-        const res = await fetch(`${API_ROOT}/health`, { cache: "no-store" });
-        if (res.ok) {
+        const res = await fetch(`${api.defaults.baseURL}/auth/me`, { cache: "no-store" });
+        if (res.status < 500) {
           setOffline(false);
           queryClient.invalidateQueries();
         }
