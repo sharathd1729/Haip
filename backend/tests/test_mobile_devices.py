@@ -191,6 +191,21 @@ def test_guest_known_only_by_guest_row_phone_is_matched_not_duplicated(client, d
     assert db.query(Guest).filter_by(tenant_id=tid, phone=UNKNOWN).count() == 1
 
 
+def test_one_batch_with_the_same_guest_row_number_twice_is_not_a_503(client, db, tenant_and_user, queued):
+    from app.models.guest_identity import GuestIdentity
+
+    tid = _tid(tenant_and_user)
+    g = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="Mirror chat", phone=UNKNOWN)
+    db.add(g)
+    db.commit()
+    dev = _register(client, _auth(tenant_and_user["access_token"]))
+    batch = {"calls": [_call(number=UNKNOWN), _call(number=UNKNOWN, started="2026-11-12T12:00:00+05:30")]}
+    r = client.post("/api/v1/device-calls", json=batch, headers=_auth(dev["token"]))
+    assert r.status_code == 200, r.text
+    assert r.json()["counts"] == {"queued": 2}
+    assert db.query(GuestIdentity).filter_by(tenant_id=tid, guest_id=g.id, identity_type="phone").count() == 1
+
+
 def test_guest_in_another_tenant_is_not_matched(client, db, tenant_and_user, queued):
     other = _other_tenant(db)
     identity_service.resolve_gid(db, other.id, "phone", KNOWN, source="test")
