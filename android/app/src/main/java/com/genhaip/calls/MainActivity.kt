@@ -99,7 +99,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onUrl(url: String) {
-        if (Uri.parse(url).path?.startsWith("/dashboard") == true) linkPhone()
+        // Signed in = inside the app: /dashboard (personal workspaces, old sessions) or a business workspace's /w/<slug>/...
+        val path = Uri.parse(url).path ?: return
+        if (path.startsWith("/dashboard") || path.startsWith("/w/")) linkPhone()
     }
 
     private fun linkPhone() {
