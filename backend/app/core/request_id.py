@@ -33,6 +33,9 @@ _request_id_ctx_var: contextvars.ContextVar[str] = contextvars.ContextVar(
     "request_id", default=""
 )
 
+# A request slower than this is logged as slow_request with the DB pool state, so a freeze names its cause.
+SLOW_REQUEST_MS = 3000
+
 # Header name (standard de-facto)
 REQUEST_ID_HEADER = "X-Request-ID"
 _MAX_INCOMING_ID_LEN = 64
@@ -81,10 +84,17 @@ async def request_id_middleware(request: Request, call_next):
     if user_id:
         structlog.contextvars.bind_contextvars(user_id=user_id)
 
+    started = time.perf_counter()
     try:
         response: Response = await call_next(request)
     finally:
         _request_id_ctx_var.reset(token)
+    ms = int((time.perf_counter() - started) * 1000)
+    if ms >= SLOW_REQUEST_MS:
+        from app.core.database import engine
+
+        log.warning("slow_request", method=request.method, path=request.url.path, status=response.status_code,
+                    duration_ms=ms, db_pool=engine.pool.status())
 
     response.headers[REQUEST_ID_HEADER] = request_id
     return response

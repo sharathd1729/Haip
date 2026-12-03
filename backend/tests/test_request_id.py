@@ -183,3 +183,46 @@ class TestRequestIdEndToEnd:
         id1 = r1.headers.get(REQUEST_ID_HEADER)
         id2 = r2.headers.get(REQUEST_ID_HEADER)
         assert id1 != id2
+
+
+# ─────────────────────────────────────────────────────────────────
+# Freeze diagnostics: slow_request and event_loop_blocked log lines
+# ─────────────────────────────────────────────────────────────────
+
+def test_slow_request_is_logged_with_path_status_and_db_pool(client, monkeypatch):
+    from app.core import request_id as rid
+
+    seen = []
+    monkeypatch.setattr(rid, "SLOW_REQUEST_MS", 0)
+    monkeypatch.setattr(rid.log, "warning", lambda event, **kw: seen.append((event, kw)))
+    client.get("/health")
+    [(event, kw)] = [s for s in seen if s[0] == "slow_request"]
+    assert kw["path"] == "/health" and kw["status"] == 200 and kw["duration_ms"] >= 0 and "db_pool" in kw
+
+
+def test_fast_request_is_not_logged(client, monkeypatch):
+    from app.core import request_id as rid
+
+    seen = []
+    monkeypatch.setattr(rid.log, "warning", lambda event, **kw: seen.append(event))
+    client.get("/health")
+    assert "slow_request" not in seen
+
+
+def test_event_loop_watchdog_reports_a_frozen_loop(monkeypatch):
+    import asyncio
+
+    import app.main as main
+
+    seen = []
+    monkeypatch.setattr(main.log, "warning", lambda event, **kw: seen.append((event, kw)))
+
+    async def run():
+        task = asyncio.create_task(main._event_loop_watchdog())
+        await asyncio.sleep(0)
+        time.sleep(2.2)              # blocking call on the loop: what freezes a worker in production
+        await asyncio.sleep(0.1)
+        task.cancel()
+
+    asyncio.run(run())
+    assert seen and seen[0][0] == "event_loop_blocked" and seen[0][1]["lag_ms"] >= 1000
