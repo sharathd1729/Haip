@@ -1,4 +1,5 @@
 import asyncio
+import time
 import sentry_sdk
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,8 +48,21 @@ async def lifespan(app: FastAPI):
                 raise
             time.sleep(attempt * 2)  # 2s, 4s, 6s, 8s
     log.info("haip_api_started", environment=settings.ENVIRONMENT)
+    watchdog = asyncio.create_task(_event_loop_watchdog())
     yield
+    watchdog.cancel()
     log.info("haip_api_stopped")
+
+
+async def _event_loop_watchdog():
+    """Logs event_loop_blocked when this worker's loop was frozen (blocking code in an async path): every request on
+    the worker waits while it is."""
+    while True:
+        started = time.perf_counter()
+        await asyncio.sleep(1)
+        lag_ms = int((time.perf_counter() - started - 1) * 1000)
+        if lag_ms >= 1000:
+            log.warning("event_loop_blocked", lag_ms=lag_ms)
 
 
 app = FastAPI(
