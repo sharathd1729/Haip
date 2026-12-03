@@ -10,8 +10,7 @@ import { workspaceSlugOf } from "@/lib/workspacePath";
 // e.g. "https://72.61.228.243/api/v1" → stays as-is
 const _raw = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 const API_BASE = _raw.endsWith("/api/v1") ? _raw : `${_raw}/api/v1`;
-// /health lives at the API root, not under /api/v1 -- ConnectionBanner pings
-// this directly to detect recovery rather than reusing an authed endpoint.
+// The API root (no /api/v1), used to build tracked-link URLs.
 export const API_ROOT = _raw.endsWith("/api/v1") ? _raw.slice(0, -"/api/v1".length) : _raw;
 
 const api = axios.create({
