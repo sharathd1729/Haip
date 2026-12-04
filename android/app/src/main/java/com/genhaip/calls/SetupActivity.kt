@@ -90,7 +90,8 @@ class SetupActivity : ComponentActivity() {
         }
 
         // Dual-SIM phones: only the business SIM's calls should reach HAIP. Shown only when the phone has two lines or more.
-        if (callLogAllowed(this)) simChoice()
+        // A failure here must never take the whole settings screen down with it.
+        if (callLogAllowed(this)) try { simChoice() } catch (e: Exception) { text(getString(R.string.sim_unavailable)) }
 
         // Yaad: names of the people you talked to come from your contacts (many phones leave the call log's name empty).
         if (BuildConfig.PERSONAL) {
@@ -230,10 +231,15 @@ class SetupActivity : ComponentActivity() {
         contentResolver.query(
             CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.PHONE_ACCOUNT_ID), "${CallLog.Calls.DATE} >= ?", arrayOf(floor), null,
         )?.use { c -> while (c.moveToNext()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { counts[it] = (counts[it] ?: 0) + 1 } }
-        val telecom = getSystemService(TelecomManager::class.java)
-        val handles = try { telecom?.callCapablePhoneAccounts.orEmpty() } catch (e: SecurityException) { emptyList() }
-        val names = handles.associate { h -> h.id to telecom?.getPhoneAccount(h)?.label?.toString()?.trim().orEmpty() }
-        return (handles.map { it.id } + counts.keys).distinct().mapIndexed { i, id ->
+        // SIM names are a nice-to-have: some phones (Samsung, Android 14) refuse getPhoneAccount, which crashed this screen.
+        val names = try {
+            val telecom = getSystemService(TelecomManager::class.java)
+            telecom?.callCapablePhoneAccounts.orEmpty().associate { h -> h.id to telecom?.getPhoneAccount(h)?.label?.toString()?.trim().orEmpty() }
+        } catch (e: Exception) { emptyMap() }
+        // The call log's ids are what CallSync filters on; the accounts list only adds a SIM with no recent call, and only when
+        // the log alone shows fewer than two lines (its ids can differ from the log's on some phones = a line that filters nothing).
+        val ids = if (counts.size >= 2) counts.keys.toList() else (names.keys + counts.keys).distinct()
+        return ids.mapIndexed { i, id ->
             val name = names[id].orEmpty()
             SimLine(id, if (name.isEmpty()) getString(R.string.sim_label, i + 1) else getString(R.string.sim_label_named, i + 1, name), counts[id] ?: 0)
         }

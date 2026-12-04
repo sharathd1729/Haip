@@ -46,6 +46,7 @@
     </plurals>
     <string name="sim_forget_yes">Delete from HAIP</string>
     <string name="sim_pick_one">Keep at least one SIM ticked, or use Pause to stop sending calls.</string>
+    <string name="sim_unavailable">This phone did not let HAIP read its SIMs. Calls from every SIM are sent.</string>
     <string name="step_folder">2. Pick the recordings folder</string>
     <string name="step_folder_body">If your phone records calls, pick the folder where it saves them. HAIP reads only that folder.</string>
     <string name="folder_chosen">Folder: %1$s</string>
