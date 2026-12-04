@@ -70,10 +70,19 @@ def delete_calls(db: Session, tenant_id: str, ivr_ids: list[str]) -> dict:
     return {"calls": len(call_ids), "people": people, "files": files}
 
 
+def _same_phone(db: Session, device: MobileDevice) -> list[MobileDevice]:
+    """This device plus earlier registrations of the same phone: same person, same model. A reinstall gets a new install
+    id (= a new device row) but keeps the phone's call log ids, so its older uploads carry the old row's id."""
+    rows = db.query(MobileDevice).filter(MobileDevice.tenant_id == device.tenant_id, MobileDevice.user_id == device.user_id,
+                                         MobileDevice.model == device.model).all() if device.model else []
+    return [device, *[d for d in rows if d.id != device.id]]
+
+
 def forget_calls(db: Session, device: MobileDevice, device_call_ids: list[str]) -> dict:
-    """Delete this phone's calls with these device_call_ids. Only calls THIS device uploaded can match: the ivr_call_id
-    carries the device id."""
-    out = delete_calls(db, device.tenant_id, list({ivr_call_id_for(device, d) for d in device_call_ids}))
+    """Delete this phone's calls with these device_call_ids: calls this device uploaded, or an earlier registration of the
+    same phone (_same_phone). Another person's or another model's phone never matches."""
+    ivr_ids = {ivr_call_id_for(d, c) for d in _same_phone(db, device) for c in device_call_ids}
+    out = delete_calls(db, device.tenant_id, list(ivr_ids))
     if out["calls"]:
         append_audit(db, tenant_id=device.tenant_id, actor_user_id=device.user_id, action="mobile_device.calls_forgotten",
                      target_type="mobile_device", target_id=device.id,

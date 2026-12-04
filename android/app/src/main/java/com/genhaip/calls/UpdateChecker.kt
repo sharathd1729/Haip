@@ -24,7 +24,7 @@ import java.io.IOException
  * Android's DownloadManager and hands it to the system installer. The same signing key means it installs over this one.
  */
 object UpdateChecker {
-    private const val CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
+    private const val CHECK_EVERY_MS = 15 * 60 * 1000L // a fix should reach phones the same day, not 6 hours later
     private const val APK = "application/vnd.android.package-archive"
 
     fun maybeCheck(activity: ComponentActivity) {
