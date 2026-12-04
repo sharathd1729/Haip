@@ -3,6 +3,8 @@
 // Mine / Team; one chip row (All, Call backs, New, Replies) with the rest of the kinds behind Filters; then the server's lanes
 // as "Call now", "Waiting for a reply" and "Chase when free". Each row: who, why, how late (the server's `severity`, the same
 // rule the alerts use), and ONE action: Call (click-to-call), Reply, or Open. Same source as the desktop page: GET /work-queue.
+import { LastTouchLine } from "@/components/myday/LastTouchLine";
+import type { LastTouch } from "@/lib/lastTouch";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -32,6 +34,7 @@ export interface MyDayItem {
   severity: Severity; facts: string[]; has_draft: boolean; flags?: string[]; lane?: Lane;
   tasks?: { title: string; due: string | null; overdue: boolean }[];
   unowned?: boolean;
+  last_touch?: LastTouch | null;
 }
 interface Queue {
   counts: Record<Kind, number>; people: number; people_waiting?: number; items: MyDayItem[]; scope: "mine" | "team";
@@ -98,6 +101,7 @@ function Row({ item, canReveal }: { item: MyDayItem; canReveal: boolean }) {
       meta={waitText(item.since, item.severity) || undefined} metaTone={SEVERITY_TONE[item.severity]}
       className={URGENCY_ROW[item.severity]}
       extra={<>
+        {item.guest_id && item.kind !== "clash" && <LastTouchLine touch={item.last_touch} newLead={item.kind === "new_lead"} />}
         {item.has_draft && <RowTag tone="info">AI reply ready</RowTag>}
         {WHY[item.kind] && <RowTag tone="brand">{WHY[item.kind]}</RowTag>}
         {item.unowned && <RowTag tone="warning">unassigned</RowTag>}

@@ -46,7 +46,7 @@ export function PeriodBar({ value, onChange, extra, caption, className, custom }
 }) {
   const items = custom ? [...PERIOD_PRESETS, { value: "custom", label: "Custom" }] : PERIOD_PRESETS;
   return (
-    <div className={cn("sticky top-0 z-20 -mx-3 border-b border-[var(--haip-border)] bg-[var(--haip-card)]/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-[var(--haip-card)]/80 sm:-mx-6 sm:px-6", className)}>
+    <div className={cn("sticky top-0 z-20 -mx-3 border-b border-[var(--haip-border)] bg-[var(--haip-card)]/95 px-3 py-2 backdrop-blur supports-[backdrop-filter]:bg-[var(--haip-card)]/80 sm:-mx-6 sm:px-6 [@media(pointer:fine)]:py-1.5", className)}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <div role="tablist" aria-label="Date range" className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[var(--haip-surface)] p-1">
           {items.map(p => {

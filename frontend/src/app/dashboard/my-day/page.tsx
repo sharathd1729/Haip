@@ -6,6 +6,8 @@
 // A person appears once, under the most specific reason. How late something is comes from the server (`severity`), the same
 // rule the WhatsApp/reminder alerts use, so this screen and an alert never disagree about what is urgent.
 // Keyboard triage: J / K move down / up the list, Enter does the row's action. Built on the shared kit (components/ui/kit).
+import { LastTouchLine } from "@/components/myday/LastTouchLine";
+import type { LastTouch } from "@/lib/lastTouch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -46,6 +48,8 @@ interface Item {
   tasks?: { title: string; due: string | null; overdue: boolean }[];
   /** A person's lead nobody owns: listed first, with "Take it" (S10). */
   unowned?: boolean;
+  /** Latest contact or unanswered call in 30 days (work_queue_service._attach_last_touch). */
+  last_touch?: LastTouch | null;
 }
 interface Queue {
   counts: Record<Kind, number>;
@@ -169,6 +173,7 @@ function Row({ item, active, index }: { item: Item; active: boolean; index: numb
           {item.kind !== "new_lead" && <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--haip-fg-subtle)]">{KIND_LABEL[item.kind]}</span>}
         </span>
         <p className="mt-0.5 line-clamp-2 text-xs text-[var(--haip-fg-subtle)]">{item.detail}</p>
+        {item.guest_id && item.kind !== "clash" && <LastTouchLine touch={item.last_touch} newLead={item.kind === "new_lead"} className="mt-0.5" />}
         {item.tasks?.map(t => (
           <p key={t.title} className="mt-1 text-xs text-[var(--haip-fg-2)]">
             <span className="font-semibold">Task:</span> {t.title}

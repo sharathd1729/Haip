@@ -42,7 +42,7 @@ export function HomeTabBar({ tab, tabs, setTab }: ReturnType<typeof useHomeTab>)
       <div className="inline-flex gap-1 rounded-full bg-[var(--haip-tabs-track,var(--haip-surface))] p-1">
         {tabs.map(t => (
           <button key={t.value} type="button" onClick={() => setTab(t.value)} aria-current={tab === t.value ? "page" : undefined}
-            className={cn("min-h-10 whitespace-nowrap rounded-full px-4 text-[14px] font-medium transition-colors active:scale-[0.97]",
+            className={cn("min-h-10 whitespace-nowrap rounded-full px-4 text-[14px] [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:px-3.5 font-medium transition-colors active:scale-[0.97]",
               tab === t.value ? "bg-primary font-semibold text-primary-foreground" : "text-[var(--haip-fg-2)] hover:bg-[var(--haip-nav-hover)]")}>
             {t.label}
           </button>

@@ -10,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ChannelBadges } from "@/components/inbox/ChannelBadges";
 import { OUTCOMES } from "@/components/calls/CallDetailPanel";
 import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
+import { CallSourceTag } from "@/components/calls/CallSourceTag";
+import { callSource } from "@/lib/callSource";
 import type { GuestChannel } from "@/store/inbox";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -26,6 +28,8 @@ export interface CallItem {
   guest_phone: string;
   guest_name?: string | null;
   agent_name?: string | null;
+  /** Call.ivr_provider: office IVR (vobiz, acefone...) or mobile_app (a person's own phone), manual, upload */
+  ivr_provider?: string | null;
   disposition?: string | null;
   qa_score?: number | null;
   created_at?: string | null;
@@ -190,8 +194,11 @@ export function CallRow({
   <ChannelBadges channels={call.guest_channels} size={13} />
   {call.needs_wrap_up && <span className="shrink-0 rounded-full bg-[var(--haip-accent-light)] px-2 py-0.5 text-[11px] font-bold text-[var(--haip-accent-ink)]">Wrap-up</span>}
   </div>
-  <p className="text-xs mt-0.5 truncate" style={{ color: "var(--haip-fg-subtle)" }}>
-  {call.is_missed ? "Unanswered" : call.agent_name || "—"}{when ? ` · ${timeOf(when)}` : ""}
+  <p className="flex items-center gap-1.5 text-xs mt-0.5 min-w-0" style={{ color: "var(--haip-fg-subtle)" }}>
+  <CallSourceTag provider={call.ivr_provider} agentName={call.agent_name} className="shrink-0" />
+  <span className="truncate">
+  {call.is_missed ? "Unanswered" : (callSource(call.ivr_provider).kind === "personal" ? "" : call.agent_name) || "Answered"}{when ? ` · ${timeOf(when)}` : ""}
+  </span>
   </p>
   {/* Phone: status under the meta line */}
   <div className="sm:hidden mt-1">

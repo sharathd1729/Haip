@@ -4,6 +4,7 @@
 // its "Review" button opens the thread, where the existing approve / edit / reject flow lives: nothing is ever approved or sent
 // from this list. Chips: Our turn (the server's needs_reply view, counted server-side), AI drafts (loaded chats with a draft
 // held for a person) and All; the channel lives in Filters. Tapping a row opens the thread, as before.
+import { PersonalTag, isPersonalChat } from "@/components/inbox/PersonalTag";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import { Check, ChevronDown, SlidersHorizontal, Sparkles } from "@/lib/icons";
@@ -125,7 +126,8 @@ export function PhoneInboxList({
                   subtitle={c.has_ai_draft ? "AI draft ready to review" : c.last_message || "No messages yet"}
                   meta={c.has_ai_draft ? undefined : turn.label} metaTone={turn.tone}
                   metaSub={c.has_ai_draft ? undefined : shortAgo(c.last_message_at)}
-                  extra={c.unread_count > 0 || c.stage_label ? <>
+                  extra={c.unread_count > 0 || c.stage_label || isPersonalChat(c.source) ? <>
+                    {isPersonalChat(c.source) && <PersonalTag />}
                     {c.unread_count > 0 && <RowTag tone="highlight">{c.unread_count > 99 ? "99+" : c.unread_count} new</RowTag>}
                     {c.stage_label && <RowTag>{c.stage_label}</RowTag>}
                   </> : undefined}

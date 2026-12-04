@@ -110,6 +110,7 @@ class QueueItem:
     lane: str = "today"                # now / today / chase -- the My day section (lead_priority)
     reasons: list[str] = field(default_factory=list)  # why it scored that way, as short chips
     tasks: list[dict] = field(default_factory=list)   # open tasks about this person, folded into their row
+    last_touch: Optional[dict] = None  # latest contact or call attempt in LAST_TOUCH_DAYS: {at, kind, channel}
 
     def as_dict(self) -> dict:
         return {
@@ -120,7 +121,7 @@ class QueueItem:
             "channels": self.channels, "since": _iso(self.since), "overdue": self.overdue,
             "severity": self.severity, "attempts": self.attempts, "facts": self.facts, "has_draft": self.has_draft,
             "flags": self.flags, "priority": self.priority, "lane": self.lane, "reasons": self.reasons,
-            "tasks": self.tasks, "unowned": unowned(self),
+            "tasks": self.tasks, "unowned": unowned(self), "last_touch": self.last_touch,
         }
 
 
@@ -600,7 +601,26 @@ def unowned(item: QueueItem) -> bool:
     return item.kind in PERSON_KINDS and bool(item.inquiry_id) and not item.owner_id
 
 
-def build(db: Session, tenant: Tenant, scope_user_id: Optional[str], kinds: Optional[list[str]] = None) -> dict:
+LAST_TOUCH_DAYS = 30
+
+
+def _attach_last_touch(db: Session, tenant_id: str, items: list[QueueItem], now: datetime) -> None:
+    """My day says who was already reached and how ("Called 2h ago, no answer"), from the one contact rule
+    (work_queue_signals.touch_rows), so nobody calls a lead a colleague just spoke to."""
+    since = now - timedelta(days=LAST_TOUCH_DAYS)
+    guest_ids = {i.guest_id for i in items if i.guest_id and i.kind != "clash"}
+    latest: dict[str, tuple] = {}
+    for guest_id, at, kind, channel in work_queue_signals.touch_rows(db, tenant_id, {g: since for g in guest_ids}):
+        if guest_id not in latest or at > latest[guest_id][0]:
+            latest[guest_id] = (at, kind, channel)
+    for item in items:
+        hit = latest.get(item.guest_id) if item.guest_id else None
+        if hit:
+            item.last_touch = {"at": _iso(hit[0]), "kind": hit[1], "channel": hit[2]}
+
+
+def build(db: Session, tenant: Tenant, scope_user_id: Optional[str], kinds: Optional[list[str]] = None,
+          with_touch: bool = True) -> dict:
     """The queue for one person (or the whole team when scope_user_id is None). Counts always cover every kind (a person is
     counted once), ``kinds`` only narrows the ``items`` returned."""
     wanted = [k for k in (kinds or KINDS) if k in KINDS]
@@ -640,6 +660,8 @@ def build(db: Session, tenant: Tenant, scope_user_id: Optional[str], kinds: Opti
     shown = work_queue_signals.merge_tasks_into_people(all_items)
     # Best chance first (lead_priority): lane, then score, then longest wait. Severity above still drives alerts.
     lead_priority.apply(db, tenant.id, shown, now, today)
+    if with_touch:   # the counts-only callers (nav badges, Home cards) skip the extra query
+        _attach_last_touch(db, tenant.id, shown, now)
     shown.sort(key=lambda i: lead_priority.sort_key(i, _aware))
     # S10: leads nobody owns first, for everyone, unless gone cold (stable sort: the order above is kept inside each part)
     shown.sort(key=lambda i: not (unowned(i) and i.severity != "stale"))
@@ -681,6 +703,6 @@ def build(db: Session, tenant: Tenant, scope_user_id: Optional[str], kinds: Opti
 
 def counts(db: Session, tenant: Tenant, scope_user_id: Optional[str]) -> dict:
     """Counts only -- for the dashboard cards and nav badges."""
-    res = build(db, tenant, scope_user_id)
+    res = build(db, tenant, scope_user_id, with_touch=False)
     return {k: res[k] for k in ("counts", "oldest", "total", "people", "people_waiting", "followup_people", "severity",
                                 "unowned", "flags")}

@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
-import { Phone, ChevronDown, TrendingUp } from "@/lib/icons";
+import { ChevronDown, TrendingUp } from "@/lib/icons";
+import { CallSourceIcon } from "@/components/calls/CallSourceTag";
+import { callSource } from "@/lib/callSource";
 import Link from "next/link";
 import { CallPlayer } from "@/components/calls/CallPlayer";
 import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
@@ -19,6 +21,9 @@ export interface CallTimelineItem {
   recording_url?: string | null;
   ai_summary?: string | null;
   conversion_probability?: number | null;
+  /** Call.ivr_provider: office IVR (vobiz, acefone...), mobile_app = a person's own phone, manual, upload */
+  ivr_provider?: string | null;
+  agent_name?: string | null;
   turns: { speaker: string; text: string; t0: number; t1: number }[];
 }
 
@@ -31,6 +36,7 @@ function formatDuration(seconds: number): string {
 export function CallLogCard({ call }: { call: CallTimelineItem }) {
   const [expanded, setExpanded] = useState(false);
   const { data: session } = useSession();
+  const source = callSource(call.ivr_provider, call.agent_name);
 
   // HAIP Inbox full-parity pass, ticket 6: reuses the exact same local-file
   // token-append pattern /dashboard/calls/[id]/page.tsx already uses --
@@ -49,20 +55,19 @@ export function CallLogCard({ call }: { call: CallTimelineItem }) {
 
   return (
     <div className="my-2 max-w-2xl mx-auto w-full">
-      <div className="p-3.5 rounded-2xl border bg-white shadow-sm" style={{ borderColor: "var(--haip-border, var(--haip-border))" }}>
+      <div className="p-3.5 rounded-2xl border border-[var(--haip-border)] bg-[var(--haip-card)] shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div className="p-1.5 rounded-lg bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)] flex-shrink-0">
-              <Phone size={14} />
+              <CallSourceIcon kind={source.kind} size={14} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--haip-fg)]">
-Call · {call.direction}
-                <span className="text-[11.5px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)] border border-[var(--haip-status-info-border)]">
-                  Sarvam AI
-                </span>
+              <div className="text-xs font-bold text-[var(--haip-fg)]">
+                {call.direction === "outbound" ? "Outgoing call" : "Incoming call"} · {source.label}
               </div>
-              <p className="text-[11px] text-[var(--haip-fg-subtle)]">{formatDuration(call.duration_seconds)}</p>
+              <p className="text-[11px] text-[var(--haip-fg-subtle)]">
+                {formatDuration(call.duration_seconds)}{call.agent_name && source.kind === "office" ? ` · ${call.agent_name}` : ""}
+              </p>
             </div>
           </div>
           {call.conversion_probability != null && (

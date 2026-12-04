@@ -83,6 +83,12 @@ def get_conversation_timeline(
     # dependency direction).
     from app.api.v1.endpoints.calls import _get_recording_url
 
+    # Who took each call: shown on the card next to where it came from (office line or a person's own phone).
+    from app.models.user import User
+
+    agent_ids = {c.agent_id for c in calls if c.agent_id}
+    agent_names = dict(db.query(User.id, User.name).filter(User.id.in_(agent_ids)).all()) if agent_ids else {}
+
     items = []
     for m in messages:
         items.append({
@@ -121,6 +127,8 @@ def get_conversation_timeline(
                 "recording_url": _get_recording_url(c.recording_s3_key, call_id=c.id),
                 "ai_summary": c.ai_summary,
                 "conversion_probability": c.conversion_probability,
+                "ivr_provider": c.ivr_provider,
+                "agent_name": agent_names.get(c.agent_id),
                 "turns": _normalise_turns(transcript.turns if transcript else None),
             },
         })

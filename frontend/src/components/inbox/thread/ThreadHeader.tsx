@@ -1,4 +1,5 @@
 "use client";
+import { PersonalTag, isPersonalChat } from "@/components/inbox/PersonalTag";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BellOff, Calculator, Check, ChevronLeft, Loader2, MessageSquare, MoreHorizontal, Phone, Search, Timer, User } from "@/lib/icons";
 import { cn } from "@/lib/utils";
@@ -123,6 +124,7 @@ export function ThreadHeader({
           <span className="block truncate text-[15px] font-bold leading-tight text-[var(--haip-fg)]">{name}</span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-[var(--haip-fg-subtle)]">
             <ChannelBadges size={14} channels={channels} className="shrink-0" />{/* a channel is its icon */}
+            {isPersonalChat(detail.source) && <PersonalTag />}
             {wait ? <span className={cn("truncate font-semibold", wait.mins >= 120 ? "text-[var(--haip-status-danger-fg)]" : "text-[var(--haip-status-warning-fg)]")}>Waiting {wait.text}</span>
               : showWindow && windowOpen ? <span className="truncate tabular-nums">{formatWindowCountdown(getWindowSecondsLeft(detail.last_inbound_at))} to reply</span>
                 : <span className="truncate">{owner ? (owner.id === currentUserId ? "Yours" : owner.name) : "No owner yet"}</span>}
@@ -132,6 +134,7 @@ export function ThreadHeader({
           <h2 className="truncate text-[15px] font-bold leading-tight text-[var(--haip-fg)]" title={name}>{name}</h2>
           <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-[var(--haip-fg-subtle)]">
             <TalkedOn size={14} channels={channels} />
+            {isPersonalChat(detail.source) && <PersonalTag />}
             <span className="truncate">{owner ? (owner.id === currentUserId ? "Assigned to you" : `Owner: ${owner.name}`) : "No owner yet"}</span>
           </div>
         </div>
