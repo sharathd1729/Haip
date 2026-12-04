@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { cn, formatINR } from "@/lib/utils";
-import { ArrowRight, Calendar, CalendarCheck, CheckCircle2, LogIn, LogOut, MessageSquare, Phone, PhoneMissed, Reply, Target, Users, Wallet } from "@/lib/icons";
+import { ArrowRight, Calendar, CalendarCheck, CheckCircle2, LogIn, LogOut, MessageSquare, Phone, PhoneMissed, Target, Users, Wallet } from "@/lib/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GuestAvatar } from "@/components/crm/GuestAvatar";
 import { ChannelIcon, channelLabel } from "@/components/inbox/ChannelIcon";
@@ -58,15 +58,22 @@ export function waitText(iso: string | null, now = Date.now()): string {
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
 
-/** Calls to return, people to answer, follow-ups due: the three reasons someone is on the queue. */
-export function waitingKinds(items: QueueItem[]): { calls: number; replies: number; followups: number } {
-  let calls = 0, replies = 0, followups = 0;
+/** Calls to return, new leads nobody has contacted, people to answer, follow-ups due: why someone is on the queue. */
+export function waitingKinds(items: QueueItem[]): { calls: number; fresh: number; replies: number; followups: number } {
+  let calls = 0, fresh = 0, replies = 0, followups = 0;
   for (const i of items) {
     if (i.kind === "callback") calls++;
+    else if (i.kind === "new_lead") fresh++;
     else if (i.kind === "followup") followups++;
     else replies++;
   }
-  return { calls, replies, followups };
+  return { calls, fresh, replies, followups };
+}
+
+/** "55 to call back · 40 new · 30 to answer · 43 follow-ups", leaving out the zeros. */
+export function waitingBreakdown(k: ReturnType<typeof waitingKinds>): string {
+  return [[k.calls, "to call back"], [k.fresh, "new"], [k.replies, "to answer"], [k.followups, "follow-ups"]]
+    .filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`).join(" · ");
 }
 
 /** The dark bar at the top of Home: the faces of the people waiting, how many, and the way into My day. */
@@ -82,7 +89,7 @@ export function WaitingStrip({ wide }: { wide?: boolean }) {
   if (!data) return <Skeleton className={cn("rounded-[14px]", wide ? "h-14" : "h-[52px]")} aria-label="Loading who is waiting" />;
   const people = waitingPeople(data);
   const n = peopleCount(data);
-  const kinds = waitingKinds(people);
+  const breakdown = waitingBreakdown(waitingKinds(people));
   const base = "flex items-center gap-2.5 rounded-[14px] bg-[var(--haip-stat-dark-bg)] text-[var(--haip-stat-dark-fg)] transition-transform duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
   if (n === 0) {
     return (
@@ -93,7 +100,7 @@ export function WaitingStrip({ wide }: { wide?: boolean }) {
     );
   }
   return (
-    <Link href="/dashboard/my-day" aria-label={`${n} ${n === 1 ? "person" : "people"} waiting: ${kinds.calls} to call back, ${kinds.replies} to answer, ${kinds.followups} follow-ups. Open My day`}
+    <Link href="/dashboard/my-day" aria-label={`${n} ${n === 1 ? "person" : "people"} waiting: ${breakdown}. Open My day`}
       className={cn(base, "@container min-h-[52px] py-1.5 pl-2.5 pr-1.5", wide && "min-h-14 gap-4 pl-3.5")}>
       <span aria-hidden className="flex shrink-0">
         {people.slice(0, wide ? 5 : 4).map((p, i) => (
@@ -103,14 +110,11 @@ export function WaitingStrip({ wide }: { wide?: boolean }) {
         ))}
       </span>
       <span className="font-[family-name:var(--font-display)] text-[24px] font-bold leading-none tabular-nums text-[var(--haip-stat-dark-chip)]">{n}</span>
-      <span className="min-w-0 truncate text-[14px] font-bold">{wide ? "waiting for your team" : "waiting"}</span>
-      {wide && (
-        <span aria-hidden className="hidden items-center gap-4 text-[13px] font-semibold text-[var(--haip-stat-dark-muted)] lg:flex">
-          {kinds.calls > 0 && <span className="inline-flex items-center gap-1.5"><PhoneMissed size={15} /><span className="tabular-nums">{kinds.calls}</span> to call back</span>}
-          {kinds.replies > 0 && <span className="inline-flex items-center gap-1.5"><MessageSquare size={15} /><span className="tabular-nums">{kinds.replies}</span> to answer</span>}
-          {kinds.followups > 0 && <span className="inline-flex items-center gap-1.5"><Reply size={15} /><span className="tabular-nums">{kinds.followups}</span> follow-ups</span>}
-        </span>
-      )}
+      {/* The number alone said nothing ("168 waiting?"): the line under it says why they are waiting. */}
+      <span aria-hidden className="flex min-w-0 flex-col leading-tight">
+        <span className="truncate text-[14px] font-bold">{wide ? "people waiting for your team" : "people waiting"}</span>
+        <span className="truncate text-[12px] font-semibold tabular-nums text-[var(--haip-stat-dark-muted)]">{breakdown}</span>
+      </span>
       <span className={cn("ml-auto inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl font-bold",
         wide ? "min-h-10 bg-[var(--haip-logo-bg)] px-4 text-[13.5px] text-[var(--haip-logo-fg)]" : "size-10 bg-[color-mix(in_srgb,var(--haip-stat-dark-fg)_14%,transparent)]")}>
         {wide && "Open My day"}<ArrowRight size={wide ? 16 : 19} aria-hidden />
