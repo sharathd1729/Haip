@@ -582,8 +582,12 @@ def process_instagram_echo(self, payload: dict) -> dict:
             channel_status="sent",
             sender_name="Instagram app",
         )
+        ts = payload.get("timestamp")
+        sent_at = datetime.fromtimestamp(ts / 1000, tz=timezone.utc) if isinstance(ts, (int, float)) else None
+        if sent_at:  # a reply read back later (sync_instagram_thread) keeps its real time
+            message.created_at = sent_at
         db.add(message)
-        conversation.last_message_at = datetime.now(timezone.utc).isoformat()
+        conversation.last_message_at = (sent_at or datetime.now(timezone.utc)).isoformat()
         db.flush()
         db.commit()
 
@@ -703,5 +707,42 @@ def backfill_instagram_guest_name(self, tenant_id: str, guest_id: str, sender_id
             "backfill_instagram_guest_name failed for guest %s (will retry): %s", guest_id, exc
         )
         raise self.retry(exc=exc)
+    finally:
+        db.close()
+
+
+@celery_app.task(bind=True, max_retries=2, default_retry_delay=120, name="sync_instagram_thread")
+def sync_instagram_thread(self, ig_account_id: str, user_id: str) -> dict:
+    """Read the account's chat with one person back from Meta and file every message the business sent that HAIP lacks.
+
+    Another tool's private reply to a comment (seen live on Jade: an outside comment automation answering within 3 s)
+    produces no echo webhook, so the reply never reached the Inbox and the lead looked unanswered. Each missing message
+    goes through process_instagram_echo (dedup on the Meta message id, guest + thread lookup, real send time)."""
+    db: Session = SessionLocal()
+    try:
+        integration = next((c for c in db.query(Integration).filter(
+            Integration.kind == "instagram", Integration.status.in_(INSTAGRAM_INBOUND_STATUSES)).all()
+            if (c.config or {}).get("instagram_business_account_id") == ig_account_id), None)
+        if not integration or not user_id:
+            return {"status": "skipped", "reason": "no integration or user"}
+        from app.adapters.instagram.meta_graph import InstagramGraphAdapter
+        token = decrypt_credentials(integration.credentials_kms_blob).get("access_token", "")
+        try:
+            msgs = InstagramGraphAdapter(access_token=token, ig_account_id=ig_account_id).get_thread_with(user_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("sync_instagram_thread fetch failed account=%s: %s", ig_account_id, exc)
+            raise self.retry(exc=exc) from exc
+        queued = 0
+        for m in msgs:
+            if (m.get("from") or {}).get("id") != ig_account_id or not m.get("id"):
+                continue  # the guest's own messages arrive by webhook
+            if db.query(Message.id).filter_by(channel_message_id=m["id"]).first():
+                continue
+            sent = m.get("created_time")
+            ts = int(datetime.strptime(sent, "%Y-%m-%dT%H:%M:%S%z").timestamp() * 1000) if sent else None
+            process_instagram_echo.delay({"ig_account_id": ig_account_id, "recipient_id": user_id,
+                                          "message_id": m["id"], "text": m.get("message") or "", "timestamp": ts})
+            queued += 1
+        return {"status": "ok", "queued": queued}
     finally:
         db.close()

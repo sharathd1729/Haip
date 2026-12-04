@@ -315,6 +315,16 @@ class InstagramGraphAdapter:
         )
         return data.get("data", [])
 
+    def get_thread_with(self, user_id: str, limit: int = 20) -> list[dict]:
+        """The latest messages (newest first) of the account's chat with one person, both directions."""
+        data = self._get(
+            f"/{self._inbox}/conversations",
+            params={"platform": "instagram", "user_id": user_id,
+                    "fields": f"messages.limit({limit}){{id,message,from,created_time}}"},
+        )
+        convs = data.get("data") or []
+        return (convs[0].get("messages") or {}).get("data", []) if convs else []
+
     def get_messages_in_conversation(self, conversation_id: str, limit: int = 20) -> list[dict]:
         data = self._get(
             f"/{conversation_id}/messages",

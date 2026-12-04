@@ -228,6 +228,7 @@ celery_app.conf.update(
         "ig_automation.start_delayed":               {"queue": "whatsapp"},   # a rule's "reply time" delay
         "ig_automation.send_existing":               {"queue": "whatsapp"},   # answer a post's existing comments
         "process_instagram_echo":                    {"queue": "whatsapp"},
+        "sync_instagram_thread":                     {"queue": "whatsapp"},
         "send_instagram_dm":                        {"queue": "replies"},
         "instagram_mark_seen":                       {"queue": "whatsapp"},
         "backfill_instagram_guest_name":             {"queue": "whatsapp"},
