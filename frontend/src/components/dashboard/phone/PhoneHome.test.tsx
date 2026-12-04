@@ -84,7 +84,7 @@ describe("Phone Home", () => {
     route(overview());
     renderHome();
     // the people still waiting (not the cold tail), and the way into My day
-    expect((await screen.findByRole("link", { name: "3 people waiting. Open My day" })).getAttribute("href")).toBe("/dashboard/my-day");
+    expect((await screen.findByRole("link", { name: /^3 people waiting: .* Open My day$/ })).getAttribute("href")).toBe("/dashboard/my-day");
     // four tiles, each a link to the list behind its number
     const tiles = within(await screen.findByRole("region", { name: "Numbers, Today" }));
     const leads = tiles.getByRole("link", { name: /New leads/ });

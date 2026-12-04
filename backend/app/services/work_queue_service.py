@@ -284,6 +284,7 @@ _NOISE_DROPS = {
     "came_back": ("opted_out", "business", "shared_media", "ack"),
     "campaign_reply": ("opted_out", "business", "shared_media", "ack"),
     "followup": ("opted_out", "business"),          # a task about another business or someone who said STOP
+    "handover": ("opted_out", "business"),
 }
 _NOT_GUEST_WORK = ("vendor", "partner")     # lead_types: a business selling to us, a collaboration: Inbox, not My day
 
@@ -298,6 +299,11 @@ def _drop_noise(db: Session, tenant_id: str, by_kind: dict[str, list[QueueItem]]
     inq_ids = list({i.inquiry_id for i in items if i.inquiry_id})
     not_guest = {iid for (iid,) in db.query(Inquiry.id).filter(
         Inquiry.tenant_id == tenant_id, Inquiry.id.in_(inq_ids), Inquiry.lead_type.in_(_NOT_GUEST_WORK))} if inq_ids else set()
+    # A lead parked in a marketing stage (Collaboration Engagement) is a creator or partner, not a guest to chase.
+    from app.models.pipeline_stage import PipelineStage
+    if inq_ids:
+        not_guest |= {iid for (iid,) in db.query(Inquiry.id).join(PipelineStage, PipelineStage.id == Inquiry.stage_id).filter(
+            Inquiry.tenant_id == tenant_id, Inquiry.id.in_(inq_ids), PipelineStage.category == "marketing")}
     for kind, drops in _NOISE_DROPS.items():
         by_kind[kind] = [i for i in by_kind.get(kind, [])
                          if i.inquiry_id not in not_guest and contact_noise.reason(last.get(i.guest_id)) not in drops]

@@ -5,6 +5,7 @@
 //   avatar with every channel the guest has used pinned to its bottom edge,
 //   name, time, last message, ONE status tag, owner initial or unread count.
 // Bulk select, load more and the hover Call / Archive actions are unchanged.
+import { previewText } from "@/lib/messagePreview";
 import { PersonalTag, isPersonalChat } from "@/components/inbox/PersonalTag";
 import { useState, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
@@ -392,7 +393,7 @@ export function ConversationList({
                   <div className="flex items-center justify-between gap-2 mt-0.5">
                     <p className={cn("text-[13px] truncate", unread > 0 ? "font-semibold" : "")}
                       style={{ color: unread > 0 ? "var(--haip-fg)" : "var(--haip-fg-subtle)" }}>
-                      {conv.last_message || "No messages yet"}
+                      {previewText(conv.last_message)}
                     </p>
                     {unread > 0 ? (
                       <span className="flex-shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--haip-accent)] text-[var(--haip-on-accent)] text-[11px] font-bold flex items-center justify-center tabular-nums">

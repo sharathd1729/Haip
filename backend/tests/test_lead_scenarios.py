@@ -274,6 +274,18 @@ def test_s4_bot_promise_flag_or_held_draft_is_a_handover_until_a_person_contacts
     assert res["counts"]["handover"] == 2 and wq.severity_for("handover", _now() - timedelta(minutes=45)) == "late"
 
 
+def test_s4_a_business_or_creator_the_bot_flagged_is_not_a_handover(db):
+    """Owner, 4 Dec 2026: a travel agency's auto-reply and a creator's collab ask showed on My day as "Very overdue"."""
+    t = _tenant(db)
+    for name, why in (("Agency", "Guest reply was an auto-reply from a travel agency"),
+                      ("Creator", "Guest asked whether this is a collaboration (creator/model)")):
+        _, _, c = _lead(db, t.id, name=name)
+        _worked(db, c)
+        _msg(db, c, MessageDirection.INBOUND, 60)
+        _bot(db, c, 59, "Thanks for writing in.", ai_needs_human_reason=why)
+    assert {i["title"] for i in wq.build(db, t, None)["items"]} & {"Agency", "Creator"} == set()
+
+
 # ── S8 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 

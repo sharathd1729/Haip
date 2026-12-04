@@ -16,7 +16,7 @@ import { useCallsStore } from "@/store/calls";
 import { MobileFilterSheet } from "@/components/ui/MobileFilterSheet";
 import { CallDetailPanel, OUTCOMES } from "@/components/calls/CallDetailPanel";
 import {
-  CallRow, SummaryTiles, RANGES, rangeParams, dayLabel,
+  CallRow, SummaryTiles, RANGES, rangeParams, dayLabel, foldRepeats,
   type CallItem, type CallsSummary, type Tab,
 } from "@/components/calls/CallListParts";
 
@@ -208,7 +208,7 @@ export default function CallsPage() {
   const last = out[out.length - 1];
   if (last && last.label === label) last.items.push(c); else out.push({ label, items: [c] });
   }
-  return out;
+  return out.map(g => ({ ...g, items: foldRepeats(g.items) }));
   }, [shown]);
 
   const callBack = useMutation({

@@ -93,7 +93,7 @@ export function WaitingStrip({ wide }: { wide?: boolean }) {
     );
   }
   return (
-    <Link href="/dashboard/my-day" aria-label={`${n} ${n === 1 ? "person" : "people"} waiting. Open My day`}
+    <Link href="/dashboard/my-day" aria-label={`${n} ${n === 1 ? "person" : "people"} waiting: ${kinds.calls} to call back, ${kinds.replies} to answer, ${kinds.followups} follow-ups. Open My day`}
       className={cn(base, "@container min-h-[52px] py-1.5 pl-2.5 pr-1.5", wide && "min-h-14 gap-4 pl-3.5")}>
       <span aria-hidden className="flex shrink-0">
         {people.slice(0, wide ? 5 : 4).map((p, i) => (
@@ -105,10 +105,10 @@ export function WaitingStrip({ wide }: { wide?: boolean }) {
       <span className="font-[family-name:var(--font-display)] text-[24px] font-bold leading-none tabular-nums text-[var(--haip-stat-dark-chip)]">{n}</span>
       <span className="min-w-0 truncate text-[14px] font-bold">{wide ? "waiting for your team" : "waiting"}</span>
       {wide && (
-        <span aria-hidden className="hidden items-center gap-4 text-[13px] font-semibold text-[var(--haip-stat-dark-muted)] md:flex">
-          {kinds.calls > 0 && <span className="inline-flex items-center gap-1.5"><PhoneMissed size={15} /><span className="tabular-nums">{kinds.calls}</span></span>}
-          {kinds.replies > 0 && <span className="inline-flex items-center gap-1.5"><MessageSquare size={15} /><span className="tabular-nums">{kinds.replies}</span></span>}
-          {kinds.followups > 0 && <span className="inline-flex items-center gap-1.5"><Reply size={15} /><span className="tabular-nums">{kinds.followups}</span></span>}
+        <span aria-hidden className="hidden items-center gap-4 text-[13px] font-semibold text-[var(--haip-stat-dark-muted)] lg:flex">
+          {kinds.calls > 0 && <span className="inline-flex items-center gap-1.5"><PhoneMissed size={15} /><span className="tabular-nums">{kinds.calls}</span> to call back</span>}
+          {kinds.replies > 0 && <span className="inline-flex items-center gap-1.5"><MessageSquare size={15} /><span className="tabular-nums">{kinds.replies}</span> to answer</span>}
+          {kinds.followups > 0 && <span className="inline-flex items-center gap-1.5"><Reply size={15} /><span className="tabular-nums">{kinds.followups}</span> follow-ups</span>}
         </span>
       )}
       <span className={cn("ml-auto inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl font-bold",

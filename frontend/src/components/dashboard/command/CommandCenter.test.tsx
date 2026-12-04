@@ -145,7 +145,7 @@ describe("CommandCenter (layout A)", () => {
   it("opens on Today with the one-glance Overview in its order: who is waiting, the numbers, the trend, the next 7 days", async () => {
     serve(overview());
     const { container } = wrap(<CommandCenter />);
-    expect((await screen.findByRole("link", { name: "3 people waiting. Open My day" })).getAttribute("href")).toBe("/dashboard/my-day");
+    expect((await screen.findByRole("link", { name: /^3 people waiting: .* Open My day$/ })).getAttribute("href")).toBe("/dashboard/my-day");
     const call = get.mock.calls.find(c => c[0] === "/dashboard/business-overview")!;
     expect(call[1].params).toEqual({ date_preset: "today" });
 
