@@ -12,6 +12,8 @@ from app.services.lead_auto_create import lead_type_for_message
         ("Stop updates", "opted_out"),
         ("STOP", "opted_out"),
         ("[template]", "business"),
+        ("Thanks for messaging us. We try to be as responsive as possible. For urgent please Call / Whatsapp +910000000000",
+         "business"),
         (
             "Greetings from Jade Hospitality! Thank you for contacting us. Our team will get back to you shortly.",
             "business",
