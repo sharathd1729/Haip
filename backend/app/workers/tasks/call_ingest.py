@@ -268,6 +268,8 @@ def ingest_call(self, payload: dict, tenant_id: str, ivr_provider: str):
                 transcription_status="pending",
                 ai_score_status="pending",
             )
+            if normalized.provider == "mobile_app":
+                _date_from_call_time(call, guest, normalized.started_at)
             db.add(call)
             db.commit()
             db.refresh(call)
@@ -643,6 +645,25 @@ def _find_or_create_voice_conversation(db: Session, tenant_id: str, guest: Guest
     db.commit()
     log.info("voice_conversation_created", conversation_id=conv.id, tenant_id=tenant_id)
     return conv
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _date_from_call_time(call: Call, guest: Guest, started_at: str | None) -> None:
+    """A phone uploads calls late (Resend, catch-up after an app update): count the call, and a lead its number made, on
+    the day it happened, not the day it arrived. Another channel's lead keeps its own time (first touch is written once)."""
+    try:
+        when = _aware(datetime.fromisoformat(started_at or ""))
+    except ValueError:
+        return
+    call.created_at = when
+    if guest.lead_identified_via == "call":
+        for field in ("lead_identified_at", "first_touch_at"):
+            value = getattr(guest, field)
+            if value and _aware(value) > when:
+                setattr(guest, field, when)
 
 
 def _bump_conversation_for_call(db: Session, tenant_id: str, guest_id: str, call_started_at: str) -> None:
