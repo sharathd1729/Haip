@@ -373,3 +373,17 @@ def test_forget_needs_a_device_token(client, tenant_and_user):
     r = client.post("/api/v1/device-calls/forget", json={"device_call_ids": ["x"]},
                     headers=_auth(tenant_and_user["access_token"]))
     assert r.status_code == 401
+
+
+def test_late_upload_counts_on_the_day_the_call_happened(client, db, tenant_and_user, queued, monkeypatch):
+    """Resend / catch-up uploads days-old calls: the call and the lead its number made keep the call's own time."""
+    dev = _register(client, _auth(tenant_and_user["access_token"]), settings={"unknown_numbers": "always"})
+    started = "2026-11-12T11:00:00+05:30"
+    client.post("/api/v1/device-calls", json={"calls": [_call(number=UNKNOWN, started=started)]}, headers=_auth(dev["token"]))
+    _run_ingest(monkeypatch, db, queued)
+    call = db.query(Call).filter(Call.tenant_id == _tid(tenant_and_user), Call.from_number == UNKNOWN).one()
+    when = datetime(2026, 11, 12, 5, 30, tzinfo=timezone.utc)
+    assert call.created_at.replace(tzinfo=timezone.utc) == when
+    guest = db.query(Guest).filter_by(id=call.guest_id).one()
+    assert guest.lead_identified_via == "call"
+    assert guest.lead_identified_at.replace(tzinfo=timezone.utc) == when
