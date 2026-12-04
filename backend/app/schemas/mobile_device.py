@@ -60,6 +60,23 @@ class DeviceCallBatch(BaseModel):
     calls: list[DeviceCallIn] = Field(min_length=1, max_length=200)
 
 
+class ForgetCallsIn(BaseModel):
+    """Dual-SIM phones: calls this phone already sent from a SIM its user has unticked (the personal SIM)."""
+
+    device_call_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class TeamNumberIn(BaseModel):
+    """A colleague, office line, driver or supplier: calls with this number are not leads (team_numbers)."""
+
+    number: str = Field(min_length=4, max_length=40)
+    label: str = Field(default="colleague", pattern="^(colleague|office|supplier)$")
+
+
+class NotALeadIn(BaseModel):
+    label: str = Field(default="colleague", pattern="^(colleague|office|supplier)$")
+
+
 class ContactNameIn(BaseModel):
     number: str = Field(min_length=1, max_length=40)
     name: str = Field(min_length=1, max_length=120)

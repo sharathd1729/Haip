@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import { Loader2 } from "@/lib/icons";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardBody, CardHeader, EmptyState, PageHeader, StatusPill } from "@/components/ui/kit";
+import { TeamNumbersCard } from "@/components/calls/TeamNumbersCard";
 
 interface CallsAppDevice {
   id: string;
@@ -140,6 +141,8 @@ export default function CallsAppPhonesPage() {
           )}
         </CardBody>
       </Card>
+
+      <TeamNumbersCard />
 
       <Card>
         <CardHeader title="Add a phone" description="Android only. iPhones don't let apps read calls." />

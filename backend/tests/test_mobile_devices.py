@@ -312,3 +312,49 @@ def test_unanswered_outbound_is_an_attempt_with_callback_task(client, db, tenant
     assert call_status_service.is_unanswered_outbound(call)
     task = db.query(Task).filter_by(tenant_id=tid, guest_id=guest_id, is_done=False).one()
     assert task.title.startswith("Call back — no answer") and task.assigned_to == staff.id
+
+
+# ─── Dual-SIM: forget the calls a phone sent from a SIM since unticked ───────
+
+def test_forget_deletes_this_phones_calls_and_erases_people_known_only_from_them(client, db, tenant_and_user, queued, monkeypatch):
+    from app.models.conversation import Conversation
+    tid = _tid(tenant_and_user)
+    guest_id, _ = identity_service.resolve_gid(db, tid, "phone", KNOWN, source="test")
+    db.add(Conversation(id=str(uuid.uuid4()), tenant_id=tid, guest_id=guest_id, channel="whatsapp"))   # a real guest
+    db.commit()
+    dev = _register(client, _auth(tenant_and_user["access_token"]))
+    calls = [_call(cid="biz-1"), _call(cid="own-1"), _call(number=UNKNOWN, cid="own-2")]
+    client.post("/api/v1/device-calls", json={"calls": calls}, headers=_auth(dev["token"]))
+    _run_ingest(monkeypatch, db, queued)
+    friend = db.query(Call).filter(Call.ivr_call_id == f"mobile_app:{dev['id']}:own-2").one().guest_id
+    r = client.post("/api/v1/device-calls/forget", json={"device_call_ids": ["own-1", "own-2", "never-sent"]},
+                    headers=_auth(dev["token"]))
+    assert r.status_code == 200, r.text
+    assert r.json() == {"deleted_calls": 2, "erased_people": 1}
+    left = [c for (c,) in db.query(Call.ivr_call_id).filter(Call.tenant_id == tid).all()]
+    assert left == [f"mobile_app:{dev['id']}:biz-1"]
+    assert not db.get(Guest, guest_id).is_deleted    # has a chat: kept, loses only the personal call
+    assert db.get(Guest, friend).is_deleted and db.get(Guest, friend).phone.startswith("DELETED_")   # only from the call: erased
+    assert db.query(AuditEvent).filter_by(tenant_id=tid, action="mobile_device.calls_forgotten").count() == 1
+    again = client.post("/api/v1/device-calls/forget", json={"device_call_ids": ["own-1"]}, headers=_auth(dev["token"]))
+    assert again.json() == {"deleted_calls": 0, "erased_people": 0}
+
+
+def test_forget_never_touches_another_phones_calls(client, db, tenant_and_user, queued, monkeypatch):
+    tid = _tid(tenant_and_user)
+    identity_service.resolve_gid(db, tid, "phone", KNOWN, source="test")
+    db.commit()
+    mine = _register(client, _auth(tenant_and_user["access_token"]))
+    _, staff_h = _user(db, tid)
+    theirs = _register(client, staff_h)
+    client.post("/api/v1/device-calls", json={"calls": [_call(cid="same-id")]}, headers=_auth(theirs["token"]))
+    _run_ingest(monkeypatch, db, queued)
+    r = client.post("/api/v1/device-calls/forget", json={"device_call_ids": ["same-id"]}, headers=_auth(mine["token"]))
+    assert r.json() == {"deleted_calls": 0, "erased_people": 0}
+    assert db.query(Call).filter(Call.tenant_id == tid).count() == 1
+
+
+def test_forget_needs_a_device_token(client, tenant_and_user):
+    r = client.post("/api/v1/device-calls/forget", json={"device_call_ids": ["x"]},
+                    headers=_auth(tenant_and_user["access_token"]))
+    assert r.status_code == 401

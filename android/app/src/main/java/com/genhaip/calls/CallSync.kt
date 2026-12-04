@@ -17,6 +17,33 @@ class CallSync(private val ctx: Context, private val prefs: Prefs, private val t
         if (ctx.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return Outcome.OK
         // Yaad: names for calls already sent. Runs again once contacts are allowed (the call log's own name is often empty).
         if (BuildConfig.PERSONAL && prefs.namesLevel < namesLevelNow() && catchUpNames() == Outcome.REVOKED) return Outcome.REVOKED
+        val forgot = forgetUnticked()
+        if (forgot == Outcome.REVOKED) return Outcome.REVOKED
+        val synced = sync()
+        return if (synced == Outcome.OK) forgot else synced
+    }
+
+    /** A SIM was unticked (Setup asked first): its calls already sent are deleted from HAIP. Once per SIM choice; a busy
+     *  server is tried again on the next sync. */
+    private fun forgetUnticked(): Outcome {
+        val sims = prefs.simAccounts
+        val key = sims.sorted().joinToString(",")
+        if (sims.isEmpty() || prefs.forgottenFor == key) return Outcome.OK
+        val ids = sentOutside(ctx, prefs, sims)
+        for (chunk in ids.chunked(FORGET_BATCH)) {
+            val r = Api.postForget(token, JSONObject().put("device_call_ids", JSONArray(chunk)))
+            if (r.code == 401) return Outcome.REVOKED
+            if (r.code != 200) {
+                prefs.lastError = ctx.getString(R.string.server_busy, r.code)
+                return Outcome.RETRY
+            }
+        }
+        prefs.dropRecordingCalls(ids.toSet())
+        prefs.forgottenFor = key
+        return Outcome.OK
+    }
+
+    private fun sync(): Outcome {
         while (true) {
             val rows = read(prefs.lastCallId, prefs.syncFloorMs)
             if (rows.isEmpty()) return Outcome.OK
@@ -148,5 +175,18 @@ class CallSync(private val ctx: Context, private val prefs: Prefs, private val t
     companion object {
         const val BATCH = 200
         const val NAMES_BATCH = 500
+        const val FORGET_BATCH = 500
+
+        /** Call-log ids already handed to HAIP (up to the cursor, since the first sync) on a SIM outside [sims]. Includes
+         *  calls the filters kept back (personal, withheld): HAIP ignores ids it never received. */
+        fun sentOutside(ctx: Context, prefs: Prefs, sims: Set<String>): List<String> {
+            val out = ArrayList<String>()
+            ctx.contentResolver.query(
+                CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls._ID, CallLog.Calls.PHONE_ACCOUNT_ID),
+                "${CallLog.Calls._ID} <= ? AND ${CallLog.Calls.DATE} >= ?",
+                arrayOf(prefs.lastCallId.toString(), prefs.syncFloorMs.toString()), null,
+            )?.use { c -> while (c.moveToNext()) if (!Logic.simAllowed(c.getString(1), sims)) out.add(c.getLong(0).toString()) }
+            return out
+        }
     }
 }

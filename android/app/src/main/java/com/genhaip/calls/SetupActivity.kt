@@ -2,6 +2,7 @@ package com.genhaip.calls
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -254,8 +255,9 @@ class SetupActivity : ComponentActivity() {
                 box.addView(this)
             }
         }
+        val labels = lines.associate { it.id to it.label }
         boxes.forEach { cb ->
-            cb.setOnCheckedChangeListener { view, _ ->
+            cb.setOnCheckedChangeListener { view, on ->
                 val ticked = boxes.filter { it.isChecked }.map { it.tag as String }.toSet()
                 if (ticked.isEmpty()) {
                     view.isChecked = true
@@ -263,7 +265,23 @@ class SetupActivity : ComponentActivity() {
                     return@setOnCheckedChangeListener
                 }
                 // All ticked = no filter, so a SIM put in later is sent too (same as before this setting existed).
-                prefs.simAccounts = if (ticked.size == lines.size) emptySet() else ticked
+                val next = if (ticked.size == lines.size) emptySet() else ticked
+                val already = if (on || prefs.deviceToken == null) 0 else CallSync.sentOutside(this, prefs, next).size
+                if (already == 0) {
+                    prefs.simAccounts = next
+                    return@setOnCheckedChangeListener
+                }
+                // Unticking a SIM also deletes its calls already in HAIP: that cannot be undone, so the person confirms.
+                AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.sim_forget_title, labels[view.tag as String].orEmpty()))
+                    .setMessage(resources.getQuantityString(R.plurals.sim_forget_body, already, already))
+                    .setPositiveButton(R.string.sim_forget_yes) { _, _ ->
+                        prefs.simAccounts = next
+                        SyncWorker.syncNow(this)
+                    }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> view.isChecked = true }
+                    .setOnCancelListener { view.isChecked = true }
+                    .show()
             }
         }
     }
