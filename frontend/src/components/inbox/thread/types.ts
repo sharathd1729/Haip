@@ -108,6 +108,7 @@ export const CHANNEL_FILTERS = [
   { value: "voice",     label: "Call" },
   { value: "facebook",  label: "Facebook" },
   { value: "webchat",   label: "Web" },
+  { value: "email",     label: "Email" },
   // Personal/Business-app WhatsApp bridge (whatsmeow, unofficial) -- kept
   // out of "WhatsApp"/"All" for now (product decision) since it shares
   // channel="whatsapp" with the official Cloud API but isn't the same

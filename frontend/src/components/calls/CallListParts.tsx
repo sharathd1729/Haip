@@ -10,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ChannelBadges } from "@/components/inbox/ChannelBadges";
 import { OUTCOMES } from "@/components/calls/CallDetailPanel";
 import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
+import { CallSourceTag } from "@/components/calls/CallSourceTag";
+import { callSource } from "@/lib/callSource";
 import type { GuestChannel } from "@/store/inbox";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -26,11 +28,27 @@ export interface CallItem {
   guest_phone: string;
   guest_name?: string | null;
   agent_name?: string | null;
+  /** Call.ivr_provider: office IVR (vobiz, acefone...) or mobile_app (a person's own phone), manual, upload */
+  ivr_provider?: string | null;
   disposition?: string | null;
   qa_score?: number | null;
   created_at?: string | null;
   started_at?: string | null;
   guest_channels?: GuestChannel[];
+  /** Client-side: how many missed calls in a row from this number this row stands for (foldRepeats). */
+  repeat?: number;
+}
+
+/** Back-to-back missed calls from one number (a guest redialling) show as ONE row with "x2", newest first. */
+export function foldRepeats(items: CallItem[]): CallItem[] {
+  const out: CallItem[] = [];
+  for (const c of items) {
+    const prev = out[out.length - 1];
+    if (prev && c.is_missed && prev.is_missed && c.guest_phone && c.guest_phone === prev.guest_phone && !!c.called_back === !!prev.called_back) {
+      prev.repeat = (prev.repeat ?? 1) + 1;
+    } else out.push({ ...c });
+  }
+  return out;
 }
 
 export interface CallsSummary {
@@ -111,7 +129,7 @@ export function SummaryTiles({
 }: { s?: CallsSummary; rangeLabel: string; onPick: (tab: Tab) => void }) {
   const tiles: { label: string; value: string; note: string; tone: string; dot: string; tab?: Tab; href?: string }[] = [
   { label: `Calls · ${rangeLabel.toLowerCase()}`, value: s ? String(s.total) : "–", note: s ? `${s.inbound} in · ${s.outbound} out` : "", tone: "text-[var(--haip-fg)] ", dot: "bg-[var(--haip-border-strong)]", tab: "all" },
-  { label: "Missed · not called back", value: s ? String(s.missed_not_called_back) : "–", note: !s ? "" : s.oldest_missed_at ? `oldest ${ago(s.oldest_missed_at)}` : "all returned", tone: "text-[var(--haip-status-danger-fg)]", dot: "bg-[var(--haip-status-danger-fg)]", tab: "callback" },
+  { label: "Not called back", value: s ? String(s.missed_not_called_back) : "–", note: !s ? "" : s.oldest_missed_at ? `oldest ${ago(s.oldest_missed_at)}` : "all returned", tone: "text-[var(--haip-status-danger-fg)]", dot: "bg-[var(--haip-status-danger-fg)]", tab: "callback" },
   { label: "Answered", value: s?.answer_rate != null ? `${s.answer_rate}%` : "–", note: s ? "of incoming" : "", tone: "text-[var(--haip-status-success-fg)]", dot: "bg-[var(--haip-status-success-fg)]", tab: "incoming" },
   { label: "Avg call length", value: s?.avg_answered_seconds != null ? fmt(s.avg_answered_seconds) : "–", note: s ? "answered calls" : "", tone: "text-primary", dot: "bg-primary", tab: "incoming" },
   {
@@ -187,11 +205,15 @@ export function CallRow({
   <div className="flex-1 min-w-0">
   <div className="flex items-center gap-1.5 min-w-0">
   <span className="text-sm font-bold truncate" style={{ color: "var(--haip-fg)" }}>{call.guest_name || call.guest_phone || "Unknown caller"}</span>
+  {(call.repeat ?? 1) > 1 && <span title={`${call.repeat} missed calls in a row`} className="shrink-0 rounded-full bg-[var(--haip-status-danger-bg)] px-1.5 text-[11px] font-bold tabular-nums text-[var(--haip-status-danger-fg)]">×{call.repeat}</span>}
   <ChannelBadges channels={call.guest_channels} size={13} />
   {call.needs_wrap_up && <span className="shrink-0 rounded-full bg-[var(--haip-accent-light)] px-2 py-0.5 text-[11px] font-bold text-[var(--haip-accent-ink)]">Wrap-up</span>}
   </div>
-  <p className="text-xs mt-0.5 truncate" style={{ color: "var(--haip-fg-subtle)" }}>
-  {call.is_missed ? "Unanswered" : call.agent_name || "—"}{when ? ` · ${timeOf(when)}` : ""}
+  <p className="flex items-center gap-1.5 text-xs mt-0.5 min-w-0" style={{ color: "var(--haip-fg-subtle)" }}>
+  <CallSourceTag provider={call.ivr_provider} agentName={call.agent_name} className="shrink-0" />
+  <span className="truncate">
+  {call.is_missed ? "Unanswered" : (callSource(call.ivr_provider).kind === "personal" ? "" : call.agent_name) || "Answered"}{when ? ` · ${timeOf(when)}` : ""}
+  </span>
   </p>
   {/* Phone: status under the meta line */}
   <div className="sm:hidden mt-1">
@@ -207,8 +229,8 @@ export function CallRow({
 
   <div className="flex items-center gap-2.5 flex-shrink-0">
   {/* Quote from the call row; a missed call with no lead opens with its number ready for "Add as new lead". */}
-  <SendQuoteButton iconOnlyBelowSm label="Quote" className="min-h-9 px-2.5 text-xs"
-    args={{ callId: call.id, from: "calls", name: call.guest_name || null }} />
+  {!call.is_missed && <SendQuoteButton iconOnlyBelowSm label="Quote" className="min-h-9 px-2.5 text-xs"
+    args={{ callId: call.id, from: "calls", name: call.guest_name || null }} />}
   {call.is_missed ? (
   <>
   {call.called_back ? (
@@ -217,7 +239,6 @@ export function CallRow({
   </span>
   ) : (
   <>
-  <span className="hidden sm:inline text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--haip-status-danger-bg)] text-[var(--haip-status-danger-fg)]">Not called back</span>
   <button type="button" onClick={e => { e.stopPropagation(); callChoice.start(); }} disabled={calling || !call.guest_phone}
   className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-60">
   {calling ? <Loader2 size={12} className="animate-spin" /> : <Phone size={12} />} Call back

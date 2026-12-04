@@ -297,6 +297,9 @@ def _run_call_playbook(db: Session, tenant: Tenant, run: PlaybookRun) -> dict:
         else:
             agent = db.query(User).filter_by(id=call.agent_id, tenant_id=run.tenant_id).first() if call and call.agent_id else None
             who = ((agent.name or "").strip().split(" ") or [""])[0] if agent and agent.name else "Our team"
+            # A shared login named after the business (the office Calls phone) read "Rathaa from Rathaa".
+            if who.lower() in {brand(tenant).lower(), brand(tenant).split(" ")[0].lower()}:
+                who = "Our team"
             send_guest_message(db, tenant, run, guest, event="tried_calling",
                                text=pack.tried_calling_text(first, who, brand(tenant)),
                                template=pack.TRIED_CALLING, variables=[first, who, brand(tenant)])

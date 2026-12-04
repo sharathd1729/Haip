@@ -6,6 +6,8 @@
 // A person appears once, under the most specific reason. How late something is comes from the server (`severity`), the same
 // rule the WhatsApp/reminder alerts use, so this screen and an alert never disagree about what is urgent.
 // Keyboard triage: J / K move down / up the list, Enter does the row's action. Built on the shared kit (components/ui/kit).
+import { LastTouchLine } from "@/components/myday/LastTouchLine";
+import type { LastTouch } from "@/lib/lastTouch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -32,6 +34,8 @@ type Flag = "not_called" | "open_lead" | "at_risk";
 type Severity = "fresh" | "late" | "urgent" | "critical" | "stale";
 type Lane = "now" | "today" | "chase";
 
+const REPEATS_LABEL = new Set(["Called us", "Their message is waiting", "Came back", "Replied to a campaign", "The bot handed over", "No trip details"]);
+
 interface Item {
   kind: Kind; title: string; detail: string; action: string; href: string;
   inquiry_id: string | null; guest_id: string | null; guest_phone: string | null;
@@ -46,6 +50,8 @@ interface Item {
   tasks?: { title: string; due: string | null; overdue: boolean }[];
   /** A person's lead nobody owns: listed first, with "Take it" (S10). */
   unowned?: boolean;
+  /** Latest contact or unanswered call in 30 days (work_queue_service._attach_last_touch). */
+  last_touch?: LastTouch | null;
 }
 interface Queue {
   counts: Record<Kind, number>;
@@ -125,6 +131,8 @@ function Row({ item, active, index }: { item: Item; active: boolean; index: numb
   const channels = item.channels.map(toGuestChannel).filter(Boolean) as ReturnType<typeof toGuestChannel>[];
   const sev = SEVERITY[item.severity];
   const late = item.severity !== "fresh" && item.severity !== "stale";
+  // Reason chips that only repeat the row's label ("The bot handed over") or say nothing useful are left out.
+  const reasons = (item.reasons ?? []).filter(r => !REPEATS_LABEL.has(r));
 
   // "Call" and "Call back" place the call -- the IVR rings your phone, then connects the guest (POST /calls/click-to-call) --
   // instead of opening a page and leaving you to dial by hand. A lead is named by its enquiry (the server holds the number);
@@ -168,9 +176,11 @@ function Row({ item, active, index }: { item: Item; active: boolean; index: numb
           </span>
           {item.kind !== "new_lead" && <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--haip-fg-subtle)]">{KIND_LABEL[item.kind]}</span>}
         </span>
-        <p className="mt-0.5 line-clamp-2 text-xs text-[var(--haip-fg-subtle)]">{item.detail}</p>
-        {item.tasks?.map(t => (
-          <p key={t.title} className="mt-1 text-xs text-[var(--haip-fg-2)]">
+        <p className="mt-0.5 truncate text-xs text-[var(--haip-fg-subtle)]" title={item.detail}>{item.detail}</p>
+        {item.guest_id && item.kind !== "clash" && <LastTouchLine touch={item.last_touch} newLead={item.kind === "new_lead"} className="mt-0.5" />}
+        {/* One task line; the rest are counted (owner, 4 Dec 2026: rows had too much text). */}
+        {item.tasks?.slice(0, 1).map(t => (
+          <p key={t.title} className="mt-0.5 truncate text-xs text-[var(--haip-fg-2)]" title={t.title}>
             <span className="font-semibold">Task:</span> {t.title}
             {t.due && (
               <span className={cn("ml-1 tabular-nums", t.overdue ? "font-semibold text-[var(--haip-status-danger-fg)]" : "text-[var(--haip-fg-subtle)]")}>
@@ -179,21 +189,14 @@ function Row({ item, active, index }: { item: Item; active: boolean; index: numb
             )}
           </p>
         ))}
-        {(item.reasons?.length ?? 0) > 0 && (
-          <p className="mt-1 flex flex-wrap gap-1">
-            {item.reasons!.map(r => (
-              <span key={r} className="rounded-full border border-[var(--haip-border)] px-2 py-0.5 text-[11px] font-semibold text-[var(--haip-fg-2)]">{r}</span>
-            ))}
-          </p>
-        )}
-        {(item.facts.length > 0 || item.has_draft || item.guest_phone || item.owner_name || item.unowned) && (
+        {(item.tasks?.length ?? 0) > 1 && <p className="text-[11.5px] text-[var(--haip-fg-subtle)]">+{item.tasks!.length - 1} more task{item.tasks!.length > 2 ? "s" : ""}</p>}
+        {(item.facts.length > 0 || reasons.length > 0 || item.has_draft || item.guest_phone || item.owner_name) && (
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--haip-fg-subtle)]">
             {item.facts.map(f => <span key={f} className="rounded bg-[var(--haip-surface)] px-1.5 py-0.5 font-medium text-[var(--haip-fg-2)]">{f}</span>)}
+            {reasons.map(r => <span key={r} className="rounded-full border border-[var(--haip-border)] px-2 py-0.5 text-[11px] font-semibold text-[var(--haip-fg-2)]">{r}</span>)}
             {item.guest_phone && <span className="tabular-nums">{item.guest_phone}</span>}
             {item.has_draft && <span className="font-semibold text-[var(--haip-status-info-fg)]">AI reply ready to review</span>}
-            {item.owner_name
-              ? <span>· {item.owner_name}</span>
-              : item.unowned && <span className="font-semibold text-[var(--haip-status-warning-fg)]">· Nobody owns this yet</span>}
+            {item.owner_name && <span>· {item.owner_name}</span>}{/* unowned rows sit under "Nobody owns these yet" */}
           </p>
         )}
       </div>

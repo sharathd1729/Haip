@@ -1,6 +1,6 @@
 import type { ComponentType, SVGProps } from "react";
 import {
-  AdjustmentsHorizontalIcon, ArchiveBoxIcon, ArrowDownIcon, ArrowDownOnSquareIcon,
+  AdjustmentsHorizontalIcon, DevicePhoneMobileIcon, ArchiveBoxIcon, ArrowDownIcon, ArrowDownOnSquareIcon,
   ArrowDownRightIcon, ArrowDownTrayIcon, ArrowLeftIcon, ArrowPathIcon,
   ArrowPathRoundedSquareIcon, ArrowRightEndOnRectangleIcon, ArrowRightIcon, ArrowRightStartOnRectangleIcon,
   ArrowTopRightOnSquareIcon, ArrowTrendingDownIcon, ArrowTrendingUpIcon, ArrowTurnDownRightIcon,
@@ -223,6 +223,7 @@ export const TrendingDown = withSize(ArrowTrendingDownIcon);
 export const TrendingUp = withSize(ArrowTrendingUpIcon);
 export const Truck = withSize(TruckIcon);
 export const Upload = withSize(ArrowUpTrayIcon);
+export const Smartphone = withSize(DevicePhoneMobileIcon);
 export const User = withSize(UserIcon);
 export const UserCircle = withSize(UserCircleIcon);
 export const UserPlus = withSize(UserPlusIcon);

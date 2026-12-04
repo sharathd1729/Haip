@@ -13,6 +13,7 @@ export interface ConversationSummary {
   unread_count: number;
   has_ai_draft: boolean;
   status: "open" | "resolved" | "snoozed";
+  source?: string | null;  // "personal_bridge" = mirrored from an agent's own WhatsApp
   ad_title?: string | null;  // T0.5: set when this conversation originated from a Click-to-Instagram ad
 
   // HAIP Inbox UI-fidelity pass, ticket 2: lead owner/stage/score/SLA,

@@ -292,6 +292,21 @@ def test_unanswered_outbound_sends_tried_calling_with_agent_name(db, tenant_and_
     assert db.query(Task).filter_by(tenant_id=tid, guest_id=guest.id).count() == 0     # ingest's own reminder covers it
 
 
+def test_a_shared_login_named_after_the_business_is_our_team(db, tenant_and_user):
+    """The office Calls phone signs in as "Rathaa": the message read "Rathaa from Rathaa just tried calling you"."""
+    tid = _tid(tenant_and_user)
+    _enable(db, tid, cat.UNANSWERED_OUTBOUND)
+    _approve(db, tid, pack.TRIED_CALLING)
+    agent = tenant_and_user["user"]
+    agent.name = "Test"          # the tenant is "Test Tenant"
+    db.commit()
+    guest, inq = _lead(db, tid)
+    call = _call(db, tid, guest, inq, direction="outbound", agent_id=agent.id)
+    with _no_sends() as s:
+        engine.on_call(db, tid, call.id)
+    assert s["template"].call_args.kwargs["variables"] == ["Kiran", "Our team", "Test Tenant"]
+
+
 # ── The contact rule ────────────────────────────────────────────────────────
 
 def test_playbook_message_is_not_a_persons_contact(db, tenant_and_user):

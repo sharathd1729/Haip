@@ -319,7 +319,8 @@ def _handle_postback(ig_account_id: str, sender_id: str, event: dict):
         **event,
         "message": {
             "mid": f"postback_{event.get('timestamp', '')}",
-            "text": postback.get("title", postback.get("payload", "")),
+            # A button with no title must not store its payload ("igauto:<rule>:open") as the guest's words.
+            "text": postback.get("title") or "[button]",
             "quick_reply": {"payload": postback.get("payload", "")},
         },
     })

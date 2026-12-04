@@ -165,6 +165,22 @@ def test_an_answered_call_clears_the_lead_but_an_unanswered_attempt_does_not(db)
     assert item["attempts"] == 2 and item["detail"].startswith("Tried 2×, no answer")
 
 
+def test_each_row_says_the_last_contact_or_attempt(db):
+    """My day shows "Called 10m ago, no answer" / "Not contacted yet" so two agents do not chase the same lead."""
+    t = _tenant(db)
+    tried, _, _ = _lead(db, t.id, minutes=120, name="Tried")
+    _lead(db, t.id, minutes=60, name="Fresh")
+    _call(db, t.id, tried, CallDirection.OUTBOUND, "no-answer", minutes_ago=30, duration=22)
+    _call(db, t.id, tried, CallDirection.OUTBOUND, "no-answer", minutes_ago=10, duration=18)
+    db.commit()
+
+    rows = {i["title"]: i for i in wq.build(db, t, scope_user_id=None)["items"]}
+    touch = rows["Tried"]["last_touch"]
+    assert touch["kind"] == "attempt" and touch["channel"] == "call"
+    assert datetime.fromisoformat(touch["at"]) > NOW - timedelta(minutes=15)   # the latest of the two attempts
+    assert rows["Fresh"]["last_touch"] is None
+
+
 def test_contact_from_before_the_number_arrived_does_not_count(db):
     t = _tenant(db)
     g, _, c = _lead(db, t.id, minutes=30)

@@ -151,6 +151,12 @@ _BROADCAST_MARKS = [re.compile(p, re.IGNORECASE) for p in (
     r"^\W*(?:(?:hi|hello|hey)\W+)?welcome\s+to\b",
     r"\b(?:our|the)\s+latest\s+(?:collection|offers?|products?)\b",
     r"\bwe\s+make\s+your\b",
+    # Instagram's default instant reply: "We try to be as responsive as possible. For urgent please call ..."
+    r"\bwe\s+try\s+to\s+(?:be\s+as\s+responsive|respond|reply)\b",
+    r"\bfor\s+(?:anything\s+)?urgent\b",
+    # A company's welcome bot: "Welcome to X - India's trusted caravan rental platform! Please select ..."
+    r"\b(?:india'?s|no\.?\s*1|leading|trusted)\b[^.!?\n]{0,40}\b(?:platform|company|agency|brand|service)\b",
+    r"\bplease\s+(?:select|choose)\s+(?:an?\s+|one\s+)?(?:option|from|below)\b",
 )]
 
 

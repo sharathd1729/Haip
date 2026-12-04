@@ -9,7 +9,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: str
 vi.mock("@/components/providers/WorkspaceProvider", async (orig) => ({ ...(await orig<object>()), useBusinessType: () => "caravan" }));   // the caravan words ("Trips next 7 days")
 
 import { PhoneHome, dueThisWeek } from "./PhoneHome";
-import { callBars, leadBars, waitingKinds } from "@/components/dashboard/overview/OverviewParts";
+import { callBars, leadBars, waitingBreakdown, waitingKinds } from "@/components/dashboard/overview/OverviewParts";
 
 const R = { restricted: true } as const;
 const DAYS = ["2026-10-18", "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24"];
@@ -84,7 +84,7 @@ describe("Phone Home", () => {
     route(overview());
     renderHome();
     // the people still waiting (not the cold tail), and the way into My day
-    expect((await screen.findByRole("link", { name: "3 people waiting. Open My day" })).getAttribute("href")).toBe("/dashboard/my-day");
+    expect((await screen.findByRole("link", { name: /^3 people waiting: .* Open My day$/ })).getAttribute("href")).toBe("/dashboard/my-day");
     // four tiles, each a link to the list behind its number
     const tiles = within(await screen.findByRole("region", { name: "Numbers, Today" }));
     const leads = tiles.getByRole("link", { name: /New leads/ });
@@ -160,7 +160,8 @@ describe("helpers", () => {
   });
   it("sorts the people waiting into calls to return, people to answer and follow-ups", () => {
     expect(waitingKinds([person("callback", "urgent", "1", "A"), person("reply", "fresh", "2", "B"), person("new_lead", "fresh", "3", "C"),
-      person("followup", "late", "4", "D")] as never)).toEqual({ calls: 1, replies: 2, followups: 1 });
+      person("followup", "late", "4", "D")] as never)).toEqual({ calls: 1, fresh: 1, replies: 1, followups: 1 });
+    expect(waitingBreakdown({ calls: 55, fresh: 0, replies: 70, followups: 43 })).toBe("55 to call back · 70 to answer · 43 follow-ups");
   });
   it("draws one bar per day, marks today, and splits calls into answered and missed", () => {
     const s = overview().series as never;

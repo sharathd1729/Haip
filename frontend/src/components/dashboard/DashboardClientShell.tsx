@@ -6,9 +6,7 @@
  *
  * Components mounted here:
  *   - CommandPalette   (X6) — Cmd+K global shortcut, rendered outside flow
- *
- * NOTE: StatusBar (X8) is rendered inline within the main column via
- * StatusBarSlot so it participates in flex layout between topbar and content.
+
  */
 
 import { CommandPalette } from "@/components/ui/CommandPalette";
@@ -21,7 +19,3 @@ export function DashboardClientShell() {
     </>
   );
 }
-
-// Separate named export for the inline StatusBar slot — placed between
-// TopBar and page content in the server layout.
-export { StatusBar as StatusBarSlot } from "@/components/dashboard/StatusBar";

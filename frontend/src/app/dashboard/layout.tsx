@@ -10,7 +10,7 @@ import type { Viewport } from "next";
 import { auth } from "@/lib/auth";
 import { isWithinRefreshErrorGrace } from "@/lib/authGrace";
 import { DashboardSSEBridge } from "./DashboardSSEBridge";
-import { DashboardClientShell, StatusBarSlot } from "@/components/dashboard/DashboardClientShell";
+import { DashboardClientShell } from "@/components/dashboard/DashboardClientShell";
 import { SampleDataBanner } from "@/components/dashboard/SampleDataBanner";
 import { BrandThemeProvider } from "@/components/providers/BrandThemeProvider";
 import { WorkspaceProvider } from "@/components/providers/WorkspaceProvider";
@@ -91,14 +91,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <MobileHeader user={user} />
           </div>
 
-          {/* Health status bar (X8) — visible only when degraded; desktop
-              only, it took too much room above the content on phones. */}
-          <NotForYaad>
-            <div className="hidden md:block">
-              <StatusBarSlot />
-            </div>
-          </NotForYaad>
-
           {/* Sample data banner (O2) — amber strip when viewing sample data */}
           <NotForYaad><SampleDataBanner /></NotForYaad>
 
@@ -124,7 +116,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {/* SSE bridge — rendered once, outside layout columns */}
       <NotForYaad><DashboardSSEBridge /></NotForYaad>
 
-      {/* Client-side overlays: CommandPalette, StatusBar */}
+      {/* Client-side overlays: CommandPalette */}
       <DashboardClientShell />
     </QuoteSheetProvider>
     </WorkspaceProvider>

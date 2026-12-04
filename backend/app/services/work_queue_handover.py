@@ -28,6 +28,14 @@ from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 
 # The bot said a person will follow up. Narrow on purpose: a promise of a call, a quote or details.
+# The bot's own flag says this is not a guest (another business's auto-reply, a creator/collab ask, a vendor): Inbox work,
+# never a My day lead (owner, 4 Dec 2026: travel agencies and creators showed as "Very overdue").
+NOT_A_GUEST = re.compile(
+    r"auto[- ]?repl|automated\s+(?:reply|message|response)|another\s+business|not\s+a\s+(?:real\s+|genuine\s+)?"
+    r"(?:booking|guest|lead|enquiry|inquiry)|collaborat|influencer|content\s+creator|creator|partnership|barter|vendor",
+    re.IGNORECASE,
+)
+
 PROMISE = re.compile(
     r"\b(?:will|shall|'ll)\s+(?:be\s+)?(?:call(?:ing)?|ring|contact(?:ing)?|reach(?:ing)?\s+out|get(?:ting)?\s+back|"
     r"shar(?:e|ing)|send(?:ing)?)\b|\bget back to you\b|\bcall you (?:back|shortly|soon)\b",
@@ -166,6 +174,8 @@ def handovers(db: Session, tenant_id: str, scope_user_id: str | None, now: datet
     )
     triggers: dict[str, list] = {}
     for m in msgs:
+        if m.ai_needs_human_reason and NOT_A_GUEST.search(m.ai_needs_human_reason):
+            continue
         if m.sent_autonomously:
             if m.ai_needs_human_reason:
                 why = f"The bot flagged it: {_preview(m.ai_needs_human_reason, 80)}"
