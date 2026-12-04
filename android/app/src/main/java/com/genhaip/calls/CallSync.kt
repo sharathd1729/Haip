@@ -27,7 +27,8 @@ class CallSync(private val ctx: Context, private val prefs: Prefs, private val t
      *  server is tried again on the next sync. */
     private fun forgetUnticked(): Outcome {
         val sims = prefs.simAccounts
-        val key = sims.sorted().joinToString(",")
+        // "v2": 0.1.17 searched only since the sync floor; the wider search runs once more for a SIM choice already made.
+        val key = "v2:" + sims.sorted().joinToString(",")
         if (sims.isEmpty() || prefs.forgottenFor == key) return Outcome.OK
         val ids = sentOutside(ctx, prefs, sims)
         for (chunk in ids.chunked(FORGET_BATCH)) {
@@ -177,14 +178,14 @@ class CallSync(private val ctx: Context, private val prefs: Prefs, private val t
         const val NAMES_BATCH = 500
         const val FORGET_BATCH = 500
 
-        /** Call-log ids already handed to HAIP (up to the cursor, since the first sync) on a SIM outside [sims]. Includes
-         *  calls the filters kept back (personal, withheld): HAIP ignores ids it never received. */
+        /** Call-log ids up to the cursor on a SIM outside [sims], from the WHOLE call log: the sync floor is not applied,
+         *  because a phone linked again later has a newer floor than calls it sent before. Includes calls never sent
+         *  (personal, withheld, older): HAIP ignores ids it never received. */
         fun sentOutside(ctx: Context, prefs: Prefs, sims: Set<String>): List<String> {
             val out = ArrayList<String>()
             ctx.contentResolver.query(
                 CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls._ID, CallLog.Calls.PHONE_ACCOUNT_ID),
-                "${CallLog.Calls._ID} <= ? AND ${CallLog.Calls.DATE} >= ?",
-                arrayOf(prefs.lastCallId.toString(), prefs.syncFloorMs.toString()), null,
+                "${CallLog.Calls._ID} <= ?", arrayOf(prefs.lastCallId.toString()), null,
             )?.use { c -> while (c.moveToNext()) if (!Logic.simAllowed(c.getString(1), sims)) out.add(c.getLong(0).toString()) }
             return out
         }
