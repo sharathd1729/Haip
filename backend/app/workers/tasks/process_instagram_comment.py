@@ -242,6 +242,14 @@ def process_instagram_comment(self, payload: dict) -> dict:
             matched_rule = find_matching_rule(db, tenant_id, trigger, text, media_id=media_id, ad_id=media_ad_id or None,
                                               caption=caption_of(db, tenant_id, media_id))
 
+        if not matched_rule and not payload.get("backfill"):
+            # No HAIP rule answers: another tool's private reply sends no echo webhook, so read the chat back from Meta.
+            try:
+                from app.workers.tasks.process_instagram_dm import sync_instagram_thread
+                sync_instagram_thread.apply_async(args=[payload.get("ig_account_id", ""), sender_id], countdown=120)
+            except Exception as exc:  # noqa: BLE001 -- best effort; the comment itself is stored
+                logger.warning("sync_instagram_thread not queued: %s", exc)
+
         if matched_rule:
             from app.services.ig_quick_reply import dispatch_quick_reply
             dispatch_quick_reply(
