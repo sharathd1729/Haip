@@ -80,6 +80,11 @@ class Prefs(context: Context) {
         get() = (sp.getString("notify_shown", "") ?: "").split("\n").filter { it.isNotBlank() }
         set(v) = sp.edit().putString("notify_shown", v.joinToString("\n")).apply()
 
+    /** CallLog PHONE_ACCOUNT_IDs of the SIMs whose calls are sent; empty = every SIM. Never leave the phone. */
+    var simAccounts: Set<String>
+        get() = sp.getStringSet("sim_accounts", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("sim_accounts", v.toSet()).apply()
+
     /** Numbers marked personal, as Logic.key(). Never leave the phone. */
     var personalKeys: Set<String>
         get() = sp.getStringSet("personal", emptySet())!!.toSet()

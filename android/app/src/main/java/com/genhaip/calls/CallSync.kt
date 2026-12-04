@@ -9,7 +9,7 @@ import android.provider.ContactsContract
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class CallRow(val id: Long, val number: String, val type: Int, val dateMs: Long, val durationSec: Int, val name: String?)
+private data class CallRow(val id: Long, val number: String, val type: Int, val dateMs: Long, val durationSec: Int, val name: String?, val sim: String?)
 
 /** Sends call-log entries newer than the cursor, 200 at a time. The cursor moves only once HAIP has answered for a batch. */
 class CallSync(private val ctx: Context, private val prefs: Prefs, private val token: String) {
@@ -21,10 +21,13 @@ class CallSync(private val ctx: Context, private val prefs: Prefs, private val t
             val rows = read(prefs.lastCallId, prefs.syncFloorMs)
             if (rows.isEmpty()) return Outcome.OK
             val personal = prefs.personalKeys
-            // Personal numbers, blocked calls and withheld numbers are dropped HERE: they never reach HAIP.
+            val sims = prefs.simAccounts
+            // Personal numbers, calls on a SIM not picked, blocked calls and withheld numbers are dropped HERE: they never
+            // reach HAIP. The cursor still moves past them, so picking a SIM later does not resend its older calls.
             val send = rows.mapNotNull { row ->
                 val dir = Logic.direction(row.type, row.durationSec) ?: return@mapNotNull null
-                if (!Logic.usable(row.number) || Logic.isPersonal(row.number, personal)) null else row to dir
+                if (!Logic.usable(row.number) || Logic.isPersonal(row.number, personal) || !Logic.simAllowed(row.sim, sims)) null
+                else row to dir
             }
             if (send.isNotEmpty()) {
                 val arr = JSONArray()
@@ -85,7 +88,7 @@ class CallSync(private val ctx: Context, private val prefs: Prefs, private val t
         val out = ArrayList<CallRow>()
         val projection = arrayOf(
             CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION,
-            CallLog.Calls.CACHED_NAME,
+            CallLog.Calls.CACHED_NAME, CallLog.Calls.PHONE_ACCOUNT_ID,
         )
         ctx.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
@@ -95,7 +98,7 @@ class CallSync(private val ctx: Context, private val prefs: Prefs, private val t
             "${CallLog.Calls._ID} ASC",
         )?.use { c ->
             while (out.size < BATCH && c.moveToNext()) {
-                out.add(CallRow(c.getLong(0), c.getString(1) ?: "", c.getInt(2), c.getLong(3), c.getLong(4).coerceIn(0, 86_400).toInt(), c.getString(5)))
+                out.add(CallRow(c.getLong(0), c.getString(1) ?: "", c.getInt(2), c.getLong(3), c.getLong(4).coerceIn(0, 86_400).toInt(), c.getString(5), c.getString(6)))
             }
         }
         return out

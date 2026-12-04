@@ -1,6 +1,7 @@
 package com.genhaip.calls
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,12 +9,15 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
+import android.provider.CallLog
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.text.InputType
 import android.text.format.DateUtils
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -83,6 +87,9 @@ class SetupActivity : ComponentActivity() {
             }
             text(getString(R.string.restricted_hint))
         }
+
+        // Dual-SIM phones: only the business SIM's calls should reach HAIP. Shown only when the phone has two lines or more.
+        if (callLogAllowed(this)) simChoice()
 
         // Yaad: names of the people you talked to come from your contacts (many phones leave the call log's name empty).
         if (BuildConfig.PERSONAL) {
@@ -207,6 +214,57 @@ class SetupActivity : ComponentActivity() {
                 else -> r.detail()
             }
             Toast.makeText(this@SetupActivity, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private data class SimLine(val id: String, val label: String, val recent: Int)
+
+    /** The phone's calling lines (SIMs): ids exactly as the call log stores them (PHONE_ACCOUNT_ID), so the filter in
+     *  CallSync matches. Lines come from the phone's accounts AND from the call log itself, in case an OEM stores an id
+     *  the accounts list does not show. */
+    @SuppressLint("MissingPermission") // only called when callLogAllowed() (READ_PHONE_STATE granted)
+    private fun simLines(): List<SimLine> {
+        val counts = LinkedHashMap<String, Int>()
+        val floor = (System.currentTimeMillis() - 30 * Prefs.DAY_MS).toString()
+        contentResolver.query(
+            CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.PHONE_ACCOUNT_ID), "${CallLog.Calls.DATE} >= ?", arrayOf(floor), null,
+        )?.use { c -> while (c.moveToNext()) c.getString(0)?.takeIf { it.isNotBlank() }?.let { counts[it] = (counts[it] ?: 0) + 1 } }
+        val telecom = getSystemService(TelecomManager::class.java)
+        val handles = try { telecom?.callCapablePhoneAccounts.orEmpty() } catch (e: SecurityException) { emptyList() }
+        val names = handles.associate { h -> h.id to telecom?.getPhoneAccount(h)?.label?.toString()?.trim().orEmpty() }
+        return (handles.map { it.id } + counts.keys).distinct().mapIndexed { i, id ->
+            val name = names[id].orEmpty()
+            SimLine(id, if (name.isEmpty()) getString(R.string.sim_label, i + 1) else getString(R.string.sim_label_named, i + 1, name), counts[id] ?: 0)
+        }
+    }
+
+    private fun simChoice() {
+        val lines = simLines()
+        if (lines.size < 2) return
+        heading(R.string.step_sim)
+        text(getString(R.string.step_sim_body))
+        val chosen = prefs.simAccounts
+        val boxes = lines.map { line ->
+            CheckBox(this).apply {
+                text = resources.getQuantityString(R.plurals.sim_recent, line.recent, line.label, line.recent)
+                textSize = 16f
+                minHeight = dp(48)
+                isChecked = chosen.isEmpty() || line.id in chosen
+                tag = line.id
+                box.addView(this)
+            }
+        }
+        boxes.forEach { cb ->
+            cb.setOnCheckedChangeListener { view, _ ->
+                val ticked = boxes.filter { it.isChecked }.map { it.tag as String }.toSet()
+                if (ticked.isEmpty()) {
+                    view.isChecked = true
+                    Toast.makeText(this, R.string.sim_pick_one, Toast.LENGTH_LONG).show()
+                    return@setOnCheckedChangeListener
+                }
+                // All ticked = no filter, so a SIM put in later is sent too (same as before this setting existed).
+                prefs.simAccounts = if (ticked.size == lines.size) emptySet() else ticked
+            }
         }
     }
 

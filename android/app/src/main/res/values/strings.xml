@@ -31,6 +31,15 @@
     <string name="restricted_hint">If Android says this setting is restricted: open App info for HAIP Calls, tap the ⋮ menu, choose "Allow restricted settings", then try again.</string>
     <string name="done_allowed">Done: call log allowed.</string>
 
+    <string name="step_sim">Which SIM</string>
+    <string name="step_sim_body">This phone has more than one SIM. Tick the SIMs whose calls go to HAIP. Calls on the others stay on this phone.</string>
+    <string name="sim_label">SIM %1$d</string>
+    <string name="sim_label_named">SIM %1$d · %2$s</string>
+    <plurals name="sim_recent">
+        <item quantity="one">%1$s (%2$d call in the last 30 days)</item>
+        <item quantity="other">%1$s (%2$d calls in the last 30 days)</item>
+    </plurals>
+    <string name="sim_pick_one">Keep at least one SIM ticked, or use Pause to stop sending calls.</string>
     <string name="step_folder">2. Pick the recordings folder</string>
     <string name="step_folder_body">If your phone records calls, pick the folder where it saves them. HAIP reads only that folder.</string>
     <string name="folder_chosen">Folder: %1$s</string>
@@ -65,7 +74,7 @@
     <string name="pause_switch">Pause tracking (nothing is sent while on)</string>
 
     <string name="what_is_sent_title">What HAIP receives</string>
-    <string name="what_is_sent">For each call: the number, incoming or outgoing, start time, length, and whether it was answered. If you picked a folder, the recording of that call. Never: personal numbers, contact names, messages, or any other file.</string>
+    <string name="what_is_sent">For each call: the number, incoming or outgoing, start time, length, and whether it was answered. If you picked a folder, the recording of that call. Never: calls on a SIM you did not tick, personal numbers, contact names, messages, or any other file.</string>
 
     <string name="sync_now">Sync now</string>
     <string name="sync_started">Syncing…</string>

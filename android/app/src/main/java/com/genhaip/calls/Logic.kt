@@ -35,6 +35,10 @@ object Logic {
         else -> null                      // 6 BLOCKED, anything new
     }
 
+    /** A call is sent only from a chosen SIM (CallLog PHONE_ACCOUNT_ID); no choice = every SIM. Once a choice exists, a
+     *  call with no SIM recorded is held back: it may be the personal SIM. */
+    fun simAllowed(account: String?, chosen: Set<String>): Boolean = chosen.isEmpty() || (account != null && account in chosen)
+
     /** Last 10 digits, so +91 98123 45678, 09812345678 and 9812345678 compare as one number. */
     fun key(number: String): String = number.filter(Char::isDigit).takeLast(10)
 
