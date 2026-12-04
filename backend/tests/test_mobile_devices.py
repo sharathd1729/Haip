@@ -354,6 +354,21 @@ def test_forget_never_touches_another_phones_calls(client, db, tenant_and_user, 
     assert db.query(Call).filter(Call.tenant_id == tid).count() == 1
 
 
+def test_forget_reaches_an_earlier_registration_of_the_same_phone(client, db, tenant_and_user, queued, monkeypatch):
+    # A reinstall = a new install id = a new device row; the call log ids stay, so the old row's uploads must match too.
+    tid = _tid(tenant_and_user)
+    identity_service.resolve_gid(db, tid, "phone", KNOWN, source="test")
+    db.commit()
+    me = _auth(tenant_and_user["access_token"])
+    old = _register(client, me)
+    client.post("/api/v1/device-calls", json={"calls": [_call(cid="own-9"), _call(cid="biz-9")]}, headers=_auth(old["token"]))
+    _run_ingest(monkeypatch, db, queued)
+    new = _register(client, me)
+    r = client.post("/api/v1/device-calls/forget", json={"device_call_ids": ["own-9"]}, headers=_auth(new["token"]))
+    assert r.json()["deleted_calls"] == 1
+    assert [c for (c,) in db.query(Call.ivr_call_id).filter(Call.tenant_id == tid).all()] == [f"mobile_app:{old['id']}:biz-9"]
+
+
 def test_forget_needs_a_device_token(client, tenant_and_user):
     r = client.post("/api/v1/device-calls/forget", json={"device_call_ids": ["x"]},
                     headers=_auth(tenant_and_user["access_token"]))
