@@ -4,7 +4,7 @@
 // who shared a number in an Instagram DM and was then called shows both.
 import { cn } from "@/lib/utils";
 import type { GuestChannel } from "@/store/inbox";
-import { ClipboardList } from "@/lib/icons";
+import { ClipboardList, Mail } from "@/lib/icons";
 import { CallIcon, InstagramIcon, WhatsAppIcon } from "./ChannelIcon";
 
 const META: Record<GuestChannel, { label: string; bg: string; Glyph: typeof CallIcon }> = {
@@ -12,6 +12,7 @@ const META: Record<GuestChannel, { label: string; bg: string; Glyph: typeof Call
   whatsapp:  { label: "WhatsApp",  bg: "#25D366", Glyph: WhatsAppIcon },
   call:      { label: "Call",      bg: "var(--primary)", Glyph: CallIcon },
   lead_form: { label: "Lead form",  bg: "var(--haip-brand-panel)", Glyph: ClipboardList },
+  email:     { label: "Email",      bg: "var(--haip-brand-panel)", Glyph: Mail },
 };
 
 /** Maps a conversation/message channel value to a badge key. */
@@ -21,6 +22,7 @@ export function toGuestChannel(channel?: string | null): GuestChannel | null {
   if (channel === "whatsapp" || channel === "wa_direct" || channel === "click_to_wa") return "whatsapp";
   if (channel === "voice" || channel === "call" || channel.endsWith("_call")) return "call";
   if (channel === "lead_form" || channel === "facebook") return "lead_form";
+  if (channel === "email") return "email";
   return null;
 }
 

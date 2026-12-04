@@ -5,7 +5,7 @@
  * Uses explicit Tailwind light + dark: classes for theme safety.
  * All icons: 14px, inline with text, gap-1.
  */
-import { MessageSquare, Globe, Building2, Users, ClipboardList } from "@/lib/icons";
+import { MessageSquare, Globe, Building2, Users, ClipboardList, Mail } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
 // ─── Real brand marks (Simple Icons' verified SVG paths, not redrawn) ────────
@@ -87,6 +87,7 @@ const CONFIGS: Record<string, ChannelConfig> = {
   web_chat:        { icon: <Globe size={14} />,     color: CH_FG, bg: CH_BG },
   web:             { icon: <Globe size={14} />,     color: CH_FG, bg: CH_BG },
   sms:             { icon: <MessageSquare size={14} />, color: CH_FG, bg: CH_BG },
+  email:           { icon: <Mail size={14} />,      color: CH_FG, bg: CH_BG },
 };
 
 const FALLBACK: ChannelConfig = {
@@ -105,13 +106,13 @@ const LABELS: Record<string, string> = {
   ota_airbnb: "Airbnb", airbnb: "Airbnb",
   ota_mmt: "MakeMyTrip", ota_booking: "Booking.com", ota_vrbo: "Vrbo", ota_goibibo: "Goibibo",
   channel_manager: "Channel Manager", referral: "Referral", walk_in: "Walk-in",
-  website: "Website", web_chat: "Website", web: "Website", sms: "SMS",
+  website: "Website", web_chat: "Website", web: "Website", sms: "SMS", email: "Email",
 };
 const FALLBACK_LABEL = "Other";
 
 // Marks everyone knows (owner, 28 Nov 2026: "the WhatsApp icon is already there, the word is not needed"): these never show
 // their word, even where a caller asks for a label. Sources that share a generic icon (OTAs, referral, website) keep theirs.
-const ICON_SAYS_IT = new Set(["wa_direct", "whatsapp", "click_to_wa", "meta_ig", "instagram", "inbound_call", "outbound_call", "call", "voice"]);
+const ICON_SAYS_IT = new Set(["wa_direct", "whatsapp", "click_to_wa", "meta_ig", "instagram", "inbound_call", "outbound_call", "call", "voice", "email"]);
 
 /** Human-facing label for a channel/source key — same normalization
  * ChannelIcon uses internally, exported so non-icon contexts (e.g. a plain

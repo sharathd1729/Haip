@@ -84,6 +84,20 @@ def can_send(conversation, message=None) -> bool:
     return _source_of(message) not in READ_ONLY_SOURCES
 
 
+def staff_can_send(conversation) -> bool:
+    """True when a PERSON can reply on this thread from the Inbox: everything can_send allows, plus email threads
+    (services/email_channel.py). Email has no AI replies, so can_send (the AI gate) stays False for it."""
+    if can_send(conversation):
+        return True
+    return _channel_value(getattr(conversation, "channel", None)) == "email" and (
+        getattr(conversation, "source", None) or ""
+    ) not in READ_ONLY_SOURCES
+
+
+def _channel_value(channel) -> str:
+    return str(getattr(channel, "value", channel) or "").lower()
+
+
 def resolve_mode(tenant, conversation, message=None) -> str:
     """Effective mode for this conversation's next AI reply. `message` is the guest message being answered (optional):
     a read-only one gives "off", and an Instagram COMMENT follows ig_comment_ai_mode_default instead of the DM mode."""

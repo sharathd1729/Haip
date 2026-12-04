@@ -11,7 +11,7 @@ import type { ComponentType } from "react";
 import api from "@/lib/api";
 import {
   AtSign, BadgeCheck, BarChart2, BellRing, Bot, BookOpen, BookmarkIcon, Building, Building2, Calculator, Calendar, CalendarClock, Clock,
-  ClipboardList, CreditCard, FileText, FlaskConical, Globe, HelpCircle, Key, KeyRound, Link2, ListChecks, MapPin, Megaphone,
+  ClipboardList, CreditCard, FileText, Mail, FlaskConical, Globe, HelpCircle, Key, KeyRound, Link2, ListChecks, MapPin, Megaphone,
   AskBubble, MessageCircle, Palette, Phone, Send, Settings, Shield, ShieldCheck, Shuffle, Sparkles, Target, TrendingUp, UserCircle,
   UsersRound, Wallet, Workflow, Zap,
 } from "@/lib/icons";
@@ -71,6 +71,7 @@ const SETTINGS_GROUPS: { title: string; links: NavLink[] }[] = [
     { label: "Integrations", href: "/dashboard/settings/integrations", icon: Link2, resource: "integrations" },
     { label: "Calls (IVR)", href: "/dashboard/settings/ivr", icon: Phone, resource: "settings", onlyRoles: MANAGERS },
     { label: "Calls app phones", href: "/dashboard/settings/calls-app", icon: Phone, resource: "users", onlyRoles: MANAGERS },
+    { label: "Email", href: "/dashboard/settings/email", icon: Mail, resource: "settings", onlyRoles: MANAGERS },
     { label: "Calendar sync", href: "/dashboard/settings/calendar-sync", icon: Calendar, resource: "settings" },
     { label: "Razorpay payments", href: "/dashboard/settings/payments", icon: CreditCard, resource: "settings" },
     { label: "GPS trackers", href: "/dashboard/settings/gps", icon: MapPin, resource: "settings", onlyRoles: MANAGERS, onlyForBusinessTypes: ["caravan"] },

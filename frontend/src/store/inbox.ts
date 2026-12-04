@@ -38,7 +38,7 @@ export interface ConversationSummary {
   can_send?: boolean;
 }
 
-export type GuestChannel = "instagram" | "whatsapp" | "call" | "lead_form";
+export type GuestChannel = "instagram" | "whatsapp" | "call" | "lead_form" | "email";
 
 interface InboxState {
   conversations: ConversationSummary[];

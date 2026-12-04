@@ -64,6 +64,7 @@ const ROUTE_LABELS: Record<string, string> = {
   calculator:   "Rate calculator",
   "calendar-sync": "Calendar sync",
   "channel-manager": "Channel manager",
+  email:        "Email",
   developers:   "Developers",
   "instagram-insights": "Instagram insights",
   "instagram-automations": "Instagram automations",

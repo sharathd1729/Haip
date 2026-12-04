@@ -320,7 +320,7 @@ def list_conversations(
     for c in conversations:
         out = ConversationOut.model_validate(c)
         out.ai_mode = ai_mode_service.resolve_mode(tenant_row, c)
-        out.can_send = ai_mode_service.can_send(c)
+        out.can_send = ai_mode_service.staff_can_send(c)
         out.guest_name = c.guest.name if c.guest else None
         out.last_message = preview_by_conv.get(c.id)
         out.last_inbound_at = _parse_dt(last_inbound_by_conv.get(c.id))
@@ -689,6 +689,9 @@ def send_message(
     elif channel == "instagram":
         from app.workers.tasks.send_instagram_dm import send_instagram_dm
         send_instagram_dm.delay(message_id=msg.id, tenant_id=current_user.tenant_id)
+    elif channel == "email":
+        from app.workers.tasks.email_channel import send_email
+        send_email.delay(message_id=msg.id, tenant_id=current_user.tenant_id)
     else:
         log.warning(
             "send_message_no_dispatcher",
@@ -964,6 +967,9 @@ def retry_failed_message(
     if channel == "instagram":
         from app.workers.tasks.send_instagram_dm import send_instagram_dm
         send_instagram_dm.delay(message_id=message_id, tenant_id=current_user.tenant_id)
+    elif channel == "email":
+        from app.workers.tasks.email_channel import send_email
+        send_email.delay(message_id=message_id, tenant_id=current_user.tenant_id)
     else:
         from app.workers.tasks.send_whatsapp import send_whatsapp
         send_whatsapp.delay(message_id=message_id, tenant_id=current_user.tenant_id)
@@ -1206,7 +1212,7 @@ def get_conversation_detail(
         "ai_enabled": (conv.ai_mode or "").lower() != "off",
         "ai_off_reason": ai_handoff.off_reason(db, current_user.tenant_id, conv),
         # False = read-only thread: the Inbox shows "Read only: HAIP can't reply here" and no draft box (can_send).
-        "can_send": ai_mode_service.can_send(conv),
+        "can_send": ai_mode_service.staff_can_send(conv),
         "assigned_to": conv.assigned_to,
     }
 
