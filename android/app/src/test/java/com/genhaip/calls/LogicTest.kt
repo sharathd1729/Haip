@@ -22,6 +22,14 @@ class LogicTest {
         assertNull(Logic.direction(6, 0)) // blocked: never sent
     }
 
+    @Test fun onlyTheChosenSim() {
+        assertTrue(Logic.simAllowed("sim-a", emptySet()))   // no choice yet: every SIM, as before
+        assertTrue(Logic.simAllowed(null, emptySet()))
+        assertTrue(Logic.simAllowed("sim-a", setOf("sim-a")))
+        assertFalse(Logic.simAllowed("sim-b", setOf("sim-a")))
+        assertFalse(Logic.simAllowed(null, setOf("sim-a"))) // SIM unknown once a choice exists: held back
+    }
+
     @Test fun contactNamesOnePerNumberNeverPersonal() {
         val rows = listOf("+91 98123 45678" to "Kavya", "9812345678" to "Kavya Menon", "9800000001" to " ",
                           "9800000002" to "Amma", "" to "Withheld")
