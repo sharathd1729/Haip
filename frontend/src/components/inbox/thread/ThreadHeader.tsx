@@ -137,7 +137,7 @@ export function ThreadHeader({
         </div>
 
         {/* Phone: the AI switch sits in the header row (the strip below is desktop only). */}
-        {detail.can_send !== false && (
+        {detail.can_send !== false && detail.channel !== "email" && (
           <button type="button" role="switch" aria-checked={aiOn} onClick={() => aiToggleMutation.mutate(!aiOn)} disabled={aiToggleMutation.isPending}
             aria-label={aiOn ? "AI is replying to this guest. Tap to pause." : `AI is paused for this guest${detail.ai_off_reason ? ` (${detail.ai_off_reason})` : ""}. Tap to resume.`}
             className="inline-flex min-h-11 flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-1 text-[11.5px] font-bold text-[var(--haip-fg-2)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 md:hidden">
@@ -254,8 +254,8 @@ export function ThreadHeader({
           <StatusPill tone="warning">AI turned off: {detail.ai_off_reason}</StatusPill>
         )}
 
-        {/* A read-only thread never gets AI replies (can_send), so there is nothing to switch. */}
-        {detail.can_send !== false && (
+        {/* A read-only thread never gets AI replies (can_send), and email has no AI replies, so there is nothing to switch. */}
+        {detail.can_send !== false && detail.channel !== "email" && (
         <button type="button" role="switch" aria-checked={aiOn} onClick={() => aiToggleMutation.mutate(!aiOn)} disabled={aiToggleMutation.isPending}
           title={aiOn ? "AI is replying to this guest. Click to pause." : "AI is paused for this guest. Click to resume."}
           className="ml-auto inline-flex min-h-7 items-center gap-2 rounded-lg px-1.5 text-xs font-semibold text-[var(--haip-fg-2)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">

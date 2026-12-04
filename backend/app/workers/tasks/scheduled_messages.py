@@ -99,6 +99,10 @@ def _dispatch(channel: str, message_id: str, tenant_id: str) -> None:
         from app.workers.tasks.send_whatsapp import send_whatsapp
 
         send_whatsapp.delay(message_id=message_id, tenant_id=tenant_id)
+    elif channel == "email":
+        from app.workers.tasks.email_channel import send_email
+
+        send_email.delay(message_id=message_id, tenant_id=tenant_id)
     else:
         from app.workers.tasks.send_instagram_dm import send_instagram_dm
 

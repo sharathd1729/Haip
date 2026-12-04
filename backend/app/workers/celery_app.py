@@ -84,6 +84,8 @@ celery_app = Celery(
         "app.workers.tasks.scheduled_messages",
         # Safety net: a guest message that never got an AI reply is handed to the concierge again
         "app.workers.tasks.reply_recovery",
+        # Email Inbox channel: poll connected mailboxes, send staff replies
+        "app.workers.tasks.email_channel",
         # Closes AI drafts nobody acted on ("expired"; see services/ai_draft_expiry.py)
         "app.workers.tasks.draft_expiry",
         "app.workers.tasks.ops_escalation",
@@ -387,6 +389,10 @@ celery_app.conf.update(
         # Same queue as concierge_draft itself ("replies"): if that queue is not consumed, neither is the draft it would trigger.
         "concierge.recover_missed_replies":              {"queue": "replies"},
         "concierge.recover_missed_replies_all_tenants":  {"queue": "replies"},
+        # Email channel (services/email_channel.py): same worker as the other messaging channels.
+        "email.poll_all":                                {"queue": "whatsapp"},
+        "email.poll_tenant":                             {"queue": "whatsapp"},
+        "email.send":                                    {"queue": "whatsapp"},
         "ai_drafts.expire_stale":                        {"queue": "whatsapp"},
         "ai_drafts.expire_stale_all_tenants":            {"queue": "whatsapp"},
         # Ops alerts go out as WhatsApp templates: same queue as every other WhatsApp send.
@@ -559,6 +565,11 @@ celery_app.conf.beat_schedule = {
     },
     # Safety net for guest replies: a message with no AI draft and no reply after 4 minutes is queued for the concierge again (see
     # reply_recovery.py). Minutes 3/13/23/...: clear of the :00/:05/:10/:20/:30/:40 jobs.
+    # Email Inbox channel: new mail in each connected mailbox is brought in every 2 minutes (services/email_channel.py).
+    "email-poll-2min": {
+        "task": "email.poll_all",
+        "schedule": crontab(minute="*/2"),
+    },
     "concierge-missed-reply-recovery-10min": {
         "task": "concierge.recover_missed_replies_all_tenants",
         "schedule": crontab(minute="3,13,23,33,43,53"),

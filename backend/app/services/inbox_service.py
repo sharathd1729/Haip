@@ -23,9 +23,10 @@ _CHANNEL_KEY = {
     ChannelType.INSTAGRAM.value: "instagram",
     ChannelType.WHATSAPP.value: "whatsapp",
     ChannelType.VOICE.value: "call",
+    ChannelType.EMAIL.value: "email",
 }
 # Display order under the avatar -- stable, so icons don't reshuffle.
-_ORDER = ("instagram", "whatsapp", "call")
+_ORDER = ("instagram", "whatsapp", "call", "email")
 
 VIEWS = ("needs_reply", "unassigned", "mine")
 
