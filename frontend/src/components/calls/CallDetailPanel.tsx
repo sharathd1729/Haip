@@ -8,6 +8,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { OneLineSummary } from "@/components/ui/kit";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { NotALeadButton } from "@/components/calls/NotALeadButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Loader2, MessageSquare, Phone, X } from "@/lib/icons";
 import api from "@/lib/api";
@@ -29,6 +30,8 @@ interface CallDetail {
   inquiry_id?: string | null;
   created_at?: string | null;
   started_at?: string | null;
+  /** Call.ivr_provider: mobile_app = a staff member's own phone (Calls app) */
+  ivr_provider?: string | null;
   recording_url?: string | null;
   ai_summary?: string | null;
   ai_next_action?: string | null;
@@ -262,8 +265,13 @@ export function CallDetailPanel({
   <div className="flex items-center justify-between gap-2">
   <p className="text-[11.5px] font-bold uppercase tracking-wider" style={{ color: "var(--haip-fg-subtle)" }}>Wrap-up</p>
   {/* Price the trip from the call without leaving it (missed call with no lead: phone-only prefill). */}
+  <div className="flex flex-wrap items-center justify-end gap-2">
+  {/* A colleague, the office or a supplier calling a staff phone: off the leads for good (team numbers). */}
+  {call.ivr_provider === "mobile_app" && ["owner", "manager"].includes(String(session?.user?.role)) &&
+    <NotALeadButton callId={call.id} onDone={onClose} />}
   <SendQuoteButton variant="primary" args={{ callId: call.id, inquiryId: call.inquiry_id ?? null, phone: call.inquiry_id ? null : call.guest_phone ?? null,
     from: "call", name: call.guest_name || null }} />
+  </div>
   </div>
   <AiCheck callId={call.id} ai={call.ai_disposition} human={call.human_disposition} />
   {!aiRead && <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Outcome">

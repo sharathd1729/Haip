@@ -18,6 +18,7 @@ import { ActionableInsights } from "@/components/ai/ActionableInsights";
 import { WrapUpCard, type WrapUpCall } from "@/components/calls/WrapUpCard";
 import { hasActionable, type Actionable } from "@/lib/actionable";
 import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
+import { NotALeadButton } from "@/components/calls/NotALeadButton";
 import { AiCheck } from "@/components/calls/AiCheck";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -226,6 +227,8 @@ export default function CallDetailPage() {
   {/* Meta badges */}
   <div className="flex flex-wrap items-center gap-2">
   <SendQuoteButton variant="primary" args={{ callId: call.id, from: "call", name: call.guest_name || null }} />
+  {/* A colleague, the office or a supplier calling a staff phone: off the leads for good (team numbers). */}
+  {call.ivr_provider === "mobile_app" && ["owner", "manager"].includes(String(session?.user?.role)) && <NotALeadButton callId={call.id} />}
   <Badge variant={call.direction === "inbound" ? "info" : "secondary"} className="capitalize">
   <Phone size={11} /> {call.direction}
   </Badge>

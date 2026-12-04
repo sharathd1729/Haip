@@ -241,8 +241,9 @@ def authenticate(db: Session, raw: str) -> MobileDevice | None:
 
 def upload_calls(db: Session, device: MobileDevice, batch: DeviceCallBatch) -> list[dict]:
     """Queue each new call into call_ingest. Per call status: queued | duplicate | skipped_unknown_number |
-    invalid_number. Never writes a Call row itself."""
-    from app.services import identity_service, phone_identity
+    skipped_team | invalid_number. Never writes a Call row itself."""
+    from app.models.tenant import Tenant
+    from app.services import identity_service, phone_identity, team_numbers
     from app.services.roster_service import tenant_tz
     from app.workers.tasks.call_ingest import ingest_call
 
@@ -250,6 +251,8 @@ def upload_calls(db: Session, device: MobileDevice, batch: DeviceCallBatch) -> l
     region = phone_identity.region_for_tenant(db, tenant_id)
     tz = tenant_tz(db, tenant_id)
     keep_all = is_personal(db, tenant_id)  # a personal workspace keeps every call; personal numbers never leave the phone
+    # Colleagues, the office line, drivers, suppliers: not leads, so never stored (team_numbers).
+    team = set() if keep_all else team_numbers.numbers(db, db.query(Tenant).filter_by(id=tenant_id).one())
     ids = {c.device_call_id: ivr_call_id_for(device, c.device_call_id) for c in batch.calls}
     seen = {
         r[0]
@@ -267,6 +270,8 @@ def upload_calls(db: Session, device: MobileDevice, batch: DeviceCallBatch) -> l
             status = "duplicate"
         elif not e164:
             status = "invalid_number"  # withheld / private / malformed
+        elif e164 in team:
+            status = "skipped_team"
         else:
             guest_id = identity_service.find_person_by_phone(db, tenant_id, e164)
             if guest_id is None and not keep_all and not unknown_numbers_on(device, c.started_at, tz):

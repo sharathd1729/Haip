@@ -163,6 +163,11 @@ Response `200`, one result per call in the same order:
 | `duplicate` | HAIP already has this call (a resend) | yes, if not sent yet (a repeat is ignored) |
 | `skipped_unknown_number` | number matches no guest and the unknown-number rule was off at that time; nothing stored | **no** |
 | `invalid_number` | withheld, private or malformed number; nothing stored | **no** |
+| `skipped_team` | a team or office number (a staff member's own phone, or a number on Settings > Calls app phones > Team & office numbers); nothing stored | **no** |
+
+The team list is managed on the web (owner/manager): `GET/POST/DELETE /calls-app/team-numbers`, and
+`POST /calls-app/calls/{call_id}/not-a-lead` (`{"label": "colleague"|"office"|"supplier"}`) adds a Calls-app call's
+number to the list and deletes every Calls-app call with it. Older calls: `backend/scripts/team_calls_cleanup.py`.
 
 Resending a call is always safe (idempotent on this phone + `device_call_id`). A `200` means every call in the batch has
 a final status: move the sync cursor past them. On any other response, keep them and retry.

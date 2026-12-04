@@ -39,13 +39,12 @@ def _only_known_from(db: Session, tenant_id: str, guest_id: str, call_ids: set[s
     return chat is None and stay is None
 
 
-def forget_calls(db: Session, device: MobileDevice, device_call_ids: list[str]) -> dict:
-    """Delete this phone's calls with these device_call_ids. Returns {"calls", "people", "files"}; idempotent (a call
-    already gone counts as nothing). Only calls THIS device uploaded can match: the ivr_call_id carries the device id."""
-    tid = device.tenant_id
-    ivr_ids = list({ivr_call_id_for(device, d) for d in device_call_ids})
+def delete_calls(db: Session, tenant_id: str, ivr_ids: list[str]) -> dict:
+    """Delete the Calls-app calls with these ivr_call_ids (and recordings waiting for them); a person known only from
+    them is erased whole. Returns {"calls", "people", "files"}; idempotent. Flushes; the caller audits and commits."""
+    tid = tenant_id
     calls = db.query(Call.id, Call.guest_id).filter(Call.tenant_id == tid, Call.ivr_provider == PROVIDER,
-                                                    Call.ivr_call_id.in_(ivr_ids)).all()
+                                                    Call.ivr_call_id.in_(ivr_ids or ["-"])).all()
     call_ids = {c for c, _ in calls}
     files: list[str] = []
     people = 0
@@ -63,13 +62,28 @@ def forget_calls(db: Session, device: MobileDevice, device_call_ids: list[str]) 
         db.query(CallScore).filter(CallScore.call_id.in_(left)).delete(synchronize_session=False)
         db.query(Call).filter(Call.tenant_id == tid, Call.id.in_(left)).delete(synchronize_session=False)
     # Recordings still waiting for one of these calls (or for a call that never arrived).
-    pending = db.query(MobileCallPending).filter(MobileCallPending.tenant_id == tid, MobileCallPending.ivr_call_id.in_(ivr_ids))
+    pending = db.query(MobileCallPending).filter(MobileCallPending.tenant_id == tid,
+                                                 MobileCallPending.ivr_call_id.in_(ivr_ids or ["-"]))
     files += [k for (k,) in pending.with_entities(MobileCallPending.recording_key).all() if k]
     pending.delete(synchronize_session=False)
-    if call_ids:
-        append_audit(db, tenant_id=tid, actor_user_id=device.user_id, action="mobile_device.calls_forgotten",
-                     target_type="mobile_device", target_id=device.id,
-                     payload={"calls": len(call_ids), "people_erased": people, "reason": "sim_unticked"})
     db.flush()
-    log.info("mobile_calls_forgotten", tenant_id=tid, device_id=device.id, calls=len(call_ids), people=people)
     return {"calls": len(call_ids), "people": people, "files": files}
+
+
+def forget_calls(db: Session, device: MobileDevice, device_call_ids: list[str]) -> dict:
+    """Delete this phone's calls with these device_call_ids. Only calls THIS device uploaded can match: the ivr_call_id
+    carries the device id."""
+    out = delete_calls(db, device.tenant_id, list({ivr_call_id_for(device, d) for d in device_call_ids}))
+    if out["calls"]:
+        append_audit(db, tenant_id=device.tenant_id, actor_user_id=device.user_id, action="mobile_device.calls_forgotten",
+                     target_type="mobile_device", target_id=device.id,
+                     payload={"calls": out["calls"], "people_erased": out["people"], "reason": "sim_unticked"})
+    log.info("mobile_calls_forgotten", tenant_id=device.tenant_id, device_id=device.id, calls=out["calls"], people=out["people"])
+    return out
+
+
+def calls_with_number(db: Session, tenant_id: str, e164: str) -> list[str]:
+    """ivr_call_ids of every Calls-app call to or from this number (team numbers: colleagues, office, suppliers)."""
+    return [i for (i,) in db.query(Call.ivr_call_id).filter(
+        Call.tenant_id == tenant_id, Call.ivr_provider == PROVIDER,
+        (Call.from_number == e164) | (Call.to_number == e164)).all()]

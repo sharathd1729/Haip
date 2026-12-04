@@ -166,6 +166,8 @@ from app.api.v1.endpoints import google_sheets  # noqa: E402 -- Google Sheets le
 api_router.include_router(google_sheets.router)
 api_router.include_router(mobile_devices.router)        # Calls app: /devices/* (JWT or device token)
 api_router.include_router(mobile_devices.calls_router)  # Calls app: /device-calls (device token)
+from app.api.v1.endpoints import team_numbers as team_numbers_ep  # noqa: E402 -- Calls app team & office numbers
+api_router.include_router(team_numbers_ep.router)       # /calls-app/team-numbers, /calls-app/calls/{id}/not-a-lead
 api_router.include_router(personal_calls.router)        # Personal workspaces: /me/calls, /me/reminders
 api_router.include_router(personal_folders.router)      # Yaad folders: /me/folders
 api_router.include_router(personal_calendar.router)     # Yaad calendar: /me/calendar
