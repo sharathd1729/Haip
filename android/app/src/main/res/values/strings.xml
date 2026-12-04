@@ -85,6 +85,8 @@
 
     <string name="sync_now">Sync now</string>
     <string name="sync_started">Syncing…</string>
+    <string name="resend_week">Resend last 7 days</string>
+    <string name="resend_started">Sending the last 7 days again, ticked SIMs only. They show in HAIP within a few minutes.</string>
     <string name="unlink">Unlink this phone</string>
     <string name="update_title">Update available: %1$s</string>
     <string name="update_body">A new version is ready. It installs over this one and keeps your sign-in.</string>

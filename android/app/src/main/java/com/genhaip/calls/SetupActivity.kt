@@ -144,6 +144,14 @@ class SetupActivity : ComponentActivity() {
             SyncWorker.syncNow(this)
             Toast.makeText(this, R.string.sync_started, Toast.LENGTH_SHORT).show()
         }
+        // After HAIP's calls were wiped (or a SIM choice fixed late): send the last 7 days again. Same filters as always
+        // (ticked SIMs only, no personal numbers); HAIP ignores calls it already has.
+        button(R.string.resend_week) {
+            prefs.syncFloorMs = System.currentTimeMillis() - Prefs.FIRST_SYNC_DAYS * Prefs.DAY_MS
+            prefs.lastCallId = 0L
+            SyncWorker.syncNow(this)
+            Toast.makeText(this, R.string.resend_started, Toast.LENGTH_LONG).show()
+        }
         button(R.string.unlink) {
             prefs.clearDevice()
             Toast.makeText(this, R.string.unlinked, Toast.LENGTH_LONG).show()
