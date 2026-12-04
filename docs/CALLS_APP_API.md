@@ -176,6 +176,14 @@ Once after updating, the Yaad app sends the saved names of numbers in its call l
 before names existed show names too: `{"names": [{"number": "+9198...", "name": "Kavya Menon"}]}` (1-500 per request).
 Answer `{"renamed": n}`; always 0 in a business workspace. The phone's contacts win over an older name.
 
+### `POST /device-calls/forget` (device token, dual-SIM phones)
+
+`{"device_call_ids": ["1234", ...]}` (1 to 500). Calls THIS phone sent with these ids are deleted (recording, transcript,
+scores, a waiting recording). A person known only from them (no other call, no WhatsApp/Instagram chat, no booking) is
+erased whole through the DPDP erasure. Ids HAIP never received are ignored, so a repeat is harmless. Answer:
+`{"deleted_calls": 2, "erased_people": 1}`. Audited as `mobile_device.calls_forgotten`. The app sends this after the
+person unticks a SIM in Setup and confirms; the SIM choice itself never leaves the phone.
+
 ### `POST /device-calls/{device_call_id}/recording` (device token)
 
 Uploads the phone dialer's recording of one of **this phone's** calls. Multipart form, one field named `file`.

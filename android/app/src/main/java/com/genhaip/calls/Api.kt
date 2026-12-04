@@ -82,6 +82,12 @@ object Api {
             .post(body.toString().toRequestBody(JSON_TYPE)).build()
     )
 
+    /** Dual-SIM: delete calls this phone sent from a SIM since unticked (POST /device-calls/forget, up to 500 ids). */
+    fun postForget(token: String, body: JSONObject): Resp = send(
+        Request.Builder().url(v1("/device-calls/forget")).header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody(JSON_TYPE)).build()
+    )
+
     /** Streams the file; its known length gives the request a Content-Length (the server requires one). */
     fun uploadRecording(token: String, deviceCallId: String, resolver: ContentResolver, uri: Uri, ext: String, length: Long): Resp {
         val file = object : RequestBody() {

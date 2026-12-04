@@ -8,6 +8,8 @@
   DELETE /devices/{id}       revoke: your own device, or any device for owner/manager (audited)
   POST   /device-calls       device token: up to 200 call-log entries, idempotent on (device, device_call_id)
   POST   /device-calls/names device token, Yaad: up to 500 {number, name} saved contact names (personal workspaces only)
+  POST   /device-calls/forget device token, dual-SIM: up to 500 device_call_ids sent from a SIM since unticked; deletes
+                             those calls (a person known only from them is erased whole). Audited, idempotent.
   POST   /device-calls/{device_call_id}/recording
                              device token, step 2: multipart field "file", the phone's recording of one of ITS calls
                              (m4a/mp3/amr/aac/wav/ogg by magic bytes, <= 500 MB). 201 attached, 202 waiting for the call
@@ -30,8 +32,8 @@ from app.api.v1.deps import get_current_user, require_roles
 from app.core.database import get_db, set_tenant_context
 from app.models.mobile_device import MobileDevice
 from app.models.user import User, UserRole
-from app.schemas.mobile_device import ContactNameBatch, DeviceCallBatch, DeviceRegister, DeviceSettings
-from app.services import mobile_device_service
+from app.schemas.mobile_device import ContactNameBatch, DeviceCallBatch, DeviceRegister, DeviceSettings, ForgetCallsIn
+from app.services import mobile_call_forget, mobile_device_service
 
 router = APIRouter(prefix="/devices", tags=["calls-app"])
 calls_router = APIRouter(prefix="/device-calls", tags=["calls-app"])
@@ -169,6 +171,18 @@ def upload_contact_names(
     body: ContactNameBatch, device: MobileDevice = Depends(current_device), db: Session = Depends(get_db)
 ):
     return {"renamed": mobile_device_service.name_contacts(db, device, body)}
+
+
+@calls_router.post("/forget")
+def forget_device_calls(
+    body: ForgetCallsIn, device: MobileDevice = Depends(current_device), db: Session = Depends(get_db)
+):
+    from app.services.media_storage import delete_tenant_objects
+
+    out = mobile_call_forget.forget_calls(db, device, body.device_call_ids)
+    db.commit()
+    delete_tenant_objects(device.tenant_id, out["files"])   # after commit: a rolled-back delete never loses files
+    return {"deleted_calls": out["calls"], "erased_people": out["people"]}
 
 
 # Multipart overhead on top of the file itself (boundary, part headers); generous, still far below the cap.

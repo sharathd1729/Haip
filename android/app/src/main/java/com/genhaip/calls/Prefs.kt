@@ -85,6 +85,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("sim_accounts", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("sim_accounts", v.toSet()).apply()
 
+    /** The SIM choice ([simAccounts], sorted, comma-joined) whose already-sent calls on other SIMs HAIP has deleted. */
+    var forgottenFor: String?
+        get() = sp.getString("sims_forgotten_for", null)
+        set(v) = sp.edit().putString("sims_forgotten_for", v).apply()
+
     /** Numbers marked personal, as Logic.key(). Never leave the phone. */
     var personalKeys: Set<String>
         get() = sp.getStringSet("personal", emptySet())!!.toSet()
@@ -109,6 +114,10 @@ class Prefs(context: Context) {
     fun addRecordingCalls(calls: List<LoggedCall>) {
         if (calls.isEmpty()) return
         saveRecordingCalls(recordingCalls() + calls)
+    }
+
+    fun dropRecordingCalls(deviceCallIds: Set<String>) {
+        if (deviceCallIds.isNotEmpty()) saveRecordingCalls(recordingCalls().filter { it.deviceCallId !in deviceCallIds })
     }
 
     fun markRecorded(deviceCallId: String) = saveRecordingCalls(recordingCalls().filter { it.deviceCallId != deviceCallId })

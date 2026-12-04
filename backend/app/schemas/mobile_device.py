@@ -60,6 +60,12 @@ class DeviceCallBatch(BaseModel):
     calls: list[DeviceCallIn] = Field(min_length=1, max_length=200)
 
 
+class ForgetCallsIn(BaseModel):
+    """Dual-SIM phones: calls this phone already sent from a SIM its user has unticked (the personal SIM)."""
+
+    device_call_ids: list[str] = Field(min_length=1, max_length=500)
+
+
 class ContactNameIn(BaseModel):
     number: str = Field(min_length=1, max_length=40)
     name: str = Field(min_length=1, max_length=120)
