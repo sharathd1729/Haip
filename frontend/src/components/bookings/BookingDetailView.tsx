@@ -97,6 +97,7 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
   const [editing, setEditing] = useState(false);
   const [changingGuest, setChangingGuest] = useState(false);
   const [sheet, setSheet] = useState<"collect" | "whatsapp" | null>(null);
+  const [collectAmount, setCollectAmount] = useState<number | undefined>();   // one instalment's balance, from the schedule
   const [pickUnit, setPickUnit] = useState("");   // "No villa chosen yet": the unit picked inline
   const seg = useSegment();
   useEffect(() => { if (booking) setDraft(toDraft(booking)); }, [booking]);
@@ -403,8 +404,7 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
           </Card>
         )}
 
-        {!pane && <BookingThread bookingId={booking.id} />}
-
+        {/* Order (Bookings area spec 3.4): Summary, Money, Add-ons, Service requests, Notes, Guest, Activity. */}
         {booking.next_due && !cancelled && (
           <p className={cn("rounded-lg border px-3 py-2 text-xs",
             booking.next_due.overdue
@@ -418,11 +418,14 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
         {/* The money: total, paid, still due, the plan for the rest, and the deposit kept apart (never revenue). */}
         <div id="payments" className="grid scroll-mt-24 items-start gap-3 @3xl:grid-cols-2">
           <PaymentsPanel booking={booking} onChange={setBooking} onCollect={canEdit ? () => setSheet("collect") : undefined} />
-          <SchedulePanel booking={booking} onChange={setBooking} />
+          <SchedulePanel booking={booking} onChange={setBooking}
+            onSendLink={canEdit ? amount => { setCollectAmount(amount); setSheet("collect"); } : undefined} />
           <DepositPanel booking={booking} onChange={setBooking} />
+        </div>
+
+        <div className="grid items-start gap-3 @3xl:grid-cols-2">
           <AddOnsPanel booking={booking} onChange={setBooking} />
           <ServiceRequestsPanel booking={booking} onChange={setBooking} />
-          <BookingGuestCards bookingId={booking.id} />
 
           <Card>
             <CardHeader title="Notes" description="Staff only, never sent to the guest." actions={canEdit && <button onClick={() => setEditing(true)} className="min-h-9 pointer-coarse:min-h-11 text-xs font-semibold text-primary hover:underline">Edit</button>} />
@@ -434,7 +437,12 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
               </dl>
             </CardBody>
           </Card>
+        </div>
 
+        <BookingGuestCards bookingId={booking.id} />
+        {!pane && <BookingThread bookingId={booking.id} />}
+
+        <div className="grid items-start gap-3 @3xl:grid-cols-2">
           <InvoicesMessagesCard booking={booking} watch={booking.payment_links.some(l => l.status === "created")} />
 
           <Card>
@@ -479,7 +487,8 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
         )}
       </div>
       {changingGuest && <ChangeGuestDialog booking={booking} onClose={() => setChangingGuest(false)} onChange={setBooking} />}
-      <CollectSheet bookingId={booking.id} open={sheet === "collect"} onClose={() => setSheet(null)} />
+      <CollectSheet bookingId={booking.id} open={sheet === "collect"} amount={collectAmount}
+        onClose={() => { setSheet(null); setCollectAmount(undefined); }} />
       <WhatsAppSheet bookingId={booking.id} open={sheet === "whatsapp"} onClose={() => setSheet(null)} />
     </div>
   );

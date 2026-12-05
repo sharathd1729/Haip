@@ -109,7 +109,7 @@ def test_segments_partition_bookings_and_counts_follow_the_filters(client, world
     w = world
     body = _ids(client, tenant_and_user, segment="upcoming", counts="true", sort="check_in_asc")
     assert [b["id"] for b in body["data"]] == [w["today_in"].id, w["later"].id]
-    assert body["meta"]["segment_counts"] == {"upcoming": 2, "staying": 2, "past": 2, "cancelled": 1}
+    assert body["meta"]["segment_counts"] == {"upcoming": 2, "staying": 2, "past": 2, "cancelled": 1, "balance_due": 4, "overdue": 2}
     assert body["meta"]["today"] == T.isoformat() and tuple(body["meta"]["segment_counts"]) == agenda.SEGMENTS
     assert {b["id"] for b in _ids(client, tenant_and_user, segment="staying")["data"]} == {w["staying"].id, w["checked_in"].id}
     assert {b["id"] for b in _ids(client, tenant_and_user, segment="past")["data"]} == {w["ended"].id, w["checked_out"].id}
@@ -118,8 +118,26 @@ def test_segments_partition_bookings_and_counts_follow_the_filters(client, world
     assert w["foreign"].id not in {b["id"] for b in _ids(client, tenant_and_user)["data"]}
     # Counts honour the other filters: only Ratha 2.
     c = _ids(client, tenant_and_user, segment="upcoming", counts="true", property_id=w["r2"].id)["meta"]["segment_counts"]
-    assert c == {"upcoming": 1, "staying": 1, "past": 1, "cancelled": 0}
+    assert c == {"upcoming": 1, "staying": 1, "past": 1, "cancelled": 0, "balance_due": 1, "overdue": 0}
     assert client.get("/api/v1/bookings", params={"segment": "soon"}, headers=_h(tenant_and_user)).status_code == 422
+
+
+def test_money_presets_balance_due_and_overdue_are_real_filters(client, db, world, tenant_and_user):
+    w = world
+    # Balance due: priced, not fully paid, not cancelled (paid-in-full and cancelled bookings drop out).
+    got = {b["id"] for b in _ids(client, tenant_and_user, segment="balance_due")["data"]}
+    assert got == {w["today_in"].id, w["later"].id, w["checked_in"].id, w["ended"].id}
+    assert w["foreign"].id not in got                                # the other workspace's unpaid booking never shows
+    # Overdue: the one overdue rule (trip started, or an instalment past due).
+    assert {b["id"] for b in _ids(client, tenant_and_user, segment="overdue")["data"]} == {w["checked_in"].id, w["ended"].id}
+    db.add(StayInstalment(tenant_id=w["tid"], stay_id=w["later"].id, label="Advance", amount=10000, due_date=_d(-1)))
+    db.commit()
+    assert w["later"].id in {b["id"] for b in _ids(client, tenant_and_user, segment="overdue")["data"]}
+    # Same rows as the payment filter: one rule, two doors.
+    assert got == {b["id"] for b in _ids(client, tenant_and_user, payment_status="due")["data"]}
+    # Amounts are bookings.read: a marketing user cannot list them.
+    r = client.get("/api/v1/bookings", params={"segment": "balance_due"}, headers=_role(db, w["tid"], "marketing"))
+    assert r.status_code == 403
 
 
 def test_filters_take_several_values_and_check_in_dates(client, world, tenant_and_user):

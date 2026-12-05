@@ -441,6 +441,7 @@ celery_app.conf.update(
         "payments.notify_staff":                      {"queue": "whatsapp"},
         "payments.balance_reminders":                 {"queue": "whatsapp"},
         "payments.reconcile_razorpay":                {"queue": "whatsapp"},
+        "payments.checked_out_owing":                 {"queue": "default"},   # DB only: tasks for checked-out balances
         # Sent quotes (quote_tasks.py): the quote PDF + WhatsApp send, and cancelling the other option's link.
         "quotes.send_with_links":                     {"queue": "whatsapp"},
         "quotes.cancel_payment_links":                {"queue": "whatsapp"},
@@ -638,6 +639,11 @@ celery_app.conf.beat_schedule = {
     "payments-balance-reminders-daily": {
         "task": "payments.balance_reminders",
         "schedule": crontab(hour=9, minute=35),
+    },
+    # Bookings > Collections: one task per checked-out booking that still owes money (checkout_balance_sweep). 10:05 IST.
+    "payments-checked-out-owing-daily": {
+        "task": "payments.checked_out_owing",
+        "schedule": crontab(hour=10, minute=5),
     },
     # Razorpay payments whose webhook never arrived (payment_reconcile_service). Minutes 7/17/27/...: clear of the other jobs.
     "payments-reconcile-razorpay-10min": {

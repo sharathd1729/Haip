@@ -15,7 +15,7 @@ import {
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { canCreateBookings } from "@/lib/permissions";
+import { canCreateBookings, canViewBookings } from "@/lib/permissions";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { addDays, addMonths, format, parseISO, isToday, startOfMonth, startOfWeek } from "date-fns";
 import { daysBetween } from "@/lib/bookingAgenda";
@@ -27,6 +27,8 @@ import { BLOCK_TONE, DUE_TONE, EntrySheet, WAITING_STRIPE, moneyDue, type Entry 
 import { CalendarStats } from "@/components/calendar/CalendarStats";
 import { MonthGrid } from "@/components/calendar/MonthGrid";
 import { PhoneCalendarBar } from "@/components/calendar/PhoneCalendarBar";
+import { BookingsViewSwitch } from "@/components/bookings/BookingsViewSwitch";
+import { BookingFullSheet } from "@/components/bookings/agenda/BookingPane";
 import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -399,8 +401,9 @@ const BookingBar = memo(function BookingBar({
         </span>
       )}
       <span className={cn("truncate", clipL && "pl-1.5")}>
-        {name}{n > 0 ? ` · ${n} night${n === 1 ? "" : "s"}` : ""}{due ? " · due" : ""}
+        {name}{n > 0 ? ` · ${n} night${n === 1 ? "" : "s"}` : ""}
       </span>
+      {due && <span aria-hidden className="ml-auto shrink-0 rounded-full bg-[var(--haip-card)] px-1.5 text-[10.5px] font-bold leading-[18px] text-[var(--haip-cal-due-fg)]">Due</span>}
     </div>
   );
 });
@@ -729,6 +732,13 @@ export default function PortfolioCalendarPage() {
   const [channelFilter, setChan]      = useState("");
   const [hovered, setHovered]         = useState<{ stay: StayBar; pos: { x: number; y: number } } | null>(null);
   const [opened, setOpened]           = useState<Entry | null>(null);
+  // A booking bar opens the booking itself (drawer from 768px, full screen on a phone) for roles that may read bookings;
+  // holds, and roles without bookings.read, keep the short summary sheet.
+  const canOpenBooking = canViewBookings(session?.user?.role);
+  const [bookingId, setBookingId]     = useState<string | null>(null);
+  const openEntry = useCallback((e: Entry) => {
+    if (e.kind === "stay" && canOpenBooking) setBookingId(e.stay.id); else setOpened(e);
+  }, [canOpenBooking]);
   const [fullscreen, setFullscreen]   = useState(false);
   // Phones get a month grid for one property (a 30-column timeline is unusable at 375px); tablets and up keep the timeline.
   const [isPhone, setIsPhone]         = useState(false);
@@ -890,9 +900,11 @@ export default function PortfolioCalendarPage() {
             filtersOn={(!showAll && rows.length > 1 ? 1 : 0) + (channelFilter ? 1 : 0)}
             legend={LEGEND} rule={`A ${seg.booking.one} runs from the afternoon of ${seg.start} to the morning of ${seg.end}.`}
             newBookingHref={canBook ? (!showAll && selected?.property_id ? `/dashboard/bookings/new?property=${selected.property_id}` : "/dashboard/bookings/new") : undefined}
-            onRefresh={() => refetch()} refreshing={isFetching} />
+            onRefresh={() => refetch()} refreshing={isFetching}
+            top={<BookingsViewSwitch current="calendar" className="mb-4" />} />
         )}
         <div className={cn("flex items-center gap-2 flex-wrap", isPhone && "hidden")}>
+          <BookingsViewSwitch current="calendar" />
 
           {/* Mode tabs (timeline only: the phone agenda has nothing to switch) */}
           <div className="hidden md:flex items-center bg-[var(--haip-status-neutral-bg)] rounded-xl p-0.5">
@@ -1069,7 +1081,7 @@ export default function PortfolioCalendarPage() {
             <MonthGrid
               stripes={waiting}
               legend={`A ${seg.booking.one} runs from the afternoon of ${seg.start} to the morning of ${seg.end}. Dashed = a quote, ✓ = checked in.`}
-              row={selected} monthStart={monthStart} gridStart={gridStart} onOpen={setOpened}
+              row={selected} monthStart={monthStart} gridStart={gridStart} onOpen={openEntry}
               chColor={src => { const c = chConfig(src); return { bg: c.bg, text: c.text }; }}
               channelLabel={src => chConfig(src).label}
             />
@@ -1121,7 +1133,7 @@ export default function PortfolioCalendarPage() {
                     mode={mode}
                     onHover={handleHover}
                     onLeave={handleLeave}
-                    onOpen={setOpened}
+                    onOpen={openEntry}
                     isEven={(start + relIdx) % 2 === 0}
                     maxRate={maxRate}
                     stripes={waiting}
@@ -1139,6 +1151,7 @@ export default function PortfolioCalendarPage() {
 
       {/* Tap or click an entry: details, plus the booking and the lead it came from */}
       <EntrySheet entry={opened} onClose={() => setOpened(null)} channelLabel={src => chConfig(src).label} />
+      <BookingFullSheet id={bookingId} onClose={() => { setBookingId(null); refetch(); }} drawer />
     </div>
   );
 }

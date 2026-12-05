@@ -3,7 +3,7 @@
 // with the month between them, one filter button whose badge counts what is picked, and New booking. The thin line says
 // what is shown and offers "Today" only when another month is open. Which vehicle, which channel, the colour key and
 // Refresh live in the sheet, so the month grid gets the screen.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { format, isSameMonth } from "date-fns";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, SlidersHorizontal } from "@/lib/icons";
@@ -32,7 +32,7 @@ function Radios({ label, value, options, onPick }: { label: string; value: strin
 
 export function PhoneCalendarBar({
   monthStart, onMonth, onToday, units, unit, onUnit, unitWord, channels, channel, onChannel, shownLabel, shownCount, countWord,
-  filtersOn, legend, rule, newBookingHref, onRefresh, refreshing,
+  filtersOn, legend, rule, newBookingHref, onRefresh, refreshing, top,
 }: {
   monthStart: Date; onMonth: (step: -1 | 1) => void; onToday: () => void;
   units: Pick[]; unit: string; onUnit: (v: string) => void; unitWord: string;
@@ -45,6 +45,7 @@ export function PhoneCalendarBar({
   /** No link = this role cannot create bookings. */
   newBookingHref?: string;
   onRefresh: () => void; refreshing: boolean;
+  top?: ReactNode;      // the Calendar | List switch, first in the sheet
 }) {
   const [open, setOpen] = useState(false);
   const thisMonth = isSameMonth(monthStart, new Date());
@@ -81,6 +82,7 @@ export function PhoneCalendarBar({
       <BottomSheet open={open} onOpenChange={setOpen} title="Show and filter" description={rule}
         footer={<button type="button" onClick={() => setOpen(false)} className="haip-btn-primary min-h-11 w-full cursor-pointer">
           {shownCount == null ? "Show calendar" : `Show ${shownCount} ${shownCount === 1 ? countWord.one : countWord.many}`}</button>}>
+        {top}
         {units.length > 1 && <Radios label={unitWord} value={unit} options={units} onPick={onUnit} />}
         {channels.length > 0 && <>
           <p className="mb-1.5 mt-4 text-[12.5px] font-bold text-[var(--haip-fg-2)]">Channel</p>

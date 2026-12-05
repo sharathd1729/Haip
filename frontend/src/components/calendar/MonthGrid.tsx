@@ -7,7 +7,7 @@
 import { useMemo } from "react";
 import { addDays, differenceInCalendarDays, format, isSameMonth, isToday, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
-import { Calendar } from "@/lib/icons";
+import { Calendar, IndianRupee } from "@/lib/icons";
 import { cleanName, holdLabel, nightsWord } from "@/lib/calendarHolds";
 import { BLOCK_TONE, DUE_TONE, WAITING_STRIPE, moneyDue, type Entry, type RowLite } from "./CalendarParts";
 
@@ -121,6 +121,7 @@ export function MonthGrid({ row, monthStart, gridStart, onOpen, chColor, channel
                     </span>
                   )}
                   <span className={cn("truncate", !(s.startsHere && (e.kind === "stay" || s.cal)) && "pl-1.5")}>{s.mark}{s.startsHere || s.col === 0 ? s.label : ""}</span>
+                  {s.due && s.endsHere && <IndianRupee size={11} aria-hidden className="ml-auto shrink-0" />}
                 </button>
               );
             })}
