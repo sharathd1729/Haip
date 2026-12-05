@@ -5,10 +5,8 @@ and edits it."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.audit import append_audit
-from app.core.cache import invalidate_tenant
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.models.capability import Capability, RoleCapability
 from app.models.user import User, UserRole
 from app.schemas.capability import (
@@ -17,7 +15,7 @@ from app.schemas.capability import (
     RoleCapabilityMatrix,
     RoleCapabilityMatrixUpdate,
 )
-from app.services import authz_service
+from app.services import access_map, access_roles_service, authz_service
 
 router = APIRouter(prefix="/capabilities", tags=["capabilities"])
 
@@ -54,9 +52,29 @@ def list_my_capabilities(
     )
 
 
+def require_access_admin(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """Who may edit roles and the matrix: anyone whose role has users.manage, and always the owner (so a workspace
+    whose matrix is broken can still be repaired by its owner)."""
+    if getattr(current_user.role, "value", current_user.role) == UserRole.OWNER.value:
+        return current_user
+    if "users.manage" not in authz_service.get_capabilities(db, current_user):
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+    return current_user
+
+
+@router.get("/access-map")
+def get_access_map(current_user: User = Depends(get_current_user)):
+    """Module -> levels -> capability keys (services/access_map.py). Any signed-in person: the menu, Today blocks and
+    Reports tabs gate by these keys through the same map the Roles editor writes."""
+    return access_map.as_payload()
+
+
 @router.get("/matrix", response_model=RoleCapabilityMatrix)
 def get_matrix(
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_access_admin),
     db: Session = Depends(get_db),
 ):
     """Full tenant role x capability matrix, every cell present (not just
@@ -70,52 +88,11 @@ def get_matrix(
 @router.put("/matrix", response_model=RoleCapabilityMatrix)
 def update_matrix(
     body: RoleCapabilityMatrixUpdate,
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_access_admin),
     db: Session = Depends(get_db),
 ):
-    """Applies the given (role, capability_key) -> allowed edits. Writes one
-    AuditEvent per call (not per cell) with the full edit list as payload --
-    this is the DPDP-relevant paper trail for who changed access and when."""
-    valid_roles = {r.value for r in UserRole}
-    valid_keys = {k for (k,) in db.query(Capability.key).all()}
-
-    for edit in body.edits:
-        if edit.role not in valid_roles:
-            raise HTTPException(status_code=400, detail=f"Unknown role: {edit.role}")
-        if edit.capability_key not in valid_keys:
-            raise HTTPException(status_code=400, detail=f"Unknown capability: {edit.capability_key}")
-
-    applied = []
-    for edit in body.edits:
-        row = (
-            db.query(RoleCapability)
-            .filter_by(tenant_id=current_user.tenant_id, role=edit.role, capability_key=edit.capability_key)
-            .first()
-        )
-        if row is None:
-            # Matrix cell was missing (shouldn't happen post-seed, but don't
-            # silently no-op an owner's explicit edit) -- create it.
-            row = RoleCapability(
-                tenant_id=current_user.tenant_id, role=edit.role,
-                capability_key=edit.capability_key, allowed=edit.allowed,
-            )
-            db.add(row)
-        else:
-            row.allowed = edit.allowed
-        applied.append({"role": edit.role, "capability_key": edit.capability_key, "allowed": edit.allowed})
-
-    append_audit(
-        db,
-        tenant_id=current_user.tenant_id,
-        action="role_capabilities.change",
-        actor_user_id=current_user.id,
-        target_type="role_capabilities",
-        target_id=current_user.tenant_id,
-        payload={"edits": applied},
-    )
-    db.commit()
-
-    invalidate_tenant(current_user.tenant_id)
-
+    """Applies the given (role, capability_key) -> allowed edits for any role of this workspace (built-in or the
+    owner's own). One audit row per call with each cell's before and after; clears the capability cache."""
+    access_roles_service.apply_capability_edits(db, current_user, [e.model_dump() for e in body.edits])
     rows = db.query(RoleCapability).filter_by(tenant_id=current_user.tenant_id).all()
     return RoleCapabilityMatrix(entries=[RoleCapabilityOut.model_validate(r) for r in rows])

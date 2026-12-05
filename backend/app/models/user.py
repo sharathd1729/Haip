@@ -1,4 +1,5 @@
-from sqlalchemy import Column, String, Boolean, JSON, ForeignKey, Enum as SAEnum, DateTime
+from sqlalchemy import Column, String, Boolean, JSON, ForeignKey, DateTime
+from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.base import TimestampMixin, TenantMixin, SoftDeleteMixin, gen_uuid
@@ -16,6 +17,51 @@ class UserRole(str, enum.Enum):
     READ_ONLY = "read_only"
 
 
+class CustomRole(str):
+    """An owner-created access role (tenant_roles, migration 224): a plain key that is not a UserRole. `.value` lets
+    the many `user.role.value` call sites keep working; it never equals a UserRole, so every require_roles() check
+    denies it (a custom role reaches endpoints only through capabilities)."""
+
+    @property
+    def value(self) -> str:
+        return str(self)
+
+    @property
+    def name(self) -> str:
+        return str(self).upper()
+
+
+def coerce_role(raw: "str | UserRole | None") -> "UserRole | CustomRole | None":
+    """A stored or submitted role -> UserRole for the eight built-in keys (stored as names, 'OWNER', or values,
+    'owner'), else a CustomRole."""
+    if raw is None or isinstance(raw, (UserRole, CustomRole)):
+        return raw
+    if raw in UserRole.__members__:
+        return UserRole[raw]
+    try:
+        return UserRole(raw)
+    except ValueError:
+        return CustomRole(raw)
+
+
+class RoleType(TypeDecorator):
+    """users.role / user_invitations.role: a VARCHAR holding a tenant role key (migration 224 turned a native enum
+    column into VARCHAR). Built-in roles are written as the enum NAME ('OWNER'), exactly what the old SAEnum wrote,
+    so existing rows need no rewrite and a rollback still reads them; custom keys are lowercase slugs."""
+
+    impl = String(64)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        value = coerce_role(value)
+        if value is None:
+            return None
+        return value.name if isinstance(value, UserRole) else str(value)
+
+    def process_result_value(self, value, dialect):
+        return coerce_role(value)
+
+
 class User(Base, TimestampMixin, TenantMixin, SoftDeleteMixin):
     __tablename__ = "users"
 
@@ -25,7 +71,7 @@ class User(Base, TimestampMixin, TenantMixin, SoftDeleteMixin):
     phone = Column(String(20), nullable=True)
     name = Column(String(255), nullable=False)
     hashed_password = Column(String(255), nullable=True)
-    role = Column(SAEnum(UserRole), default=UserRole.CONCIERGE, nullable=False)
+    role = Column(RoleType(), default=UserRole.CONCIERGE, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     is_deleted = Column(Boolean, default=False, nullable=False)
     is_available_for_assignment = Column(Boolean, default=True, nullable=False)  # K14
@@ -107,7 +153,7 @@ class UserInvitation(Base, TimestampMixin):
     invited_by = Column(String, ForeignKey("users.id"), nullable=False)
     email = Column(String(255), nullable=False, index=True)
     name = Column(String(255), nullable=False)
-    role = Column(SAEnum(UserRole), nullable=False, default=UserRole.CONCIERGE)
+    role = Column(RoleType(), nullable=False, default=UserRole.CONCIERGE)
     token = Column(String(255), nullable=False, unique=True, index=True)
     is_accepted = Column(Boolean, default=False, nullable=False)
     is_revoked = Column(Boolean, default=False, nullable=False)

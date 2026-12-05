@@ -19,8 +19,9 @@ from pydantic import BaseModel
 import structlog
 
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.models.automation import AutomationRule, AutomationRun
 from app.schemas.action_execution import ExecuteActionRequest, ExecuteActionResponse
 
@@ -246,7 +247,7 @@ def list_rules(
 @router.post("", response_model=RuleOut, status_code=status.HTTP_201_CREATED)
 def create_rule(
     body: RuleCreate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     _validate(body.trigger, body.action, body.action_config)
@@ -274,7 +275,7 @@ def create_rule(
 def update_rule(
     rule_id: str,
     body: RuleUpdate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     rule = db.query(AutomationRule).filter_by(id=rule_id, tenant_id=current_user.tenant_id).first()
@@ -302,7 +303,7 @@ def update_rule(
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_rule(
     rule_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     rule = db.query(AutomationRule).filter_by(id=rule_id, tenant_id=current_user.tenant_id).first()
@@ -324,7 +325,7 @@ _REPLY_FILE_TYPES = {  # magic bytes -> (kind, content type, extension, size cap
 @router.post("/wa-reply-file")
 def upload_wa_reply_file(
     file: UploadFile = File(...),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
 ):
     """The PDF or photo a WhatsApp keyword reply sends. Returns the ``file`` object to put in the rule's
     action_config (its key is checked to be this workspace's when the rule is saved)."""
@@ -349,7 +350,7 @@ def upload_wa_reply_file(
 @router.get("/wa-reply-stats")
 def wa_reply_stats(
     days: int = Query(default=30, ge=1, le=365),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     """Per WhatsApp keyword reply over the last ``days``: sent, delivered, read, failed, people."""

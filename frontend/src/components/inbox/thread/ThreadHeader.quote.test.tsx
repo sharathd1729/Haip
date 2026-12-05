@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const open = vi.fn();
 vi.mock("@/components/quotes/QuoteSheetProvider", () => ({ useQuoteSheet: () => ({ open, close: vi.fn() }) }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { role: "concierge" } }, status: "authenticated" }) }));
+vi.mock("@/lib/access", async o => ({ ...(await o<object>()), ...(await import("@/test/roleCaps")).accessMock(() => "concierge") }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/lib/api", () => ({ default: { post: vi.fn(), get: vi.fn() } }));
 

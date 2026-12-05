@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Loader2 } from "@/lib/icons";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardBody, CardHeader, PageHeader, StatusPill } from "@/components/ui/kit";
+import { useCan } from "@/lib/access";
 
 type Mode = "off" | "suggest" | "autopilot";
 interface Settings {
@@ -60,8 +61,9 @@ function NumberRow({ label, hint, value, min, max, step = 1, disabled, onChange 
 export default function LeadAutopilotPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canView = role === "owner" || role === "manager";
-  const canEdit = role === "owner";
+  const can = useCan();
+  const canView = can("leads.manage");
+  const canEdit = can("settings.manage");
   const qc = useQueryClient();
   const { toast } = useToast();
 
@@ -117,7 +119,7 @@ export default function LeadAutopilotPage() {
         </div>
 
         <Card>
-          <CardHeader title="Mode" description={canEdit ? "Pick one." : "Only the owner can change this."} />
+          <CardHeader title="Mode" description={canEdit ? "Pick one." : "Your role can't change this."} />
           <CardBody>
             <div className="grid gap-2" role="radiogroup" aria-label="Mode">
               {MODES.map(m => {

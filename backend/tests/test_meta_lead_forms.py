@@ -17,6 +17,7 @@ from app.models.user import User, UserRole
 from app.services import lead_paid, work_queue_service
 from app.services import meta_business_service as biz
 from app.services import meta_lead_forms_service as svc
+from tests.conftest import seed_capabilities
 
 TOKEN = "EAAWtesttoken" + "x" * 40
 PERMS = ["ads_read", "leads_retrieval", "pages_manage_ads", "pages_read_engagement", "pages_show_list"]
@@ -108,6 +109,7 @@ def _workspace(db, role=UserRole.OWNER):
     )
     db.add(u)
     db.commit()
+    seed_capabilities(db, t.id)
     return {
         "tenant": t,
         "user": u,

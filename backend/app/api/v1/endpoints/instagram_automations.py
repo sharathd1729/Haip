@@ -12,13 +12,13 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db, set_tenant_context
 from app.models.automation import AutomationRule
 from app.models.guest import Guest
 from app.models.ig_automation import IgAutomationEvent, IgTrackedLink
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 
 router = APIRouter(tags=["instagram-automations"])
 
@@ -29,7 +29,7 @@ _MEDIA_FIELDS = "id,caption,media_type,media_product_type,thumbnail_url,media_ur
 def list_media(
     after: str | None = Query(default=None, max_length=500),
     limit: int = Query(default=24, ge=1, le=50),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     """The account's posts and reels, newest first, fetched live (Meta's image links expire, so nothing is stored)."""
@@ -72,7 +72,7 @@ _INSIGHT_GROUPS = (("reach", "total_interactions", "likes", "comments", "saved",
 @router.get("/instagram/media/{media_id}/insights")
 def media_insights(
     media_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     """One post's Instagram insights, live (the Posts view's Insights). A metric Instagram does not give is null."""
@@ -99,7 +99,7 @@ def media_insights(
 def automation_stats(
     days: int = Query(default=30, ge=1, le=365),
     period: str | None = Query(default=None, max_length=20),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     """Per automation over the last `days`: triggered, DMs sent, final messages / links sent, link clicks, follows,
@@ -194,7 +194,7 @@ def automation_stats(
 @router.get("/instagram/automations/overview")
 def automation_overview(
     period: str = Query(default="this_month", max_length=20),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     """The automations dashboard for a period (today, yesterday, last_7d, this_month, last_month), with the period
@@ -212,7 +212,7 @@ def automation_overview(
 
 @router.get("/instagram/welcome")
 def get_welcome(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     """Welcome questions (shown before someone's first message) and the chat menu, with what each one runs."""
@@ -225,7 +225,7 @@ def get_welcome(
 @router.put("/instagram/welcome")
 def put_welcome(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.manage")),
     db: Session = Depends(get_db),
 ):
     """Save and push to Instagram. Saved even if Instagram refuses (pushed=false + Meta's reason), so it can be retried."""
@@ -246,7 +246,7 @@ def put_welcome(
 @router.get("/instagram/automations/posts")
 def post_stats(
     ids: str = Query(..., max_length=2000, description="Comma-separated Instagram media ids (the posts on screen)"),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     """Per post, all time: which automations answer it and what they did (the Posts view). people = distinct people
@@ -309,7 +309,7 @@ def _ig_media_kind(head: bytes) -> tuple[str, str, str] | None:
 @router.post("/instagram/automations/media")
 def upload_automation_media(
     file: UploadFile = File(...),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.manage")),
 ):
     """The photo or video an automation sends after its message. Returns the ``attachment`` object for action_config
     (its key is checked to be this workspace's when the rule is saved)."""
@@ -334,7 +334,7 @@ def upload_automation_media(
 @router.post("/instagram/automations/{rule_id}/send-existing", status_code=202)
 def send_to_existing_comments(
     rule_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.manage")),
     db: Session = Depends(get_db),
 ):
     """Answer the comments the rule's post(s) already have from the last 7 days (runs in the background)."""
@@ -363,7 +363,7 @@ PAUSE_HOURS = (1, 4, 24, 72, 168)
 
 @router.get("/instagram/automations/pause")
 def get_pause(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     from app.services.ig_automation_extras import paused_until
@@ -375,7 +375,7 @@ def get_pause(
 @router.put("/instagram/automations/pause")
 def set_pause(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.manage")),
     db: Session = Depends(get_db),
 ):
     """Pause every Instagram automation for `hours` (1, 4, 24, 72 or 168), or resume with hours = null. Audited."""
@@ -401,7 +401,7 @@ def set_pause(
 
 @router.get("/instagram/card-library")
 def get_card_library(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
     """Saved sets of swipeable cards to reuse in automations (brand_config.ig_card_library)."""
@@ -412,7 +412,7 @@ def get_card_library(
 @router.put("/instagram/card-library")
 def put_card_library(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ig_automations.manage")),
     db: Session = Depends(get_db),
 ):
     """Replace the saved card sets: items [{name, cards}] (at most 20; cards as in an automation)."""

@@ -13,19 +13,18 @@ import { ArrowRight, Calendar } from "@/lib/icons";
 import { Drawer } from "@/components/ui/kit";
 import { OutcomeSheet } from "./OutcomeSheet";
 import type { PipelineStage } from "./types";
-
-const CAN_BOOK = ["owner", "manager", "reservations"];
+import { useCan } from "@/lib/access";
 
 export function SoldSheet({ open, onClose, inquiryId, name, stage, hasBooking }: {
   open: boolean; onClose: () => void; inquiryId: string; name: string; stage?: PipelineStage;
   /** true = a booking is linked to this lead. Left out (a list row), the sheet asks. */
   hasBooking?: boolean;
 }) {
-  const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? "";
+  const can = useCan();
   const [skip, setSkip] = useState(false);          // "the booking already exists": go on to why they booked
   useEffect(() => { if (!open) setSkip(false); }, [open]);
   const label = stage?.label ?? "Sold";
-  if (hasBooking || skip || !CAN_BOOK.includes(role)) {
+  if (hasBooking || skip || !can("bookings.write")) {
     return <OutcomeSheet open={open} onClose={onClose} inquiryId={inquiryId} name={name} kind="won" stage={stage} />;
   }
   return (

@@ -17,9 +17,10 @@ import type { PipelineStage } from "@/components/leads/lead-page/types";
 import type { PipelineStageRow } from "@/hooks/usePipelineStages";
 import { useDial } from "@/components/myday/useDial";
 import { useSession } from "next-auth/react";
-import { canRevealNumbers, useContactChoice } from "@/components/contact/ContactChoice";
+import { useContactChoice } from "@/components/contact/ContactChoice";
 import { cn, formatINR } from "@/lib/utils";
 import { tripText } from "./leadRow";
+import { useCan } from "@/lib/access";
 
 type Sub = "stage" | "lost" | "won" | "owner" | null;
 
@@ -39,9 +40,9 @@ export function LeadRowSheet({ lead, onClose, stages, canReverse }: {
   const [wonStage, setWonStage] = useState<PipelineStage | null>(null);
   const l = lead ?? held;
   const dial = useDial(l?.display_name ?? "");
-  const role = (useSession().data?.user as { role?: string } | undefined)?.role;
+  const can = useCan();
   // Call = My phone | Office line (components/contact/ContactChoice)
-  const callChoice = useContactChoice({ kind: "call", inquiryId: l?.inquiry_id ?? "", name: l?.display_name ?? "", canReveal: canRevealNumbers(role),
+  const callChoice = useContactChoice({ kind: "call", inquiryId: l?.inquiry_id ?? "", name: l?.display_name ?? "", canReveal: can("guests.pii.reveal"),
     onOffice: () => { if (l) dial.mutate({ inquiry_id: l.inquiry_id }); } });
   const stage = stages.find(s => s.key === l?.stage_key);
   const open = (s: Sub) => { setHeld(lead); setSub(s); onClose(); };

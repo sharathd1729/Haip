@@ -16,18 +16,18 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.sales_agent import SalesActionRejectIn, SalesActionStayIn, SalesAgentSettingsIn
 from app.services import llm_routing_report, sales_action_service, sales_agent_settings
 from app.services.authz_service import has_capability, require_capability
 
 router = APIRouter(tags=["sales-agent"])
 
-_owner = Depends(require_roles(UserRole.OWNER))
-_owner_or_manager = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER))
+_settings_manage = Depends(require_capability("settings.manage"))
+_ai_read = Depends(require_capability("ai.read"))
 _write = Depends(require_capability("quotes.write"))
 _read = Depends(require_capability("leads.read", "quotes.write"))
 
@@ -40,12 +40,12 @@ def _tenant(db: Session, user: User) -> Tenant:
 
 
 @router.get("/ai/sales-agent")
-def get_settings(current_user: User = _owner_or_manager, db: Session = Depends(get_db)):
+def get_settings(current_user: User = _ai_read, db: Session = Depends(get_db)):
     return sales_agent_settings.view(db, _tenant(db, current_user))
 
 
 @router.put("/ai/sales-agent")
-def put_settings(body: SalesAgentSettingsIn, current_user: User = _owner, db: Session = Depends(get_db)):
+def put_settings(body: SalesAgentSettingsIn, current_user: User = _settings_manage, db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     changes = sales_agent_settings.update(db, tenant, current_user.id, body.price_disclosure, body.sales_agent_mode)
     db.commit()
@@ -54,7 +54,7 @@ def put_settings(body: SalesAgentSettingsIn, current_user: User = _owner, db: Se
 
 
 @router.get("/ai/routing")
-def get_routing(current_user: User = _owner, db: Session = Depends(get_db)):
+def get_routing(current_user: User = _settings_manage, db: Session = Depends(get_db)):
     return llm_routing_report.report(_tenant(db, current_user))
 
 

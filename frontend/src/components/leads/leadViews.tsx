@@ -20,15 +20,16 @@ const STORAGE_KEY = "haip_leads_list_view";
 /** Pipeline views show as the board; the rest are one flat list across every stage. */
 export const isBoardView = (v: LeadView) => v === "leads" || v === "mine" || v === "unassigned";
 
-/** Owners and managers start on the whole pipeline; every other role starts on their own leads. */
-export const defaultView = (role?: string | null): LeadView => (role === "owner" || role === "manager" ? "leads" : "mine");
+/** Whoever may see everyone's leads (leads.scope.all: owners and managers by default) starts on the whole pipeline;
+ *  everyone else starts on their own leads. */
+export const defaultView = (seesAll: boolean): LeadView => (seesAll ? "leads" : "mine");
 
-export function savedView(role?: string | null): LeadView {
+export function savedView(seesAll: boolean): LeadView {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
     if (v && LEAD_VIEWS.some(x => x.value === v)) return v as LeadView;
   } catch { /* storage unavailable */ }
-  return defaultView(role);
+  return defaultView(seesAll);
 }
 
 export function saveView(v: LeadView) {

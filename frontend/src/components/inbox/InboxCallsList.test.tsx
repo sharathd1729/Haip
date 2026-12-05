@@ -73,8 +73,9 @@ describe("Call card in the thread", () => {
   it("is one compact line: direction, connected or not, outcome, wrap-up, one-line summary, link to the call", () => {
     expect(callHeadline({ direction: "inbound", connected: false, duration_seconds: 0 })).toBe("Missed call");
     expect(callHeadline({ direction: "outbound", connected: false, duration_seconds: 20 })).toBe("Outgoing call, not picked up");
-    render(<CallLogCard call={{ id: "k9", direction: "inbound", duration_seconds: 150, connected: true, outcome: "quoted", needs_wrap_up: true,
-      ai_summary: "Wants the Coorg trip for 4.", turns: [] }} />);
+    // CallLogCard's quote button reads capabilities (useCan), so it needs a QueryClient.
+    render(<QueryClientProvider client={new QueryClient()}><CallLogCard call={{ id: "k9", direction: "inbound", duration_seconds: 150,
+      connected: true, outcome: "quoted", needs_wrap_up: true, ai_summary: "Wants the Coorg trip for 4.", turns: [] }} /></QueryClientProvider>);
     expect(screen.getByText("Incoming call · 2m 30s")).toBeTruthy();
     expect(screen.getByText("Quoted")).toBeTruthy();
     expect(screen.getByText("Wrap-up")).toBeTruthy();

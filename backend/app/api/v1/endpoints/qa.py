@@ -2,8 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.models.score import Rubric, CallScore
 from app.schemas.score import CallScoreOut, ScoreOverrideRequest
 from app.services.qa_service import override_score
@@ -29,7 +30,7 @@ def get_score(score_id: str, current_user: User = Depends(get_current_user), db:
 def override_qa_score(
     score_id: str,
     body: ScoreOverrideRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("qa.override")),
     db: Session = Depends(get_db),
 ):
     from app.services.qa_service import OverrideError

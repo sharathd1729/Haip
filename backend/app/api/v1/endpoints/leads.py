@@ -37,7 +37,7 @@ from app.schemas.leads import (
 )
 from app.schemas.lead_feed import LeadFeedSchema, RevealContactResponse
 from app.services import identity_service, inquiry_service, lead_feed_service, leads_service
-from app.services.authz_service import get_capabilities, require_capability
+from app.services.authz_service import get_capabilities, own_scope, require_capability
 from app.services.date_presets import clean_date_str, resolve_range, VALID_PRESETS
 
 router = APIRouter(prefix="/leads", tags=["leads360"])
@@ -50,12 +50,6 @@ _SIGNAL_ALLOWED_ROLES = {
     UserRole.RESERVATIONS.value,
 }
 
-_MERGE_ALLOWED_ROLES = {
-    UserRole.OWNER.value,
-    UserRole.MANAGER.value,
-}
-
-
 def _require_role(user: User, allowed: set[str], action: str) -> None:
     role = user.role.value if hasattr(user.role, "value") else str(user.role)
     if role not in allowed:
@@ -65,15 +59,11 @@ def _require_role(user: User, allowed: set[str], action: str) -> None:
         )
 
 
-def _visibility_scope(user: User) -> Optional[str]:
-    """Only owner/manager see the whole tenant's leads. Every other role
-    (concierge, reservations, foh, marketing, compliance, read_only) is
-    forced to their own assignments plus unclaimed leads -- confirmed live:
-    Krisha's self-assigned lead was otherwise fully visible, thread and all,
-    to every other agent on the same tenant."""
-    if user.role in (UserRole.OWNER, UserRole.MANAGER):
-        return None
-    return user.id
+def _visibility_scope(user: User, db: Session) -> Optional[str]:
+    """Only a role holding leads.scope.all (owner and manager by default) sees the whole tenant's leads. Every other
+    role is forced to their own assignments plus unclaimed leads -- confirmed live: Krisha's self-assigned lead was
+    otherwise fully visible, thread and all, to every other agent on the same tenant."""
+    return own_scope(db, user, "leads.scope.all")
 
 
 # ── GET /leads ────────────────────────────────────────────────────────────────
@@ -140,7 +130,7 @@ def list_leads(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Invalid date: {exc}")
 
-    scope = _visibility_scope(current_user)
+    scope = _visibility_scope(current_user, db)
     res = leads_service.get_leads_pipeline(
         db=db,
         tenant_id=current_user.tenant_id,
@@ -174,10 +164,9 @@ def list_leads(
 def lead_segments(refresh: bool = Query(False), current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Ready-made segments (the campaign presets, same counts a campaign would reach) and open leads per AI tag
     (services/lead_segments.py). Owner / manager: counts across the whole team. Declared before /{inquiry_id}."""
-    from app.models.user import UserRole
     from app.services import lead_segments
 
-    if current_user.role not in (UserRole.OWNER, UserRole.MANAGER):
+    if "leads.manage" not in get_capabilities(db, current_user):
         raise HTTPException(status_code=403, detail="Segments are for owners and managers.")
     return lead_segments.overview(db, current_user.tenant_id, use_cache=not refresh)
 
@@ -206,7 +195,7 @@ def needs_action(
     return leads_service.get_needs_action(
         db,
         tenant_id=current_user.tenant_id,
-        scope_user_id=_visibility_scope(current_user),
+        scope_user_id=_visibility_scope(current_user, db),
         window_days=window_days,
     )
 
@@ -275,7 +264,7 @@ def get_lead(
         db=db,
         tenant_id=current_user.tenant_id,
         inquiry_id=inquiry_id,
-        scope_user_id=_visibility_scope(current_user),
+        scope_user_id=_visibility_scope(current_user, db),
     )
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
@@ -295,7 +284,7 @@ def get_lead_feed(
     404 when the lead is another workspace's, or (for a scoped role) a teammate's."""
     feed = lead_feed_service.get_lead_feed(
         db, current_user.tenant_id, inquiry_id,
-        scope_user_id=_visibility_scope(current_user), capabilities=get_capabilities(db, current_user),
+        scope_user_id=_visibility_scope(current_user, db), capabilities=get_capabilities(db, current_user),
     )
     if feed is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
@@ -312,7 +301,7 @@ def reveal_lead_contact(
 ) -> RevealContactResponse:
     """The lead page shows a masked number; this returns the real one and writes a `guest.pii.reveal` audit row."""
     out = lead_feed_service.reveal_contact(
-        db, current_user.tenant_id, inquiry_id, actor_user_id=current_user.id, scope_user_id=_visibility_scope(current_user),
+        db, current_user.tenant_id, inquiry_id, actor_user_id=current_user.id, scope_user_id=_visibility_scope(current_user, db),
     )
     if out is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
@@ -416,10 +405,11 @@ def merge_leads(
 ) -> ManualMergeResponse:
     """
     Manually merge two leads (inquiries) into one.
-    Restricted to owner and manager roles.
+    Needs leads.merge (owner and manager by default).
     The inquiry_id in the URL path is the survivor.
     """
-    _require_role(current_user, _MERGE_ALLOWED_ROLES, "merge leads")
+    if "leads.merge" not in get_capabilities(db, current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your role is not permitted to merge leads.")
 
     from app.models.inquiry import Inquiry
     tid = current_user.tenant_id

@@ -15,7 +15,6 @@ import {
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { canCreateBookings, canViewBookings } from "@/lib/permissions";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { addDays, addMonths, format, parseISO, isToday, startOfMonth, startOfWeek } from "date-fns";
 import { daysBetween } from "@/lib/bookingAgenda";
@@ -32,6 +31,7 @@ import { BookingFullSheet } from "@/components/bookings/agenda/BookingPane";
 import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/access";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -721,7 +721,8 @@ function buildChannelOpts(seg: Segment) {
 
 export default function PortfolioCalendarPage() {
   const { data: session } = useSession();
-  const canBook = canCreateBookings(session?.user?.role);
+  const can = useCan();
+  const canBook = can("bookings.write");
   const seg = useSegment();
   const CHANNEL_OPTS = useMemo(() => buildChannelOpts(seg), [seg]);
   // Opens a few days before today so the coming bookings are in view, not the days of this month already gone
@@ -734,7 +735,7 @@ export default function PortfolioCalendarPage() {
   const [opened, setOpened]           = useState<Entry | null>(null);
   // A booking bar opens the booking itself (drawer from 768px, full screen on a phone) for roles that may read bookings;
   // holds, and roles without bookings.read, keep the short summary sheet.
-  const canOpenBooking = canViewBookings(session?.user?.role);
+  const canOpenBooking = can("bookings.read");
   const [bookingId, setBookingId]     = useState<string | null>(null);
   const openEntry = useCallback((e: Entry) => {
     if (e.kind === "stay" && canOpenBooking) setBookingId(e.stay.id); else setOpened(e);

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
@@ -8,6 +8,7 @@ import { Crown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { avatarInitials, avatarTintClass } from "@/lib/avatarTint";
 import api from "@/lib/api";
+import { useCan, useCapabilities, useTenantRoles } from "@/lib/access";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -40,7 +41,10 @@ interface Invitation {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const ROLES = [
+// Icons and fallback text for the built-in roles. The list itself comes from the workspace's own roles (GET /roles), so a
+// role the owner made on the Roles page shows up here too; these are only used while that loads or if it fails.
+interface RoleOption { value: string; label: string; description: string; icon: ReactNode }
+const BUILTIN_ROLES: RoleOption[] = [
   { value: "owner",        label: "Owner",        description: "Full access to all features and billing", icon: <Crown size={13} className="text-[var(--haip-status-warning-fg)]" /> },
   { value: "manager",      label: "Manager",       description: "Manage team, guests, and operations", icon: <Shield size={13} className="text-[var(--haip-status-info-fg)]" /> },
   { value: "concierge",    label: "Concierge",     description: "Handle calls, inbox, and guest requests", icon: <Users size={13} className="text-primary" /> },
@@ -61,13 +65,31 @@ const ROLE_COLORS: Record<string, string> = {
   foh:          "bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)] border-[var(--haip-status-info-border)]",
 };
 
+function useRoleOptions(): RoleOption[] {
+  const { data } = useTenantRoles();
+  if (!data?.length) return BUILTIN_ROLES;
+  return data.map(r => {
+    const builtin = BUILTIN_ROLES.find(b => b.value === r.key);
+    return {
+      value: r.key, label: r.label, description: r.description ?? builtin?.description ?? "",
+      icon: builtin?.icon ?? <Users size={13} className="text-[var(--haip-fg-subtle)]" />,
+    };
+  });
+}
+
+function roleLabel(options: RoleOption[], role: string): string {
+  const raw = role.replace(/_/g, " ");
+  return options.find(o => o.value === role)?.label ?? raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
 // ─── Role badge ───────────────────────────────────────────────────────────────
 
 function RoleBadge({ role }: { role: string }) {
+  const options = useRoleOptions();
   const cls = ROLE_COLORS[role] ?? "bg-[var(--haip-surface)] text-[var(--haip-fg-muted)] border-[var(--haip-border)]";
   return (
-    <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-[11.5px] font-semibold border capitalize", cls)}>
-      {role.replace("_", " ")}
+    <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-[11.5px] font-semibold border", cls)}>
+      {roleLabel(options, role)}
     </span>
   );
 }
@@ -120,6 +142,7 @@ function Toast({ msg, type, onClose }: { msg: string; type: "success" | "error";
 
 function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (inv: Invitation) => void }) {
   const [form, setForm] = useState({ name: "", email: "", role: "concierge" });
+  const roles = useRoleOptions();
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -175,7 +198,7 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
           <div>
             <label className="text-xs font-semibold text-[var(--haip-fg-2)] block mb-1.5">Role <span className="text-[var(--haip-status-danger-fg)]">*</span></label>
             <div className="grid grid-cols-1 gap-1.5">
-              {ROLES.map(r => (
+              {roles.map(r => (
                 <label
                   key={r.value}
                   className={cn(
@@ -319,6 +342,7 @@ function RoleDropdown({ currentRole, userId, onChanged }: {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [roleError, setRoleError] = useState("");
+  const roles = useRoleOptions();
 
   const changeRole = async (role: string) => {
     if (role === currentRole) { setOpen(false); return; }
@@ -353,8 +377,8 @@ function RoleDropdown({ currentRole, userId, onChanged }: {
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full mt-1.5 z-20 bg-white border border-[var(--haip-border)] rounded-xl shadow-lg w-52 py-1 overflow-hidden">
-            {ROLES.map(r => (
+          <div className="absolute right-0 top-full mt-1.5 z-20 bg-white border border-[var(--haip-border)] rounded-xl shadow-lg w-60 max-h-80 py-1 overflow-y-auto">
+            {roles.map(r => (
               <button
                 key={r.value}
                 onClick={() => changeRole(r.value)}
@@ -383,6 +407,9 @@ function RoleDropdown({ currentRole, userId, onChanged }: {
 export default function TeamPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
+  const roles = useRoleOptions();
+  const caps = useCapabilities();
+  const can = useCan();
   const queryClient = useQueryClient();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [newInvitation, setNewInvitation] = useState<Invitation | null>(null);
@@ -487,7 +514,7 @@ export default function TeamPage() {
 
   // Backend already enforces this (403 on every query/mutation here) --
   // no point rendering a page that can never actually do anything.
-  if (role && role !== "owner" && role !== "manager") {
+  if (caps && !can("users.invite")) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
         <ShieldAlert size={32} className="text-[var(--haip-fg-subtle)]/70" />
@@ -628,9 +655,16 @@ export default function TeamPage() {
 
         {/* Role guide */}
         <div className="mt-8 haip-card p-5">
-          <p className="text-xs font-bold text-[var(--haip-fg-2)] mb-3">Role permissions guide</p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[var(--haip-fg-2)]">Roles in this workspace</p>
+            {role === "owner" && (
+              <Link href="/dashboard/settings/permissions" className="text-xs font-semibold text-primary hover:underline">
+                Change what each role can do
+              </Link>
+            )}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {ROLES.map(r => (
+            {roles.map(r => (
               <div key={r.value} className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--haip-surface)]">
                 <div className="mt-0.5">{r.icon}</div>
                 <div>

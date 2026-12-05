@@ -11,14 +11,14 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import lead_validity
 
 router = APIRouter(prefix="/lead-validity", tags=["leads360"])
-_OWNERS = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_OWNERS = require_capability("leads.manage")
 
 FIELD_LABELS = {"guest_location": "Guest location (lead page)", "pickup": "Pickup point", "guest_city": "Guest city (guest profile)"}
 

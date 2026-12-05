@@ -14,8 +14,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.api.v1.deps import require_roles
-from app.models.user import User, UserRole
+from app.services.authz_service import require_capability
+from app.models.user import User
 import structlog
 
 log = structlog.get_logger()
@@ -49,7 +49,7 @@ class DLQEntry(BaseModel):
 
 @router.get("", response_model=List[DLQSummary])
 def list_dlq_tasks(
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_capability("settings.manage")),
 ):
     """List all DLQ task names and their pending failure count."""
     r = _get_redis()
@@ -69,7 +69,7 @@ def list_dlq_entries(
     task_name: str,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, le=100),
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_capability("settings.manage")),
 ):
     """List failed entries for a given task, newest first."""
     r = _get_redis()
@@ -89,7 +89,7 @@ def list_dlq_entries(
 @router.delete("/{task_name}", status_code=204)
 def clear_dlq(
     task_name: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_capability("settings.manage")),
 ):
     """Clear all DLQ entries for a task name."""
     r = _get_redis()
@@ -103,7 +103,7 @@ def clear_dlq(
 def retry_dlq_entry(
     task_name: str,
     task_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_capability("settings.manage")),
 ):
     """
     Re-queue a specific failed task by sending it back to Celery.

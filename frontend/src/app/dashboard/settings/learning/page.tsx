@@ -12,6 +12,7 @@ import { Loader2 } from "@/lib/icons";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardBody, CardHeader, PageHeader, StatusPill } from "@/components/ui/kit";
 import { useSegment } from "@/lib/segments";
+import { useCan, useCapabilities } from "@/lib/access";
 
 type Level = "watch" | "suggest" | "act";
 interface Settings {
@@ -48,8 +49,10 @@ export default function LearningSettingsPage() {
   const tripWords = useSegment().sections.bookingDetail.route;
   const text = (key: string) => AREA_TEXT[key === "routes" && !tripWords ? "routes_stay" : key];
   const role = session?.user?.role;
-  const canView = role === "owner" || role === "manager";
-  const canEdit = role === "owner";
+  const caps = useCapabilities();
+  const can = useCan();
+  const canView = can("ai.read");
+  const canEdit = can("settings.manage");
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data, isPending, isError } = useQuery<View>({ queryKey: ["learning-settings"], queryFn: () => api.get("/ai/learning-settings").then(r => r.data), enabled: canView });
@@ -63,7 +66,7 @@ export default function LearningSettingsPage() {
       toast({ variant: "error", title: "Couldn't save", description: typeof d === "string" ? d : "Check the values and try again." });
     },
   });
-  if (!canView) return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Only an owner or manager can see these settings.</div>;
+  if (caps && !canView) return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Your role does not include this. Ask the owner to add it on the Roles page.</div>;
   if (isPending || !cfg || !data) {
     return <div className="flex items-center gap-2 p-8 text-sm text-[var(--haip-fg-muted)]">{isError ? "Couldn't load the settings. Refresh to try again." : <><Loader2 size={16} className="animate-spin" /> Loading…</>}</div>;
   }
@@ -76,7 +79,7 @@ export default function LearningSettingsPage() {
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6">
         <PageHeader title="AI learning" subtitle="How far HAIP may change the way the AI sells, from what the analyst finds. Every change is tested on half of new conversations first and can be undone." />
         <Card>
-          <CardHeader title="Master switch" description={canEdit ? "Pause stops every test at once." : "Only the owner can change these settings."} />
+          <CardHeader title="Master switch" description={canEdit ? "Pause stops every test at once." : "Your role can't change these settings."} />
           <CardBody>
             <Toggle label="Pause all learning" hint="Every conversation uses your normal settings immediately." checked={cfg.paused} disabled={!canEdit} onChange={v => set({ paused: v })} />
             <Toggle label="Tests may start by themselves" hint="Off: every change waits for your tap, even in areas set to act." checked={cfg.experiments_allowed} disabled={!canEdit} onChange={v => set({ experiments_allowed: v })} />

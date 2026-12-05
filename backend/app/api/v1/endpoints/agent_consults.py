@@ -23,10 +23,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.agent_consult import AgentPolicyIn, ConsultAnswerIn, ConsultSettingsIn
 from app.services import agent_consult_service as svc
 from app.schemas.sales_playbook import SalesPlaybook
@@ -86,12 +86,12 @@ def take_over(consult_id: str, current_user: User = Depends(get_current_user), d
 
 
 @router.get("/ai/consult-settings")
-def get_settings(current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+def get_settings(current_user: User = Depends(require_capability("ai.read")), db: Session = Depends(get_db)):
     return agent_consult_settings.view(_tenant(db, current_user))
 
 
 @router.put("/ai/consult-settings")
-def put_settings(body: ConsultSettingsIn, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def put_settings(body: ConsultSettingsIn, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     changes = agent_consult_settings.update(db, tenant, current_user.id, body.model_dump(exclude_none=True))
     db.commit()
@@ -100,12 +100,12 @@ def put_settings(body: ConsultSettingsIn, current_user: User = Depends(require_r
 
 
 @router.get("/ai/agent-policy")
-def get_policy(current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+def get_policy(current_user: User = Depends(require_capability("ai.read")), db: Session = Depends(get_db)):
     return agent_policy.view(_tenant(db, current_user))
 
 
 @router.put("/ai/agent-policy")
-def put_policy(body: AgentPolicyIn, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def put_policy(body: AgentPolicyIn, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     try:
         changes = agent_policy.update(db, tenant, current_user.id, body.modes)
@@ -117,12 +117,12 @@ def put_policy(body: AgentPolicyIn, current_user: User = Depends(require_roles(U
 
 
 @router.get("/ai/sales-playbook")
-def get_playbook(current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+def get_playbook(current_user: User = Depends(require_capability("ai.read")), db: Session = Depends(get_db)):
     return sales_playbook.view(_tenant(db, current_user))
 
 
 @router.put("/ai/sales-playbook")
-def put_playbook(body: SalesPlaybook, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def put_playbook(body: SalesPlaybook, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     changes = sales_playbook.update(db, tenant, current_user.id, body)
     db.commit()
@@ -132,5 +132,5 @@ def put_playbook(body: SalesPlaybook, current_user: User = Depends(require_roles
 
 @router.get("/ai/scorecard")
 def get_scorecard(period: str = Query("7d", pattern="^(7d|30d)$"),
-                  current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+                  current_user: User = Depends(require_capability("ai.read")), db: Session = Depends(get_db)):
     return ai_scorecard.build(db, _tenant(db, current_user), period)

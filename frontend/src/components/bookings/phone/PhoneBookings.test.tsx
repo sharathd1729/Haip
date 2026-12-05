@@ -8,6 +8,7 @@ const post = vi.fn();
 vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
 const sess = vi.hoisted(() => ({ role: "owner" }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { name: "Asha", role: sess.role } }, status: "authenticated" }) }));
+vi.mock("@/lib/access", async o => ({ ...(await o<object>()), ...(await import("@/test/roleCaps")).accessMock(() => sess.role) }));
 const push = vi.fn();
 vi.mock("@/components/providers/WorkspaceProvider", async (orig) => ({ ...(await orig<object>()), useBusinessType: () => "caravan" }));   // these screens are the caravan experience
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push }) }));

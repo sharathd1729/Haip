@@ -15,15 +15,14 @@ import uuid
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-import pytest
 
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry, InquiryStage, InquirySource
 from app.core.security import create_access_token, get_password_hash
-from app.models.capability import Capability
-from app.services import authz_service, token_service
+from app.services import token_service
+from tests.conftest import seed_capabilities
 
 
 def _seed_capabilities(db, *tenant_ids):
@@ -32,16 +31,15 @@ def _seed_capabilities(db, *tenant_ids):
     provisioned capability matrix or every call 403s before reaching the
     behavior under test. `leads.read` is the only key these particular
     tests' tools (`list_leads`/`get_lead_detail`) need."""
-    if db.query(Capability.key).first() is None:
-        db.add(Capability(key="leads.read", label="Leads read", category="leads", is_write=False, risk="low"))
-        db.commit()
-    for tenant_id in tenant_ids:
-        authz_service.seed_default_capabilities(db, tenant_id)
+    for t in tenant_ids:
+        seed_capabilities(db, t)
 
 
 def _make_tenant(db, name="T"):
     t = Tenant(id=str(uuid.uuid4()), name=name, slug=f"slug-{uuid.uuid4().hex[:6]}", plan="growth")
-    db.add(t); db.flush(); return t
+    db.add(t); db.flush()
+    seed_capabilities(db, t.id)
+    return t
 
 
 def _make_user(db, tenant_id, role=UserRole.OWNER, is_active=True):

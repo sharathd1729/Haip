@@ -8,10 +8,14 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.core.security import create_access_token, get_password_hash
 
+from tests.conftest import seed_capabilities
+
 
 def _make_tenant(db, name="T"):
     t = Tenant(id=str(uuid.uuid4()), name=name, slug=f"slug-{uuid.uuid4().hex[:6]}", plan="growth")
-    db.add(t); db.flush(); return t
+    db.add(t); db.flush()
+    seed_capabilities(db, t.id)
+    return t
 
 
 def _make_user(db, tenant_id, role=UserRole.CONCIERGE, name="Agent", email=None):

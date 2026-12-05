@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { MessageCircle, QrCode, Loader2, CheckCircle2, XCircle, AlertCircle, LogOut, RefreshCw, Phone, Users } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
+import { useCan } from "@/lib/access";
 
 interface SessionOut {
   id: string;
@@ -44,7 +45,8 @@ function StatusDot({ status }: { status: string }) {
 export default function WhatsAppPersonalPage() {
   const { data: authSession } = useSession();
   const role = authSession?.user?.role;
-  const isOwnerOrManager = role === "owner" || role === "manager";
+  const can = useCan();
+  const isOwnerOrManager = can("settings.workspace");   // every linked phone in the workspace
   const queryClient = useQueryClient();
   const [qr, setQr] = useState<string | null>(null);
   const [pairingCode, setPairingCode] = useState<string | null>(null);

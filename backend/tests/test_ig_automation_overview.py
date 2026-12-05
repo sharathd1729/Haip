@@ -15,6 +15,7 @@ from app.models.ig_automation import IgAutomationEvent
 from app.models.property import Stay
 from app.models.tenant import Tenant
 from app.services import ig_automation_overview as ov
+from tests.conftest import seed_capabilities
 
 NOW = datetime.now(timezone.utc)
 
@@ -23,6 +24,7 @@ def _tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="Neelgiri", slug=f"n-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(t)
     db.commit()
+    seed_capabilities(db, t.id)
     return t
 
 

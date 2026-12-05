@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { NAV_SECTIONS, isVisible } from "./nav";
+import { DEFAULT_CAPS } from "./builtInRoles.fixture";
+import snapshot from "./builtInMenu.snapshot.json";
+
+// builtInMenu.snapshot.json: the pages each built-in role saw in the menu before the six-area restructure (nav.ts at
+// 86164b0a), per business type, with default capabilities loaded and while they load. The restructure moved pages
+// between areas but must not change who reaches what. The only allowed difference: the old Dashboard now lives at
+// /dashboard/overview, and its Team view got its own link, so whoever saw /dashboard also sees those two.
+const MOVED_FROM_DASHBOARD = ["/dashboard/overview", "/dashboard/operations"];
+
+const visible = (role: string, businessType: string, caps: Set<string> | null) =>
+  [...new Set(NAV_SECTIONS.flatMap(s => s.links).filter(l => isVisible(l, role, businessType, caps)).map(l => l.href))].sort();
+
+describe("built-in roles keep exactly the menu they had", () => {
+  for (const [key, before] of Object.entries(snapshot as Record<string, string[]>)) {
+    const [businessType, role, loading] = key.split("/");
+    it(`${role} (${businessType}${loading ? ", capabilities loading" : ""})`, () => {
+      const expected = [...before, ...(before.includes("/dashboard") ? MOVED_FROM_DASHBOARD : [])].sort();
+      expect(visible(role, businessType, loading ? null : new Set(DEFAULT_CAPS[role]))).toEqual(expected);
+    });
+  }
+
+  it("covers every built-in role", () => {
+    expect(Object.keys(snapshot).filter(k => k.startsWith("caravan/") && !k.endsWith("/loading")).map(k => k.split("/")[1]))
+      .toEqual(Object.keys(DEFAULT_CAPS));
+  });
+});

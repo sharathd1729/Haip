@@ -293,8 +293,6 @@ export function vehicleSlot(name: string | null | undefined, order: string[]): n
   return i < 0 ? 0 : (i % 2) + 1;
 }
 
-/** Roles that may change a booking, record money and send pay links (the backend's _EDIT roles on bookings). */
-export const canEditBookings = (role: string | null | undefined) => role === "owner" || role === "manager" || role === "reservations";
 
 /** Columns of the strip with no booking or hold: a tap there starts a new booking for that vehicle and day. */
 export function freeColumns(blocks: StripBlock[], days: number): number[] {

@@ -49,7 +49,7 @@ async def upload_evidence(
     db: Session = Depends(get_db),
 ) -> dict:
     content = await _read(file)
-    scope = _visibility_scope(current_user)
+    scope = _visibility_scope(current_user, db)
     try:
         if kind == "chat_export":
             out = svc.import_chat(db, current_user, inquiry_id, filename=file.filename or "chat.txt", content=content,
@@ -80,6 +80,6 @@ async def upload_evidence(
 def list_evidence(inquiry_id: str, current_user: User = Depends(require_capability("leads.read")),
                   db: Session = Depends(get_db)) -> dict:
     try:
-        return {"items": svc.list_imports(db, current_user, inquiry_id, scope_user_id=_visibility_scope(current_user))}
+        return {"items": svc.list_imports(db, current_user, inquiry_id, scope_user_id=_visibility_scope(current_user, db))}
     except svc.EvidenceError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())

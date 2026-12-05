@@ -26,13 +26,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.core.audit import append_audit
 from app.core.database import get_db
 from app.models.inquiry import Inquiry
 from app.models.lead_workflow import PlaybookAction
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import lead_alert_service as alerts
 from app.services import lead_journey_tracker as journey
 from app.services import lead_playbook_catalog as cat
@@ -40,10 +40,10 @@ from app.services import lead_playbook_engine as engine
 from app.services import lead_playbook_guards as guards
 from app.services import lead_playbook_settings as pb_settings
 from app.services import wa_lead_pack
-from app.services.authz_service import require_capability
+from app.services.authz_service import own_scope, require_capability
 
 router = APIRouter(tags=["workflows"])
-_MANAGERS = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_MANAGERS = require_capability("automations.manage")
 
 
 class SettingsUpdate(BaseModel):
@@ -146,7 +146,7 @@ def get_activity(
 def _visible_inquiry(db: Session, user: User, inquiry_id: str) -> Inquiry:
     inquiry = db.query(Inquiry).filter_by(id=inquiry_id, tenant_id=user.tenant_id).first()
     if inquiry is None or (
-        user.role not in (UserRole.OWNER, UserRole.MANAGER) and inquiry.assigned_to not in (None, user.id)
+        own_scope(db, user, "leads.scope.all") and inquiry.assigned_to not in (None, user.id)
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
     return inquiry

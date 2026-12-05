@@ -39,7 +39,7 @@ class RoleCapability(Base, TimestampMixin):
     id = Column(String, primary_key=True, default=gen_uuid)
     tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
 
-    role = Column(String(32), nullable=False)  # UserRole value
+    role = Column(String(32), nullable=False)  # tenant_roles.key (a UserRole value for the eight built-in roles)
     capability_key = Column(String(64), ForeignKey("capabilities.key"), nullable=False)
     allowed = Column(Boolean, nullable=False, default=True)
 
@@ -47,3 +47,20 @@ class RoleCapability(Base, TimestampMixin):
         UniqueConstraint("tenant_id", "role", "capability_key", name="uq_role_capabilities_tenant_role_key"),
         Index("ix_role_capabilities_tenant_role", "tenant_id", "role"),
     )
+
+
+class TenantRole(Base, TimestampMixin):
+    """Owner-defined access role (migration 224). `key` is what users.role and role_capabilities.role hold; the eight
+    built-in keys (UserRole values) are seeded with is_system=True so existing require_roles() checks keep working for
+    them. A custom key never matches require_roles(): it reaches endpoints only through its capabilities."""
+    __tablename__ = "tenant_roles"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
+    key = Column(String(32), nullable=False)
+    label = Column(String(80), nullable=False)
+    description = Column(String(300), nullable=True)
+    is_system = Column(Boolean, nullable=False, default=False)
+    created_by = Column(String, nullable=True)
+
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_tenant_roles_tenant_key"),)

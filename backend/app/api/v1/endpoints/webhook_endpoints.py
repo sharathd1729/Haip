@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db, set_tenant_context
 from app.core.url_safety import UnsafeURLError, assert_public_url
@@ -88,13 +88,13 @@ def _get(db: Session, user: User, endpoint_id: str) -> WebhookEndpoint:
 
 
 @router.get("")
-def list_endpoints(current_user: User = Depends(require_roles(*_READ)), db: Session = Depends(get_db)):
+def list_endpoints(current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     rows = db.query(WebhookEndpoint).filter_by(tenant_id=current_user.tenant_id).order_by(WebhookEndpoint.created_at).all()
     return {"endpoints": [_out(e) for e in rows], "events": [{"event": k, "description": v} for k, v in ws.EVENTS.items()]}
 
 
 @router.post("", status_code=201)
-def create_endpoint(body: EndpointCreate, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def create_endpoint(body: EndpointCreate, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     url, events = _check_url(body.url), _check_events(body.events)
     if db.query(WebhookEndpoint).filter_by(tenant_id=current_user.tenant_id).count() >= _MAX_ENDPOINTS:
         raise HTTPException(status_code=422, detail=f"You can have at most {_MAX_ENDPOINTS} webhook endpoints.")
@@ -108,7 +108,7 @@ def create_endpoint(body: EndpointCreate, current_user: User = Depends(require_r
 
 
 @router.patch("/{endpoint_id}")
-def update_endpoint(endpoint_id: str, body: EndpointUpdate, current_user: User = Depends(require_roles(UserRole.OWNER)),
+def update_endpoint(endpoint_id: str, body: EndpointUpdate, current_user: User = Depends(require_capability("settings.manage")),
                     db: Session = Depends(get_db)):
     ep = _get(db, current_user, endpoint_id)
     out_extra: dict = {}
@@ -136,7 +136,7 @@ def update_endpoint(endpoint_id: str, body: EndpointUpdate, current_user: User =
 
 
 @router.delete("/{endpoint_id}", status_code=204)
-def delete_endpoint(endpoint_id: str, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def delete_endpoint(endpoint_id: str, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     ep = _get(db, current_user, endpoint_id)
     db.query(WebhookDelivery).filter_by(endpoint_id=ep.id, tenant_id=current_user.tenant_id).delete()
     append_audit(db, tenant_id=current_user.tenant_id, actor_user_id=current_user.id, action="webhook_endpoint.deleted",
@@ -146,7 +146,7 @@ def delete_endpoint(endpoint_id: str, current_user: User = Depends(require_roles
 
 
 @router.post("/{endpoint_id}/test")
-def test_endpoint(endpoint_id: str, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def test_endpoint(endpoint_id: str, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     """Send a `ping` right now (works even if the endpoint doesn't subscribe to it) and report the result."""
     ep = _get(db, current_user, endpoint_id)
     if not ep.is_active:
@@ -164,7 +164,7 @@ def test_endpoint(endpoint_id: str, current_user: User = Depends(require_roles(U
 
 
 @router.get("/{endpoint_id}/deliveries")
-def list_deliveries(endpoint_id: str, limit: int = 30, current_user: User = Depends(require_roles(*_READ)), db: Session = Depends(get_db)):
+def list_deliveries(endpoint_id: str, limit: int = 30, current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     ep = _get(db, current_user, endpoint_id)
     rows = (db.query(WebhookDelivery).filter_by(endpoint_id=ep.id, tenant_id=current_user.tenant_id)
             .order_by(WebhookDelivery.created_at.desc()).limit(max(1, min(limit, 100))).all())
@@ -172,7 +172,7 @@ def list_deliveries(endpoint_id: str, limit: int = 30, current_user: User = Depe
 
 
 @router.post("/deliveries/{delivery_id}/retry")
-def retry_delivery(delivery_id: str, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def retry_delivery(delivery_id: str, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     d = db.query(WebhookDelivery).filter_by(id=delivery_id, tenant_id=current_user.tenant_id).first()
     if not d:
         raise HTTPException(status_code=404, detail="Delivery not found")

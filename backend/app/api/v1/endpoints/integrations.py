@@ -13,7 +13,8 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.core.encryption import encrypt_credentials, decrypt_credentials, get_credential
 from app.core.security import create_access_token, decode_token
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.models.user import User, UserRole
 from app.models.integration import Integration
 from app.models.tenant import Tenant
@@ -228,7 +229,7 @@ def list_integrations(
 @router.post("/whatsapp_meta/connect-key")
 def connect_whatsapp_manual(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """
@@ -375,13 +376,13 @@ def _owner_token_action(db: Session, user: User, channel: str, rotate: bool) -> 
 
 
 @router.post("/{channel}/verify-token/reveal")
-def reveal_verify_token(channel: str, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def reveal_verify_token(channel: str, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     """Show this channel's verify token (created on first use). Owner only, and logged."""
     return _owner_token_action(db, current_user, channel, rotate=False)
 
 
 @router.post("/{channel}/verify-token/rotate")
-def rotate_verify_token(channel: str, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def rotate_verify_token(channel: str, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     """Replace this channel's verify token. The old one stops working at once; paste the new one into the
     Meta app the next time the callback is saved (Meta only asks for it then, so live messages are unaffected)."""
     return _owner_token_action(db, current_user, channel, rotate=True)
@@ -407,7 +408,7 @@ def _instagram_subscribe_result(access_token: str) -> dict:
 @router.post("/instagram/connect-key")
 def connect_instagram_manual(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """
@@ -774,7 +775,7 @@ def get_ivr_webhook_info(
 @router.patch("/vobiz/did-number")
 def update_vobiz_did_number(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """
@@ -850,7 +851,7 @@ def get_retalwise_credentials(
 def connect_retalwise(
     body: dict,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """
@@ -944,7 +945,7 @@ def connect_retalwise(
 def connect_hostaway(
     body: dict,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     account_id = (body.get("account_id") or body.get("api_key") or "").strip()
@@ -976,7 +977,7 @@ def connect_hostaway(
 def connect_via_api_key(
     kind: str,
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """
@@ -1061,7 +1062,7 @@ def connect_via_api_key(
 @router.post("/{kind}/sync")
 def trigger_sync(
     kind: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     row = db.query(Integration).filter_by(tenant_id=current_user.tenant_id, kind=kind).first()
@@ -1090,7 +1091,7 @@ def trigger_sync(
 @router.delete("/{kind}")
 def disconnect_integration(
     kind: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     row = db.query(Integration).filter_by(tenant_id=current_user.tenant_id, kind=kind).first()
@@ -1123,7 +1124,7 @@ def verify_integration(
 def connect_integration(
     kind: str,
     body: IntegrationConnectRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     row = _upsert_integration(db, current_user.tenant_id, kind)

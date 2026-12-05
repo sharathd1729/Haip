@@ -132,6 +132,8 @@ def tenant_and_user(db):
         token_hash=hashlib.sha256(refresh_token.encode()).hexdigest(),
     ))
     db.commit()
+    # /auth/register provisions the capability matrix; every endpoint guard and the lead / inbox / call scopes read it.
+    seed_capabilities(db, tenant.id)
 
     return {"tenant": tenant, "user": user, "access_token": access_token, "refresh_token": refresh_token}
 

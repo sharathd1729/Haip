@@ -16,9 +16,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.booking_compose import ComposeIn
 from app.services import booking_clash as bc
 from app.services import booking_compose_create as create_svc
@@ -29,7 +28,7 @@ from app.services import quote_calc_catalog as cat
 from app.services.authz_service import require_capability
 
 router = APIRouter(prefix="/bookings/compose", tags=["bookings"])
-_who = require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.RESERVATIONS)
+_who = require_capability("bookings.write")
 _money = Depends(require_capability("bookings.read"))
 _HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 

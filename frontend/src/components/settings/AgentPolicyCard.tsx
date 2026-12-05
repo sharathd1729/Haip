@@ -10,6 +10,7 @@ import api from "@/lib/api";
 import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
 import { BTN_PRIMARY, INPUT } from "@/components/quotes/ui";
+import { useCan } from "@/lib/access";
 
 type Mode = "autonomous" | "draft_for_approval" | "consult";
 export type AgentPolicy = { modes: Record<string, Mode>; defaults: Record<string, Mode>; classes: { key: string; label: string }[] };
@@ -24,7 +25,8 @@ export function AgentPolicyCard() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: session } = useSession();
-  const isOwner = (session?.user as { role?: string } | undefined)?.role === "owner";
+  const can = useCan();
+  const isOwner = can("settings.manage");
   const { data, isPending, isError } = useQuery<AgentPolicy>({
     queryKey: ["ai-agent-policy"],
     queryFn: () => api.get("/ai/agent-policy").then(r => r.data),

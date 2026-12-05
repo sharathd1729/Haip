@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.api.v1.endpoints.booking_detail import _detail, _get_stay
 from app.core.audit import append_audit
 from app.core.database import get_db
@@ -57,7 +57,7 @@ class ScheduleIn(BaseModel):
 
 
 @router.put("/{booking_id}/schedule")
-def set_schedule(booking_id: str, body: ScheduleIn, current_user: User = Depends(require_roles(*_EDIT)),
+def set_schedule(booking_id: str, body: ScheduleIn, current_user: User = Depends(require_capability("money.collect")),
                  db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     tid = current_user.tenant_id
@@ -85,7 +85,7 @@ class DepositIn(BaseModel):
 
 
 @router.put("/{booking_id}/deposit")
-def set_deposit(booking_id: str, body: DepositIn, current_user: User = Depends(require_roles(*_EDIT)),
+def set_deposit(booking_id: str, body: DepositIn, current_user: User = Depends(require_capability("money.collect")),
                 db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     tid = current_user.tenant_id
@@ -120,7 +120,7 @@ def set_deposit(booking_id: str, body: DepositIn, current_user: User = Depends(r
 
 
 @router.delete("/{booking_id}/deposit")
-def remove_deposit(booking_id: str, current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+def remove_deposit(booking_id: str, current_user: User = Depends(require_capability("money.manage")),
                    db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     dep = db.query(StayDeposit).filter_by(tenant_id=current_user.tenant_id, stay_id=stay.id).first()
@@ -162,7 +162,7 @@ def _due_dt(due: Optional[date]) -> Optional[datetime]:
 
 
 @router.post("/{booking_id}/service-requests", status_code=201)
-def add_request(booking_id: str, body: RequestIn, current_user: User = Depends(require_roles(*_EDIT)),
+def add_request(booking_id: str, body: RequestIn, current_user: User = Depends(require_capability("bookings.write")),
                 db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     tid = current_user.tenant_id
@@ -190,7 +190,7 @@ def add_request(booking_id: str, body: RequestIn, current_user: User = Depends(r
 
 @router.patch("/{booking_id}/service-requests/{request_id}")
 def update_request(booking_id: str, request_id: str, body: RequestUpdate,
-                   current_user: User = Depends(require_roles(*_EDIT)), db: Session = Depends(get_db)):
+                   current_user: User = Depends(require_capability("bookings.write")), db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     tid = current_user.tenant_id
     req = db.query(StayServiceRequest).filter_by(id=request_id, stay_id=stay.id, tenant_id=tid).first()
@@ -230,7 +230,7 @@ def update_request(booking_id: str, request_id: str, body: RequestUpdate,
 
 
 @router.delete("/{booking_id}/service-requests/{request_id}")
-def remove_request(booking_id: str, request_id: str, current_user: User = Depends(require_roles(*_EDIT)),
+def remove_request(booking_id: str, request_id: str, current_user: User = Depends(require_capability("bookings.write")),
                    db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     tid = current_user.tenant_id
@@ -257,7 +257,7 @@ class GuestChange(BaseModel):
 
 
 @router.patch("/{booking_id}/guest")
-def change_guest(booking_id: str, body: GuestChange, current_user: User = Depends(require_roles(*_EDIT)),
+def change_guest(booking_id: str, body: GuestChange, current_user: User = Depends(require_capability("bookings.write")),
                  db: Session = Depends(get_db)):
     """guest_id or phone: reassign the booking. Neither: correct the current guest's
     name / email. Phone numbers are never edited in place; identity (and its consent

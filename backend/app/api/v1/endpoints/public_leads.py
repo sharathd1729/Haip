@@ -14,10 +14,10 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.platform_lead import PlatformLead
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.platform_leads import PlatformLeadAccepted, PlatformLeadRow, PlatformLeadSubmit
 from app.services import platform_lead_service
 
@@ -77,7 +77,7 @@ def submit_lead(body: PlatformLeadSubmit, request: Request, response: Response, 
     return out
 
 
-def require_sales_workspace_owner(current_user: User = Depends(require_roles(UserRole.OWNER)),
+def require_sales_workspace_owner(current_user: User = Depends(require_capability("settings.manage")),
                                   db: Session = Depends(get_db)) -> User:
     """Owner of HAIP's own sales workspace. Any other workspace's owner gets 403 (these are HAIP's prospects)."""
     workspace = platform_lead_service.sales_workspace(db)

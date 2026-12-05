@@ -13,8 +13,9 @@ from pydantic import BaseModel, EmailStr
 from typing import Optional
 from app.core.database import get_db, Base
 from app.models.base import TimestampMixin, gen_uuid
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 import structlog
 
 log = structlog.get_logger()
@@ -121,7 +122,7 @@ async def submit_grievance(
 @router.get("")
 def list_grievances(
     status: Optional[str] = None,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     q = db.query(Grievance).filter_by(tenant_id=current_user.tenant_id)
@@ -134,7 +135,7 @@ def list_grievances(
 def update_grievance_status(
     grievance_id: str,
     status: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     g = db.query(Grievance).filter_by(id=grievance_id, tenant_id=current_user.tenant_id).first()

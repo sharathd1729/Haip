@@ -11,7 +11,6 @@ import { MessagesSquare, Phone } from "@/lib/icons";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
-import { canSendMessages } from "@/lib/permissions";
 import { NO_FILTERS, folderFromParams, folderParams, type InboxFilters, type InboxFolder } from "@/components/inbox/folders";
 import type { CallsView } from "@/components/inbox/InboxCallsList";
 import type { CallItem } from "@/components/calls/CallListParts";
@@ -40,6 +39,7 @@ import { type Message, type ConversationDetail, type TimelineItem, type Timeline
 import { useToast } from "@/components/ui/toast";
 import type { Attachment } from "@/components/inbox/thread/attachment";
 import { usePresence } from "@/hooks/usePresence";
+import { useCapabilities } from "@/lib/access";
 // B5: only needed once the user opens the template picker (WhatsApp window
 // re-open flow) -- keep it out of this route's initial chunk.
 const TemplatePickerModal = dynamic(
@@ -59,7 +59,8 @@ function InboxPageInner() {
   // Which reply / rewrite controls to show. The server enforces the same rule (conversations.send) on every send and
   // rewrite route, so this only avoids offering buttons that would be refused. While the session loads, don't flash a
   // "view only" notice at people who can reply.
-  const canSend = sessionStatus === "loading" || canSendMessages((session?.user as { role?: string } | undefined)?.role);
+  const caps = useCapabilities();
+  const canSend = sessionStatus === "loading" || caps === null || caps.has("conversations.send");
   const {
     conversations,
     activeConversationId,

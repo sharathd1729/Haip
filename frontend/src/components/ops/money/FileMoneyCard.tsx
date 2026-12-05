@@ -10,7 +10,8 @@ import api from "@/lib/api";
 import { rupees } from "@/lib/ops";
 import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MONEY_EDIT_ROLES, RecordPaymentDrawer, usePayLink } from "./MoneyActions";
+import { RecordPaymentDrawer, usePayLink } from "./MoneyActions";
+import { useCan } from "@/lib/access";
 
 interface Line { on: string; kind: "payment" | "refund" | "link" | "extra" | "expense"; amount: number; sign: number; text: string; detail: string | null }
 interface Ledger {
@@ -26,8 +27,8 @@ export function FileMoneyCard({ fileId, guest, total, paid, outstanding, word, h
   headerAction?: ReactNode; footer?: ReactNode; children?: ReactNode;
 }) {
   const qc = useQueryClient();
-  const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? "";
-  const canEdit = MONEY_EDIT_ROLES.includes(role);  // the booking's payment endpoints allow these roles only
+  const can = useCan();
+  const canEdit = can("money.collect");  // what the booking's payment endpoints check
   const [paying, setPaying] = useState(false);
   const { data, isPending, isError } = useQuery<Ledger>({
     queryKey: ["ops-file-money", fileId], queryFn: () => api.get(`/ops/files/${fileId}/money`).then(r => r.data), staleTime: 30_000,

@@ -20,13 +20,14 @@ import { CollectSheet } from "@/components/bookings/CollectSheet";
 import { WhatsAppSheet } from "@/components/bookings/WhatsAppSheet";
 import { BookingsViewSwitch } from "@/components/bookings/BookingsViewSwitch";
 import {
-  NO_FILTERS, SEGMENTS, linkedList, SEGMENT_EMPTY_HINT, SEGMENT_NOUN, canEditBookings, filterCount, filterParams, guestName, isOverdue, lakh, todayIST, useHydrated,
+  NO_FILTERS, SEGMENTS, linkedList, SEGMENT_EMPTY_HINT, SEGMENT_NOUN, filterCount, filterParams, guestName, isOverdue, lakh, todayIST, useHydrated,
   type AgendaList, type AgendaRow, type Filters, type Segment,
 } from "@/lib/bookingAgenda";
 import { BookingRowSheet, dateSpan } from "./BookingRowSheet";
 import { WeekStrip } from "./WeekStrip";
 import { EntrySheet, type Entry } from "@/components/calendar/CalendarParts";
 import { useSegment } from "@/lib/segments";
+import { useCan } from "@/lib/access";
 
 const PER_PAGE = 50;
 const SHORT: Record<Segment, string> = {
@@ -52,8 +53,8 @@ const PAY_ROW: Record<string, string | undefined> = {
 export function PhoneBookings() {
   const router = useRouter();
   const params = useSearchParams();
-  const { data: session } = useSession();
-  const canEdit = canEditBookings(session?.user?.role);
+  const can = useCan();
+  const canEdit = can("bookings.write");
   const [segment, setSegment] = useState<Segment>(() => linkedList(params).segment);
   const [filters, setFilters] = useState<Filters>(() => linkedList(params).filters);
   const [search, setSearch] = useState("");

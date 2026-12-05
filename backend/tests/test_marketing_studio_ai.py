@@ -247,7 +247,8 @@ def test_migration_grants_marketing_cells_once_and_never_edits_existing_rows(db,
     db.query(RoleCapability).filter(RoleCapability.capability_key.like("marketing.%")).delete(synchronize_session=False)
     db.query(Capability).filter(Capability.key.like("marketing.%")).delete(synchronize_session=False)
     db.add(Capability(key="leads.read", label="x", category="leads")) if db.get(Capability, "leads.read") is None else None
-    db.add(RoleCapability(id=str(uuid.uuid4()), tenant_id=tid, role="owner", capability_key="leads.read", allowed=True))
+    if db.query(RoleCapability).filter_by(tenant_id=tid, role="owner", capability_key="leads.read").first() is None:
+        db.add(RoleCapability(id=str(uuid.uuid4()), tenant_id=tid, role="owner", capability_key="leads.read", allowed=True))
     db.commit()
 
     first = m.apply_capabilities(db.connection())

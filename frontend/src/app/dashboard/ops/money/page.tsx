@@ -12,7 +12,8 @@ import { rupees } from "@/lib/ops";
 import { Card, EmptyState, PageHeader, StatusPill } from "@/components/ui/kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OpsNav } from "@/components/ops/OpsNav";
-import { MONEY_EDIT_ROLES, RecordPaymentDrawer, usePayLink } from "@/components/ops/money/MoneyActions";
+import { RecordPaymentDrawer, usePayLink } from "@/components/ops/money/MoneyActions";
+import { useCan } from "@/lib/access";
 
 interface Row {
   booking_id: string; file_id: string | null; guest: string; property: string; check_in: string; check_out: string; nights: number;
@@ -47,8 +48,8 @@ function dueText(r: Row) {
 
 export default function OpsMoneyPage() {
   const qc = useQueryClient();
-  const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? "";
-  const canEdit = MONEY_EDIT_ROLES.includes(role);
+  const can = useCan();
+  const canEdit = can("money.collect");
   const now = new Date();
   const months = [-2, -1, 0, 1, 2].map(n => monthKey(new Date(now.getFullYear(), now.getMonth() + n, 1)));
   const [month, setMonth] = useState(months[2]);

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Card, CardBody, CardHeader } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
 import { BTN_PRIMARY, INPUT, LABEL } from "@/components/quotes/ui";
+import { useCan } from "@/lib/access";
 
 export type ConsultSettings = {
   enabled: boolean; business_start: string; business_end: string; sla_minutes: number; offhours_reply_minutes: number;
@@ -26,7 +27,8 @@ export function AgentConsultSettingsCard() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: session } = useSession();
-  const isOwner = (session?.user as { role?: string } | undefined)?.role === "owner";
+  const can = useCan();
+  const isOwner = can("settings.manage");
   const { data, isPending, isError } = useQuery<ConsultSettings>({
     queryKey: ["ai-consult-settings"],
     queryFn: () => api.get("/ai/consult-settings").then(r => r.data),

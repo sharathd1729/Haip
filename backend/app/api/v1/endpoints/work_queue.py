@@ -12,17 +12,17 @@ from sqlalchemy.orm import Session
 from app.api.v1.deps import get_current_user
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import lead_assignment_service, work_queue_service
-from app.services.authz_service import require_capability
+from app.services.authz_service import own_scope, require_capability
 
 router = APIRouter(prefix="/work-queue", tags=["work-queue"])
 
 
-def _scope(current_user: User, mine_only: Optional[bool]) -> Optional[str]:
-    """Agents always see their own work. Owners and managers see the team
-    unless they ask for just theirs -- same rule the dashboard uses."""
-    if current_user.role in (UserRole.OWNER, UserRole.MANAGER):
+def _scope(db: Session, current_user: User, mine_only: Optional[bool]) -> Optional[str]:
+    """Agents always see their own work. A role with leads.scope.all (owners and managers by default) sees the team
+    unless they ask for just theirs -- same rule as the leads list."""
+    if own_scope(db, current_user, "leads.scope.all") is None:
         return current_user.id if mine_only else None
     return current_user.id
 
@@ -51,7 +51,7 @@ def get_work_queue(
         if unknown:
             raise HTTPException(status_code=422, detail=f"Unknown kind: {', '.join(unknown)}")
     return work_queue_service.build(
-        db, _tenant(db, current_user), _scope(current_user, mine_only), kinds=wanted,
+        db, _tenant(db, current_user), _scope(db, current_user, mine_only), kinds=wanted,
     )
 
 
@@ -61,7 +61,7 @@ def get_work_queue_counts(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return work_queue_service.counts(db, _tenant(db, current_user), _scope(current_user, mine_only))
+    return work_queue_service.counts(db, _tenant(db, current_user), _scope(db, current_user, mine_only))
 
 
 @router.post("/take/{inquiry_id}")

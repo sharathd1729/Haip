@@ -11,12 +11,13 @@ import pytest
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.models.guest import Guest
-from app.models.inquiry import Inquiry, InquiryStage, InquirySource
+from app.models.inquiry import Inquiry, InquirySource
 from app.models.pipeline_stage import PipelineStage
 from app.models.audit_event import AuditEvent
 from app.models.capability import Capability
 from app.core.security import get_password_hash
-from app.services import authz_service, token_service
+from app.services import token_service
+from tests.conftest import seed_capabilities
 
 _ALL_TOOL_CAPS = [
     ("leads.read", "Leads read", "leads", False, "low"),
@@ -33,7 +34,7 @@ def _seed_capabilities(db, *tenant_ids):
             db.add(Capability(key=key, label=label, category=category, is_write=is_write, risk=risk))
         db.commit()
     for tenant_id in tenant_ids:
-        authz_service.seed_default_capabilities(db, tenant_id)
+        seed_capabilities(db, tenant_id)
 
 
 def _make_tenant(db, name="T"):

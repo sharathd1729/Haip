@@ -9,8 +9,8 @@ import re
 import structlog
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
-from app.api.v1.deps import require_roles
-from app.models.user import User, UserRole
+from app.services.authz_service import require_capability
+from app.models.user import User
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/messaging", tags=["messaging"])
@@ -42,7 +42,7 @@ def sniff(content: bytes):
 @router.post("/flows/media")
 def upload_flow_media(
     file: UploadFile = File(...),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
 ):
     content = file.file.read(100 * _MB + 1)
     found = sniff(content)

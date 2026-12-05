@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, EmptyState, Stat, StatusPill, type Tone } from "@/components/ui/kit";
 import { STUDIO, btnPrimary, inputCls, studioError } from "./types";
+import { useCan } from "@/lib/access";
 
 const RES = `${STUDIO}/results`;
 
@@ -37,7 +38,8 @@ function money(key: string, v: number | null) {
 export function ResultsTab() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const approver = role === "owner" || role === "manager";
+  const can = useCan();
+  const approver = can("marketing.approve");
   return (
     <div className="space-y-4">
       <HealthCard />

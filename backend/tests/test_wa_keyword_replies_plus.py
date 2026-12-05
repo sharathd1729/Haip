@@ -17,12 +17,14 @@ from app.models.integration import Integration
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import inbox_service, wa_interactive, wa_keyword_replies
+from tests.conftest import seed_capabilities
 
 
 def _world(db, tc=None, **ac):
     t = Tenant(id=str(uuid.uuid4()), name="Neelgiri", slug=f"n-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(t)
     db.flush()
+    seed_capabilities(db, t.id)
     g = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="Ananya Rao", phone="+919886140372")
     c = Conversation(id=str(uuid.uuid4()), tenant_id=t.id, guest_id=g.id, channel=ChannelType.WHATSAPP, is_open=True)
     db.add_all([g, c])

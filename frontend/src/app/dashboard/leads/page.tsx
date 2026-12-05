@@ -17,6 +17,7 @@ import { LeadsFilterBar, activeFilterCount, type LeadsFilters } from "@/componen
 import { ContactProgressTag, LEAD_VIEWS, VIEW_EMPTY, isBoardView, saveView, savedView, viewParams, type LeadView } from "@/components/leads/leadViews";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneLeads } from "@/components/leads/phone/PhoneLeads";
+import { useCapabilities } from "@/lib/access";
 
 // B5: only needed once the user opens pipeline settings -- keep it out of
 // this route's initial chunk.
@@ -392,17 +393,18 @@ export default function Leads360Page() {
 }
 
 function DesktopLeads() {
-  // Saved views (spec 3.3): owners and managers start on Leads, every other role on Assigned to me. The last choice is
-  // remembered on this device; it is read once the role is known so the first render matches the server.
+  // Saved views (spec 3.3): whoever sees all leads starts on Leads, everyone else on Assigned to me. The last choice is
+  // remembered on this device; it is read once capabilities load so the first render matches the server.
   const { data: session } = useSession();
-  const role = session?.user?.role;
+  const caps = useCapabilities();
+  const seesAll = caps === null ? null : caps.has("leads.scope.all");
   const [view, setViewState] = useState<LeadView>("leads");
   useEffect(() => {
-    if (!role) return;
+    if (seesAll === null) return;
     // A Reports link counts the whole team's leads, so it opens on Leads whatever was saved.
     const fromReports = ["from", "to", "owner", "stage"].some(k => new URLSearchParams(window.location.search).has(k));
-    setViewState(fromReports ? "leads" : savedView(role));
-  }, [role]);
+    setViewState(fromReports ? "leads" : savedView(seesAll));
+  }, [seesAll]);
   const setView = (v: LeadView) => { setViewState(v); saveView(v); };
   const board = isBoardView(view);
   const [stageFilter, setStageFilter] = useState(ALL_STAGES_ID);

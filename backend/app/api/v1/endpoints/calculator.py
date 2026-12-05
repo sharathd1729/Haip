@@ -25,10 +25,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.property import Property, PropertyAddOn, SeasonalRate
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services.calculator_service import calculator_service
 
 log = logging.getLogger(__name__)
@@ -377,7 +378,7 @@ def list_addons(
 def create_addon(
     property_id: str,
     body: AddOnCreateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("business_data.publish")),
     db: Session = Depends(get_db),
 ):
     _check_property(db, property_id, current_user.tenant_id)
@@ -398,7 +399,7 @@ def update_addon(
     property_id: str,
     addon_id: str,
     body: AddOnUpdateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("business_data.publish")),
     db: Session = Depends(get_db),
 ):
     addon = db.query(PropertyAddOn).filter_by(
@@ -417,7 +418,7 @@ def update_addon(
 def delete_addon(
     property_id: str,
     addon_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("business_data.publish")),
     db: Session = Depends(get_db),
 ):
     addon = db.query(PropertyAddOn).filter_by(
@@ -447,7 +448,7 @@ def list_seasonal_rates(
 def create_seasonal_rate(
     property_id: str,
     body: SeasonalRateCreateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("business_data.publish")),
     db: Session = Depends(get_db),
 ):
     _check_property(db, property_id, current_user.tenant_id)
@@ -468,7 +469,7 @@ def update_seasonal_rate(
     property_id: str,
     rate_id: str,
     body: SeasonalRateUpdateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("business_data.publish")),
     db: Session = Depends(get_db),
 ):
     rate = db.query(SeasonalRate).filter_by(
@@ -487,7 +488,7 @@ def update_seasonal_rate(
 def delete_seasonal_rate(
     property_id: str,
     rate_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("business_data.publish")),
     db: Session = Depends(get_db),
 ):
     rate = db.query(SeasonalRate).filter_by(

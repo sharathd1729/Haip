@@ -3,8 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.models.property import Property, Room
 from app.schemas.property import (
     PropertyOut, PropertyCreateRequest, PropertyUpdateRequest,
@@ -34,7 +35,7 @@ def list_properties(
 @router.post("", response_model=PropertyOut, status_code=status.HTTP_201_CREATED)
 def create_property(
     body: PropertyCreateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     slug = body.slug or body.name.lower().replace(" ", "-")
@@ -69,7 +70,7 @@ def get_property(
 def update_property(
     property_id: str,
     body: PropertyUpdateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     prop = db.query(Property).filter_by(id=property_id, tenant_id=current_user.tenant_id).first()
@@ -85,7 +86,7 @@ def update_property(
 @router.delete("/{property_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_property(
     property_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     prop = db.query(Property).filter_by(id=property_id, tenant_id=current_user.tenant_id).first()
@@ -113,7 +114,7 @@ def list_rooms(
 def create_room(
     property_id: str,
     body: RoomCreateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     prop = db.query(Property).filter_by(id=property_id, tenant_id=current_user.tenant_id).first()
@@ -151,7 +152,7 @@ def update_room(
     property_id: str,
     room_id: str,
     body: RoomUpdateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     room = db.query(Room).filter_by(
@@ -170,7 +171,7 @@ def update_room(
 def delete_room(
     property_id: str,
     room_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     room = db.query(Room).filter_by(

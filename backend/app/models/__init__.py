@@ -49,7 +49,7 @@ from app.models.invoice import Invoice, InvoiceSequence
 from app.models.impact import ImpactBaseline, ImpactProfile
 from app.models.flow_execution import FlowPendingExecution, WAFlowRun
 from app.models.mcp_token import PersonalAccessToken
-from app.models.capability import Capability, RoleCapability
+from app.models.capability import Capability, RoleCapability, TenantRole
 from app.models.mcp_oauth import OAuthClient, OAuthGrant
 from app.models.ai_draft_outcome import AIDraftOutcome
 from app.models.task import Task

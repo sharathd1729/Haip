@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
 from app.adapters.payments import razorpay as rzp  # noqa: F401  (kept: tests patch rzp.create_payment_link via this path)
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db
@@ -156,7 +156,7 @@ class CalendarSyncBody(BaseModel):
 
 
 @router.put("/{booking_id}/calendar-sync")
-def set_calendar_sync(booking_id: str, body: CalendarSyncBody, current_user: User = Depends(require_roles(*_EDIT)),
+def set_calendar_sync(booking_id: str, body: CalendarSyncBody, current_user: User = Depends(require_capability("bookings.write")),
                       db: Session = Depends(get_db)):
     """Hand a booking made from a Google Calendar event back to the calendar (locked=false) or keep it as edited here."""
     stay = _get_stay(db, current_user, booking_id)
@@ -187,7 +187,7 @@ class AddOnUpdate(BaseModel):
 
 
 @router.post("/{booking_id}/addons", status_code=201)
-def add_addon(booking_id: str, body: AddOnCreate, current_user: User = Depends(require_roles(*_EDIT)),
+def add_addon(booking_id: str, body: AddOnCreate, current_user: User = Depends(require_capability("bookings.write")),
               db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     tid = current_user.tenant_id
@@ -215,7 +215,7 @@ def add_addon(booking_id: str, body: AddOnCreate, current_user: User = Depends(r
 
 
 @router.patch("/{booking_id}/addons/{line_id}")
-def update_addon(booking_id: str, line_id: str, body: AddOnUpdate, current_user: User = Depends(require_roles(*_EDIT)),
+def update_addon(booking_id: str, line_id: str, body: AddOnUpdate, current_user: User = Depends(require_capability("bookings.write")),
                  db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     line = db.query(StayAddOn).filter_by(id=line_id, stay_id=stay.id, tenant_id=current_user.tenant_id).first()
@@ -237,7 +237,7 @@ def update_addon(booking_id: str, line_id: str, body: AddOnUpdate, current_user:
 
 
 @router.delete("/{booking_id}/addons/{line_id}")
-def remove_addon(booking_id: str, line_id: str, current_user: User = Depends(require_roles(*_EDIT)),
+def remove_addon(booking_id: str, line_id: str, current_user: User = Depends(require_capability("bookings.write")),
                  db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     line = db.query(StayAddOn).filter_by(id=line_id, stay_id=stay.id, tenant_id=current_user.tenant_id).first()
@@ -262,7 +262,7 @@ class PaymentCreate(BaseModel):
 
 
 @router.post("/{booking_id}/payments", status_code=201)
-def add_payment(booking_id: str, body: PaymentCreate, current_user: User = Depends(require_roles(*_EDIT)),
+def add_payment(booking_id: str, body: PaymentCreate, current_user: User = Depends(require_capability("money.collect")),
                 db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     tid = current_user.tenant_id
@@ -289,7 +289,7 @@ def add_payment(booking_id: str, body: PaymentCreate, current_user: User = Depen
 
 @router.delete("/{booking_id}/payments/{payment_id}")
 def delete_payment(booking_id: str, payment_id: str,
-                   current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+                   current_user: User = Depends(require_capability("money.manage")),
                    db: Session = Depends(get_db)):
     stay = _get_stay(db, current_user, booking_id)
     pay = db.query(StayPayment).filter_by(id=payment_id, stay_id=stay.id, tenant_id=current_user.tenant_id).first()
@@ -317,7 +317,7 @@ class PaymentLinkCreate(BaseModel):
 
 
 @router.post("/{booking_id}/payment-links", status_code=201)
-def create_payment_link(booking_id: str, body: PaymentLinkCreate, current_user: User = Depends(require_roles(*_EDIT)),
+def create_payment_link(booking_id: str, body: PaymentLinkCreate, current_user: User = Depends(require_capability("money.collect")),
                         db: Session = Depends(get_db)):
     from app.models.tenant import Tenant
     from app.services import payment_link_service as pls
@@ -356,7 +356,7 @@ def create_payment_link(booking_id: str, body: PaymentLinkCreate, current_user: 
 
 @router.post("/{booking_id}/dpdp-delete")
 def start_guest_erasure(booking_id: str,
-                        current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+                        current_user: User = Depends(require_capability("compliance.export")),
                         db: Session = Depends(get_db)):
     """Same effect as POST /guests/{id}/dpdp/delete: 30-day grace period, then purge."""
     stay = _get_stay(db, current_user, booking_id)

@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.config import settings
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.schemas.mcp_token import (
     PersonalAccessTokenCreate,
     PersonalAccessTokenCreated,
@@ -32,7 +33,7 @@ def create_token(
     # before this -- and per HAIP_MCP_Connector_Plan.md §1.1, every PAT is a
     # maximum-privilege credential until the capability registry (Phase 1)
     # lands, so issuance is locked to owner/manager same as MCP access itself.
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     if body.expires_at is not None:

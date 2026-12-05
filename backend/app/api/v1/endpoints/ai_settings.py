@@ -9,16 +9,16 @@ Owner and manager only (costs are business data). The gate re-reads switches wit
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.ai_settings import AISettingsUpdate
 from app.services import ai_features
 
 router = APIRouter(prefix="/settings/ai", tags=["settings"])
 
-_owner_or_manager = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_ai_read = require_capability("ai.read")
 
 
 def _tenant(db: Session, user: User) -> Tenant:
@@ -29,14 +29,14 @@ def _tenant(db: Session, user: User) -> Tenant:
 
 
 @router.get("")
-def get_ai_settings(current_user: User = Depends(_owner_or_manager), db: Session = Depends(get_db)) -> dict:
+def get_ai_settings(current_user: User = Depends(_ai_read), db: Session = Depends(get_db)) -> dict:
     return ai_features.view(db, _tenant(db, current_user))
 
 
 @router.patch("")
 def update_ai_settings(
     body: AISettingsUpdate,
-    current_user: User = Depends(_owner_or_manager),
+    current_user: User = Depends(require_capability("ai.manage")),
     db: Session = Depends(get_db),
 ) -> dict:
     tenant = _tenant(db, current_user)
