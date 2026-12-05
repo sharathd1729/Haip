@@ -37,6 +37,7 @@ from app.models.property import Stay
 from app.models.stay_finance import StayPayment
 from app.services.kpi_metrics import OCCUPYING_STATUSES, UNQUALIFIED, Bound, as_datetime
 from app.services.lead_state import CHANNEL_BY_SOURCE
+from app.services.contact_types import is_sales_sql
 from app.services.lead_types import is_guest_sql
 
 CHANNEL_LABELS = {"whatsapp": "WhatsApp", "instagram": "Instagram", "facebook": "Facebook", "call": "Phone calls",
@@ -82,7 +83,8 @@ def people(tenant_id: str, *, property_id: Optional[str] = None, channel: Option
            scope_user_id: Optional[str] = None) -> list:
     """Conditions selecting the people a metric may count. Merged, erased and sample guests are never counted. The channel filter
     reads ``first_touch_expr``; "call" keeps its organic calls (they are calls too), "organic_call" is only those."""
-    conds = [Guest.tenant_id == tenant_id, Guest.is_deleted.is_(False), Guest.is_sample.is_(False), _guest_type(tenant_id)]
+    conds = [Guest.tenant_id == tenant_id, Guest.is_deleted.is_(False), Guest.is_sample.is_(False), _guest_type(tenant_id),
+             is_sales_sql(Guest.contact_type)]    # a person marked partner / vendor / other is not a lead (contact_types)
     if channel:
         touch = first_touch_expr(tenant_id)
         conds.append(touch.in_(["call", "organic_call"]) if channel == "call" else touch == channel)

@@ -10,6 +10,14 @@ class LeadTypeIn(BaseModel):
     lead_type: LeadType
 
 
+ContactType = Literal["guest", "travel_agent", "partner_collab", "vendor", "other"]
+
+
+class ContactTypeIn(BaseModel):
+    """The PERSON's contact type (contact_types, migration 225); the same body dismisses a suggestion."""
+    contact_type: ContactType
+
+
 class ValidationIn(BaseModel):
     """A person's review. ``valid`` None clears the review (the enquiry is "not yet reviewed" again)."""
     valid: Optional[bool] = None

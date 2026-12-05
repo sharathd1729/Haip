@@ -36,6 +36,14 @@ export interface LeadDetail {
   validity?: LeadValidity | null; guest_location?: string | null;
   /** route / pickup / special requests on the detail itself (the Inbox guest panel loads no feed). */
   trip?: { route?: string | null; pickup?: string | null; special_requests?: string | null } | null;
+  /** Migration 225: who the person is (guest | travel_agent | partner_collab | vendor | other), set by staff. */
+  contact_type?: string;
+  /** HAIP's guess from existing signals; never applied until a person confirms it. */
+  contact_type_suggestion?: { type: string; label: string; reason: string } | null;
+  /** System-set contact progress: new | tried | in_touch | unreachable. */
+  contact_progress?: string | null;
+  /** The same person's other open enquiries (each its own Leads card). */
+  other_open_enquiries?: { inquiry_id: string; stage_key?: string | null; stage_label?: string | null; check_in?: string | null; created_at?: string | null }[];
 }
 
 export interface LeadValidation {

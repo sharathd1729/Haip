@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, JSON, ForeignKey, Text, Integer, Numeric, DateTime
+from sqlalchemy import Index, Column, String, Boolean, JSON, ForeignKey, Text, Integer, Numeric, DateTime
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.base import TimestampMixin, TenantMixin, SoftDeleteMixin, gen_uuid
@@ -26,6 +26,12 @@ class Guest(Base, TimestampMixin, TenantMixin, SoftDeleteMixin):
     # First touch: how and when HAIP first heard from this person. Written once at creation; NULL channel = unknown (not guessed).
     first_touch_channel = Column(String(30), nullable=True)
     first_touch_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Contact type (migration 225, services/contact_types.py): guest | partner_collab | vendor | travel_agent | other.
+    # NULL = never set = a guest. Set only by a person; the AI's suggestion is derived on read and never written here.
+    # Only guest + travel_agent count as sales (lead metrics, work queue, Leads views).
+    contact_type = Column(String(20), nullable=True)
+    contact_type_dismissed = Column(String(20), nullable=True)   # the suggested type a person waved away
 
     # Profile
     city = Column(String(100), nullable=True)
@@ -59,6 +65,7 @@ class Guest(Base, TimestampMixin, TenantMixin, SoftDeleteMixin):
     # No unique constraint on phone — dedup is in guest_identities.
     # Index on phone retained for fast call/WhatsApp lookup.
     __table_args__ = (
+        Index("ix_guests_tenant_contact_type", "tenant_id", "contact_type"),
         {"schema": None},
     )
 
