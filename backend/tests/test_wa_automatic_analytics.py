@@ -13,6 +13,7 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import lead_alert_sender
 from app.services import wa_automatic_analytics as svc
+from tests.conftest import seed_capabilities
 
 # 25 Sep 2026, 15:30 IST
 NOW = datetime(2026, 9, 25, 10, 0, tzinfo=UTC)
@@ -209,6 +210,7 @@ def test_other_workspaces_are_invisible(db, world):
     other = Tenant(id=str(uuid.uuid4()), name="O", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(other)
     db.commit()
+    seed_capabilities(db, other.id)
     d = svc.automatic(db, other.id, days=7, now=NOW)
     assert d["team_alerts"]["whatsapp"]["sent"] == 0 and d["team_alerts"]["people"] == []
     assert d["guest_messages"]["totals"]["sent"] == 0 and d["guest_messages"]["playbooks"] == []
@@ -245,6 +247,7 @@ def test_endpoint_roles_and_cross_tenant(client, db, world, tenant_and_user):
     other = Tenant(id=str(uuid.uuid4()), name="O", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(other)
     db.commit()
+    seed_capabilities(db, other.id)
     _, other_owner = _user(db, other.id, UserRole.OWNER, "Other owner")
     r = client.get(
         "/api/v1/messaging/analytics/automatic",

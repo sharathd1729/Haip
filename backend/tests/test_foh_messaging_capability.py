@@ -47,7 +47,7 @@ PREVIOUS = {
     "revenue.read": ['manager', 'marketing', 'owner'],
     "analytics.read": ['concierge', 'foh', 'manager', 'marketing', 'owner', 'read_only', 'reservations'],
     "qa.read": ['compliance', 'concierge', 'manager', 'owner', 'read_only'],
-    "qa.override": ['manager', 'owner'],
+    "qa.override": ['compliance', 'manager', 'owner'],  # compliance added by migration 228 (the endpoint already admitted it)
     "compliance.export": ['compliance', 'owner'],
     "users.read": ['compliance', 'manager', 'owner'],
     "users.manage": ['owner'],

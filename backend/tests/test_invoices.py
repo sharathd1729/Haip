@@ -257,6 +257,8 @@ def test_settings_roundtrip_audited_and_role_gated(client, db, tenant_and_user):
     other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(other)
     db.commit()
+    from tests.conftest import seed_capabilities
+    seed_capabilities(db, other.id)
     oh = _user(db, other.id, UserRole.OWNER)
     assert client.get("/api/v1/settings/invoice-profile", headers=oh).json()["profile"]["gstin"] is None   # own tenant only
 

@@ -14,6 +14,7 @@ from app.models.user import UserRole
 from app.services import ig_automation_copy as rules
 from app.services import ig_quick_reply as qr
 from tests.test_marketing_studio_content import make_user, ws  # noqa: F401  (fixture)
+from tests.conftest import seed_capabilities
 
 DM = "Here it is: the monsoon weekend dates, 12-14 and 19-21 July.\n\nReply with the weekend you like.\n\nWhich one suits you?"
 
@@ -124,6 +125,7 @@ def test_automations_api_enforces_copy_rules_roles_and_tenants(client, db, ws):
     other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(other)
     db.commit()
+    seed_capabilities(db, other.id)
     _, other_h = make_user(db, other.id, UserRole.OWNER)
     r = client.patch(f"{url}/{ok.json()['id']}", json={"action_config": {"message": "x"}}, headers=other_h)
     assert r.status_code == 404

@@ -22,6 +22,7 @@ from app.models.integration import Integration
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import meta_business_service as biz
+from tests.conftest import seed_capabilities
 
 TOKEN = "EAAWsystemtoken" + "x" * 40
 PAGE_TOKEN = "EAAPAGEtoken" + "y" * 30
@@ -100,6 +101,7 @@ def _workspace(db, role=UserRole.OWNER):
     )
     db.add(u)
     db.commit()
+    seed_capabilities(db, t.id)
     return {
         "tenant": t,
         "user": u,

@@ -12,6 +12,7 @@ from app.core.security import create_access_token  # noqa: E402
 from app.models.integration import Integration  # noqa: E402
 from app.models.tenant import Tenant  # noqa: E402
 from app.models.user import User, UserRole  # noqa: E402
+from tests.conftest import seed_capabilities
 
 LEGACY = "legacy-shared-token-value"
 
@@ -34,6 +35,7 @@ def _second_tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"other-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(t)
     db.flush()
+    seed_capabilities(db, t.id)
     owner = User(id=str(uuid.uuid4()), tenant_id=t.id, name="O2", email=f"o2-{uuid.uuid4().hex[:6]}@t.com",
                  hashed_password="x", role=UserRole.OWNER, is_active=True)
     db.add(owner)
