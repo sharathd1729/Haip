@@ -9,9 +9,9 @@ import { Drawer } from "@/components/ui/kit";
 import { MediaPicker } from "./MediaPicker";
 import { FormQuestions } from "./FormQuestions";
 import { SequenceSteps, sequenceTotal } from "./SequenceSteps";
-import { AttachmentField, CardsField, DelayField, QuickRepliesField, SharePostField, SurfacesField, VariantsField, type IgCardDraft, type QuickReply } from "./AutomationExtras";
+import { AttachmentField, CardsField, DocumentsField, DelayField, QuickRepliesField, SharePostField, SurfacesField, VariantsField, type IgCardDraft, type QuickReply } from "./AutomationExtras";
 import { TEMPLATES, type IgTemplate } from "./templates";
-import { DEFAULT_ACKS, DEFAULT_FORM, DEFAULT_SUGGEST, IG_ACTION, SEQUENCE_WINDOW_MINUTES, TRIGGERS, triggerMeta, type IgActionConfig, type IgAttachment, type IgForm, type IgRule, type IgSharePost, type IgSequenceStep, type IgSuggestMore, type IgTrigger, type IgTriggerConfig } from "./automationTypes";
+import { DEFAULT_ACKS, DEFAULT_FORM, DEFAULT_SUGGEST, IG_ACTION, SEQUENCE_WINDOW_MINUTES, TRIGGERS, triggerMeta, type IgActionConfig, type IgAttachment, type IgDocument, type IgForm, type IgRule, type IgSharePost, type IgSequenceStep, type IgSuggestMore, type IgTrigger, type IgTriggerConfig } from "./automationTypes";
 
 const field = "min-h-11 w-full rounded-[12px] border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px] sm:text-[14.5px] text-[var(--haip-fg)] placeholder:text-[var(--haip-fg-subtle)] focus:border-primary focus:outline-none";
 const area = cn(field, "min-h-[88px] py-2.5 leading-relaxed");
@@ -185,6 +185,8 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
   const [delay, setDelay] = useState(ac0.delay_seconds ?? 0);
   const [attachment, setAttachment] = useState<IgAttachment | null>(ac0.attachment ?? null);
   const [attachOpen, setAttachOpen] = useState(!!ac0.attachment);
+  const [documents, setDocuments] = useState<IgDocument[]>(ac0.documents ?? []);
+  const [docsOpen, setDocsOpen] = useState(!!ac0.documents?.length);
   const [sharePost, setSharePost] = useState<IgSharePost>(ac0.share_post ?? { enabled: false });
   const [sendExisting, setSendExisting] = useState(false);
   const [variants, setVariants] = useState<string[]>(ac0.message_variants ?? []);
@@ -228,6 +230,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
       const action_config: IgActionConfig = {
         message, send_dm: dm, button: withButton ? button : null, opener, opener_button: openerButton, opener_always: openerAlways,
         once_per_post: oncePerPost, delay_seconds: delay, attachment,
+        documents: documents.map(d => ({ ...d, label: d.label.trim() })),
         message_variants: variants.map(v => v.trim()).filter(Boolean),
         quick_replies: quickReplies.filter(q => q.title.trim() || q.reply.trim()).map(q => ({ title: q.title.trim(), reply: q.reply.trim() })),
         cards: cards.map(c => ({ ...c, title: c.title.trim(), buttons: c.buttons.filter(b => b.url.trim()).map(b => ({ title: b.title.trim() || "Open", url: b.url.trim() })) })),
@@ -372,6 +375,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
                     <AddChip on={withButton} label="Link button" onClick={() => setWithButton(!withButton)} />
                     <AddChip on={quickReplies.length > 0} label="Quick replies" onClick={() => setQuickReplies(quickReplies.length ? [] : [{ title: "", reply: "" }])} />
                     <AddChip on={attachOpen} label="Photo or video" onClick={() => { if (attachOpen) setAttachment(null); setAttachOpen(!attachOpen); }} />
+                    <AddChip on={docsOpen} label="PDF" onClick={() => { if (docsOpen) setDocuments([]); setDocsOpen(!docsOpen); }} />
                     <AddChip on={cards.length > 0} label="Cards" onClick={() => setCards(cards.length ? [] : [{ title: "", subtitle: "", buttons: [] }])} />
                     <AddChip on={sharePost.enabled} label="Share a post" onClick={() => setSharePost(sharePost.enabled ? { enabled: false } : { enabled: true, media_id: isComment ? null : "" })} />
                   </div>
@@ -386,6 +390,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
                 )}
                 {quickReplies.length > 0 && <Panel title="Quick replies" hint="Tap buttons under the message; each sends its own answer."><QuickRepliesField value={quickReplies} onChange={setQuickReplies} /></Panel>}
                 {attachOpen && <Panel title="Photo or video"><AttachmentField value={attachment} onChange={setAttachment} /></Panel>}
+                {docsOpen && <Panel title="PDF links" hint="The words you type go before each link, e.g. “Our villas”."><DocumentsField value={documents} onChange={setDocuments} /></Panel>}
                 {cards.length > 0 && <Panel title="Swipeable cards" hint="Up to 10, each with a photo and up to 3 link buttons."><CardsField value={cards} onChange={setCards} /></Panel>}
                 {sharePost.enabled && <Panel title="Share a post" hint="Instagram only shares your own posts and reels."><SharePostField value={sharePost} onChange={setSharePost} isComment={isComment} /></Panel>}
                 {needsTap && (
@@ -465,7 +470,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
             {dm && <>
               {gate.enabled && <Bubble who="you" button={gate.button_title}>{sample(gate.ask_text)}</Bubble>}
               {form.enabled && form.questions.slice(0, 3).map((q, i) => <Bubble key={i} who="you" button={q.options?.slice(0, 3).join(" · ") || undefined}>{q.text || "Question…"}</Bubble>)}
-              <Bubble who="you" button={withButton ? button.title : undefined}>{sample(message).replaceAll("{agent_name}", "Priya") || "Your message…"}</Bubble>
+              <Bubble who="you" button={withButton ? button.title : undefined}>{[sample(message).replaceAll("{agent_name}", "Priya") || "Your message…", ...documents.map(d => `${d.label.trim() ? `${d.label.trim()}: ` : ""}genhaip.com/l/…`)].join("\n\n")}</Bubble>
               {quickReplies.length > 0 && <p className="px-1 text-[12px] text-[var(--haip-fg-subtle)]">Buttons: {quickReplies.map(q => q.title || "…").join(" · ")}</p>}
               {attachment && <Bubble who="you">{attachment.kind === "video" ? "Video" : "Photo"}{attachment.filename ? ` · ${attachment.filename}` : ""}</Bubble>}
               {cards.length > 0 && <Bubble who="you" button={cards[0].buttons[0]?.title}>{`${cards[0].title || "Card"}${cards.length > 1 ? ` + ${cards.length - 1} more cards` : ""}`}</Bubble>}

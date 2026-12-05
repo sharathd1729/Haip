@@ -97,6 +97,7 @@ export interface IgSuggestMore {
 export const DEFAULT_SUGGEST: IgSuggestMore = { enabled: false, source: "stays", prompt: "Want to see our other stays?", button_title: "More stays" };
 
 export interface IgAttachment { kind: "image" | "video"; key: string; filename?: string }
+export interface IgDocument { key: string; label: string; filename?: string } // a PDF linked at the end of the message
 export interface IgSharePost { enabled: boolean; media_id?: string | null; media_thumb?: string | null }
 
 export interface IgActionConfig {
@@ -109,6 +110,7 @@ export interface IgActionConfig {
   once_per_post?: boolean;
   delay_seconds?: number;
   attachment?: IgAttachment | null;
+  documents?: IgDocument[];
   share_post?: IgSharePost;
   message_variants?: string[];
   quick_replies?: { title: string; reply: string }[];

@@ -1,12 +1,12 @@
 "use client";
 // Extra pieces of the Instagram automation builder (ReplyRush parity, Nov 2026): a photo or video and one of your own
-// posts sent after the final message, and the reply delay. Server checks: schemas/ig_automation.py.
+// posts sent after the final message, PDFs linked at its end (tracked links), and the reply delay. Server checks: schemas/ig_automation.py.
 import { useRef, useState } from "react";
-import { ImageIcon, Loader2, Trash2, Upload } from "@/lib/icons";
+import { FileText, ImageIcon, Loader2, Trash2, Upload } from "@/lib/icons";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { MediaPicker } from "./MediaPicker";
-import type { IgAttachment, IgSharePost } from "./automationTypes";
+import type { IgAttachment, IgDocument, IgSharePost } from "./automationTypes";
 
 const LIMIT_MB = { image: 8, video: 25 } as const; // Instagram's limits for a DM attachment
 
@@ -55,6 +55,63 @@ export function AttachmentField({ value, onChange }: { value: IgAttachment | nul
         onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
       <p className="mt-1 text-[12.5px] text-[var(--haip-fg-subtle)]">JPEG or PNG up to 8 MB, MP4 up to 25 MB. Sent right after the message.</p>
       {err && <p role="alert" className="mt-1 text-[12.5px] text-[var(--haip-status-danger-fg)]">{err}</p>}
+    </div>
+  );
+}
+
+const PDF_MB = 25;
+const MAX_PDFS = 5;
+
+/** PDFs linked at the end of the message: each line is "<label>: <link>"; taps are counted in the stats. */
+export function DocumentsField({ value, onChange }: { value: IgDocument[]; onChange: (v: IgDocument[]) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const upload = async (f: File) => {
+    if (f.size > PDF_MB * 1048576) {
+      setErr(`That PDF is ${(f.size / 1048576).toFixed(1)} MB. Keep it under ${PDF_MB} MB.`);
+      return;
+    }
+    setErr("");
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      const res = await api.post("/instagram/automations/media", fd, { headers: { "Content-Type": "multipart/form-data" } });
+      if (res.data.kind !== "file") { setErr("That file is not a PDF. Choose a PDF file."); return; }
+      const label = (res.data.filename as string).replace(/\.pdf$/i, "").slice(0, 60);
+      onChange([...value, { key: res.data.key, label, filename: res.data.filename }]);
+    } catch (e) {
+      setErr((e as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Upload failed. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+      if (ref.current) ref.current.value = "";
+    }
+  };
+
+  return (
+    <div className="grid gap-2">
+      {value.map((d, i) => (
+        <div key={d.key} className="flex min-h-11 items-center gap-2 rounded-[12px] border border-[var(--haip-border)] bg-[var(--haip-card)] pl-3">
+          <FileText size={15} className="shrink-0 text-[var(--haip-fg-subtle)]" />
+          <input value={d.label} maxLength={60} placeholder={d.filename || "PDF"} aria-label={`Words before the link to ${d.filename || "the PDF"}`}
+            onChange={e => onChange(value.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
+            className="min-h-11 min-w-0 flex-1 bg-transparent text-base sm:text-[14px] outline-none" />
+          <button type="button" aria-label={`Remove ${d.filename || "the PDF"}`} onClick={() => onChange(value.filter((_, j) => j !== i))}
+            className="grid size-11 shrink-0 place-items-center text-[var(--haip-fg-subtle)] hover:text-[var(--haip-status-danger-fg)]"><Trash2 size={15} /></button>
+        </div>
+      ))}
+      {value.length < MAX_PDFS && (
+        <button type="button" disabled={busy} onClick={() => ref.current?.click()}
+          className="inline-flex min-h-11 w-fit items-center gap-2 rounded-[12px] border border-dashed border-[var(--haip-border-strong)] px-3 text-[14px] text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] disabled:opacity-60">
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {busy ? "Uploading…" : value.length ? "Add another PDF" : "Add a PDF"}
+        </button>
+      )}
+      <input ref={ref} type="file" accept="application/pdf" className="hidden"
+        onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
+      <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Up to {MAX_PDFS} PDFs, {PDF_MB} MB each. Each one is a link at the end of the message; taps show in the stats.</p>
+      {err && <p role="alert" className="text-[12.5px] text-[var(--haip-status-danger-fg)]">{err}</p>}
     </div>
   );
 }

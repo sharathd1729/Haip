@@ -17,6 +17,7 @@ from app.core.database import get_db, set_tenant_context
 from app.models.automation import AutomationRule
 from app.models.guest import Guest
 from app.models.ig_automation import IgAutomationEvent, IgTrackedLink
+from app.services.ig_automation_extras import FILE_TARGET
 from app.models.tenant import Tenant
 from app.models.user import User
 
@@ -292,15 +293,17 @@ def post_stats(
     return {"posts": out}
 
 
-_IG_MEDIA_MB = {"image": 8, "video": 25}  # Instagram's limits for a DM attachment
+_IG_MEDIA_MB = {"image": 8, "video": 25, "file": 25}  # Instagram's limits for a DM attachment
 
 
 def _ig_media_kind(head: bytes) -> tuple[str, str, str] | None:
-    """(kind, content type, extension) from the file's first bytes: JPEG, PNG, or an MP4/MOV video."""
+    """(kind, content type, extension) from the file's first bytes: JPEG, PNG, an MP4/MOV video, or a PDF."""
     if head.startswith(b"\xff\xd8\xff"):
         return "image", "image/jpeg", "jpg"
     if head.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image", "image/png", "png"
+    if head.startswith(b"%PDF-"):
+        return "file", "application/pdf", "pdf"
     if head[4:8] == b"ftyp":
         return ("video", "video/quicktime", "mov") if head[8:10] == b"qt" else ("video", "video/mp4", "mp4")
     return None
@@ -311,21 +314,21 @@ def upload_automation_media(
     file: UploadFile = File(...),
     current_user: User = Depends(require_capability("ig_automations.manage")),
 ):
-    """The photo or video an automation sends after its message. Returns the ``attachment`` object for action_config
-    (its key is checked to be this workspace's when the rule is saved)."""
+    """The photo or video an automation sends after its message, or a PDF it links to. Returns the ``attachment`` (or
+    ``documents`` item) object for action_config (its key is checked to be this workspace's when the rule is saved)."""
     import os
     import re
 
     from app.services.media_storage import get_presigned_media_url, upload_ig_automation_media
 
-    content = file.file.read(_IG_MEDIA_MB["video"] * 1024 * 1024 + 1)
+    content = file.file.read(max(_IG_MEDIA_MB.values()) * 1024 * 1024 + 1)
     found = _ig_media_kind(content[:16])
     if not found:
-        raise HTTPException(status_code=400, detail="Use a JPEG or PNG photo, or an MP4 video.")
+        raise HTTPException(status_code=400, detail="Use a JPEG or PNG photo, an MP4 video, or a PDF.")
     kind, content_type, ext = found
     if len(content) > _IG_MEDIA_MB[kind] * 1024 * 1024:
-        raise HTTPException(status_code=400, detail=f"Instagram takes {'photos' if kind == 'image' else 'videos'} up to "
-                                                    f"{_IG_MEDIA_MB[kind]} MB.")
+        what = {"image": "Instagram takes photos", "video": "Instagram takes videos", "file": "Instagram takes PDFs"}[kind]
+        raise HTTPException(status_code=400, detail=f"{what} up to {_IG_MEDIA_MB[kind]} MB.")
     key = upload_ig_automation_media(current_user.tenant_id, content, content_type, ext)
     name = re.sub(r"[\x00-\x1f/\\]", "", os.path.basename(file.filename or "")).strip()[:120] or f"file.{ext}"
     return {"kind": kind, "key": key, "filename": name, "preview_url": get_presigned_media_url(key, expires_in=3600)}
@@ -450,6 +453,14 @@ def follow_link(slug: str, code: str, db: Session = Depends(get_db)):
     link = db.query(IgTrackedLink).filter_by(tenant_id=tenant.id, code=code[:16]).first()
     if link is None:
         raise HTTPException(status_code=404, detail="Link not found")
+    target = link.target_url
+    if target.startswith(FILE_TARGET):  # a PDF stored in HAIP: a fresh short-lived link on every tap
+        from app.services.media_storage import get_presigned_download_url
+
+        key, _, label = target[len(FILE_TARGET):].partition("|")
+        target = get_presigned_download_url(key, f"{label or 'document'}.pdf", expires_in=3600)
+        if not target:
+            raise HTTPException(status_code=503, detail="The file can't be opened right now. Please try again shortly.")
     db.add(IgAutomationEvent(tenant_id=tenant.id, rule_id=link.rule_id, kind="clicked"))
     db.commit()
-    return RedirectResponse(link.target_url, status_code=302)
+    return RedirectResponse(target, status_code=302)

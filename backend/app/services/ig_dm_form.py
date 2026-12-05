@@ -294,6 +294,9 @@ def _finish(db, tenant_id, rule, session, adapter, guest) -> None:
     text = engine._render(
         (cfg.get("message") or "Thanks! Our team will reply shortly.").replace("{agent_name}", agent), guest
     )
+    from app.services.ig_automation_extras import with_documents
+
+    text = with_documents(db, tenant_id, rule, text)
     button = cfg.get("button") or {}
     try:
         if button.get("url"):
