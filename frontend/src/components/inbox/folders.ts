@@ -1,11 +1,12 @@
-// Inbox folders (Dec 2026): Needs you / AI handling / My WhatsApp / Done / Other, plus the Calls tab. Other holds open chats
+// Inbox folders (Dec 2026): Needs you / AI handling / My WhatsApp / Done / Other / All, plus the Calls tab. All = every chat
+// (open or done), the server's default list when no folder is sent. Other holds open chats
 // with people marked partner / vendor / other (guests.contact_type), so they never wait in Needs you or AI handling. The server decides which
 // folder a chat is in (backend inbox_service.state_parts); this file only holds the names, the filter shape and the badge.
 import type { Tone } from "@/components/ui/page";
 import type { ConversationSummary } from "@/store/inbox";
 
-export type InboxFolder = "needs_you" | "ai_handling" | "my_whatsapp" | "done" | "other" | "calls";
-export const FOLDERS: InboxFolder[] = ["needs_you", "ai_handling", "my_whatsapp", "done", "other", "calls"];
+export type InboxFolder = "needs_you" | "ai_handling" | "my_whatsapp" | "done" | "other" | "all" | "calls";
+export const FOLDERS: InboxFolder[] = ["needs_you", "ai_handling", "my_whatsapp", "done", "other", "all", "calls"];
 
 export type Heat = "" | "hot" | "warm" | "cold";
 export interface InboxFilters {
@@ -33,7 +34,7 @@ export function activeFilterCount(f: InboxFilters, folder: InboxFolder): number 
 /** GET /conversations params for a folder and its filters. */
 export function folderParams(folder: InboxFolder, f: InboxFilters): Record<string, string | boolean> {
   return {
-    folder,
+    ...(folder === "all" ? {} : { folder }),
     ...(f.owner ? { view: f.owner } : {}),
     ...(f.channel ? { channel: f.channel } : {}),
     ...(f.stageId ? { stage_id: f.stageId } : {}),
@@ -68,5 +69,6 @@ export const EMPTY_TEXT: Record<Exclude<InboxFolder, "calls">, { title: string; 
   ai_handling: { title: "The AI is not replying to anyone right now", hint: "Chats the AI answers on its own show here, so you can take one over." },
   my_whatsapp: { title: "No chats from your own WhatsApp", hint: "Link your phone in Settings, Personal WhatsApp to mirror those chats here." },
   done: { title: "Nothing done yet", hint: "Chats you resolve, and chats waiting on the guest, show here." },
+  all: { title: "No chats yet", hint: "Every WhatsApp, Instagram and email chat shows here once a guest writes." },
   other: { title: "No chats with partners or vendors", hint: "Mark a person as a partner, vendor or other on their lead page and their open chats move here." },
 };
