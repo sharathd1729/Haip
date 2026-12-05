@@ -14,6 +14,7 @@ import { MetaBusinessCard } from "@/components/marketing/MetaBusinessCard";
 import { BackfillPanel } from "@/components/marketing/BackfillPanel";
 import { CampaignDrawer } from "@/components/marketing/CampaignDrawer";
 import { DailyChart } from "@/components/marketing/DailyChart";
+import { useCan } from "@/lib/access";
 import {
   ago, errorText, money, money2, num, objectiveLabel, pct, statusLabel, times, type AdsStatus, type Campaign, type Summary,
 } from "@/components/marketing/ads";
@@ -32,7 +33,8 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 export default function MarketingPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canChoose = role === "owner" || role === "manager";
+  const can = useCan();
+  const canChoose = can("settings.workspace");
   const qc = useQueryClient();
   const { toast } = useToast();
   const [days, setDays] = useState("30");

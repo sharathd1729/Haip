@@ -20,7 +20,7 @@ from app.models.guest import Guest
 from app.models.user import User
 from app.adapters.ivr import get_ivr_adapter
 from app.services import next_action_service, call_status_service
-from app.services.authz_service import require_capability
+from app.services.authz_service import own_scope, require_capability
 from pydantic import BaseModel
 import structlog
 
@@ -67,6 +67,12 @@ class WrapUpRequest(BaseModel):
     next_action: Optional[str] = None
 
 
+def _own_calls(db: Session, user: User, q):
+    """Without calls.scope.all (every built-in role has it by default) a person sees only the calls they took."""
+    scope = own_scope(db, user, "calls.scope.all")
+    return q if scope is None else q.filter(Call.agent_id == scope)
+
+
 @router.get("")
 def list_calls(
     page: int = 1,
@@ -101,6 +107,7 @@ def list_calls(
     # nothing here deletes or mutates Call rows.
     if tenant and tenant.ivr_provider:
         q = q.filter(Call.shown_for(tenant.ivr_provider))
+    q = _own_calls(db, current_user, q)
 
     if direction:
         q = q.filter(Call.direction == direction)
@@ -239,6 +246,7 @@ def calls_summary(
     base = db.query(Call).filter(Call.tenant_id == current_user.tenant_id)
     if tenant and tenant.ivr_provider:
         base = base.filter(Call.shown_for(tenant.ivr_provider))
+    base = _own_calls(db, current_user, base)
 
     calls = base.filter(Call.created_at >= start, Call.created_at <= end).all()
     inbound = [c for c in calls if _dir(c) == "inbound"]
@@ -277,7 +285,7 @@ def _dir(call: Call) -> str:
 @router.get("/{call_id}")
 def get_call(call_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     from app.models.tenant import Tenant
-    call = db.query(Call).filter_by(id=call_id, tenant_id=current_user.tenant_id).first()
+    call = _own_calls(db, current_user, db.query(Call)).filter_by(id=call_id, tenant_id=current_user.tenant_id).first()
     if not call:
         raise HTTPException(status_code=404, detail="Call not found")
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()

@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.adapters.payments import razorpay as rzp
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.config import settings
 from app.core.database import get_db, set_tenant_context
@@ -71,7 +71,7 @@ class ConnectRequest(BaseModel):
 
 
 @router.post("/connect")
-def connect(body: ConnectRequest, current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def connect(body: ConnectRequest, current_user: User = Depends(require_capability("money.manage")), db: Session = Depends(get_db)):
     key_id, key_secret = body.key_id.strip(), body.key_secret.strip()
     if not key_id.startswith("rzp_"):
         raise HTTPException(status_code=422, detail="That doesn't look like a Razorpay Key ID (it starts with rzp_test_ or rzp_live_).")
@@ -102,7 +102,7 @@ def connect(body: ConnectRequest, current_user: User = Depends(require_roles(*_M
 
 
 @router.get("")
-def status(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def status(current_user: User = Depends(require_capability("money.manage")), db: Session = Depends(get_db)):
     intg = _integration(db, current_user.tenant_id)
     if not intg or intg.status != "active":
         return {"connected": False}
@@ -114,7 +114,7 @@ def status(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = 
 
 
 @router.post("/reconcile")
-def reconcile_now(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def reconcile_now(current_user: User = Depends(require_capability("money.manage")), db: Session = Depends(get_db)):
     """Ask Razorpay about this workspace's open payment links now and record any that were paid."""
     from app.services import payment_reconcile_service
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
@@ -122,7 +122,7 @@ def reconcile_now(current_user: User = Depends(require_roles(*_MANAGE)), db: Ses
 
 
 @router.delete("", status_code=204)
-def disconnect(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def disconnect(current_user: User = Depends(require_capability("money.manage")), db: Session = Depends(get_db)):
     intg = _integration(db, current_user.tenant_id)
     if intg:
         intg.status = "disconnected"

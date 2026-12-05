@@ -13,10 +13,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db, set_tenant_context
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import google_sheets_service as gs
 
 router = APIRouter(prefix="/google-sheets", tags=["google-sheets"])
@@ -31,12 +31,12 @@ class SheetSettings(BaseModel):
 
 
 @router.get("")
-def get_settings(current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+def get_settings(current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     return gs.status(gs.get_row(db, current_user.tenant_id))
 
 
 @router.put("")
-def save_settings(body: SheetSettings, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def save_settings(body: SheetSettings, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     url = (body.url or "").strip() or None
     if url and not gs.valid_url(url):
         raise HTTPException(status_code=422, detail=_BAD_URL)
@@ -52,7 +52,7 @@ def save_settings(body: SheetSettings, current_user: User = Depends(require_role
 
 
 @router.post("/test")
-def send_test(current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+def send_test(current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     result = gs.send_test(db, current_user.tenant_id)
     db.commit()
     set_tenant_context(db, current_user.tenant_id)

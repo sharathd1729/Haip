@@ -17,13 +17,12 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from app.core.security import create_access_token, get_password_hash
-from app.models.capability import Capability
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry, InquirySource, InquiryStage
 from app.models.mcp_oauth import OAuthGrant
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
-from app.services import authz_service
+from tests.conftest import seed_capabilities
 
 CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 
@@ -74,7 +73,9 @@ class _Session:
 
 def _make_tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="T", slug=f"slug-{uuid.uuid4().hex[:6]}", plan="growth")
-    db.add(t); db.flush(); return t
+    db.add(t); db.flush()
+    seed_capabilities(db, t.id)
+    return t
 
 
 def _make_user(db, tenant_id, role=UserRole.OWNER):
@@ -91,12 +92,8 @@ def _jwt(user):
 
 
 def _seed_caps(db, *tenant_ids):
-    if db.query(Capability.key).filter_by(key="leads.read").first() is None:
-        db.add(Capability(key="leads.read", label="Leads read", category="leads", is_write=False, risk="low"))
-        db.add(Capability(key="leads.write", label="Leads write", category="leads", is_write=True, risk="medium"))
-        db.commit()
     for t in tenant_ids:
-        authz_service.seed_default_capabilities(db, t)
+        seed_capabilities(db, t)
 
 
 def _pkce():

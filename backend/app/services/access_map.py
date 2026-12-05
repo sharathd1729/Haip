@@ -50,13 +50,26 @@ NEW_CAPABILITIES: list[tuple[str, str, str, bool, str]] = [
     ("ig_automations.read", "View Instagram automations and their results", "ig_automations", False, "low"),
     ("ig_automations.manage", "Create and change Instagram automations", "ig_automations", True, "medium"),
     ("wa_campaigns.read", "View WhatsApp campaigns, templates and audiences", "wa_campaigns", False, "low"),
-    ("wa_campaigns.send", "Send WhatsApp campaigns", "wa_campaigns", True, "high"),
-    ("wa_campaigns.manage", "Set up WhatsApp templates, audiences and the account", "wa_campaigns", True, "medium"),
+    ("wa_campaigns.send", "Make WhatsApp campaigns, templates, audiences and entry links", "wa_campaigns", True, "high"),
+    ("wa_campaigns.manage", "Launch campaigns, submit templates, publish the booking form, pick the account",
+     "wa_campaigns", True, "medium"),
     ("automations.manage", "Set up automations: hours, rules and workflows", "automations", True, "medium"),
     ("ads.read", "View ads and marketing numbers", "ads", False, "low"),
     ("reports.read", "Open Reports for the modules they can see", "reports", False, "low"),
     ("reports.export", "Export data from reports and lists", "reports", True, "high"),
     ("targets.manage", "Set targets", "reports", True, "medium"),
+]
+
+# Phase 0b catalogue keys (migration 228): what require_roles() guarded with no matching key. Same tuple shape.
+PHASE_0B_CAPABILITIES: list[tuple[str, str, str, bool, str]] = [
+    ("settings.workspace", "Change workspace settings: properties, channels, integrations, phone line", "settings",
+     True, "medium"),
+    ("users.invite", "Invite people, change their details and reset passwords", "users", True, "high"),
+    ("money.manage", "Delete payments and deposits, set up Razorpay and invoices", "money", True, "high"),
+    ("ai.read", "See the AI assistant's settings, findings, lessons and the analyst", "ai", False, "low"),
+    ("ai.manage", "Change AI settings, run the analyst, approve AI experiments", "ai", True, "medium"),
+    ("reports.business", "Owner dashboards: daily summary, lost reasons, impact, payments", "reports", False, "medium"),
+    ("reports.scope.all", "Reports on everyone's data, not only their own", "reports", False, "medium"),
 ]
 
 # Module rows of the Roles editor. levels: level -> keys added at that level. switches: independent keys shown under
@@ -113,7 +126,7 @@ ACCESS_MODULES: list[dict] = [
         "key": "money",
         "label": "Money",
         "sensitive": True,
-        "levels": {"view": ["money.read"], "work": ["money.collect"]},
+        "levels": {"view": ["money.read"], "work": ["money.collect"], "manage": ["money.manage"]},
         "switches": [{"key": "revenue.read", "label": "Revenue, rates and targets"}],
     },
     {
@@ -155,10 +168,22 @@ ACCESS_MODULES: list[dict] = [
         "key": "reports",
         "label": "Reports",
         "levels": {"view": ["reports.read", "analytics.read"], "manage": ["targets.manage"]},
+        "scope": "reports.scope.all",
+        "switches": [{"key": "reports.business", "label": "Owner dashboards"}],
+    },
+    {"key": "ai", "label": "AI assistant", "levels": {"view": ["ai.read"], "manage": ["ai.manage"]}, "switches": []},
+    {
+        "key": "team",
+        "label": "Team",
+        "levels": {"view": ["users.read"], "work": ["users.invite"], "manage": ["users.manage"]},
         "switches": [],
     },
-    {"key": "team", "label": "Team", "levels": {"view": ["users.read"], "manage": ["users.manage"]}, "switches": []},
-    {"key": "settings", "label": "Settings", "levels": {"manage": ["settings.manage"]}, "switches": []},
+    {
+        "key": "settings",
+        "label": "Settings",
+        "levels": {"work": ["settings.workspace"], "manage": ["settings.manage"]},
+        "switches": [],
+    },
     {"key": "privacy", "label": "Privacy", "levels": {"manage": ["compliance.export"]}, "switches": []},
 ]
 

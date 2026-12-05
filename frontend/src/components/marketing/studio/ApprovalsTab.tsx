@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { Card, DataTable, StatusPill, type Column } from "@/components/ui/kit";
 import { ContentDrawer } from "./ContentDrawer";
 import { KIND_LABEL, STUDIO, btn, btnPrimary, day, studioError, when, type Kind } from "./types";
+import { useCan } from "@/lib/access";
 
 interface Pending {
   type: "content" | "ai_image"; id: string; title: string; kind: string; version_id: string | null; planned_for: string | null;
@@ -18,7 +19,8 @@ interface Pending {
 export function ApprovalsTab() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canReview = role === "owner" || role === "manager";
+  const can = useCan();
+  const canReview = can("marketing.approve");
   const qc = useQueryClient();
   const { toast } = useToast();
   const [open, setOpen] = useState<string | null>(null);

@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from app.core.database import get_db
 from app.core.security import get_password_hash
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.models.user import User, UserRole, UserInvitation, coerce_role
 from app.models.tenant import Tenant
 from app.schemas.user import UserOut, UserLiteOut, UserInviteRequest, UserUpdateRequest, UserSelfUpdateRequest, InvitationOut
@@ -128,7 +129,7 @@ async def upload_my_avatar(
 @router.get("", response_model=List[UserOut])
 def list_users(
     limit: int = 200,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     return (
@@ -143,7 +144,7 @@ def list_users(
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def invite_user(
     body: UserInviteRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     if db.query(User).filter_by(email=body.email, tenant_id=current_user.tenant_id).first():
@@ -177,7 +178,7 @@ def invite_user(
 def update_user(
     user_id: str,
     body: UserUpdateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     user = db.query(User).filter_by(id=user_id, tenant_id=current_user.tenant_id).first()
@@ -214,7 +215,7 @@ def update_user(
 @router.post("/{user_id}/send-password-reset", status_code=200)
 async def send_password_reset(
     user_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     """Admin-triggered credential email -- for an employee whose email was
@@ -256,7 +257,7 @@ def _send_invite_bg(**kwargs) -> None:
 def create_invitation(
     body: UserInviteRequest,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     # Check no active invite already exists for this email+tenant
@@ -324,7 +325,7 @@ def create_invitation(
 
 @router.get("/invitations", response_model=List[InvitationOut])
 def list_invitations(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     invitations = db.query(UserInvitation).filter_by(
@@ -358,7 +359,7 @@ def list_invitations(
 @router.get("/invitations/{invitation_id}/wa-link")
 def get_invitation_wa_link(
     invitation_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     """
@@ -400,7 +401,7 @@ def get_invitation_wa_link(
 @router.delete("/invitations/{token}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_invitation(
     token: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("users.invite")),
     db: Session = Depends(get_db),
 ):
     invitation = db.query(UserInvitation).filter_by(

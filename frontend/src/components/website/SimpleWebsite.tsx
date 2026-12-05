@@ -20,6 +20,7 @@ import { SetupChecklist } from "./SetupChecklist";
 import { useRouter } from "next/navigation";
 import type { SpecV2 } from "@/site-blocks/v2/types";
 import { useDraft } from "./useDraft";
+import { useCan } from "@/lib/access";
 
 type Contact = { phone: string; whatsapp: string; email: string; address: string };
 type WaFloat = { on: boolean; text: string };
@@ -33,7 +34,8 @@ export function SimpleWebsite({ site, role, onMore }: { site: SiteOut; role: str
   const [sheet, setSheet] = useState<Sheet>(null);
   const [phone, setPhone] = useState(true);
   const [wordsFor, setWordsFor] = useState<string | null>(null);
-  const canApprove = role === "owner" || role === "manager";
+  const can = useCan();
+  const canApprove = can("website.approve");
   const doc = draft.doc as unknown as { spec_version?: number; site: { contact: Contact; whatsapp_button?: WaFloat } } | null;
   const isNew = doc?.spec_version === 2;
   const v = draft.version;

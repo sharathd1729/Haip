@@ -30,7 +30,7 @@ def log_call(inquiry_id: str, body: LogCallIn, current_user: User = Depends(requ
              db: Session = Depends(get_db)) -> dict:
     try:
         out = lead_call_log.log_call(db, current_user, inquiry_id, outcome=body.outcome, note=body.note,
-                                     duration_minutes=body.duration_minutes, scope_user_id=_visibility_scope(current_user))
+                                     duration_minutes=body.duration_minutes, scope_user_id=_visibility_scope(current_user, db))
     except lead_call_log.LogCallError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
     db.commit()

@@ -6,9 +6,9 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useSegment } from "@/lib/segments";
-import { BOOKING_READ_ROLES } from "@/lib/permissions";
 import { ArrowRight, Calendar, Users } from "@/lib/icons";
 import { StatusPill, type Tone } from "@/components/ui/page";
+import { useCan } from "@/lib/access";
 
 export interface BookingRow {
   id: string; checkin: string; checkout: string; status: string; adults?: number | null; children?: number | null;
@@ -36,7 +36,8 @@ const PAY: Record<string, { label: string; tone: Tone }> = {
 };
 
 export function StayCard({ guestId, role }: { guestId?: string | null; role?: string }) {
-  const allowed = !!guestId && !!role && (BOOKING_READ_ROLES as string[]).includes(role);
+  const can = useCan();
+  const allowed = !!guestId && !!role && can("bookings.read");
   const seg = useSegment();
   const { data } = useQuery<{ data: BookingRow[] }>({
     queryKey: ["guest-bookings", guestId],

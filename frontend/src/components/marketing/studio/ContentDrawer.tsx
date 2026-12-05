@@ -21,6 +21,7 @@ import { CanvaButton } from "./CreativePanel";
 import { WhatsAppDraft } from "./OutreachPanels";
 import { TrackingLinks } from "./TrackingLinks";
 import { KIND_LABEL, STATUS, STUDIO, btn, btnPrimary, inputCls, studioError, studioHref, when, type ContentItem } from "./types";
+import { useCan } from "@/lib/access";
 
 const LOOKS = [
   { value: "overlay", label: "Text on photo", hint: "Dark fade with white text" },
@@ -34,7 +35,8 @@ export function ContentDrawer({ id, onClose }: { id: string | null; onClose: () 
   const { data: session } = useSession();
   const role = session?.user?.role;
   const me = session?.user?.id;
-  const canApprove = role === "owner" || role === "manager";
+  const can = useCan();
+  const canApprove = can("marketing.approve");
   const qc = useQueryClient();
   const { toast } = useToast();
 

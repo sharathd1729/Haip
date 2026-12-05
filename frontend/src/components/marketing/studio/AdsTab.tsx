@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, EmptyState, Stat, StatusPill, type Tone } from "@/components/ui/kit";
 import { STUDIO, btn, btnPrimary, inputCls, studioError, when } from "./types";
 import { AdsInsights, BoostRules } from "./AdsRules";
+import { useCan } from "@/lib/access";
 
 const ADS = `${STUDIO}/ads`;
 
@@ -45,7 +46,8 @@ export function useAds() {
 export function AdsTab() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canApprove = role === "owner" || role === "manager";
+  const can = useCan();
+  const canApprove = can("marketing.approve");
   const q = useAds();
   if (q.isLoading) return <Skeleton className="h-64 w-full" />;
   if (q.isError || !q.data) return <Card><EmptyState title="Could not load ads" hint={studioError(q.error, "Try again.")} /></Card>;

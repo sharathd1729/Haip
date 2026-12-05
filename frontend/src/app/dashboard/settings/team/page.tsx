@@ -8,7 +8,7 @@ import { Crown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { avatarInitials, avatarTintClass } from "@/lib/avatarTint";
 import api from "@/lib/api";
-import { useTenantRoles } from "@/lib/access";
+import { useCan, useCapabilities, useTenantRoles } from "@/lib/access";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -408,6 +408,8 @@ export default function TeamPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
   const roles = useRoleOptions();
+  const caps = useCapabilities();
+  const can = useCan();
   const queryClient = useQueryClient();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [newInvitation, setNewInvitation] = useState<Invitation | null>(null);
@@ -512,7 +514,7 @@ export default function TeamPage() {
 
   // Backend already enforces this (403 on every query/mutation here) --
   // no point rendering a page that can never actually do anything.
-  if (role && role !== "owner" && role !== "manager") {
+  if (caps && !can("users.invite")) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
         <ShieldAlert size={32} className="text-[var(--haip-fg-subtle)]/70" />

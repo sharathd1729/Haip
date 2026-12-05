@@ -13,6 +13,7 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import meta_ads_service
 from app.services import meta_business_service as svc
+from tests.conftest import seed_capabilities
 
 TOKEN = "EAAWtesttoken" + "x" * 40
 ALL = [
@@ -87,6 +88,7 @@ def _other(db, role=UserRole.OWNER):
     )
     db.add(u)
     db.commit()
+    seed_capabilities(db, t.id)
     return {
         "tenant": t,
         "user": u,

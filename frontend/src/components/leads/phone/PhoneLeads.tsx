@@ -19,10 +19,11 @@ import { usePipelineStages } from "@/hooks/usePipelineStages";
 import type { LeadCard } from "@/components/leads/LeadCard";
 import type { LeadsFilters } from "@/components/leads/LeadsFilterBar";
 import { useDial } from "@/components/myday/useDial";
-import { canRevealNumbers, useContactChoice } from "@/components/contact/ContactChoice";
+import { useContactChoice } from "@/components/contact/ContactChoice";
 import { LeadFiltersSheet, LeadRowSheet } from "./LeadRowSheet";
 import { NewLeadAction } from "@/components/phone/QuickAdd";
 import { HEAT_LABEL, HEAT_ROW, leadHeat, matches, tripText, waitedText, type Heat } from "./leadRow";
+import { useCan } from "@/lib/access";
 
 const AddLeadModal = dynamic(() => import("@/components/leads/AddLeadModal").then(m => m.AddLeadModal), { ssr: false });
 
@@ -66,6 +67,7 @@ export function PhoneLeads() {
   const booking = useSegment().booking.one;
   const { data: session } = useSession();
   const role = session?.user?.role;
+  const can = useCan();
   const { data: stages = [] } = usePipelineStages();
   const [chip, setChip] = useState(NEEDS_ACTION);
   const [q, setQ] = useState("");
@@ -153,7 +155,7 @@ export function PhoneLeads() {
           <>
             <RowList label={onStage ? label[chip] : "Needs action"}>
               {rows.map(l => <Row key={l.inquiry_id} lead={l} stageLabel={onStage ? undefined : label[l.stage_key ?? ""]}
-                heat={leadHeat(l, stages.find(s => s.key === l.stage_key))} canReveal={canRevealNumbers(role)} onOpen={() => setPicked(l)} />)}
+                heat={leadHeat(l, stages.find(s => s.key === l.stage_key))} canReveal={can("guests.pii.reveal")} onOpen={() => setPicked(l)} />)}
             </RowList>
             {onStage && list.hasNextPage && (
               <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} className="haip-btn-secondary min-h-11">

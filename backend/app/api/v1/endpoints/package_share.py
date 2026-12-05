@@ -27,7 +27,7 @@ class ShareIn(BaseModel):
 def package_options(inquiry_id: str, current_user: User = Depends(require_capability("conversations.send")),
                     db: Session = Depends(get_db)) -> dict:
     try:
-        return svc.options(db, current_user, inquiry_id, scope_user_id=_visibility_scope(current_user))
+        return svc.options(db, current_user, inquiry_id, scope_user_id=_visibility_scope(current_user, db))
     except svc.ShareError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())
 
@@ -36,6 +36,6 @@ def package_options(inquiry_id: str, current_user: User = Depends(require_capabi
 def share_package(inquiry_id: str, body: ShareIn, current_user: User = Depends(require_capability("conversations.send")),
                   db: Session = Depends(get_db)) -> dict:
     try:
-        return svc.share(db, current_user, inquiry_id, body.package_key, scope_user_id=_visibility_scope(current_user))
+        return svc.share(db, current_user, inquiry_id, body.package_key, scope_user_id=_visibility_scope(current_user, db))
     except svc.ShareError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail())

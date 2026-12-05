@@ -3,12 +3,13 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.core.config import settings as app_settings
 from app.core.database import get_db
 from app.core.encryption import encrypt_credentials, decrypt_credentials
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.dograh import VoicePlatformOut, VoicePlatformUpdateRequest
 import structlog
 
@@ -20,7 +21,7 @@ router = APIRouter(tags=["voice-settings"])
 def update_voice_platform(
     body: VoicePlatformUpdateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_capability("settings.manage")),
 ):
     """
     Configure the tenant's active voice platform.

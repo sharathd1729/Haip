@@ -73,7 +73,8 @@ def list_labels(current_user: User = Depends(get_current_user), db: Session = De
     """The workspace's chat labels with how many open conversations carry each, most used first."""
     from collections import Counter
     counts: Counter = Counter()
-    rows = (db.query(Conversation.labels)
+    from app.services import inbox_service
+    rows = (inbox_service.apply_access(db, db.query(Conversation.labels), current_user)
             .filter(Conversation.tenant_id == current_user.tenant_id, Conversation.is_open.is_(True),
                     Conversation.labels.isnot(None))
             .limit(5000).all())
@@ -100,9 +101,9 @@ def list_conversations(
 ):
     from sqlalchemy import case, func, or_
     from sqlalchemy.orm import joinedload
-    q = db.query(Conversation).filter_by(tenant_id=current_user.tenant_id)
+    from app.services import inbox_service as _inbox
+    q = _inbox.apply_access(db, db.query(Conversation).filter_by(tenant_id=current_user.tenant_id), current_user)
     if include_outreach is not True:                 # MCP calls this function directly, where the default is a Query() object
-        from app.services import inbox_service as _inbox
         q = q.filter(_inbox.not_outreach_only(current_user.tenant_id))
     if channel:
         q = q.filter_by(channel=channel)
@@ -356,7 +357,7 @@ def conversation_counts(
     """Counts for the Inbox filter chips, over the whole inbox -- the list
     itself is paginated, so counting client-side undercounted."""
     from app.services import inbox_service
-    return inbox_service.view_counts(db, current_user.tenant_id, current_user.id)
+    return inbox_service.view_counts(db, current_user.tenant_id, current_user.id, current_user)
 
 
 def _iso(val) -> "str | None":
@@ -428,7 +429,10 @@ def get_messages(
     Returns {messages, has_more} rather than a bare list (unlike
     list_conversations) since this endpoint was previously unused by the
     frontend -- no existing bare-array contract to preserve."""
+    from app.services import inbox_service
     conv = db.query(Conversation).filter_by(id=conversation_id, tenant_id=current_user.tenant_id).first()
+    if conv and not inbox_service.can_open(db, current_user, conv.id):
+        conv = None
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found")
 
@@ -1087,6 +1091,12 @@ def search_conversations(
     """), {"q": q, "tid": current_user.tenant_id, "limit": limit})
 
     rows = results.fetchall()
+    from app.services import inbox_service
+    if rows and inbox_service.access_filter(db, current_user) is not None:
+        ids = {r.conversation_id for r in rows}
+        allowed = {cid for (cid,) in inbox_service.apply_access(
+            db, db.query(Conversation.id).filter(Conversation.id.in_(ids)), current_user)}
+        rows = [r for r in rows if r.conversation_id in allowed]
     return [
         {
             "message_id":      r.message_id,
@@ -1116,8 +1126,9 @@ def get_conversation_detail(
     """
     from app.models.guest import Guest
 
-    conv = db.query(Conversation).filter_by(
-        id=conversation_id, tenant_id=current_user.tenant_id
+    from app.services import inbox_service
+    conv = inbox_service.apply_access(db, db.query(Conversation), current_user).filter(
+        Conversation.id == conversation_id, Conversation.tenant_id == current_user.tenant_id
     ).first()
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found")

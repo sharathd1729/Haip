@@ -24,13 +24,14 @@ import { CollectSheet } from "@/components/bookings/CollectSheet";
 import { useGuestCall } from "@/components/bookings/useGuestCall";
 import { PAYMENT_STYLE, STATUS_STYLE } from "@/lib/bookings";
 import {
-  NO_FILTERS, SEGMENTS, canEditBookings, filterCount, filterParams, guestName, todayIST, useHydrated, vehicleSlot,
+  NO_FILTERS, SEGMENTS, filterCount, filterParams, guestName, todayIST, useHydrated, vehicleSlot,
   type AgendaList, type AgendaRow, type Filters, type Segment,
 } from "@/lib/bookingAgenda";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneBookings } from "@/components/bookings/phone/PhoneBookings";
 import { EntrySheet, type Entry } from "@/components/calendar/CalendarParts";
 import { useSegment } from "@/lib/segments";
+import { useCan } from "@/lib/access";
 
 const PER_PAGE = 50;
 // The Owner Command Center deep-links here with ?quick=..., so a figure opens the bookings it counted.
@@ -46,8 +47,8 @@ function BookingsList() {
   const router = useRouter();
   const params = useSearchParams();
   const call = useGuestCall();
-  const { data: session } = useSession();
-  const canEdit = canEditBookings(session?.user?.role);
+  const can = useCan();
+  const canEdit = can("bookings.write");
   const guestId = params.get("guest") ?? "";
   const quick = params.get("quick") ?? "";
   const initialQ = params.get("q") ?? params.get("phone") ?? "";

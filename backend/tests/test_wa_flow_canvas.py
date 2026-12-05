@@ -18,6 +18,7 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import flow_nodes
 from app.services.flow_engine import run_flow
+from tests.conftest import seed_capabilities
 
 PHONE = "+919886140372"
 
@@ -39,6 +40,7 @@ def _tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="Jade", slug=f"j-{uuid.uuid4().hex[:8]}", plan="growth")
     db.add(t)
     db.flush()
+    seed_capabilities(db, t.id)
     return t
 
 

@@ -12,7 +12,7 @@ All queries are batched and tenant-scoped; nothing here is per-row.
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-from sqlalchemy import case, exists, func, or_
+from sqlalchemy import and_, case, exists, func, not_, or_
 from sqlalchemy.orm import Query, Session
 
 from app.models.call import Call
@@ -160,6 +160,41 @@ def inbox_base_query(db: Session, tenant_id: str) -> Query:
     )
 
 
-def view_counts(db: Session, tenant_id: str, user_id: str) -> dict[str, int]:
+def access_filter(db: Session, user):
+    """What this person may see in the Inbox (owner-made roles, spec 5.2), or None for everything. A channel whose key
+    the role lacks is hidden (threads on other channels, e.g. call wrap-ups, stay visible). Without
+    conversations.scope.all only their own chats show, plus unassigned ones so they can pick new chats up: the same
+    rule as leads (leads.py _visibility_scope)."""
+    from app.services.authz_service import get_capabilities
+    caps = get_capabilities(db, user)
+    source = func.coalesce(Conversation.source, "")   # NULL-safe: NOT (NULL = x) would drop every NULL-source row
+    personal = source == "personal_bridge"
+    hidden = []
+    if "conversations.whatsapp" not in caps:
+        hidden.append(and_(Conversation.channel == ChannelType.WHATSAPP, ~personal))
+    if "conversations.personal" not in caps:
+        hidden.append(personal)
+    if "conversations.instagram" not in caps:
+        hidden.append(Conversation.channel.in_([ChannelType.INSTAGRAM, ChannelType.FACEBOOK]))
+    if "conversations.email_web" not in caps:
+        hidden.append(Conversation.channel.in_([ChannelType.EMAIL, ChannelType.WEBCHAT]))
+    conds = [not_(or_(*hidden))] if hidden else []
+    if "conversations.scope.all" not in caps:
+        conds.append(or_(Conversation.assigned_to == user.id, Conversation.assigned_to.is_(None)))
+    return and_(*conds) if conds else None
+
+
+def apply_access(db: Session, q: Query, user) -> Query:
+    f = access_filter(db, user)
+    return q if f is None else q.filter(f)
+
+
+def can_open(db: Session, user, conversation_id: str) -> bool:
+    return apply_access(db, db.query(Conversation.id).filter(Conversation.id == conversation_id), user).first() is not None
+
+
+def view_counts(db: Session, tenant_id: str, user_id: str, user=None) -> dict[str, int]:
     base = inbox_base_query(db, tenant_id)
+    if user is not None:
+        base = apply_access(db, base, user)
     return {view: apply_view(db, base, tenant_id, view, user_id).count() for view in VIEWS}

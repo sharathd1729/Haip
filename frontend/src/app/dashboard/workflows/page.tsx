@@ -11,12 +11,15 @@ import { PageHeader, Tabs } from "@/components/ui/kit";
 import { ActivityTab } from "@/components/workflows/ActivityTab";
 import { PlaybooksTab } from "@/components/workflows/PlaybooksTab";
 import { ReportTab } from "@/components/workflows/ReportTab";
+import { useCan, useCapabilities } from "@/lib/access";
 
 const TABS = [{ value: "playbooks", label: "Playbooks" }, { value: "activity", label: "Activity" }, { value: "report", label: "Report" }];
 
 export default function WorkflowsPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
+  const caps = useCapabilities();
+  const can = useCan();
   const [tab, setTab] = useState("playbooks");
   useEffect(() => {
     const h = window.location.hash.replace("#", "");
@@ -27,8 +30,8 @@ export default function WorkflowsPage() {
     try { window.history.replaceState(null, "", v === "playbooks" ? window.location.pathname : `#${v}`); } catch { /* not important */ }
   };
 
-  if (role && role !== "owner" && role !== "manager") {
-    return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Only an owner or manager can see lead workflows.</div>;
+  if (caps && !can("automations.manage")) {
+    return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Your role does not include this. Ask the owner to add it on the Roles page.</div>;
   }
   return (
     <div className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">

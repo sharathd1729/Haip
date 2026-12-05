@@ -12,6 +12,7 @@ import { errorMessage, fmtDate } from "@/lib/bookings";
 import { WebhooksSection } from "@/components/developers/WebhooksSection";
 import { ConnectorGuides } from "@/components/developers/ConnectorGuides";
 import { ApiKeyUsage } from "@/components/developers/ApiKeyUsage";
+import { useCan } from "@/lib/access";
 
 interface ApiKeyRow {
   id: string; name: string; prefix: string; scopes: string[]; created_at: string | null;
@@ -32,7 +33,8 @@ const EXPIRY = [
 
 export default function DevelopersPage() {
   const { data: session } = useSession();
-  const isOwner = session?.user?.role === "owner";
+  const can = useCan();
+  const isOwner = can("settings.manage");   // keys and webhooks: settings.manage (owner by default)
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [name, setName] = useState("");

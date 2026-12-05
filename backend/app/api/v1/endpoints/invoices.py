@@ -17,7 +17,7 @@ import structlog
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.api.v1.endpoints.booking_detail import _get_stay
 from app.core.audit import append_audit
 from app.core.database import get_db
@@ -45,18 +45,18 @@ def _tenant(db: Session, user: User) -> Tenant:
 # ── Settings ─────────────────────────────────────────────────────────────────
 
 @router.get("/settings/invoice-profile")
-def get_invoice_profile(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def get_invoice_profile(current_user: User = Depends(require_capability("money.manage")), db: Session = Depends(get_db)):
     return ips.settings_out(db, _tenant(db, current_user))
 
 
 @router.put("/settings/invoice-profile")
-def put_invoice_profile(body: InvoiceSettingsIn, current_user: User = Depends(require_roles(*_MANAGE)),
+def put_invoice_profile(body: InvoiceSettingsIn, current_user: User = Depends(require_capability("money.manage")),
                         db: Session = Depends(get_db)):
     return ips.save_settings(db, _tenant(db, current_user), body, current_user.id)
 
 
 @router.post("/settings/invoice-profile/logo")
-def upload_invoice_logo(file: UploadFile = File(...), current_user: User = Depends(require_roles(*_MANAGE)),
+def upload_invoice_logo(file: UploadFile = File(...), current_user: User = Depends(require_capability("money.manage")),
                         db: Session = Depends(get_db)):
     content = file.file.read(ips.MAX_LOGO_BYTES + 1)
     try:
@@ -66,7 +66,7 @@ def upload_invoice_logo(file: UploadFile = File(...), current_user: User = Depen
 
 
 @router.delete("/settings/invoice-profile/logo")
-def delete_invoice_logo(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def delete_invoice_logo(current_user: User = Depends(require_capability("money.manage")), db: Session = Depends(get_db)):
     return ips.remove_logo(db, _tenant(db, current_user), current_user.id)
 
 
@@ -86,7 +86,7 @@ def list_booking_invoices(booking_id: str, current_user: User = Depends(get_curr
 
 
 @router.post("/bookings/{booking_id}/invoices/reissue", status_code=201)
-def reissue_invoice(booking_id: str, body: ReissueRequest, current_user: User = Depends(require_roles(*_MANAGE)),
+def reissue_invoice(booking_id: str, body: ReissueRequest, current_user: User = Depends(require_capability("money.manage")),
                     db: Session = Depends(get_db)):
     """Issue an invoice for the booking as it stands now. With no invoice yet this is the first one (e.g. a booking
     paid in cash); otherwise the current invoice is marked superseded and keeps its number."""
@@ -142,10 +142,10 @@ def booking_messages(booking_id: str, current_user: User = Depends(get_current_u
 # ── WhatsApp booking-template pack ───────────────────────────────────────────
 
 @router.get("/messaging/templates/booking-pack")
-def get_booking_pack(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def get_booking_pack(current_user: User = Depends(require_capability("wa_campaigns.manage")), db: Session = Depends(get_db)):
     return {"templates": wa_booking_pack.pack_out(db, current_user.tenant_id)}
 
 
 @router.post("/messaging/templates/booking-pack")
-def create_booking_pack(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def create_booking_pack(current_user: User = Depends(require_capability("wa_campaigns.manage")), db: Session = Depends(get_db)):
     return wa_booking_pack.create_drafts(db, current_user.tenant_id, current_user.id)

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User, UserRole
@@ -57,14 +57,14 @@ def _link_or_404(db: Session, tenant_id: str, link_id: str) -> WaEntryLink:
 
 
 @router.get("/messaging/entry-links")
-def list_entry_links(request: Request, current_user: User = Depends(require_roles(*_MARKETERS)), db: Session = Depends(get_db)):
+def list_entry_links(request: Request, current_user: User = Depends(require_capability("wa_campaigns.read")), db: Session = Depends(get_db)):
     rows = db.query(WaEntryLink).filter_by(tenant_id=current_user.tenant_id).order_by(WaEntryLink.created_at.desc()).all()
     return {"links": [_out(r, _base(request)) for r in rows],
             "workspace_phone": links.workspace_phone(db, current_user.tenant_id)}
 
 
 @router.post("/messaging/entry-links", status_code=201)
-def create_entry_link(body: EntryLinkIn, request: Request, current_user: User = Depends(require_roles(*_MARKETERS)),
+def create_entry_link(body: EntryLinkIn, request: Request, current_user: User = Depends(require_capability("wa_campaigns.send")),
                       db: Session = Depends(get_db)):
     try:
         link = links.create(db, current_user.tenant_id, current_user.id, name=body.name, prefill_text=body.prefill_text,
@@ -76,7 +76,7 @@ def create_entry_link(body: EntryLinkIn, request: Request, current_user: User = 
 
 @router.patch("/messaging/entry-links/{link_id}")
 def update_entry_link(link_id: str, body: EntryLinkPatch, request: Request,
-                      current_user: User = Depends(require_roles(*_MARKETERS)), db: Session = Depends(get_db)):
+                      current_user: User = Depends(require_capability("wa_campaigns.send")), db: Session = Depends(get_db)):
     link = _link_or_404(db, current_user.tenant_id, link_id)
     if body.name is not None:
         link.name = body.name.strip()
@@ -89,7 +89,7 @@ def update_entry_link(link_id: str, body: EntryLinkPatch, request: Request,
 
 
 @router.delete("/messaging/entry-links/{link_id}", status_code=204)
-def delete_entry_link(link_id: str, current_user: User = Depends(require_roles(*_MARKETERS)), db: Session = Depends(get_db)):
+def delete_entry_link(link_id: str, current_user: User = Depends(require_capability("wa_campaigns.send")), db: Session = Depends(get_db)):
     db.delete(_link_or_404(db, current_user.tenant_id, link_id))
     db.commit()
 
@@ -97,13 +97,13 @@ def delete_entry_link(link_id: str, current_user: User = Depends(require_roles(*
 # ─── booking form ───────────────────────────────────────────────────────────────
 
 @router.get("/messaging/booking-form")
-def booking_form_status(current_user: User = Depends(require_roles(*_MARKETERS)), db: Session = Depends(get_db)):
+def booking_form_status(current_user: User = Depends(require_capability("wa_campaigns.read")), db: Session = Depends(get_db)):
     from app.services import wa_booking_form
     return wa_booking_form.status(db, current_user.tenant_id)
 
 
 @router.post("/messaging/booking-form/publish")
-def publish_booking_form(current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+def publish_booking_form(current_user: User = Depends(require_capability("wa_campaigns.manage")),
                          db: Session = Depends(get_db)):
     from app.core.audit import append_audit
     from app.services import wa_booking_form
@@ -165,7 +165,7 @@ def send_booking_form(conversation_id: str, current_user: User = Depends(get_cur
 # ─── inbox analytics (WhatsApp step 4) ──────────────────────────────────────────
 
 @router.get("/messaging/inbox-analytics")
-def inbox_analytics(days: int = 30, current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+def inbox_analytics(days: int = 30, current_user: User = Depends(require_capability("reports.business")),
                     db: Session = Depends(get_db)):
     """First-response time on WhatsApp, conversations per team member and message cost for the last 7/14/30/90 days."""
     from app.models.tenant import Tenant

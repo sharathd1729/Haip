@@ -242,10 +242,10 @@ def test_capability_change_reaches_the_person_without_relogin(client, db, monkey
     assert "wa_campaigns.read" in after
 
 
-def test_custom_role_denied_by_require_roles_but_allowed_by_capability(client, db):
+def test_custom_role_denied_without_the_capability_and_allowed_with_it(client, db):
     t = _tenant(db)
     social = _user(db, t.id, role="social_media")
-    assert client.get("/api/v1/users", headers=_h(social)).status_code == 403          # require_roles(owner, manager)
+    assert client.get("/api/v1/users", headers=_h(social)).status_code == 403          # no users.invite
     assert client.get("/api/v1/roles", headers=_h(social)).status_code == 403          # no users.read yet
     db.query(RoleCapability).filter_by(tenant_id=t.id, role="social_media", capability_key="users.read") \
         .update({"allowed": True}); db.commit()

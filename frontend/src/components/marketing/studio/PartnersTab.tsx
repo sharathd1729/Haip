@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, EmptyState, StatusPill, type Tone } from "@/components/ui/kit";
 import { STUDIO, btn, btnPrimary, inputCls, studioError } from "./types";
+import { useCan } from "@/lib/access";
 
 const P = `${STUDIO}/partners`;
 
@@ -34,7 +35,8 @@ function useFail() {
 export function PartnersTab() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const approver = role === "owner" || role === "manager";
+  const can = useCan();
+  const approver = can("marketing.approve");
   return (
     <div className="space-y-4">
       <Deals approver={approver} me={session?.user?.id} isOwner={role === "owner"} />

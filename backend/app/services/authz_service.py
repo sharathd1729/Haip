@@ -10,6 +10,8 @@ that existed at deploy time, but a tenant created after a rollback/restore
 gap could still land here) -- fails closed, same lesson as
 get_workspace_context's zero-row handling for modules.
 """
+from typing import Optional
+
 import structlog
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -52,7 +54,8 @@ _DEFAULT_GRANTS: dict[str, set[str]] = {
     # just admits them past the door) instead of being locked out entirely.
     "analytics.read": {"owner", "manager", "reservations", "concierge", "foh", "marketing", "read_only"},
     "qa.read": {"owner", "manager", "concierge", "compliance", "read_only"},
-    "qa.override": {"owner", "manager"},
+    # Compliance overrides call-quality scores today (POST /qa/scores/{id}/override); migration 228 sets the cell.
+    "qa.override": {"owner", "manager", "compliance"},
     "compliance.export": {"owner", "compliance"},
     "users.read": {"owner", "manager", "compliance"},
     "users.manage": {"owner"},
@@ -83,14 +86,16 @@ _DEFAULT_GRANTS: dict[str, set[str]] = {
     # Owner-defined roles (migration 224 grants these to existing tenants). Holders match who reaches the same screens
     # today, so nobody gains or loses anything; services/access_map.py groups them into the Roles editor's modules.
     "leads.manage": {"owner", "manager"},
-    "leads.scope.all": {"owner", "manager", "reservations", "concierge", "foh", "marketing", "read_only"},
+    # Scope keys = who sees everyone's records today (migration 228 corrects 224's cells): leads were always limited to
+    # "mine and unclaimed" below owner/manager (leads.py _visibility_scope); every role saw every call.
+    "leads.scope.all": {"owner", "manager"},
     "conversations.scope.all": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
     "conversations.whatsapp": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
     "conversations.instagram": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
     "conversations.email_web": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
     "conversations.personal": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
     "calls.write": {"owner", "manager", "reservations", "concierge"},
-    "calls.scope.all": {"owner", "manager", "reservations", "concierge", "marketing", "read_only"},
+    "calls.scope.all": set(_ROLES),
     "bookings.write": {"owner", "manager", "reservations"},
     "money.read": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
     "money.collect": {"owner", "manager", "reservations"},
@@ -104,6 +109,15 @@ _DEFAULT_GRANTS: dict[str, set[str]] = {
     "reports.read": {"owner", "manager", "reservations", "concierge", "compliance"},
     "reports.export": {"owner", "manager"},
     "targets.manage": {"owner", "manager"},
+    # Phase 0b (migration 228): every endpoint guard is a capability. These keys cover what require_roles() guarded
+    # with no matching key; holders are exactly the roles those guards admitted (tests/api/test_endpoint_access_unchanged).
+    "settings.workspace": {"owner", "manager"},
+    "users.invite": {"owner", "manager"},
+    "money.manage": {"owner", "manager"},
+    "ai.read": {"owner", "manager"},
+    "ai.manage": {"owner", "manager"},
+    "reports.business": {"owner", "manager"},
+    "reports.scope.all": {"owner", "manager", "compliance"},
 }
 
 # Ready-made templates (access_map.TEMPLATE_ROLES): custom keys, so require_roles() denies them; every grant here is a
@@ -200,6 +214,12 @@ def get_capabilities(db: Session, user: User) -> set[str]:
 
 def has_capability(db: Session, user: User, key: str) -> bool:
     return key in get_capabilities(db, user)
+
+
+def own_scope(db: Session, user: User, key: str) -> Optional[str]:
+    """Record scope for a list: None = everyone's; otherwise the user id it is limited to (the role lacks `key`, one of
+    leads.scope.all / conversations.scope.all / calls.scope.all / reports.scope.all)."""
+    return None if has_capability(db, user, key) else user.id
 
 
 def require_capability(*keys: str):

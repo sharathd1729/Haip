@@ -20,7 +20,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.core.database import get_db
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
@@ -34,8 +34,8 @@ from app.services.authz_service import get_capabilities, require_capability
 router = APIRouter(prefix="/dashboard/impact", tags=["impact"])
 public_router = APIRouter(prefix="/case-studies", tags=["case-studies"])
 
-_VIEWERS = require_roles(UserRole.OWNER, UserRole.MANAGER)
-_OWNER = require_roles(UserRole.OWNER)
+_BUSINESS = require_capability("reports.business")
+_SETTINGS_MANAGE = require_capability("settings.manage")
 
 
 def _can_revenue(db: Session, user: User) -> bool:
@@ -57,7 +57,7 @@ def _view(db: Session, user: User, go_live: Optional[date], days: Optional[int])
 def impact_view(
     go_live: Optional[date] = Query(None, description="YYYY-MM-DD (IST); defaults to the saved go-live date"),
     days: Optional[int] = Query(None, ge=7, le=180, description="Window length in days; defaults to the saved one (30)"),
-    current_user: User = Depends(_VIEWERS),
+    current_user: User = Depends(_BUSINESS),
     db: Session = Depends(get_db),
     _cap=Depends(require_capability("analytics.read")),
 ):
@@ -73,7 +73,7 @@ def impact_view(
 
 @router.get("/since-haip")
 def since_haip(
-    current_user: User = Depends(_VIEWERS),
+    current_user: User = Depends(_BUSINESS),
     db: Session = Depends(get_db),
     _cap=Depends(require_capability("analytics.read")),
 ):
@@ -93,7 +93,7 @@ def since_haip(
 def impact_pdf_export(
     go_live: Optional[date] = Query(None),
     days: Optional[int] = Query(None, ge=7, le=180),
-    current_user: User = Depends(_VIEWERS),
+    current_user: User = Depends(_BUSINESS),
     db: Session = Depends(get_db),
     _cap=Depends(require_capability("analytics.read")),
 ):
@@ -107,7 +107,7 @@ def impact_pdf_export(
 
 
 @router.put("/settings")
-def save_settings(body: ImpactSettingsIn, current_user: User = Depends(_OWNER), db: Session = Depends(get_db)):
+def save_settings(body: ImpactSettingsIn, current_user: User = Depends(_SETTINGS_MANAGE), db: Session = Depends(get_db)):
     try:
         p = svc.save_settings(db, current_user.tenant_id, current_user.id, body.go_live_date, body.window_days)
     except svc.ImpactError as exc:
@@ -116,7 +116,7 @@ def save_settings(body: ImpactSettingsIn, current_user: User = Depends(_OWNER), 
 
 
 @router.get("/baselines")
-def list_baselines(current_user: User = Depends(_VIEWERS), db: Session = Depends(get_db)):
+def list_baselines(current_user: User = Depends(_BUSINESS), db: Session = Depends(get_db)):
     can_revenue = _can_revenue(db, current_user)
     rows = svc.baselines_for(db, current_user.tenant_id)
     out = []
@@ -131,7 +131,7 @@ def list_baselines(current_user: User = Depends(_VIEWERS), db: Session = Depends
 
 
 @router.put("/baselines/{metric}")
-def put_baseline(metric: str, body: BaselineIn, current_user: User = Depends(_OWNER), db: Session = Depends(get_db)):
+def put_baseline(metric: str, body: BaselineIn, current_user: User = Depends(_SETTINGS_MANAGE), db: Session = Depends(get_db)):
     if metric not in svc.BASELINE_METRICS:
         raise HTTPException(status_code=404, detail="Unknown metric")
     row = svc.save_baseline(db, current_user.tenant_id, current_user.id, metric, body.value, body.period_label, body.source_note)
@@ -139,19 +139,19 @@ def put_baseline(metric: str, body: BaselineIn, current_user: User = Depends(_OW
 
 
 @router.delete("/baselines/{metric}", status_code=204)
-def remove_baseline(metric: str, current_user: User = Depends(_OWNER), db: Session = Depends(get_db)):
+def remove_baseline(metric: str, current_user: User = Depends(_SETTINGS_MANAGE), db: Session = Depends(get_db)):
     if not svc.delete_baseline(db, current_user.tenant_id, current_user.id, metric):
         raise HTTPException(status_code=404, detail="No baseline for that metric")
     return Response(status_code=204)
 
 
 @router.get("/case-study")
-def case_study_status(current_user: User = Depends(_VIEWERS), db: Session = Depends(get_db)):
+def case_study_status(current_user: User = Depends(_BUSINESS), db: Session = Depends(get_db)):
     return {**case_study.status(db, current_user.tenant_id), "can_edit": current_user.role == UserRole.OWNER}
 
 
 @router.post("/case-study/publish")
-def case_study_publish(body: CaseStudyPublishIn, current_user: User = Depends(_OWNER), db: Session = Depends(get_db)):
+def case_study_publish(body: CaseStudyPublishIn, current_user: User = Depends(_SETTINGS_MANAGE), db: Session = Depends(get_db)):
     try:
         return case_study.publish(db, _tenant(db, current_user), current_user, slug=body.slug, brand_name=body.brand_name,
                                   headline=body.headline, summary=body.summary, include_revenue=body.include_revenue,
@@ -162,7 +162,7 @@ def case_study_publish(body: CaseStudyPublishIn, current_user: User = Depends(_O
 
 
 @router.post("/case-study/withdraw")
-def case_study_withdraw(current_user: User = Depends(_OWNER), db: Session = Depends(get_db)):
+def case_study_withdraw(current_user: User = Depends(_SETTINGS_MANAGE), db: Session = Depends(get_db)):
     try:
         return case_study.withdraw(db, current_user.tenant_id, current_user.id)
     except svc.ImpactError as exc:

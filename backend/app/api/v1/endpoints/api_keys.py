@@ -16,12 +16,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.config import settings
 from app.core.database import get_db, set_tenant_context
 from app.models.api_key import ApiKey
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import api_key_service
 
 router = APIRouter(prefix="/api-keys", tags=["api-keys"])
@@ -46,7 +46,7 @@ def _out(k: ApiKey) -> dict:
 
 
 @router.get("")
-def list_keys(current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+def list_keys(current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     keys = db.query(ApiKey).filter_by(tenant_id=current_user.tenant_id).order_by(ApiKey.created_at.desc()).all()
     return {
         "keys": [_out(k) for k in keys],
@@ -57,7 +57,7 @@ def list_keys(current_user: User = Depends(require_roles(UserRole.OWNER, UserRol
 
 
 @router.post("", status_code=201)
-def create_key(body: KeyCreate, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def create_key(body: KeyCreate, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     unknown = [s for s in body.scopes if s not in api_key_service.SCOPES]
     if unknown:
         raise HTTPException(status_code=422, detail=f"Unknown scope: {', '.join(unknown)}")
@@ -75,7 +75,7 @@ def create_key(body: KeyCreate, current_user: User = Depends(require_roles(UserR
 
 
 @router.delete("/{key_id}", status_code=204)
-def revoke_key(key_id: str, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def revoke_key(key_id: str, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     key = db.query(ApiKey).filter_by(id=key_id, tenant_id=current_user.tenant_id).first()
     if not key:
         raise HTTPException(status_code=404, detail="API key not found")
@@ -87,7 +87,7 @@ def revoke_key(key_id: str, current_user: User = Depends(require_roles(UserRole.
 
 
 @router.get("/{key_id}/usage")
-def key_usage(key_id: str, current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)), db: Session = Depends(get_db)):
+def key_usage(key_id: str, current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     """Recent calls (last 100) and the 7-day count for one key."""
     from app.services import api_usage_service
     if not db.query(ApiKey.id).filter_by(id=key_id, tenant_id=current_user.tenant_id).first():

@@ -7,13 +7,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import api from "@/lib/api";
 import { useHydrated } from "@/lib/bookingAgenda";
-import { canManageOps, canWriteOps, VEHICLE_PAPERS, type FleetCardData } from "@/lib/ops";
+import { VEHICLE_PAPERS, type FleetCardData } from "@/lib/ops";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, EmptyState, PageHeader } from "@/components/ui/kit";
 import { OpsNav } from "@/components/ops/OpsNav";
 import { FleetCard, type FleetAction } from "@/components/ops/FleetCard";
 import { input, label, Shell } from "@/components/ops/TripSheets";
+import { useCan } from "@/lib/access";
 
 type Sheet = { kind: "paper" | "defect" | "service" | "stock"; propertyId: string } | { kind: "close_defect"; id: string; title: string } | null;
 
@@ -26,7 +27,7 @@ export default function OpsFleetPage() {
   const hydrated = useHydrated();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const role = useSession().data?.user?.role;
+  const can = useCan();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [f, setF] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
@@ -77,7 +78,7 @@ export default function OpsFleetPage() {
   };
   const done = async (p: Promise<unknown>) => { if (await p) close(); };
 
-  const write = canWriteOps(role), manage = canManageOps(role);
+  const write = can("ops.write"), manage = can("ops.manage");
   const busy = act.isPending;
   const s = sheet;
 

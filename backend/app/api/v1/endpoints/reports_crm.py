@@ -22,15 +22,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import checkin_coverage, lead_daily_report, lead_outcome_report
 from app.services.authz_service import require_capability
 from app.services.date_presets import IST
 
 router = APIRouter(prefix="/reports", tags=["reports"])
-_OWNERS = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_OWNERS = require_capability("reports.business")
 
 
 def _today() -> date:

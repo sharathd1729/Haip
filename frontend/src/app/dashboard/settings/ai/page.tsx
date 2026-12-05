@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Loader2 } from "@/lib/icons";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardBody, CardHeader, PageHeader, StatusPill } from "@/components/ui/kit";
+import { useCan, useCapabilities } from "@/lib/access";
 import {
   type AiSettingsView, type FeatureRow, type Mode, type ReplyRow,
   MODE_LABELS, ROW_TEXT, THRESHOLDS, costLine, rupees,
@@ -90,7 +91,9 @@ function FeatureLine({ row, rate, disabled, onChange }: {
 export default function AiSettingsPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canView = role === "owner" || role === "manager";
+  const caps = useCapabilities();
+  const can = useCan();
+  const canView = can("ai.read");
   const qc = useQueryClient();
   const { toast } = useToast();
 
@@ -112,8 +115,8 @@ export default function AiSettingsPage() {
     },
   });
 
-  if (!canView) {
-    return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Only an owner or manager can see the AI settings.</div>;
+  if (caps && !canView) {
+    return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Your role does not include this. Ask the owner to add it on the Roles page.</div>;
   }
   if (isPending || !data) {
     return (

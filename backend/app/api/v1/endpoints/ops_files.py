@@ -19,13 +19,12 @@ returned here; passport / visa numbers only through the audited reveal.
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
 from app.core.database import get_db
 from app.models.ops import StaffProfile
 from app.models.ops_files import OpsExpense, OpsExtra, OpsFile, OpsFileEvent
 from app.models.ops_fleet import OpsAutoMessage
 from app.models.property import Property, Stay
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.ops_fleet import FormCSubmittedIn
 from app.schemas.ops_files import (
     AcceptIn,
@@ -242,7 +241,7 @@ def today(user: User = Depends(_read), db: Session = Depends(get_db)):
 @router.get("/metrics", dependencies=[Depends(_read)])
 def metrics(
     days: int = Query(30, ge=7, le=90),
-    user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    user: User = Depends(require_capability("ops.manage")),
     db: Session = Depends(get_db),
 ):
     """How operations are doing (ops_metrics, D-38 .. D-45): the last ``days`` IST days, overall and per unit."""

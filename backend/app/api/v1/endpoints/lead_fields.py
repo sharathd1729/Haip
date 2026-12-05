@@ -2,8 +2,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.schemas.lead_field_definition import (
     LeadFieldDefinitionOut, LeadFieldDefinitionCreate, LeadFieldDefinitionUpdate,
 )
@@ -23,7 +24,7 @@ def list_lead_fields(
 @router.post("", response_model=LeadFieldDefinitionOut, status_code=201)
 def create_lead_field(
     body: LeadFieldDefinitionCreate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     try:
@@ -43,7 +44,7 @@ def create_lead_field(
 def update_lead_field(
     field_id: str,
     body: LeadFieldDefinitionUpdate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     try:
@@ -60,7 +61,7 @@ def update_lead_field(
 @router.delete("/{field_id}", status_code=204)
 def delete_lead_field(
     field_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     try:

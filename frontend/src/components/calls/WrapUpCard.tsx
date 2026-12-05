@@ -22,6 +22,7 @@ import { SoldSheet } from "@/components/leads/lead-page/SoldSheet";
 import type { LeadDetail, PipelineStage } from "@/components/leads/lead-page/types";
 import { HEAT_CARD } from "@/components/leads/phone/leadRow";
 import { istDate } from "@/components/leads/lead-page/format";
+import { useCan } from "@/lib/access";
 
 export interface CallFact { field: string; value: string | number; said_at?: number | null; quote?: string | null }
 export interface WrapUpCall {
@@ -62,8 +63,9 @@ export function WrapUpCard({ call, onPlay }: { call: WrapUpCall; onPlay: (second
   const router = useRouter();
   const { toast } = useToast();
   const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? "";
-  const canEdit = ["owner", "manager", "reservations", "concierge"].includes(role);
-  const canBook = ["owner", "manager", "reservations"].includes(role);
+  const can = useCan();
+  const canEdit = can("leads.write");
+  const canBook = can("bookings.write");
   const inquiryId = call.inquiry_id ?? null;
   const facts = useMemo(() => (call.ai_insights?.from_call ?? []).filter(f => FIELDS[f.field]), [call.ai_insights]);
   const reading = ["queued", "pending", "processing"].includes(call.transcription_status ?? "") || call.ai_score_status === "processing";

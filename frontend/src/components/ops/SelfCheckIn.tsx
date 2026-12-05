@@ -7,8 +7,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import api from "@/lib/api";
 import { Drawer } from "@/components/ui/kit";
-import { OPS_READ_ROLES, canManageOps } from "@/lib/ops";
 import { useSegment } from "@/lib/segments";
+import { useCan } from "@/lib/access";
 
 interface View {
   enabled: boolean; revealed: boolean; offered: boolean;
@@ -19,16 +19,16 @@ type Draft = { steps: string; lock_code: string; key_box: string };
 
 export function SelfCheckInButton({ propertyId, name }: { propertyId: string; name: string }) {
   const seg = useSegment();
-  const role = useSession().data?.user?.role;
+  const can = useCan();
   const [open, setOpen] = useState(false);
-  if (!seg.ops.selfCheckIn || !OPS_READ_ROLES.includes(role ?? "")) return null;
+  if (!seg.ops.selfCheckIn || !can("ops.read")) return null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}
         className="min-h-11 w-full rounded-xl border border-[var(--haip-border)] px-3 text-left text-sm font-semibold text-primary hover:border-primary">
         Self check-in
       </button>
-      {open && <SelfCheckInSheet propertyId={propertyId} name={name} manage={canManageOps(role)} onClose={() => setOpen(false)} />}
+      {open && <SelfCheckInSheet propertyId={propertyId} name={name} manage={can("ops.manage")} onClose={() => setOpen(false)} />}
     </>
   );
 }

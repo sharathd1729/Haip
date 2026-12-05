@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
 import { Loader2, Shuffle, Users, ArrowLeft, AlertTriangle } from "@/lib/icons";
 import { UserCheck } from "lucide-react";
+import { useCan } from "@/lib/access";
 
 type Mode = "manual" | "round_robin" | "balanced";
 
@@ -63,7 +64,8 @@ const inputStyle = { background: "var(--haip-card)", border: "1px solid var(--ha
 export default function LeadAssignmentPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canEdit = role === "owner" || role === "manager";
+  const can = useCan();
+  const canEdit = can("leads.manage");
   const qc = useQueryClient();
   const { toast } = useToast();
 

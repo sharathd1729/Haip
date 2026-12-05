@@ -21,6 +21,7 @@ import { ExecutiveToday } from "@/components/analyst/ExecutiveToday";
 import { AskHaip } from "@/components/analyst/AskHaip";
 import { Duties } from "@/components/analyst/Duties";
 import { KIND_LABEL, STATUS_TONE, periodText, FOLLOWUP_FAILURE, type Kind, type Report, type ReportSummary } from "@/components/analyst/types";
+import { useCan, useCapabilities } from "@/lib/access";
 
 const KINDS: Kind[] = ["daily_pulse", "weekly_brief", "monthly_review"];
 const input = "min-h-[44px] w-full rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px] text-[var(--haip-fg)] outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm";
@@ -93,7 +94,9 @@ function ReportView({ id, canDecide }: { id: string; canDecide: boolean }) {
 export default function AnalystPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canView = role === "owner" || role === "manager";
+  const caps = useCapabilities();
+  const can = useCan();
+  const canView = can("ai.read");
   const qc = useQueryClient();
   const { toast } = useToast();
   const [kind, setKind] = useState<Kind>("weekly_brief");
@@ -111,7 +114,7 @@ export default function AnalystPage() {
     onError: () => toast({ variant: "error", title: "Couldn't start the report", description: "Try again." }),
   });
   useEffect(() => { setPicked(null); }, [kind]);
-  if (!canView) return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Only an owner or manager can see the analyst.</div>;
+  if (caps && !canView) return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Your role does not include this. Ask the owner to add it on the Roles page.</div>;
   const current = picked ?? list.data?.[0]?.id ?? null;
 
   return (
@@ -125,9 +128,9 @@ export default function AnalystPage() {
             </button>
           } />
         <Tabs label="Analyst sections" value={tab} onChange={setTab}
-          items={[{ value: "today", label: "Today" }, ...(role === "owner" ? [{ value: "ask", label: "Ask HAIP" }] : []), { value: "brief", label: "Brief" }, { value: "changes", label: "Changes & tests" }, { value: "history", label: "History" }]} />
+          items={[{ value: "today", label: "Today" }, ...(can("settings.manage") ? [{ value: "ask", label: "Ask HAIP" }] : []), { value: "brief", label: "Brief" }, { value: "changes", label: "Changes & tests" }, { value: "history", label: "History" }]} />
         {tab === "today" && <Duties />}
-        {tab === "today" && <ExecutiveToday isOwner={role === "owner"} onOpenBrief={() => { setKind("daily_pulse"); setTab("brief"); }} />}
+        {tab === "today" && <ExecutiveToday isOwner={can("settings.manage")} onOpenBrief={() => { setKind("daily_pulse"); setTab("brief"); }} />}
         {(tab === "brief" || tab === "history") && <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Report">
           {KINDS.map(k => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
@@ -141,7 +144,7 @@ export default function AnalystPage() {
           : list.isError ? <p className="p-6 text-sm text-[var(--haip-fg-muted)]">Couldn&apos;t load reports. Refresh to try again.</p>
           : current ? <ReportView id={current} canDecide={canView} />
           : <EmptyState title={`No ${KIND_LABEL[kind].toLowerCase()} yet`} hint="Tap Run now, or switch the analyst on in its settings." />)}
-        {tab === "ask" && role === "owner" && <AskHaip initialQuestion={askFromBar} />}
+        {tab === "ask" && can("settings.manage") && <AskHaip initialQuestion={askFromBar} />}
         {tab === "changes" && <ChangesBoard canDecide={canView} />}
         {tab === "history" && (
           <Card>

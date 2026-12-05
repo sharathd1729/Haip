@@ -19,13 +19,14 @@ import { FiltersSheet } from "@/components/bookings/agenda/FiltersSheet";
 import { CollectSheet } from "@/components/bookings/CollectSheet";
 import { WhatsAppSheet } from "@/components/bookings/WhatsAppSheet";
 import {
-  NO_FILTERS, SEGMENTS, canEditBookings, filterCount, filterParams, guestName, isOverdue, lakh, todayIST, useHydrated,
+  NO_FILTERS, SEGMENTS, filterCount, filterParams, guestName, isOverdue, lakh, todayIST, useHydrated,
   type AgendaList, type AgendaRow, type Filters, type Segment,
 } from "@/lib/bookingAgenda";
 import { BookingRowSheet, dateSpan } from "./BookingRowSheet";
 import { WeekStrip } from "./WeekStrip";
 import { EntrySheet, type Entry } from "@/components/calendar/CalendarParts";
 import { useSegment } from "@/lib/segments";
+import { useCan } from "@/lib/access";
 
 const PER_PAGE = 50;
 const QUICK_SEGMENT: Record<string, Segment> = { upcoming: "upcoming", current: "staying", past: "past" };
@@ -50,8 +51,8 @@ const PAY_ROW: Record<string, string | undefined> = {
 export function PhoneBookings() {
   const router = useRouter();
   const params = useSearchParams();
-  const { data: session } = useSession();
-  const canEdit = canEditBookings(session?.user?.role);
+  const can = useCan();
+  const canEdit = can("bookings.write");
   const quick = params.get("quick") ?? "";
   const [segment, setSegment] = useState<Segment>(QUICK_SEGMENT[quick] ?? "upcoming");
   const [filters, setFilters] = useState<Filters>(quick === "due" ? { ...NO_FILTERS, pay: ["due"] } : NO_FILTERS);

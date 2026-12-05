@@ -13,17 +13,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.api.v1.endpoints.messaging_campaign_reports import _safe   # spreadsheet-formula guard
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import wa_contacts as svc
 
 router = APIRouter(prefix="/messaging", tags=["messaging"])
 log = structlog.get_logger()
 
-_MARKETERS = require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)
+_MARKETERS = require_capability("wa_campaigns.send")
 
 
 class ContactFilter(BaseModel):
@@ -67,7 +67,7 @@ def _audit(db, user: User, action: str, payload: dict, target_id: Optional[str] 
 # ─── Lists ───────────────────────────────────────────────────────────────────
 
 @router.get("/contact-lists")
-def list_contact_lists(current_user: User = Depends(_MARKETERS), db: Session = Depends(get_db)):
+def list_contact_lists(current_user: User = Depends(require_capability("wa_campaigns.read")), db: Session = Depends(get_db)):
     return svc.lists_with_counts(db, current_user.tenant_id)
 
 
@@ -118,7 +118,7 @@ def count_subscribers(
     search: Optional[str] = Query(default=None, max_length=100),
     list_id: Optional[str] = Query(default=None, max_length=64),
     tag: Optional[str] = Query(default=None, max_length=40),
-    current_user: User = Depends(_MARKETERS),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """How many contacts match the page's filters (for "Select all N matching")."""
@@ -127,7 +127,7 @@ def count_subscribers(
 
 
 @router.get("/subscribers/growth")
-def subscriber_growth(current_user: User = Depends(_MARKETERS), db: Session = Depends(get_db)):
+def subscriber_growth(current_user: User = Depends(require_capability("wa_campaigns.read")), db: Session = Depends(get_db)):
     return svc.growth(db, current_user.tenant_id)
 
 

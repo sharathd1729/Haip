@@ -28,7 +28,8 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.core.database import get_db, set_tenant_context
 from app.models.mobile_device import MobileDevice
 from app.models.user import User, UserRole
@@ -119,7 +120,7 @@ def device_updates(
 
 
 @router.get("")
-def list_devices(current_user: User = Depends(require_roles(*_MANAGERS)), db: Session = Depends(get_db)):
+def list_devices(current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     rows = (
         db.query(MobileDevice, User.name)
         .outerjoin(User, User.id == MobileDevice.user_id)

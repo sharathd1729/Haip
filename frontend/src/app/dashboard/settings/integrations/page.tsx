@@ -12,6 +12,7 @@ import { MessageSquare, Phone, AtSign, CheckCircle2, AlertCircle, Loader2, Refre
 import { Plug, Unplug } from "lucide-react";
 import { GoogleConnections } from "@/components/website/GoogleConnections";
 import { GoogleSheetsCard } from "@/components/integrations/GoogleSheetsCard";
+import { useCan } from "@/lib/access";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1040,6 +1041,7 @@ function IntegrationCard({
 export default function IntegrationsPage() {
   const router = useRouter();
   const { data: session } = useSession();
+  const can = useCan();
   const queryClient = useQueryClient();
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "warning" } | null>(null);
   const [connectModal, setConnectModal] = useState<{ provider: string; name: string; authType?: string; notes?: string } | null>(null);
@@ -1235,7 +1237,7 @@ export default function IntegrationsPage() {
           <div className="mb-4 max-w-3xl"><GoogleConnections canManage={["owner", "manager"].includes(String(session?.user?.role || ""))} hideOnError /></div>
         )}
         {activeCategory === "all" && (
-          <div className="mb-4 max-w-3xl"><GoogleSheetsCard isOwner={session?.user?.role === "owner"} canView={["owner", "manager"].includes(String(session?.user?.role || ""))} /></div>
+          <div className="mb-4 max-w-3xl"><GoogleSheetsCard isOwner={can("settings.manage")} canView={can("settings.workspace")} /></div>
         )}
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

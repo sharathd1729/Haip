@@ -3,15 +3,15 @@ reply, STOP / START confirmation text. Owner and manager read and change them; e
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.wa_bot import WaBotSettingsIn
 from app.services import wa_bot_settings
 
 router = APIRouter(tags=["whatsapp-bot-settings"])
-_staff = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_staff = require_capability("automations.manage")
 
 
 def _tenant(db: Session, user: User) -> Tenant:
