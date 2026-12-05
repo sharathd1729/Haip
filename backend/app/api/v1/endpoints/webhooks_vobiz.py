@@ -22,6 +22,7 @@ for authorization since it signs the URL, not the body.
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import APIRouter, Request, HTTPException, Depends, Response, Query
@@ -61,6 +62,9 @@ def _phone_token(phone: str) -> str:
     return hashlib.sha256((phone or "").encode()).hexdigest()[:12]
 
 
+_VOBIZ_TZ = ZoneInfo("Asia/Kolkata")  # Vobiz is an Indian provider; its zone-less times are IST
+
+
 def _iso_utc(value) -> str:
     """Normalise a Vobiz time to ISO-8601 UTC ("" when missing/unreadable).
 
@@ -68,6 +72,8 @@ def _iso_utc(value) -> str:
     everywhere (QA, reports, digests, callback recovery, retention), so a raw
     epoch-millis value ("1793595257042") or "" silently drops the call.
     Accepts epoch ms, epoch seconds, or an ISO/"YYYY-MM-DD HH:MM:SS" string.
+    A zone-less string is India time: Vobiz sends the click-to-call StartTime that way, and reading it as UTC put the
+    call's start 5h30 after its end (Ratha, 5 Dec 2026).
     """
     raw = str(value or "").strip()
     if not raw:
@@ -80,8 +86,7 @@ def _iso_utc(value) -> str:
         else:
             dt = datetime.fromisoformat(raw.replace("Z", "+00:00").replace(" ", "T", 1))
             if dt.tzinfo is None:
-                # shortcut: a zone-less StartTime is read as UTC (Vobiz has never sent one); revisit if it shows up
-                dt = dt.replace(tzinfo=timezone.utc)
+                dt = dt.replace(tzinfo=_VOBIZ_TZ)
     except (ValueError, OverflowError, OSError):
         return ""
     return dt.astimezone(timezone.utc).isoformat()

@@ -113,3 +113,48 @@ def test_cleanup_script_dry_run_then_apply(client, db, tenant_and_user, queued, 
     done = run(db, tenant, apply=True)
     assert (done["calls"], done["people"]) == (1, 1)
     assert db.query(Call).filter_by(tenant_id=tid).count() == 1
+
+
+OFFICE_DID = "+918041234536"
+
+
+def _ivr_call(db, tid, direction, from_number, to_number):
+    from app.models.call import CallDirection
+
+    db.add(Call(id=str(uuid.uuid4()), tenant_id=tid, ivr_provider="vobiz", ivr_call_id=f"vobiz-{uuid.uuid4()}",
+                direction=CallDirection(direction), from_number=from_number, to_number=to_number))
+    db.commit()
+
+
+def test_ivr_office_line_from_call_history_is_a_team_number(client, db, tenant_and_user, queued):
+    """The IVR forwards a guest's call to the agent's mobile showing the office line as the caller (Ratha, 5 Dec 2026):
+    the Calls app must drop it instead of making a fake lead out of the office line."""
+    tid = _tid(tenant_and_user)
+    _ivr_call(db, tid, "inbound", "+919810000048", OFFICE_DID)
+    dev = _register(client, _owner(tenant_and_user), settings={"unknown_numbers": "always"})
+    r = client.post("/api/v1/device-calls", json={"calls": [_call(number=OFFICE_DID), _call(number=UNKNOWN)]},
+                    headers=_auth(dev["token"]))
+    assert [x["status"] for x in r.json()["results"]] == ["skipped_team", "queued"]
+    rows = client.get("/api/v1/calls-app/team-numbers", headers=_owner(tenant_and_user)).json()["numbers"]
+    assert {"number": OFFICE_DID, "label": "office", "name": None, "staff": False, "ivr": True} in rows
+
+
+def test_vobiz_did_from_credentials_is_a_team_number(db, tenant_and_user):
+    from app.core.encryption import encrypt_credentials
+    from app.models.integration import Integration
+    from app.services import team_numbers
+
+    tid = _tid(tenant_and_user)
+    db.add(Integration(id=str(uuid.uuid4()), tenant_id=tid, kind="vobiz", status="active",
+                       credentials_kms_blob=encrypt_credentials({"webhook_secret": "s", "did_number": "08041234536"})))
+    db.commit()
+    assert team_numbers.office_lines(db, tid) == {OFFICE_DID}
+
+
+def test_another_workspaces_office_line_is_not_a_team_number(db, tenant_and_user):
+    from app.services import team_numbers
+
+    other = _other_tenant(db)
+    _ivr_call(db, other.id, "outbound", OFFICE_DID, "+919810000048")
+    assert team_numbers.office_lines(db, _tid(tenant_and_user)) == set()
+    assert team_numbers.office_lines(db, other.id) == {OFFICE_DID}

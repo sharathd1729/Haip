@@ -27,7 +27,7 @@ END_ISO = "2026-11-02T04:54:17.042000+00:00"
         (END_MS, END_ISO),
         ("1793595257", "2026-11-02T04:54:17+00:00"),
         ("2026-07-26T10:00:00Z", "2026-07-26T10:00:00+00:00"),
-        ("2026-07-26 10:00:00", "2026-07-26T10:00:00+00:00"),
+        ("2026-07-26 10:00:00", "2026-07-26T04:30:00+00:00"),  # zone-less = IST (click-to-call StartTime)
         ("2026-07-26T15:30:00+05:30", "2026-07-26T10:00:00+00:00"),
         ("", ""),
         (None, ""),
@@ -101,7 +101,7 @@ def test_answer_with_start_time_and_recording_start_ms(client, tenant_and_user, 
     tenant = tenant_and_user["tenant"]
     _connect_vobiz(db, tenant.id, webhook_secret="s3cret", forward_number="+919000000000")
     _post(client, tenant, "answer", {"CallUUID": "c-2", "From": "+919876543210", "StartTime": "2026-11-02 08:50:00"})
-    assert get_cached(_cache_key(tenant.id, "c-2"))["started_at"] == "2026-11-02T08:50:00+00:00"
+    assert get_cached(_cache_key(tenant.id, "c-2"))["started_at"] == "2026-11-02T03:20:00+00:00"
 
     # a cache that predates answered_at, with no StartTime: RecordingStartMs wins
     set_cached(

@@ -9,7 +9,7 @@ import { Building2, Loader2, Plus, Trash2, Truck, Users } from "@/lib/icons";
 import { Card, CardBody, CardHeader, EmptyState } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
 
-interface TeamNumber { number: string; label: "colleague" | "office" | "supplier"; name: string | null; staff: boolean }
+interface TeamNumber { number: string; label: "colleague" | "office" | "supplier"; name: string | null; staff: boolean; ivr?: boolean }
 
 const INPUT = "min-h-11 w-full rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px] focus:outline-none focus:ring-2 focus:ring-primary/30";
 
@@ -63,9 +63,9 @@ export function TeamNumbersCard() {
                   <L.icon size={16} className="shrink-0 text-[var(--haip-fg-muted)]" aria-label={L.text} />
                   <span className="text-[15px] font-semibold tabular-nums">{t.number}</span>
                   <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--haip-fg-subtle)]">
-                    {t.staff ? `${t.name || "Staff"} · from their account` : L.text}
+                    {t.staff ? `${t.name || "Staff"} · from their account` : t.ivr ? "Office line · from your IVR" : L.text}
                   </span>
-                  {!t.staff && (
+                  {!t.staff && !t.ivr && (
                     <button type="button" aria-label={`Remove ${t.number}`} disabled={remove.isPending}
                       onClick={() => remove.mutate(t.number)}
                       className="inline-flex size-11 items-center justify-center rounded-lg text-[var(--haip-fg-muted)] hover:bg-[var(--haip-status-danger-bg)] hover:text-[var(--haip-status-danger-fg)]">
