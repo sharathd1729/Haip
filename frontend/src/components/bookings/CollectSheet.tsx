@@ -25,7 +25,8 @@ export function refreshBooking(qc: QueryClient, b: BookingDetail) {
   qc.invalidateQueries({ queryKey: ["bookings-occupancy"] });
 }
 
-export function CollectSheet({ bookingId, open, onClose }: { bookingId: string; open: boolean; onClose: () => void }) {
+/** `amount`: start the sheet at one instalment's balance (from the payment schedule) instead of everything still due. */
+export function CollectSheet({ bookingId, open, onClose, amount: preset }: { bookingId: string; open: boolean; onClose: () => void; amount?: number }) {
   const { toast } = useToast();
   const seg = useSegment();
   const qc = useQueryClient();
@@ -47,7 +48,11 @@ export function CollectSheet({ bookingId, open, onClose }: { bookingId: string; 
   const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(todayIST());
   const [link, setLink] = useState<PaymentLink | null>(null);
-  useEffect(() => { if (open) { setAmount(due > 0 ? String(due) : ""); setLink(null); setReference(""); setPaidOn(todayIST()); } }, [open, due]);
+  useEffect(() => {
+    if (!open) return;
+    const start = preset != null && preset > 0 ? Math.min(preset, due) : due;
+    setAmount(start > 0 ? String(start) : ""); setLink(null); setReference(""); setPaidOn(todayIST());
+  }, [open, due, preset]);
   // No Razorpay account: recording a payment is the only way.
   useEffect(() => { if (rzp?.connected === false) setMode("record"); }, [rzp?.connected]);
 

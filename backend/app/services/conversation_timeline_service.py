@@ -81,7 +81,8 @@ def get_conversation_timeline(
     # URL resolution (deferred import -- a service module importing an
     # endpoint module's helper at top-level would invert the normal
     # dependency direction).
-    from app.api.v1.endpoints.calls import _get_recording_url
+    from app.api.v1.endpoints.calls import _get_recording_url, needs_wrap_up
+    from app.services.call_status_service import is_missed_call, is_unanswered_outbound
 
     # Who took each call: shown on the card next to where it came from (office line or a person's own phone).
     from app.models.user import User
@@ -111,6 +112,7 @@ def get_conversation_timeline(
 
     for c in calls:
         transcript = transcripts_by_call.get(c.id)
+        disposition = c.human_disposition or c.ai_disposition
         items.append({
             "type": "call",
             "occurred_at": c.created_at,
@@ -129,6 +131,11 @@ def get_conversation_timeline(
                 "conversion_probability": c.conversion_probability,
                 "ivr_provider": c.ivr_provider,
                 "agent_name": agent_names.get(c.agent_id),
+                # The compact card in the thread (Inbox restructure, Dec 2026): did anyone speak, what came of it, and
+                # does it still wait for a wrap-up. Same rules as the Calls list (call_status_service, calls.needs_wrap_up).
+                "connected": not (is_missed_call(c) or is_unanswered_outbound(c)),
+                "outcome": getattr(disposition, "value", disposition),   # a person's outcome wins over the AI's
+                "needs_wrap_up": needs_wrap_up(c),
                 "turns": _normalise_turns(transcript.turns if transcript else None),
             },
         })

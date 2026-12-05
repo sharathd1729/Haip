@@ -156,7 +156,7 @@ export interface SavedQuoteView {
 }
 
 /** Where the calculator was opened from (the "Send quote" buttons). */
-export type QuoteFrom = "inbox" | "call" | "calls" | "lead" | "leads" | "my_day" | "home" | "operations" | "quotes";
+export type QuoteFrom = "inbox" | "call" | "calls" | "lead" | "leads" | "my_day" | "home" | "operations" | "quotes" | "bookings";
 export interface QuoteOpenArgs {
   inquiryId?: string | null;
   guestId?: string | null;

@@ -1,70 +1,93 @@
 "use client";
-import type { RefObject } from "react";
+import { useState } from "react";
 import { LabelFilter } from "../LabelFilter";
 import { useQueryClient } from "@tanstack/react-query";
-import { Send, Sparkles, Loader2, BellOff, Search, X, StickyNote, Reply, ChevronDown, ChevronLeft, ChevronRight, CalendarClock, Timer, AlertTriangle, LayoutTemplate, Phone, Languages, Wand2, User, Check } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/components/ui/toast";
-import { TalkedOn, ChannelBadge, toGuestChannel } from "@/components/inbox/ChannelBadges";
-import { ChannelIcon, channelLabel } from "@/components/inbox/ChannelIcon";
-import { MessageBubble } from "@/components/inbox/MessageBubble";
-import { SavedReplyMenu } from "@/components/inbox/SavedReplyMenu";
-import { TypingDots } from "@/components/inbox/TypingDots";
-import { CallLogCard, type CallTimelineItem } from "@/components/inbox/CallLogCard";
-import { ConversationList, type InboxView } from "@/components/inbox/ConversationList";
+import { ConversationList } from "@/components/inbox/ConversationList";
 import { PhoneInboxList } from "@/components/inbox/phone/PhoneInboxList";
+import { FolderLine, InboxFolderPicker, InboxFolderTabs } from "@/components/inbox/InboxFolderTabs";
+import { PhoneMenuButton } from "@/components/inbox/phone/PhoneMenuButton";
+import { InboxFilterSheet } from "@/components/inbox/InboxFilterSheet";
+import { InboxCallsList, type CallsView } from "@/components/inbox/InboxCallsList";
+import { activeFilterCount, type FolderCounts, type InboxFilters, type InboxFolder } from "@/components/inbox/folders";
+import type { CallItem } from "@/components/calls/CallListParts";
 import { useIsPhone } from "@/lib/useIsPhone";
-import {
-  type Message, type ConversationDetail, type TimelineCallItem, type Mut,
-  getWindowSecondsLeft, formatWindowCountdown, COMPOSER_REWRITE_LANGUAGES, COMPOSER_REWRITE_TONES,
-  CHANNEL_FILTERS, SCHEDULE_OPTIONS,
-} from "./types";
+import type { Mut } from "./types";
 
 export function InboxListPane({
-  mobileView, setMobileView, onlineUsers, savedViews, setActiveView, activeView, displayConversations, scopedFeed,
-  conversations, listLoading, activeConversationId, setActiveConversation, inboxView, setInboxView, viewCounts,
-  channelFilter, setChannelFilter, hasMoreConversations, fetchNextConversationPage, isLoadingMoreConversations,
+  mobileView, setMobileView, onlineUsers, savedViews, setActiveView, activeView, displayConversations,
+  listLoading, listError, onRetry, activeConversationId, setActiveConversation,
+  folder, setFolder, filters, setFilters, folderCounts, callsView, setCallsView, activeCallId, onSelectCall,
+  hasMoreConversations, fetchNextConversationPage, isLoadingMoreConversations,
   clickToCallMutation, labelFilter, setLabelFilter,
 }: {
   mobileView: "list" | "thread"; setMobileView: (v: "list" | "thread") => void;
   onlineUsers: { id: string; name: string; role: string }[];
   savedViews: any[]; setActiveView: (fn: (av: string | null) => string | null) => void; activeView: string | null;
-  displayConversations: any[] | undefined; scopedFeed: boolean; conversations: any[];
-  listLoading: boolean; activeConversationId: string | null; setActiveConversation: (id: string) => void;
-  inboxView: InboxView; setInboxView: (v: InboxView) => void;
-  viewCounts: { needs_reply: number; unassigned: number; mine: number } | undefined;
-  channelFilter: string; setChannelFilter: (v: string) => void;
+  displayConversations: any[] | undefined;
+  listLoading: boolean; listError: boolean; onRetry: () => void;
+  activeConversationId: string | null; setActiveConversation: (id: string) => void;
+  folder: InboxFolder; setFolder: (f: InboxFolder) => void;
+  filters: InboxFilters; setFilters: (f: InboxFilters) => void;
+  folderCounts: FolderCounts | undefined;
+  callsView: CallsView; setCallsView: (v: CallsView) => void;
+  activeCallId: string | null; onSelectCall: (c: CallItem) => void;
   hasMoreConversations: boolean | undefined; fetchNextConversationPage: () => void; isLoadingMoreConversations: boolean;
   clickToCallMutation: Mut;
   labelFilter: string; setLabelFilter: (v: string) => void;
 }) {
   const queryClient = useQueryClient();
   const phone = useIsPhone();
-  // Phones: WhatsApp-like rows with whose turn it is (components/inbox/phone/PhoneInboxList.tsx). Same feed, same thread.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const rows = displayConversations ?? [];
+  const nOn = activeFilterCount(filters, folder);
+  // "Show N results" only says a number the client really knows: every chat loaded, or the server's folder count.
+  const serverCount = !nOn && !labelFilter ? (folder === "needs_you" ? folderCounts?.needs_you : folder === "ai_handling" ? folderCounts?.ai_handling : undefined) : undefined;
+  const shownCount = listLoading ? undefined : !hasMoreConversations ? rows.length : serverCount;
+  const tabs = <InboxFolderTabs value={folder} onChange={setFolder} counts={folderCounts} />;
+  // Phones have no folder tabs: the folder is the sheet's first section, and chat labels live in the sheet too.
+  const sheet = (folder === "calls" && !phone) ? null : (
+    <InboxFilterSheet open={filtersOpen} onOpenChange={setFiltersOpen} folder={folder} value={filters} onChange={setFilters}
+      shownCount={shownCount} approvalCount={folderCounts?.needs_approval}
+      folderPicker={phone ? <InboxFolderPicker value={folder} onChange={setFolder} counts={folderCounts} /> : undefined}
+      extra={phone ? <LabelFilter value={labelFilter} onChange={setLabelFilter} /> : undefined} />
+  );
+  const paneCls = phone
+    ? cn("flex-col bg-card", mobileView === "list" ? "flex w-full" : "hidden")
+    : cn("flex-col bg-card border-r border-[var(--haip-border)]", mobileView === "list" ? "flex w-full" : "hidden", "md:flex md:w-[340px] md:flex-shrink-0");
+
+  if (folder === "calls") {
+    return (
+      <div className={paneCls}>
+        <InboxCallsList view={callsView} onViewChange={setCallsView} counts={folderCounts} activeCallId={activeCallId}
+          onSelect={c => { onSelectCall(c); setMobileView("thread"); }}
+          header={phone ? (
+            <div className="-ml-3 flex items-center gap-1.5">
+              <PhoneMenuButton />
+              <FolderLine folder="calls" onOpen={() => setFiltersOpen(true)} />
+            </div>
+          ) : tabs} />
+        {sheet}
+      </div>
+    );
+  }
+
+  // Phones: WhatsApp-like rows (components/inbox/phone/PhoneInboxList.tsx). Same feed, same thread.
   if (phone) {
     return (
-      <div className={cn("flex-col bg-card", mobileView === "list" ? "flex w-full" : "hidden")}>
-        <LabelFilter value={labelFilter} onChange={setLabelFilter} />
+      <div className={paneCls}>
         <PhoneInboxList
-          conversations={displayConversations ?? (scopedFeed ? [] : conversations)} isLoading={listLoading}
-          view={inboxView} onViewChange={setInboxView} counts={viewCounts}
+          conversations={rows} isLoading={listLoading} isError={listError} onRetry={onRetry} folder={folder} shownCount={shownCount}
+          filterCount={nOn + (labelFilter ? 1 : 0)} onOpenFilters={() => setFiltersOpen(true)}
           onSelect={id => { setActiveConversation(id); setMobileView("thread"); }}
-          onLoadMore={hasMoreConversations ? () => fetchNextConversationPage() : undefined} isLoadingMore={isLoadingMoreConversations}
-          channelFilter={channelFilter} channelOptions={CHANNEL_FILTERS} onChannelChange={setChannelFilter} />
+          onLoadMore={hasMoreConversations ? () => fetchNextConversationPage() : undefined} isLoadingMore={isLoadingMoreConversations} />
+        {sheet}
       </div>
     );
   }
   return (
-      <div className={cn(
-        "flex-col bg-card",
-        "border-r",
-        mobileView === "list" ? "flex w-full" : "hidden",
-        "md:flex md:w-[340px] md:flex-shrink-0",
-      )}
-        style={{ borderColor: "var(--haip-border)" }}
-      >
+      <div className={paneCls}>
         <LabelFilter value={labelFilter} onChange={setLabelFilter} />
         {/* W18: online agents indicator */}
         {onlineUsers.length > 0 && (
@@ -111,16 +134,16 @@ export function InboxListPane({
         )}
 
         <ConversationList
-            conversations={displayConversations ?? (scopedFeed ? [] : conversations)}
+            conversations={rows}
             isLoading={listLoading}
+            isError={listError}
+            onRetry={onRetry}
             activeId={activeConversationId}
             onSelect={id => { setActiveConversation(id); setMobileView("thread"); }}
-            view={inboxView}
-            onViewChange={setInboxView}
-            counts={viewCounts}
-            channelFilter={channelFilter}
-            channelOptions={CHANNEL_FILTERS}
-            onChannelChange={setChannelFilter}
+            folder={folder}
+            tabs={tabs}
+            filterCount={nOn}
+            onOpenFilters={() => setFiltersOpen(true)}
             className="flex-1"
             onBulkResolve={ids => {
               // W13: resolve multiple conversations
@@ -142,6 +165,7 @@ export function InboxListPane({
             onCall={guestNumber => clickToCallMutation.mutate(guestNumber)}
             callingNumber={clickToCallMutation.isPending ? (clickToCallMutation.variables ?? null) : null}
           />
+        {sheet}
       </div>
   );
 }

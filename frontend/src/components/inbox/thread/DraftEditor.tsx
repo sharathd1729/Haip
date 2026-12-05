@@ -12,7 +12,7 @@ import { MessageBubble } from "@/components/inbox/MessageBubble";
 import { SavedReplyMenu } from "@/components/inbox/SavedReplyMenu";
 import { TypingDots } from "@/components/inbox/TypingDots";
 import { CallLogCard, type CallTimelineItem } from "@/components/inbox/CallLogCard";
-import { ConversationList, type InboxView } from "@/components/inbox/ConversationList";
+import { ConversationList } from "@/components/inbox/ConversationList";
 import {
   type Message, type ConversationDetail, type TimelineCallItem, type Mut,
   getWindowSecondsLeft, formatWindowCountdown, COMPOSER_REWRITE_LANGUAGES, COMPOSER_REWRITE_TONES,

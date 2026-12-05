@@ -87,10 +87,37 @@ export function LeadRowSheet({ lead, onClose, stages, canReverse }: {
   );
 }
 
-export function LeadFiltersSheet({ open, onClose, filters, onChange, views, view, onView }: {
+type Choice = { value: string; label: string; count?: number };
+
+/** One radio group of big rows (views, stages): the picked row is tinted with a tick. */
+function ChoiceGroup({ label, items, value, onPick }: { label: string; items: Choice[]; value: string; onPick: (v: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="mb-4 grid gap-1.5">
+      <p className="text-[12.5px] font-semibold text-[var(--haip-fg-subtle)]">{label}</p>
+      {items.map(v => {
+        const on = v.value === value;
+        return (
+          <button key={v.value} type="button" role="radio" aria-checked={on} onClick={() => onPick(v.value)}
+            className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-left text-[14.5px] font-semibold text-[var(--haip-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+              on ? "border-primary bg-[var(--haip-primary-tint)]" : "border-[var(--haip-border)] bg-[var(--haip-card)]")}>
+            <span className="min-w-0 truncate">{v.label}</span>
+            <span className="flex shrink-0 items-center gap-2 tabular-nums text-[13px] text-[var(--haip-fg-subtle)]">
+              {v.count ?? ""}{on && <Check size={16} className="text-primary" aria-hidden />}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function LeadFiltersSheet({ open, onClose, filters, onChange, views, view, onView, stages, stage, onStage, shown }: {
   open: boolean; onClose: () => void; filters: LeadsFilters; onChange: (f: LeadsFilters) => void;
-  /** What the list shows: Needs action, then the workspace's own stages (never fixed names), each with its count. */
-  views: { value: string; label: string; count?: number }[]; view: string; onView: (value: string) => void;
+  /** The saved views (components/leads/leadViews), then the workspace's own stages (never fixed names) with counts. */
+  views: Choice[]; view: string; onView: (value: string) => void;
+  stages: Choice[]; stage: string; onStage: (value: string) => void;
+  /** How many the list shows now, for "Show N leads". */
+  shown?: number;
 }) {
   const { data: users = [] } = useQuery<{ id: string; name: string }[]>({
     queryKey: ["users-lite"], queryFn: () => api.get("/users/lite").then(r => r.data), staleTime: 5 * 60_000, enabled: open,
@@ -99,26 +126,12 @@ export function LeadFiltersSheet({ open, onClose, filters, onChange, views, view
     queryKey: ["properties-lite"], queryFn: () => api.get("/properties").then(r => r.data), staleTime: 5 * 60_000, enabled: open,
   });
   const active = Object.values(filters).filter(Boolean).length;
-  const shown = views.find(v => v.value === view)?.count;          // the picked view's count, for "Show N leads"
   return (
-    <BottomSheet open={open} onOpenChange={o => { if (!o) onClose(); }} title="Show and filter" description="Stage, owner, source, dates and more."
+    <BottomSheet open={open} onOpenChange={o => { if (!o) onClose(); }} title="Show and filter" description="View, stage, owner, source, dates and more."
       footer={<button type="button" onClick={onClose} className="haip-btn-primary min-h-11 w-full cursor-pointer">
         {shown == null ? "Show leads" : `Show ${shown} ${shown === 1 ? "lead" : "leads"}`}</button>}>
-      <div role="radiogroup" aria-label="Show" className="mb-4 grid gap-1.5">
-        {views.map(v => {
-          const on = v.value === view;
-          return (
-            <button key={v.value} type="button" role="radio" aria-checked={on} onClick={() => onView(v.value)}
-              className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-left text-[14.5px] font-semibold text-[var(--haip-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-                on ? "border-primary bg-[var(--haip-primary-tint)]" : "border-[var(--haip-border)] bg-[var(--haip-card)]")}>
-              <span className="min-w-0 truncate">{v.label}</span>
-              <span className="flex shrink-0 items-center gap-2 tabular-nums text-[13px] text-[var(--haip-fg-subtle)]">
-                {v.count ?? ""}{on && <Check size={16} className="text-primary" aria-hidden />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <ChoiceGroup label="Show" items={views} value={view} onPick={onView} />
+      <ChoiceGroup label="Stage" items={stages} value={stage} onPick={onStage} />
       <FilterControls filters={filters} set={patch => onChange({ ...filters, ...patch })} clearAll={() => onChange({})}
         activeCount={active} users={users} properties={properties} layout="column" />
     </BottomSheet>

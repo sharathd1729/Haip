@@ -27,7 +27,11 @@ function addDays(iso: string, n: number): string {
 }
 
 /** Instalment plan for the booking. Which instalments are paid is worked out from the recorded payments. */
-export function SchedulePanel({ booking, onChange }: { booking: BookingDetail; onChange: (b: BookingDetail) => void }) {
+export function SchedulePanel({ booking, onChange, onSendLink }: {
+  booking: BookingDetail; onChange: (b: BookingDetail) => void;
+  /** Opens the Collect sheet at this instalment's balance (a Razorpay link or a recorded payment). No prop = no button. */
+  onSendLink?: (amount: number) => void;
+}) {
   const { toast } = useToast();
   const total = booking.financials.total;
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -74,13 +78,17 @@ export function SchedulePanel({ booking, onChange }: { booking: BookingDetail; o
         )}
 
         {!rows && booking.schedule.map(s => (
-          <div key={s.id} className="flex items-center gap-2 text-sm">
+          <div key={s.id} className="flex flex-wrap items-center gap-2 text-sm">
             <div className="min-w-0 flex-1">
               <p className="font-medium text-[var(--haip-fg)]">{s.label}</p>
               <p className="text-xs text-[var(--haip-fg-subtle)]">Due {fmtDate(s.due_date)}</p>
             </div>
             <span className="tabular-nums font-medium">{formatINR(s.amount)}</span>
             <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold", STATUS[s.status].cls)}>{STATUS[s.status].label}</span>
+            {onSendLink && s.status !== "paid" && booking.status !== "cancelled" && s.amount - s.paid > 0.005 && (
+              <button type="button" onClick={() => onSendLink(s.amount - s.paid)} aria-label={`Send a payment link for ${s.label}`}
+                className="haip-btn-secondary shrink-0 !px-2.5 text-xs md:!min-h-8">Send link</button>
+            )}
           </div>
         ))}
 

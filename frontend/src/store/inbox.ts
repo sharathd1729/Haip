@@ -37,6 +37,8 @@ export interface ConversationSummary {
   // False when an agent paused the AI for this conversation.
   ai_enabled?: boolean;
   can_send?: boolean;
+  /** Inbox folders (Dec 2026, backend inbox_service.state_parts): who acts next on this chat. */
+  inbox_state?: "needs_you" | "ai" | "waiting" | "done" | null;
 }
 
 export type GuestChannel = "instagram" | "whatsapp" | "call" | "lead_form" | "email";

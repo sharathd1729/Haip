@@ -6,6 +6,10 @@ Segments partition every booking by status and by today's date in the workspace 
   upcoming   confirmed and check-in today or later (a booking checking in today is still "upcoming" until checked in)
   past       status = checked_out, or confirmed and the trip ended before today
 
+Two money presets sit beside them (they overlap the four above; each tab's count still matches its own list):
+  balance_due  money still owed on a booking that is not cancelled (the list filter payment_status=due)
+  overdue      the overdue rule below (payment_status=overdue)
+
 "Overdue" (one rule for the list filter, the money chip and the month summary): money is still owed on a booking that
 is not cancelled, and either an instalment of its payment schedule is past due, or the trip has already started.
 
@@ -27,7 +31,7 @@ from app.models.stay_finance import StayAddOn, StayDeposit, StayInstalment, Stay
 from app.services import booking_service as bsvc
 from app.services import vehicle_pool
 
-SEGMENTS = ("upcoming", "staying", "past", "cancelled")
+SEGMENTS = ("upcoming", "staying", "past", "cancelled", "balance_due", "overdue")
 WINDOW = timedelta(hours=24)
 RESTRICTED = {"restricted": True}
 
@@ -51,6 +55,10 @@ def segment_clause(segment: str, today: date):
         return and_(Stay.status == "confirmed", Stay.check_in >= today)
     if segment == "past":
         return or_(Stay.status == "checked_out", and_(Stay.status == "confirmed", Stay.check_out < today))
+    if segment == "balance_due":
+        return balance_due_clause()
+    if segment == "overdue":
+        return overdue_clause(today)
     raise ValueError(f"segment must be one of {', '.join(SEGMENTS)}")
 
 
@@ -69,6 +77,13 @@ def owed_and_paid():
     paid = (select(func.coalesce(func.sum(signed), 0)).where(StayPayment.stay_id == Stay.id)
             .correlate(Stay).scalar_subquery())
     return func.coalesce(Stay.total_amount, 0) + addons, paid
+
+
+def balance_due_clause():
+    """A priced booking, not cancelled, not fully paid (same rule as the list's payment_status=due)."""
+    owed, paid = owed_and_paid()
+    fully_paid = (paid > 0) & (owed > 0) & (paid + 0.005 >= owed)
+    return and_(owed > 0, ~fully_paid, Stay.status != "cancelled")
 
 
 def overdue_clause(today: date):

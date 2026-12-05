@@ -1,6 +1,6 @@
 "use client";
-// Bookings on a phone (mobile-first plan, approved mockup 24 Oct 2026): one chip row (Upcoming / Staying / Past / Cancelled with
-// counts) + the existing Filters sheet, the next 7 days of each vehicle, then one row per booking (guest and trip, dates and
+// Bookings on a phone (mobile-first plan, approved mockup 24 Oct 2026): the list (Upcoming / Staying / Balance due / Overdue /
+// Past / Cancelled with counts) and the Calendar | List switch are picked in the Filters sheet, the next 7 days of each vehicle, then one row per booking (guest and trip, dates and
 // vehicle, the amount and a due / paid pill). A row opens its sheet: trip, vehicle, guests, Total / Paid / Still due, and
 // Collect (the existing pay-link / record-payment sheet; never charges by itself), WhatsApp (the existing sheet) and Full page.
 // Data: GET /bookings (the same list the desktop page reads; this page is only for roles with bookings.read).
@@ -18,8 +18,9 @@ import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import { FiltersSheet } from "@/components/bookings/agenda/FiltersSheet";
 import { CollectSheet } from "@/components/bookings/CollectSheet";
 import { WhatsAppSheet } from "@/components/bookings/WhatsAppSheet";
+import { BookingsViewSwitch } from "@/components/bookings/BookingsViewSwitch";
 import {
-  NO_FILTERS, SEGMENTS, canEditBookings, filterCount, filterParams, guestName, isOverdue, lakh, todayIST, useHydrated,
+  NO_FILTERS, SEGMENTS, linkedList, SEGMENT_EMPTY_HINT, SEGMENT_NOUN, canEditBookings, filterCount, filterParams, guestName, isOverdue, lakh, todayIST, useHydrated,
   type AgendaList, type AgendaRow, type Filters, type Segment,
 } from "@/lib/bookingAgenda";
 import { BookingRowSheet, dateSpan } from "./BookingRowSheet";
@@ -28,8 +29,9 @@ import { EntrySheet, type Entry } from "@/components/calendar/CalendarParts";
 import { useSegment } from "@/lib/segments";
 
 const PER_PAGE = 50;
-const QUICK_SEGMENT: Record<string, Segment> = { upcoming: "upcoming", current: "staying", past: "past" };
-const SHORT: Record<Segment, string> = { upcoming: "Upcoming", staying: "Staying", past: "Past", cancelled: "Cancelled" };
+const SHORT: Record<Segment, string> = {
+  upcoming: "Upcoming", staying: "Staying", balance_due: "Balance due", overdue: "Overdue", past: "Past", cancelled: "Cancelled",
+};
 
 /** The due / paid pill on a row: overdue money (the one isOverdue rule) wins, then money still due, then paid. */
 export function moneyTag(r: AgendaRow, today: string): { label: string; tone: "danger" | "warning" | "success" | "neutral" } | null {
@@ -52,9 +54,8 @@ export function PhoneBookings() {
   const params = useSearchParams();
   const { data: session } = useSession();
   const canEdit = canEditBookings(session?.user?.role);
-  const quick = params.get("quick") ?? "";
-  const [segment, setSegment] = useState<Segment>(QUICK_SEGMENT[quick] ?? "upcoming");
-  const [filters, setFilters] = useState<Filters>(quick === "due" ? { ...NO_FILTERS, pay: ["due"] } : NO_FILTERS);
+  const [segment, setSegment] = useState<Segment>(() => linkedList(params).segment);
+  const [filters, setFilters] = useState<Filters>(() => linkedList(params).filters);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -126,8 +127,8 @@ export function PhoneBookings() {
             action={<button type="button" onClick={() => list.refetch()} className="haip-btn-secondary min-h-11">Try again</button>} /></div>
         ) : rows.length === 0 ? (
           <div className="haip-card"><EmptyState
-            title={debounced || nFilters ? "No bookings match" : segment === "staying" ? seg.nobodyIn : `No ${SHORT[segment].toLowerCase()} bookings`}
-            hint={debounced || nFilters ? "Clear the search or a filter to see more." : undefined} /></div>
+            title={debounced || nFilters ? "No bookings match" : segment === "staying" ? seg.nobodyIn : `No ${SEGMENT_NOUN[segment]}`}
+            hint={debounced || nFilters ? "Clear the search or a filter to see more." : SEGMENT_EMPTY_HINT[segment]} /></div>
         ) : (
           <>
             <RowList label={`${SHORT[segment]} bookings`}>
@@ -158,7 +159,7 @@ export function PhoneBookings() {
         onCollect={id => { setPicked(null); setCollectFor(id); }} onWhatsApp={id => { setPicked(null); setWaFor(id); }} />
       <FiltersSheet open={showFilters} onClose={() => setShowFilters(false)} value={filters} onApply={setFilters} vehicles={vehicles} unitLabel={seg.unit.One}
         views={SEGMENTS.map(s => ({ value: s.value, label: SHORT[s.value], count: first?.meta.segment_counts?.[s.value] }))}
-        view={segment} onView={v => setSegment(v as Segment)} />
+        view={segment} onView={v => setSegment(v as Segment)} top={<BookingsViewSwitch current="list" />} />
       <EntrySheet entry={holdFor} onClose={() => setHoldFor(null)} channelLabel={src => src} />
       {waFor && <WhatsAppSheet bookingId={waFor} open onClose={() => setWaFor(null)} />}
       {collectFor && <CollectSheet bookingId={collectFor} open onClose={() => setCollectFor(null)} />}

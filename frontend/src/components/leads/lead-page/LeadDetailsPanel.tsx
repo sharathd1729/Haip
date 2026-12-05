@@ -6,7 +6,6 @@ import { useState } from "react";
 import { Calculator, Calendar, ChevronDown, Flag, MessageSquare, Phone, RefreshCw, Sparkles, X } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import { Card, CardBody, StatusPill } from "@/components/ui/kit";
-import { AIRecommendationCard, type RecommendedAction } from "@/components/ai/AIRecommendationCard";
 import { AutopilotPanel } from "@/components/leads/AutopilotPanel";
 import type { NextStep, NextStepAction, Temperature } from "@/lib/leadNextStep";
 import { AiAnalysis } from "./AiAnalysis";
@@ -19,6 +18,8 @@ import { EditableName } from "./EditableName";
 import { AiRepliesToggle, ContactCard, DealsCard, TasksCard, useReveal } from "./PanelSections";
 import { sourceName, istDate } from "./format";
 import type { LeadDetail, LeadFeed, PipelineStage, RunAction } from "./types";
+import { ContactTypeControl, ContactTypeSuggestion, OtherEnquiries, StageBar, StageSuggestion } from "./PersonBits";
+import { ContactProgressTag } from "@/components/leads/leadViews";
 
 export interface LeadPerms { canCall: boolean; canSend: boolean; canQuote: boolean; canBook: boolean; canEdit: boolean; canReveal: boolean; canOpenBookings: boolean }
 
@@ -122,7 +123,11 @@ export function LeadDetailsPanel({ lead, feed, stages, step, temp, perms, run, o
               {lead.assigned_agent_name || "Nobody owns this yet"} {perms.canEdit && <ChevronDown size={13} aria-hidden />}
             </button>
             <StatusPill tone={temp.tone}>{temp.label}</StatusPill>
+            <ContactProgressTag progress={lead.contact_progress} />
+            <ContactTypeControl lead={lead} canEdit={perms.canEdit} />
           </div>
+          <StageBar stages={stages} stageKey={lead.stage_key} run={run} canEdit={perms.canEdit} />
+          <ContactTypeSuggestion lead={lead} canEdit={perms.canEdit} />
           <div className="flex flex-wrap gap-2">
             {perms.canCall && <button type="button" className={btnPrimary} onClick={() => run("call")}><Phone size={15} aria-hidden /> Call</button>}
             {perms.canSend && <button type="button" className={btnTint} onClick={() => run("message")}><MessageSquare size={15} aria-hidden /> WhatsApp</button>}
@@ -142,6 +147,7 @@ export function LeadDetailsPanel({ lead, feed, stages, step, temp, perms, run, o
           <h3 className="font-[family-name:var(--font-display)] text-[19px] font-semibold leading-tight text-[var(--haip-fg)]">{step ? step.title : "Working it out…"}</h3>
           {step && <p className="text-[14px] text-[var(--haip-fg-2)]">{step.why}</p>}
           {buttons.length > 0 && <div className="flex flex-wrap gap-2">{buttons.map((a, i) => <StepButton key={a} action={a} primary={i === 0} run={run} />)}</div>}
+          <StageSuggestion lead={lead} stages={stages} run={run} canEdit={perms.canEdit} />
           <SummaryBox lead={lead} stageLabel={stageLabel} stages={stages} onRefresh={onRefresh} refreshing={refreshing} />
           <button type="button" onClick={() => setShowAnalysis(v => !v)} aria-expanded={showAnalysis}
             className="inline-flex min-h-11 items-center gap-1 justify-self-start text-[13px] font-semibold text-primary">
@@ -151,6 +157,7 @@ export function LeadDetailsPanel({ lead, feed, stages, step, temp, perms, run, o
         </CardBody>
       </Card>
 
+      <OtherEnquiries lead={lead} />
       <JourneyCard inquiryId={lead.inquiry_id} canEdit={perms.canEdit} />
       <LeadReviewCard inquiryId={lead.inquiry_id} leadType={lead.lead_type} validation={lead.validation} validity={lead.validity} canEdit={perms.canEdit} />
       <WhereFromCard inquiryId={lead.inquiry_id} canEdit={perms.canEdit} />
@@ -165,12 +172,6 @@ export function LeadDetailsPanel({ lead, feed, stages, step, temp, perms, run, o
         <CardBody className="grid gap-2 pt-3">
           {feed && <AiRepliesToggle channels={feed.channels} inquiryId={lead.inquiry_id} />}
           <AutopilotPanel inquiryId={lead.inquiry_id} autopilot={lead.autopilot} canEdit={["owner", "manager", "reservations", "concierge"].includes(meRole)} />
-          {(lead.recommended_actions ?? []).length > 0 && (
-            <AIRecommendationCard title="Suggested stage change"
-              summary={(lead.recommended_actions![0] as RecommendedAction & { reason?: string }).reason ?? "The autopilot suggests a change for this lead."}
-              entityRefs={{ inquiry_id: lead.inquiry_id }} actions={lead.recommended_actions!} source="lead_detail"
-              invalidateKeys={[["lead", lead.inquiry_id], ["lead-feed", lead.inquiry_id]]} />
-          )}
         </CardBody>
       </Card>
     </div>

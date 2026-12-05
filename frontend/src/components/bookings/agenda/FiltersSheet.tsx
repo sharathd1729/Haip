@@ -1,15 +1,16 @@
 "use client";
 // One Filters button instead of six dropdowns: status, payment, vehicle, channel and check-in dates, applied together.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActionSheet, SheetChip, sheetBtn, sheetInput, sheetLabel } from "@/components/bookings/ActionSheet";
 import { CHANNEL_OPTIONS, STATUS_OPTIONS } from "@/lib/bookings";
 import { NO_FILTERS, PAY_OPTIONS, toggle, type Filters } from "@/lib/bookingAgenda";
 
-export function FiltersSheet({ open, onClose, value, onApply, vehicles, unitLabel = "Vehicle", views, view, onView }: {
+export function FiltersSheet({ open, onClose, value, onApply, vehicles, unitLabel = "Vehicle", views, view, onView, top }: {
   open: boolean; onClose: () => void; value: Filters; onApply: (f: Filters) => void; vehicles: { id: string; name: string }[];
   unitLabel?: string;   // "Vehicle" / "Villa" / "Room": lib/segments
-  /** Phone only: which list is shown (Upcoming / Staying / Past / Cancelled, with counts) is picked here, not in a chip row. */
+  /** Phone only: which list is shown (Upcoming / Staying / Balance due..., with counts) is picked here, not in a chip row. */
   views?: { value: string; label: string; count?: number }[]; view?: string; onView?: (value: string) => void;
+  top?: ReactNode;      // phone: the Calendar | List switch, so the top row stays one row
 }) {
   const [draft, setDraft] = useState<Filters>(value);
   const [draftView, setDraftView] = useState(view);
@@ -30,6 +31,7 @@ export function FiltersSheet({ open, onClose, value, onApply, vehicles, unitLabe
 
   return (
     <ActionSheet open={open} onClose={onClose} title={views ? "Show and filter" : "Filters"}>
+      {top}
       {views && (
         <div role="radiogroup" aria-label="Which bookings" className="grid grid-cols-2 gap-1.5">
           {views.map(v => {
