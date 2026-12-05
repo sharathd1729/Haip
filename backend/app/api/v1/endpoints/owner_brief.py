@@ -5,6 +5,7 @@ PUT  /notifications/owner-brief            change any of them (self only; audite
 POST /notifications/owner-brief/template   add the WhatsApp template as a draft (settings.manage); the owner submits it to
                                            Meta from the template editor
 """
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -44,6 +45,9 @@ def put_prefs(body: OwnerBriefPrefs, current_user: User = Depends(get_current_us
 
 
 @router.post("/template")
-def add_template(current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
-                 _cap=Depends(require_capability("settings.manage"))):
+def add_template(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _cap=Depends(require_capability("settings.manage")),
+):
     return wa_lead_pack.create_owner_brief_drafts(db, current_user.tenant_id, current_user.id)

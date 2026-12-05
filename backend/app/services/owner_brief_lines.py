@@ -15,6 +15,7 @@ Normal range ("band"): the median of the same weekday in the 4 weeks before, plu
 (at least 1 for counts, 20% of the median for money). Fewer than 3 usable weeks = no flag. Morning brief: yesterday, whole day.
 Evening check: today up to now, compared with the same clock time on earlier weeks (money in and stays are whole days).
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -47,7 +48,7 @@ def band(history: list[float | None], *, money: bool = False) -> tuple[float, fl
 
 
 def flag(value: float | None, history: list[float | None], *, money: bool = False) -> str | None:
-    """"high" / "low" when ``value`` is outside the normal range, else None."""
+    """ "high" / "low" when ``value`` is outside the normal range, else None."""
     b = band(history, money=money)
     if value is None or b is None:
         return None
@@ -70,17 +71,41 @@ def _windows(kind: str, now: datetime) -> tuple[date, list[tuple[datetime, datet
 
 def _params(tid: str, d: date, caps: set) -> Params:
     s, e, _, _ = ist_range_to_utc(d.isoformat(), d.isoformat())
-    return Params(tid=tid, d_from=d.isoformat(), d_to=d.isoformat(), start=s, end=e, prev_from=d.isoformat(), prev_to=d.isoformat(),
-                  prev_start=s, prev_end=e, property_id=None, channel=None, scope_user_id=None, tenant_wide=True,
-                  can_bookings="bookings.read" in caps, can_revenue="revenue.read" in caps)
+    return Params(
+        tid=tid,
+        d_from=d.isoformat(),
+        d_to=d.isoformat(),
+        start=s,
+        end=e,
+        prev_from=d.isoformat(),
+        prev_to=d.isoformat(),
+        prev_start=s,
+        prev_end=e,
+        property_id=None,
+        channel=None,
+        scope_user_id=None,
+        tenant_wide=True,
+        can_bookings="bookings.read" in caps,
+        can_revenue="revenue.read" in caps,
+    )
 
 
 def _n(v) -> str:
     return f"{int(v):,}" if v is not None else "-"
 
 
-def _line(key: str, label: str, text: str, href: str, value=None, history=None, *, money=False, lower_is_better=False,
-          weekday: str = "") -> dict:
+def _line(
+    key: str,
+    label: str,
+    text: str,
+    href: str,
+    value=None,
+    history=None,
+    *,
+    money=False,
+    lower_is_better=False,
+    weekday: str = "",
+) -> dict:
     f = flag(value, history or [], money=money)
     out = {"key": key, "label": label, "text": text, "href": href, "flag": f, "good": None, "note": None}
     if f:
@@ -104,17 +129,34 @@ def build(db: Session, tenant, *, kind: str, now: datetime, caps: set, today: da
 
     if "leads.read" in caps:
         leads = each(lambda s, e: lead_metrics.count_new_leads(db, tid, s, e))
-        lines.append(_line("leads", "Leads", f"{_n(leads[0])} new leads (last {weekday}: {_n(leads[1])})",
-                           f"/dashboard/leads?from={d}&to={d}", leads[0], leads[1:], weekday=weekday))
+        lines.append(
+            _line(
+                "leads",
+                "Leads",
+                f"{_n(leads[0])} new leads (last {weekday}: {_n(leads[1])})",
+                f"/dashboard/leads?from={d}&to={d}",
+                leads[0],
+                leads[1:],
+                weekday=weekday,
+            )
+        )
 
     if "calls.read" in caps:
         calls = each(lambda s, e: calls_summary.summary(db, tenant, s, e))
         missed = [c["missed"] for c in calls]
-        lines.append(_line("calls", "Calls",
-                           f"{_n(calls[0]['answered'])} answered, {_n(missed[0])} missed "
-                           f"(last {weekday}: {_n(calls[1]['answered'])}, {_n(missed[1])})",
-                           f"/dashboard/calls?from={d}&to={d}" + ("&tab=callback" if missed[0] else ""),
-                           missed[0], missed[1:], lower_is_better=True, weekday=weekday))
+        lines.append(
+            _line(
+                "calls",
+                "Calls",
+                f"{_n(calls[0]['answered'])} answered, {_n(missed[0])} missed "
+                f"(last {weekday}: {_n(calls[1]['answered'])}, {_n(missed[1])})",
+                f"/dashboard/calls?from={d}&to={d}" + ("&tab=callback" if missed[0] else ""),
+                missed[0],
+                missed[1:],
+                lower_is_better=True,
+                weekday=weekday,
+            )
+        )
 
     if "leads.read" in caps and "bookings.read" in caps:
         booked = each(lambda s, e: kpi_metrics.booked_value(db, tid, s, e))
@@ -123,12 +165,28 @@ def build(db: Session, tenant, *, kind: str, now: datetime, caps: set, today: da
         rates = []
         for k in (0, 1):
             end = wins[k][1]
-            rates.append(lead_metrics.lead_to_booking(
-                lead_metrics.cohort(db, tid, end - timedelta(days=CONVERSION_DAYS), end))["rate"])
-        rate = (f"; {CONVERSION_DAYS}-day lead to booking {rates[0]}%" + (f" (a week ago {rates[1]}%)" if rates[1] is not None else "")
-                if rates[0] is not None else "")
-        lines.append(_line("bookings", "Bookings", f"{_n(counts[0])} booked{value} (last {weekday}: {_n(counts[1])}){rate}",
-                           f"/dashboard/bookings?from={d}&to={d}&basis=booked", counts[0], counts[1:], weekday=weekday))
+            rates.append(
+                lead_metrics.lead_to_booking(lead_metrics.cohort(db, tid, end - timedelta(days=CONVERSION_DAYS), end))[
+                    "rate"
+                ]
+            )
+        rate = (
+            f"; {CONVERSION_DAYS}-day lead to booking {rates[0]}%"
+            + (f" (a week ago {rates[1]}%)" if rates[1] is not None else "")
+            if rates[0] is not None
+            else ""
+        )
+        lines.append(
+            _line(
+                "bookings",
+                "Bookings",
+                f"{_n(counts[0])} booked{value} (last {weekday}: {_n(counts[1])}){rate}",
+                f"/dashboard/bookings?from={d}&to={d}&basis=booked",
+                counts[0],
+                counts[1:],
+                weekday=weekday,
+            )
+        )
 
     if "marketing.read" in caps:
         ads = [bo._meta_ads(db, _params(tid, day - timedelta(weeks=k), caps)) for k in range(WEEKS + 1)]
@@ -142,25 +200,47 @@ def build(db: Session, tenant, *, kind: str, now: datetime, caps: set, today: da
             lines.append(_line("ads", "Ads", text, "/dashboard/marketing", got[0], got[1:], weekday=weekday))
 
     if "revenue.read" in caps:
-        cash = [kpi_metrics.payment_totals(db, tid, day - timedelta(weeks=k), day - timedelta(weeks=k))["collected"]
-                for k in range(WEEKS + 1)]
+        cash = [
+            kpi_metrics.payment_totals(db, tid, day - timedelta(weeks=k), day - timedelta(weeks=k))["collected"]
+            for k in range(WEEKS + 1)
+        ]
         live = bo._live_money(db, _params(tid, day, caps), today or now.astimezone(IST).date())
         text = f"{inr(cash[0])} in (last {weekday}: {inr(cash[1])}); {inr(live['outstanding_amount'])} still due"
         text += f", {inr(live['overdue_amount'])} overdue" if live["overdue"] else ""
-        lines.append(_line("money", "Money", text, "/dashboard/bookings?quick=" + ("overdue" if live["overdue"] else "balance_due"),
-                           cash[0], cash[1:], money=True, weekday=weekday))
+        lines.append(
+            _line(
+                "money",
+                "Money",
+                text,
+                "/dashboard/bookings?quick=" + ("overdue" if live["overdue"] else "balance_due"),
+                cash[0],
+                cash[1:],
+                money=True,
+                weekday=weekday,
+            )
+        )
 
     if "bookings.read" in caps:
         stay_day = (today or now.astimezone(IST).date()) + (timedelta(days=1) if kind != "morning" else timedelta())
         live_st = list(kpi_metrics.OCCUPYING_STATUSES)
 
         def count(col, on: date) -> int:
-            return int(db.query(func.count(Stay.id)).filter(Stay.tenant_id == tid, Stay.status.in_(live_st), col == on).scalar() or 0)
+            return int(
+                db.query(func.count(Stay.id))
+                .filter(Stay.tenant_id == tid, Stay.status.in_(live_st), col == on)
+                .scalar()
+                or 0
+            )
 
         ins, outs = count(Stay.check_in, stay_day), count(Stay.check_out, stay_day)
         when = "Today" if kind == "morning" else "Tomorrow"
         s = stay_day.isoformat()
-        lines.append(_line("stays", "Stays", f"{when}: {_n(ins)} checking in, {_n(outs)} checking out",
-                           f"/dashboard/bookings?from={s}&to={s}&basis=stay"))
+        lines.append(
+            _line(
+                "stays",
+                "Stays",
+                f"{when}: {_n(ins)} checking in, {_n(outs)} checking out",
+                f"/dashboard/bookings?from={s}&to={s}&basis=stay",
+            )
+        )
     return lines
-

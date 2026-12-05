@@ -24,21 +24,33 @@ from app.services.date_presets import VALID_PRESETS, ist_range_to_utc, resolve_r
 router = APIRouter(prefix="/reports/area", tags=["reports"])
 
 TAB_CAPABILITY = {
-    "sales": "leads.read", "calls": "calls.read", "concierge": "conversations.read",
-    "bookings": "bookings.read", "payments": "bookings.read", "marketing": "marketing.read",
+    "sales": "leads.read",
+    "calls": "calls.read",
+    "concierge": "conversations.read",
+    "bookings": "bookings.read",
+    "payments": "bookings.read",
+    "marketing": "marketing.read",
 }
-WORKSPACE_ONLY = {"concierge", "marketing"}     # the AI's and the ads' numbers are not one person's work
+WORKSPACE_ONLY = {"concierge", "marketing"}  # the AI's and the ads' numbers are not one person's work
 
 
 @router.get("/access")
-def report_tabs(current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
-                _cap=Depends(require_capability("analytics.read"))):
+def report_tabs(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _cap=Depends(require_capability("analytics.read")),
+):
     """Which tabs this person may open, and whether they see the workspace or only their own work."""
     caps = get_capabilities(db, current_user)
     wide = "reports.scope.all" in caps
     tabs = [t for t, c in TAB_CAPABILITY.items() if c in caps and (wide or t not in WORKSPACE_ONLY)]
-    return {"tabs": tabs, "scope": "workspace" if wide else "own", "money": "revenue.read" in caps,
-            "qa": "qa.read" in caps, "targets": "revenue.read" in caps}
+    return {
+        "tabs": tabs,
+        "scope": "workspace" if wide else "own",
+        "money": "revenue.read" in caps,
+        "qa": "qa.read" in caps,
+        "targets": "revenue.read" in caps,
+    }
 
 
 @router.get("/{tab}")
@@ -77,10 +89,23 @@ def report_tab(
     start, end, _, _ = ist_range_to_utc(d_from, d_to)
     prev_from, prev_to = previous_period(d_from, d_to)
     prev_start, prev_end, _, _ = ist_range_to_utc(prev_from, prev_to)
-    p = Params(tid=tid, d_from=d_from, d_to=d_to, start=start, end=end, prev_from=prev_from, prev_to=prev_to,
-               prev_start=prev_start, prev_end=prev_end, property_id=property_id or None, channel=channel_key,
-               scope_user_id=(agent_id or None) if wide else current_user.id, tenant_wide=wide,
-               can_bookings="bookings.read" in caps, can_revenue="revenue.read" in caps)
+    p = Params(
+        tid=tid,
+        d_from=d_from,
+        d_to=d_to,
+        start=start,
+        end=end,
+        prev_from=prev_from,
+        prev_to=prev_to,
+        prev_start=prev_start,
+        prev_end=prev_end,
+        property_id=property_id or None,
+        channel=channel_key,
+        scope_user_id=(agent_id or None) if wide else current_user.id,
+        tenant_wide=wide,
+        can_bookings="bookings.read" in caps,
+        can_revenue="revenue.read" in caps,
+    )
 
     if tab == "sales":
         return svc.sales(db, p)

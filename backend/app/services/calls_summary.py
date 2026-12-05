@@ -8,6 +8,7 @@
 Only calls of the workspace's CURRENT IVR provider count (history from a disconnected provider is hidden, D-15 view rule).
 ``agent_id`` narrows to one person's calls (an agent's own view).
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -36,8 +37,16 @@ def base_query(db: Session, tenant, agent_id: str | None = None):
     return q
 
 
-def summary(db: Session, tenant, start: datetime, end: datetime, *, agent_id: str | None = None,
-            prev_start: datetime | None = None, prev_end: datetime | None = None) -> dict:
+def summary(
+    db: Session,
+    tenant,
+    start: datetime,
+    end: datetime,
+    *,
+    agent_id: str | None = None,
+    prev_start: datetime | None = None,
+    prev_end: datetime | None = None,
+) -> dict:
     base = base_query(db, tenant, agent_id)
     calls = base.filter(Call.created_at >= start, Call.created_at <= end).all()
     inbound = [c for c in calls if _dir(c) == "inbound"]
