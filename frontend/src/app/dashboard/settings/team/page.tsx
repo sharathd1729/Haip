@@ -162,9 +162,9 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden">
-        <div className="px-6 pt-6 pb-4 border-b border-[var(--haip-border)] flex items-center justify-between">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-sm">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)]">
+        <div className="px-6 pt-6 pb-4 border-b border-[var(--haip-border)] flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-base font-bold text-[var(--haip-fg)]">Invite team member</h2>
             <p className="text-xs text-[var(--haip-fg-subtle)] mt-0.5">They'll receive an invitation link to join your workspace.</p>
@@ -172,15 +172,16 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
           <button onClick={onClose} className="text-[var(--haip-fg-subtle)] hover:text-[var(--haip-fg-muted)]"><X size={18} /></button>
         </div>
 
-        <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-[var(--haip-fg-2)] block mb-1.5">Full name <span className="text-[var(--haip-status-danger-fg)]">*</span></label>
               <input
                 value={form.name}
                 onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                 placeholder="Ravi Kumar"
-                className="w-full px-3 py-2.5 border border-[var(--haip-border)] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="w-full px-3 py-2.5 border border-[var(--haip-border)] rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
             <div>
@@ -190,7 +191,7 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
                 value={form.email}
                 onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
                 placeholder="ravi@villaname.com"
-                className="w-full px-3 py-2.5 border border-[var(--haip-border)] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="w-full px-3 py-2.5 border border-[var(--haip-border)] rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
           </div>
@@ -232,8 +233,9 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
               <AlertCircle size={13} /> {error}
             </div>
           )}
+          </div>
 
-          <div className="flex gap-3 pt-1">
+          <div className="flex gap-3 px-6 py-4 border-t border-[var(--haip-border)] shrink-0">
             <button type="button" onClick={onClose} className="flex-1 py-2.5 border border-[var(--haip-border)] rounded-xl text-sm text-[var(--haip-fg-muted)] hover:bg-[var(--haip-surface)] transition-colors">
               Cancel
             </button>
@@ -254,10 +256,13 @@ function InviteModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
 
 // ─── Invitation Link Modal ────────────────────────────────────────────────────
 
-function buildWaLink(inviteLink: string, name: string, role: string, tenantName = "our team"): string {
-  const roleLabel = role.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+function expiryDate(expiresAt: string): string {
+  return new Date(expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+}
+
+function buildWaLink(inviteLink: string, name: string, role: string, expiresAt: string, tenantName = "our team"): string {
   const msg =
-    `Hi ${name || "there"} 👋\n\nYou've been invited to join *${tenantName}* on HAIP as a *${roleLabel}*.\n\nClick the link to accept:\n${inviteLink}\n\nThis link expires in 24 hours. See you on the platform! 🙌`;
+    `Hi ${name || "there"} 👋\n\nYou've been invited to join *${tenantName}* on HAIP as *${role}*.\n\nClick the link to accept:\n${inviteLink}\n\nThis link works until ${expiryDate(expiresAt)}. See you on the platform! 🙌`;
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
 
@@ -267,7 +272,9 @@ function InvitationLinkModal({ invitation, onClose }: { invitation: Invitation; 
     ? `${window.location.origin}/join?token=${invitation.token}`
     : `https://yourapp.com/join?token=${invitation.token}`;
 
-  const waLink = buildWaLink(link, invitation.name, invitation.role);
+  const roles = useRoleOptions();
+  const role = roleLabel(roles, invitation.role);
+  const waLink = buildWaLink(link, invitation.name, role, invitation.expires_at);
 
   const copy = () => {
     navigator.clipboard.writeText(link);
@@ -276,8 +283,8 @@ function InvitationLinkModal({ invitation, onClose }: { invitation: Invitation; 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-sm">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-y-auto max-h-[calc(100dvh-2rem)]">
         <div className="px-6 pt-6 pb-4 border-b border-[var(--haip-border)] flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-[var(--haip-fg)]">Invitation created!</h2>
@@ -288,8 +295,8 @@ function InvitationLinkModal({ invitation, onClose }: { invitation: Invitation; 
         <div className="px-6 py-5 space-y-4">
           <div className="bg-[var(--haip-primary-tint)] rounded-xl p-4 text-center">
             <CheckCircle2 size={28} className="text-primary mx-auto mb-2" />
-            <p className="text-sm font-semibold text-[var(--haip-fg)]">{invitation.name} has been invited as <span className="capitalize">{invitation.role.replace("_", " ")}</span></p>
-            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">Link expires in 7 days</p>
+            <p className="text-sm font-semibold text-[var(--haip-fg)]">{invitation.name} has been invited as {role}</p>
+            <p className="text-xs text-[var(--haip-fg-subtle)] mt-1">Link works until {expiryDate(invitation.expires_at)}</p>
           </div>
 
           {/* O10 — WhatsApp share button */}
@@ -975,6 +982,7 @@ function EmailEditor({ email, onSave }: { email: string; onSave: (email: string)
 
 function InvitationRow({ invitation, onRevoke }: { invitation: Invitation; onRevoke: () => void }) {
   const [copied, setCopied] = useState(false);
+  const roles = useRoleOptions();
   const isExpired = new Date(invitation.expires_at) < new Date();
   const link = typeof window !== "undefined"
     ? `${window.location.origin}/join?token=${invitation.token}`
@@ -1018,7 +1026,7 @@ function InvitationRow({ invitation, onRevoke }: { invitation: Invitation; onRev
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {/* O10 — Share via WhatsApp */}
           <a
-            href={buildWaLink(link, invitation.name, invitation.role)}
+            href={buildWaLink(link, invitation.name, roleLabel(roles, invitation.role), invitation.expires_at)}
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs text-[var(--haip-status-success-fg)] hover:text-[var(--haip-status-success-fg)] flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--haip-status-success-bg)] transition-colors"
