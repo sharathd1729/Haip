@@ -15,6 +15,6 @@ export { OneLineSummary, ONE_LINE_CHARS } from "./OneLineSummary";
 export { Fab } from "./Fab";
 export { QuickAction } from "./QuickAction";
 // Dashboards (28 Nov 2026): compact domain-coloured KPI tile with a trend line, and a small bar chart.
-export { KpiTile, TileFact, type KpiTone } from "./KpiTile";
+export { KpiTile, TileFact, KPI_TONE, type KpiTone } from "./KpiTile";
 export { Sparkline, sparkPath } from "./Sparkline";
 export { MiniBars, type Bar } from "./MiniBars";

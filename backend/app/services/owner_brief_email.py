@@ -12,6 +12,8 @@ INK = "#1F2A24"
 MUTED = "#5F6B66"
 RULE = "#E3E7E4"
 CANVAS = "#F6F5F1"
+GOOD = "#1E7A5A"
+BAD = "#B42318"
 
 
 def subject(brief: dict, tenant_name: str) -> str:
@@ -26,8 +28,13 @@ def subject(brief: dict, tenant_name: str) -> str:
     return f"{tenant_name} {label} · {brief['day_label']}: " + ", ".join(bits)
 
 
+def _line_text(ln: dict) -> str:
+    return f"{ln['label']}: {ln['text']}." + (f" {ln['note']}" if ln.get("note") else "")
+
+
 def text(brief: dict, tenant_name: str) -> str:
-    lines = [f"{tenant_name} · {brief['period']} ({brief['day_label']})", "", " ".join(brief["sentences"]), ""]
+    head = [f"- {_line_text(ln)}  {ln['url']}" for ln in brief["lines"]] if brief.get("lines") else [" ".join(brief["sentences"])]
+    lines = [f"{tenant_name} · {brief['period']} ({brief['day_label']})", "", *head, ""]
     if brief.get("ops_lines"):
         lines += [" ".join(brief["ops_lines"]), ""]
     if brief["todos"]:
@@ -41,7 +48,17 @@ def text(brief: dict, tenant_name: str) -> str:
 
 def html(brief: dict, tenant_name: str) -> str:
     title = "Morning brief" if brief["kind"] == "morning" else "Evening check"
-    para = escape(" ".join(brief["sentences"]))
+    if brief.get("lines"):
+        # One row per line: label, figure vs last week, and only an unusual line gets a note (red when it is bad news).
+        rows = "".join(
+            f'<tr><td style="padding:9px 0;border-top:1px solid {RULE};font-size:15px;line-height:1.45;color:{INK}">'
+            f'<a href="{escape(ln["url"], quote=True)}" style="color:{INK};text-decoration:none"><b>{escape(ln["label"])}</b>: '
+            f'{escape(ln["text"])}</a>'
+            + (f'<br><span style="font-size:13px;color:{GOOD if ln.get("good") else BAD}">{escape(ln["note"])}</span>' if ln.get("note") else "")
+            + "</td></tr>" for ln in brief["lines"])
+        para_html = f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>'
+    else:
+        para_html = f'<p style="margin:0;font-size:16px;line-height:1.6;color:{INK}">{escape(" ".join(brief["sentences"]))}</p>'
     ops = (f'<p style="margin:14px 0 0;font-size:16px;line-height:1.6;color:{INK}">{escape(" ".join(brief["ops_lines"]))}</p>'
            if brief.get("ops_lines") else "")
     todo_rows = "".join(
@@ -59,7 +76,7 @@ def html(brief: dict, tenant_name: str) -> str:
 <tr><td style="padding:24px 22px">
 <p style="margin:0;font-size:13px;color:{MUTED}">{escape(tenant_name)} · {escape(brief['period'])}, {escape(brief['day_label'])}</p>
 <h1 style="margin:4px 0 14px;font-size:22px;line-height:1.25;color:{INK}">{escape(title)}</h1>
-<p style="margin:0;font-size:16px;line-height:1.6;color:{INK}">{para}</p>
+{para_html}
 {ops}
 {today}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px"><tr>

@@ -185,6 +185,17 @@ CHIEF_PACK: list[dict] = [{
         _quick(BTN_APPROVE, BTN_REJECT),
     ],
 }]
+# The owner's daily brief on WhatsApp (owner_brief_delivery): a UTILITY template, so it reaches the owner's own phone outside the
+# 24-hour window. {{4}} = the brief's lines on one line (Meta refuses newlines in a parameter).
+OWNER_BRIEF = "haip_owner_brief_v1"
+OWNER_BRIEF_PACK: list[dict] = [{
+    "name": OWNER_BRIEF, "label": "Daily brief", "when": "The 8 AM morning brief / 7 PM evening check to an owner or manager.",
+    "components": [
+        _body("Your {{1}} for {{2}}, {{3}}: {{4}} Open HAIP for the list behind each number.",
+              ["morning brief", "Ratha", "Tue, 20 Oct", "Leads: 3 new leads (last Tuesday: 2). Calls: 9 answered, 1 missed."]),
+        {"type": "BUTTONS", "buttons": [{"type": "URL", "text": "Open reports", "url": APP_URL_TOKEN + "/dashboard/reports"}]},
+    ],
+}]
 BY_NAME = {t["name"]: t for t in PACK}
 
 
@@ -270,6 +281,11 @@ def create_analyst_drafts(db: Session, tenant_id: str, actor_id: Optional[str]) 
 def create_sop_drafts(db: Session, tenant_id: str, actor_id: Optional[str]) -> dict:
     """Add the Get found reminder template as a DRAFT; the owner submits it in the template editor. Safe to repeat."""
     return _create_pack_drafts(db, tenant_id, actor_id, SOP_PACK, "sops.template_created")
+
+
+def create_owner_brief_drafts(db: Session, tenant_id: str, actor_id: Optional[str]) -> dict:
+    """The daily brief's WhatsApp template as a DRAFT; the owner submits it from the template editor. Safe to repeat."""
+    return _create_pack_drafts(db, tenant_id, actor_id, OWNER_BRIEF_PACK, "owner_brief.template_created")
 
 
 def create_chief_drafts(db: Session, tenant_id: str, actor_id: Optional[str]) -> dict:

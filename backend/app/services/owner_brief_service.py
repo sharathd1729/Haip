@@ -15,6 +15,9 @@ the Owner dashboard and My day, so the email and the app never disagree.
                   issues were acknowledged, stays not ready before check-in, stays without paperwork; a line only when
                   there is something to judge (and, for the last two, something wrong)
 
+Since Dec 2026 the brief leads with owner_brief_lines (about six short lines, each against the same day last week, flagged only
+outside its normal range, filtered by the reader's capabilities); the sentences below stay as the fallback.
+
 Each count is compared with the average of the 7 days before. The sentences are written from the numbers by rules (no LLM):
 nothing is invented and nothing is paid for. Periods are IST calendar days: the morning brief covers yesterday, the evening one
 today so far. ``worth_sending`` is False on a day with nothing to say and nothing to do.
@@ -165,7 +168,8 @@ def _todos(queue: dict, app_url: str) -> list[dict]:
 
 
 def build(db: Session, tenant: Tenant, *, kind: str = "morning", app_url: str, now: Optional[datetime] = None,
-          money: bool = True) -> dict:
+          money: bool = True, caps: Optional[set] = None) -> dict:
+    """``caps`` = the reader's capabilities; the short lines (owner_brief_lines) show only what they allow. None = no lines."""
     now_ist = (now or datetime.now(IST)).astimezone(IST)
     day = now_ist.date() - timedelta(days=1) if kind == "morning" else now_ist.date()
     period = "Yesterday" if kind == "morning" else "Today so far"
@@ -181,10 +185,15 @@ def build(db: Session, tenant: Tenant, *, kind: str = "morning", app_url: str, n
     todos = _todos(queue, app_url)
     sentences = _sentences(nums, base, period, top_source, money)
     ops_lines = _ops_lines(db, tenant, day) if kind == "morning" else []
+    lines = []
+    if caps is not None:
+        from app.services import owner_brief_lines
+        lines = [{**ln, "url": f"{app_url}{ln['href']}"} for ln in owner_brief_lines.build(db, tenant, kind=kind, now=now_ist, caps=caps)]
     activity = nums["leads"] or nums["bookings"] or nums["missed_calls"] or nums["lost"] or ops_lines
     return {
         "kind": kind, "day": day.isoformat(), "day_label": f"{day:%a}, {day.day} {day:%b}", "period": period,
-        "numbers": nums, "baseline": base, "top_source": top_source, "sentences": sentences, "ops_lines": ops_lines, "todos": todos,
+        "numbers": nums, "baseline": base, "top_source": top_source, "sentences": sentences, "lines": lines,
+        "ops_lines": ops_lines, "todos": todos,
         "worth_sending": bool(activity or todos), "money": money,
         "my_day_url": f"{app_url}/dashboard/my-day", "dashboard_url": f"{app_url}/dashboard",
     }

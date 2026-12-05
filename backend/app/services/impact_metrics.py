@@ -38,6 +38,7 @@ from app.models.inquiry import Inquiry
 from app.models.inquiry_360 import InquiryQuote
 from app.models.pipeline_stage import PipelineStage
 from app.services import kpi_metrics, lead_metrics
+from app.services import call_status_service
 from app.services.call_status_service import missed_call_sql_filter
 from app.services.date_presets import ist_range_to_utc
 from app.services.kpi_metrics import UNQUALIFIED, Bound, as_datetime
@@ -48,6 +49,7 @@ TARGET_MINUTES = (5, 15, 60)
 TURN_GAP = timedelta(hours=24)
 TOO_RECENT = timedelta(minutes=60)
 REPLY_LOOKAHEAD = timedelta(days=7)
+RECOVERY_WINDOW = timedelta(hours=24)      # calls.missed_returned: "recovered" = a connected callback within this window
 MESSAGE_CAP = 200_000
 _NOT_SENT = {MessageDeliveryState.FAILED, MessageDeliveryState.REJECTED, MessageDeliveryState.PENDING, MessageDeliveryState.QUEUED}
 
@@ -216,30 +218,37 @@ def funnel(db: Session, tenant_id: str, start: Bound, end: Bound) -> dict:
 
 # ── calls.missed_returned ────────────────────────────────────────────────────────────────────────────────────
 
-def missed_calls(db: Session, tenant_id: str, start: Bound, end: Bound) -> dict:
+def missed_calls(db: Session, tenant_id: str, start: Bound, end: Bound, *, agent_id: Optional[str] = None) -> dict:
     """Inbound calls missed in the period (call_status_service rule), how many were called back (calls.recovered_by_call_id,
     whenever that happened) and how long the callback took. Every IVR provider's calls count (see D-15)."""
     back = aliased(Call)
-    rows = (db.query(Call.created_at, back.created_at)
-            .outerjoin(back, (back.id == Call.recovered_by_call_id) & (back.tenant_id == tenant_id))
-            .filter(Call.tenant_id == tenant_id, Call.is_sample.is_(False), missed_call_sql_filter(),
-                    Call.created_at >= as_datetime(start), Call.created_at <= as_datetime(end))
-            .all())
-    gaps = [max(0.0, (_utc(cb) - _utc(at)).total_seconds()) for at, cb in rows if cb is not None]
+    q = (db.query(Call.created_at, back)
+         .outerjoin(back, (back.id == Call.recovered_by_call_id) & (back.tenant_id == tenant_id))
+         .filter(Call.tenant_id == tenant_id, Call.is_sample.is_(False), missed_call_sql_filter(),
+                 Call.created_at >= as_datetime(start), Call.created_at <= as_datetime(end)))
+    if agent_id:
+        q = q.filter(Call.agent_id == agent_id)
+    rows = [(at, cb, max(0.0, (_utc(cb.created_at) - _utc(at)).total_seconds()) if cb is not None else None) for at, cb in q.all()]
+    gaps = [g for _, cb, g in rows if cb is not None]
+    # Recovered (Reports, Dec 2026): the callback reached the guest (not an unanswered outbound) within 24 h of the missed call.
+    connected = sum(1 for _, cb, g in rows if cb is not None and g <= RECOVERY_WINDOW.total_seconds()
+                    and not call_status_service.is_unanswered_outbound(cb))
     return {"missed": len(rows), "returned": len(gaps), "returned_pct": _pct(len(gaps), len(rows)),
             "median_callback_seconds": percentile(gaps, 0.5),
-            "within_60_pct": _pct(sum(1 for g in gaps if g <= 3600), len(rows))}
+            "within_60_pct": _pct(sum(1 for g in gaps if g <= 3600), len(rows)),
+            "recovered_24h": connected, "recovered_24h_pct": _pct(connected, len(rows))}
 
 
 # ── enquiries.lost ───────────────────────────────────────────────────────────────────────────────────────────
 
-def lost_enquiries(db: Session, tenant_id: str, start: Bound, end: Bound) -> dict:
+def lost_enquiries(db: Session, tenant_id: str, start: Bound, end: Bound, *, scope_user_id: Optional[str] = None) -> dict:
     """Enquiry records (not spam) now in a closed-lost stage that entered it in the period, by the recorded reason."""
     entered = func.coalesce(Inquiry.current_stage_entered_at, Inquiry.updated_at)
     rows = (db.query(Inquiry.lost_reason, func.count(Inquiry.id))
             .join(PipelineStage, PipelineStage.id == Inquiry.stage_id)
             .filter(Inquiry.tenant_id == tenant_id, PipelineStage.tenant_id == tenant_id, PipelineStage.is_closed_lost.is_(True),
                     Inquiry.qualification_status != UNQUALIFIED, entered >= as_datetime(start), entered <= as_datetime(end))
+            .filter(*([Inquiry.assigned_to == scope_user_id] if scope_user_id else []))
             .group_by(Inquiry.lost_reason).all())
     by = defaultdict(int)
     for reason, n in rows:

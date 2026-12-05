@@ -14,6 +14,7 @@ import { SalesPlaybookCard } from "@/components/settings/SalesPlaybookCard";
 import { AiScorecardCard } from "@/components/settings/AiScorecardCard";
 import { SecurityStatusCards } from "@/components/settings/SecurityStatusCards";
 import { BusinessTypeCard } from "@/components/settings/BusinessTypeCard";
+import { OwnerBriefCard } from "@/components/settings/OwnerBriefCard";
 
 type Tab = "workspace" | "ai" | "notifications" | "security";
 
@@ -643,7 +644,6 @@ function NotificationSettings() {
     {
       label: "Reports & Digests",
       items: [
-        { key: "morning_brief_email",   label: "Daily brief: 8 AM morning brief + 7 PM evening check (owners & managers)", channel: "Email" },
         { key: "daily_digest_email",    label: "Daily KPI digest via WhatsApp (9 AM local)", channel: "WhatsApp" },
         { key: "weekly_report_email",   label: "Weekly performance report (Monday 9 AM)",    channel: "Email" },
         { key: "system_alerts_email",   label: "System alerts (integrations, errors)",        channel: "Email" },
@@ -655,6 +655,7 @@ function NotificationSettings() {
     <div className="space-y-6">
       <SectionHeader title="Notifications" sub="Choose when and how HAIP contacts you" />
       <PushSubscriptionCard />
+      <OwnerBriefCard />
       {GROUPS.map(g => (
         <Card key={g.label} title={g.label}>
           <div className="space-y-1">

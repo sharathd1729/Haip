@@ -11,7 +11,7 @@ import { Sparkline } from "./Sparkline";
 export type KpiTone = "lead" | "call" | "book";
 
 // Written out in full so Tailwind sees every class.
-const TONE: Record<KpiTone, { card: string; ink: string }> = {
+export const KPI_TONE: Record<KpiTone, { card: string; ink: string }> = {
   lead: { card: "border-[var(--haip-dom-lead-bd)] bg-[var(--haip-dom-lead-bg)]", ink: "text-[var(--haip-dom-lead-ink)]" },
   call: { card: "border-[var(--haip-dom-call-bd)] bg-[var(--haip-dom-call-bg)]", ink: "text-[var(--haip-dom-call-ink)]" },
   book: { card: "border-[var(--haip-dom-book-bd)] bg-[var(--haip-dom-book-bg)]", ink: "text-[var(--haip-dom-book-ink)]" },
@@ -44,7 +44,7 @@ export function KpiTile({ tone, icon: Icon, label, value, facts, trend, trendLab
   locked?: boolean;
   className?: string;
 }) {
-  const t = TONE[tone];
+  const t = KPI_TONE[tone];
   return (
     <Link href={href} aria-label={locked ? `${label}: hidden for your role` : undefined}
       className={cn("@container flex min-w-0 flex-col gap-1 rounded-[14px] border px-3 py-2 text-[var(--haip-fg)] transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",

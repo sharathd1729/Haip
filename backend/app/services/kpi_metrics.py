@@ -17,7 +17,7 @@ fails if a metric listed here is missing from the catalogue document, so code an
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Iterable, Optional, Union
 
 from sqlalchemy import case, func, or_
@@ -83,12 +83,34 @@ CANONICAL_METRICS: dict[str, dict[str, str]] = {
         "date_basis": "Guest.lead_identified_at (cohort); bookings counted whenever they were made",
         "function": "lead_metrics.cohort / lead_to_booking",
     },
+    "leads.time_to_book": {
+        "name": "Time to book",
+        "definition": "Of the people who became leads in the period and have booked so far (leads.conversion_cohort), the median "
+                      "days from Guest.lead_identified_at to the creation of their first live booking. A booking made before the "
+                      "number was captured counts as 0 days.",
+        "date_basis": "Guest.lead_identified_at (cohort); first live Stay.created_at, whenever",
+        "function": "lead_metrics.time_to_book",
+    },
     "stays.occupied_nights": {
         "name": "Occupied nights",
         "definition": "Nights in [window_start, window_end) covered by a stay, one night per night slept, "
                       "check-out day not counted.",
         "date_basis": "Stay.check_in / Stay.check_out (calendar dates), half-open window",
         "function": "occupied_nights",
+    },
+    "stays.occupancy_pct": {
+        "name": "Occupancy",
+        "definition": "Occupied nights (stays.occupied_nights) / (sellable units x days in the period) x 100, capped at 100. Units = "
+                      "capacity_units (the Unassigned holder is not a unit, D-32); blocked dates do not reduce capacity (D-06 open).",
+        "date_basis": "Stay nights inside the IST calendar days of the period",
+        "function": "occupancy_pct",
+    },
+    "stays.adr": {
+        "name": "Average daily rate",
+        "definition": "Stay charge (Stay.total_amount, add-ons excluded) spread evenly over each live stay's nights; the part inside "
+                      "the period divided by the occupied nights inside the period. A stay with no amount adds nights but no money.",
+        "date_basis": "Stay nights inside the IST calendar days of the period (stay date, not booked-on date)",
+        "function": "stay_night_revenue",
     },
     "stays.booked": {
         "name": "Bookings made",
@@ -149,7 +171,8 @@ CANONICAL_METRICS: dict[str, dict[str, str]] = {
     "calls.missed_returned": {
         "name": "Missed calls called back",
         "definition": "Inbound calls missed in the period (call_status_service rule), those with recovered_by_call_id (returned), "
-                      "and the median time from the missed call to the callback. All IVR providers counted.",
+                      "and the median time from the missed call to the callback. All IVR providers counted. Recovered = the "
+                      "callback reached the guest (not an unanswered outbound) within 24 h of the missed call.",
         "date_basis": "Call.created_at of the missed call, IST days as UTC instants",
         "function": "impact_metrics.missed_calls",
     },
@@ -316,6 +339,35 @@ def capacity_units(db: Session, tenant_id: str, *, property_ids: Optional[Iterab
     if property_ids is not None:
         q = q.filter(Property.id.in_(list(property_ids)))
     return q.scalar() or 0
+
+
+def occupancy_pct(db: Session, tenant_id: str, day_from: date, day_to: date, *,
+                  property_ids: Optional[Iterable[str]] = None) -> Optional[float]:
+    """stays.occupancy_pct for the IST days [day_from, day_to] (inclusive). None when there is no sellable unit."""
+    units = capacity_units(db, tenant_id, property_ids=property_ids)
+    days = (day_to - day_from).days + 1
+    if not units or days <= 0:
+        return None
+    nights = occupied_nights(db, tenant_id, day_from, day_to + timedelta(days=1), property_ids=property_ids)
+    return min(100.0, round(nights / (units * days) * 100, 1))
+
+
+def stay_night_revenue(db: Session, tenant_id: str, window_start: date, window_end: date, *,
+                       property_ids: Optional[Iterable[str]] = None) -> dict:
+    """stays.adr inputs for the half-open window [window_start, window_end): {nights, revenue, adr}. Each live stay's charge
+    is spread evenly over its nights and only the nights inside the window count."""
+    q = db.query(Stay.check_in, Stay.check_out, Stay.total_amount).filter(
+        Stay.tenant_id == tenant_id, Stay.status.in_(list(OCCUPYING_STATUSES)),
+        Stay.check_in < window_end, Stay.check_out > window_start)
+    if property_ids is not None:
+        q = q.filter(Stay.property_id.in_(list(property_ids)))
+    nights, revenue = 0, 0.0
+    for check_in, check_out, amount in q.all():
+        total = max(1, (check_out - check_in).days)
+        inside = max(0, (min(check_out, window_end) - max(check_in, window_start)).days)
+        nights += inside
+        revenue += float(amount or 0) * inside / total
+    return {"nights": nights, "revenue": round(revenue, 2), "adr": round(revenue / nights, 2) if nights else None}
 
 
 # ── stays.booked ─────────────────────────────────────────────────────────────────────────────────────────────
