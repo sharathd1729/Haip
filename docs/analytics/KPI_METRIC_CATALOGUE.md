@@ -500,6 +500,24 @@ days; every metric is overall and per unit (`by_property`). Tests: `tests/servic
 | D-44 | (8 Nov 2026) **In-stay reply time.** Guest turns (`replies.first_response`'s rule, `impact_metrics.guest_turns`: a turn starts at a guest message after our reply or 24 h of silence; turns under 60 min old are not judged) that started while one of the guest's stays (D-38) was on (check-in day to check-out day, IST). On time = the reply came while `work_queue_service.severity_for("reply", ...)` was still `fresh` (the work queue's own SLA, no second rule); unanswered = late. AI replies count, as they do for the queue. |
 | D-45 | (8 Nov 2026) **Review rate and rating are not shown yet.** They wait for the post-stay review requests ("Ops 3b"); the API returns `reviews.available = false` with a note. **OWNER TO CONFIRM** when that lands: whether a review counts by the stay's check-out month. |
 
+## 21. Reports area  *(5 Dec 2026, spec 3.6; shared; evidence T)*
+
+Page `/dashboard/reports` (tabs), `GET /reports/area/{tab}` (`reports_area_service.py`, `reports_area_team.py`). Every number is
+the period and the equal-length period before it; rates change in points, counts and money in percent, none without a baseline.
+Money needs `revenue.read` (`restricted`, never 0). Without `users.read` a viewer sees only their own leads, calls and scorecard
+row plus their rank; AI Concierge and Marketing are workspace-only. Reused unchanged: `leads.identified_new`, `leads.qualified_new`,
+`leads.conversion_cohort`, `enquiries.lost`, `stays.booked`, `stays.booked_value`, `payments.collected`, `stays.occupied_nights`.
+
+| Metric id | Definition | Notes |
+|---|---|---|
+| `stays.occupancy_pct` | occupied nights / (sellable units x days) x 100, capped at 100 | Same formula as the executive card and Ask HAIP (section 6); units = `capacity_units` (D-32). Blocked dates still do not reduce capacity (D-06 open). |
+| `stays.adr` | Stay charge (add-ons excluded) spread evenly over each live stay's nights; the part inside the period / occupied nights inside the period | Stay date, not booked-on date. A stay with no amount adds nights, no money. |
+| `leads.time_to_book` | Median days from `Guest.lead_identified_at` to the person's first live booking (`Stay.created_at`), for the period's lead cohort that has booked | A booking made before the number was captured counts as 0 days. |
+| `calls.missed_returned` (recovered) | Of the missed inbound calls, those whose linked callback (`recovered_by_call_id`) reached the guest (not `is_unanswered_outbound`) within 24 h | Shown as "Recovered in 24 h". The callback link itself is still any later call to the same guest within 24 h (call_ingest). |
+| Calls page summary | `calls_summary.summary`: answer rate = (inbound - missed) / inbound; talk time = duration of answered calls (not missed, duration > 0); current IVR provider only | Moved out of the Calls endpoint so Reports and the Calls page cannot drift (D-08 still open for other screens). |
+| Bookings by stay date | "Booked for these dates" = stay charge of live stays checking in in the period; "Collected on them" = net payments on those same stays, any payment date (`payment_totals` over all dates) | Different measure from cash collected in the period (payment date); never added together. |
+| AI Concierge | Per conversation with an AI draft in the period: answered by the AI alone (it sent a reply itself and no person wrote or approved one), handed to a person (a person wrote or approved), left unanswered (latest guest message an hour or more old with no reply that went out), replies held back (drafts not sent with `ai_needs_human_reason`), knowledge entries used (`channel_metadata.kb.hits`) | Not available: whether the question was settled (no resolution flag), guest satisfaction, bookings made by the AI alone. |
+
 ## 13. Decisions needed (none is assumed)
 
 | Id | Decision |
