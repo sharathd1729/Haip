@@ -1,21 +1,22 @@
 "use client";
-// Inbox conversation list (redesign). One search box, one row of filter
-// chips (Needs reply / Unassigned / Mine / All, counted server-side), a
-// channel + sort row, then rows with:
+// Inbox conversation list, desktop. Search + one Filters button (whose chats, channel, stage, heat live in the sheet), the
+// folder control under it, a sort row, then rows with:
 //   avatar with every channel the guest has used pinned to its bottom edge,
-//   name, time, last message, ONE status tag, owner initial or unread count.
+//   name, time, last message, ONE status tag (who acts next), owner initial or unread count.
 // Bulk select, load more and the hover Call / Archive actions are unchanged.
 import { previewText } from "@/lib/messagePreview";
 import { PersonalTag, isPersonalChat } from "@/components/inbox/PersonalTag";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { avatarInitials, avatarTintClass } from "@/lib/avatarTint";
-import { ArrowUpDown, CheckSquare, Square, CheckCheck, Archive, X, Star, Phone, Loader2, Search, Reply, ChevronDown } from "@/lib/icons";
+import { ArrowUpDown, CheckSquare, Square, CheckCheck, Archive, X, Star, Phone, Loader2, Search, Reply } from "@/lib/icons";
 import type { ConversationSummary } from "@/store/inbox";
+import type { Tone as KitTone } from "@/components/ui/page";
 import { AvatarChannelBadges, toGuestChannel } from "./ChannelBadges";
+import { FilterButton } from "./InboxFilterSheet";
+import { EMPTY_TEXT, stateBadge, type InboxFolder } from "./folders";
 
 type SortMode = "smart" | "recent" | "unread";
-export type InboxView = "" | "needs_reply" | "unassigned" | "mine";
 
 const SORT_LABELS: Record<SortMode, string> = {
   smart:  "Smart",
@@ -46,15 +47,14 @@ interface ConversationListProps {
   /** Real IVR-mediated outbound call (POST /calls/click-to-call). */
   onCall?: (guestNumber: string) => void;
   callingNumber?: string | null;
-  /** Server-side filter chip + its counts (GET /conversations/counts). */
-  view: InboxView;
-  onViewChange: (v: InboxView) => void;
-  counts?: { needs_reply: number; unassigned: number; mine: number };
-  /** Channel dropdown. */
-  channelFilter: string;
-  channelOptions: { value: string; label: string }[];
-  onChannelChange: (v: string) => void;
+  folder: Exclude<InboxFolder, "calls">;
+  /** The folder control, shown under the search row. */
+  tabs?: ReactNode;
+  filterCount: number;
+  onOpenFilters: () => void;
   isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
 }
 
 
@@ -80,37 +80,28 @@ const TONE: Record<Tone, string> = {
   gray: "bg-[var(--haip-status-neutral-bg)] text-[var(--haip-status-neutral-fg)]",
 };
 
-/** The single most important status for a row -- never a pile of badges. */
+const FROM_KIT: Record<KitTone, Tone> = {
+  warning: "amber", danger: "red", info: "violet", success: "green", neutral: "gray", brand: "green", highlight: "amber",
+};
+
+/** The single most important status for a row -- never a pile of badges. Who acts next wins (server inbox_state). */
 function statusFor(c: ConversationSummaryExt): { label: string; tone: Tone } | null {
-  // A reply the AI deliberately held back (price / fact / escalation guard)
-  // still needs a human -- otherwise that guest is never answered.
-  if (c.has_ai_draft) return { label: "AI reply held", tone: "violet" };
-  if (c.is_waiting_reply) {
-    // Colour escalates with the wait so only the guests who have waited longest stand out:
-    // under an hour is plain, an hour or more is amber, four hours or more is red.
-    const mins = c.waiting_since ? (Date.now() - new Date(c.waiting_since).getTime()) / 60000 : 0;
-    const tone: Tone = mins >= 240 ? "red" : mins >= 60 ? "amber" : "gray";
-    return { label: c.waiting_since ? `Waiting ${timeAgo(c.waiting_since)}` : "Waiting", tone };
+  const s = stateBadge(c);
+  if (s?.label === "Needs you") {
+    // A reply the AI held back (price / fact / escalation guard) still needs a person; say how long a guest has waited.
+    if (c.has_ai_draft) return { label: "Draft to approve", tone: "violet" };
+    if (c.is_waiting_reply && c.waiting_since) return { label: `Needs you · ${timeAgo(c.waiting_since)}`, tone: FROM_KIT[s.tone] };
   }
+  if (s) return { label: s.label, tone: FROM_KIT[s.tone] };
   if (c.has_phone_decline_alert) return { label: "No phone shared", tone: "red" };
-  if (c.sla_status === "breached") return { label: "SLA breached", tone: "red" };
   if (c.has_active_booking) return { label: "Booked", tone: "violet" };
-  if (c.status === "snoozed") return { label: "Snoozed", tone: "gray" };
-  if (c.status === "resolved") return { label: "Resolved", tone: "gray" };
   return null;
 }
-
-const VIEWS: { key: InboxView; label: string; countKey?: "needs_reply" | "unassigned" | "mine" }[] = [
-  { key: "needs_reply", label: "Needs reply", countKey: "needs_reply" },
-  { key: "unassigned", label: "Unassigned", countKey: "unassigned" },
-  { key: "mine", label: "Mine", countKey: "mine" },
-  { key: "", label: "All" },
-];
 
 export function ConversationList({
   conversations, activeId, onSelect, onSortChange, className,
   onBulkResolve, onBulkMarkRead, onLoadMore, isLoadingMore, onArchive, onCall, callingNumber,
-  view, onViewChange, counts, channelFilter, channelOptions, onChannelChange, isLoading,
+  folder, tabs, filterCount, onOpenFilters, isLoading, isError, onRetry,
 }: ConversationListProps) {
   // Read after mount: the first client render must match the server's (React #418).
   const [sort, setSort] = useState<SortMode>("recent");
@@ -178,60 +169,27 @@ export function ConversationList({
 
   return (
     <div className={cn("flex flex-col min-h-0", className)}>
-      {/* Search + filter chips + channel/sort -- the only controls above the list */}
+      {/* Search + Filters, the folder control, then sort: the only controls above the list */}
       <div className="px-3 pt-3 pb-2 space-y-2.5 flex-shrink-0" style={{ borderBottom: "1px solid var(--haip-border)" }}>
-        <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--haip-fg-subtle)" }} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search guests and messages"
-            aria-label="Search conversations"
-            className="w-full pl-9 pr-3 py-2 rounded-xl text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            style={{ background: "var(--muted)", color: "var(--haip-fg)" }}
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--haip-fg-subtle)" }} />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search guests and messages"
+              aria-label="Search conversations"
+              className="w-full pl-9 pr-3 py-2 rounded-xl text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              style={{ background: "var(--muted)", color: "var(--haip-fg)" }}
+            />
+          </div>
+          <FilterButton count={filterCount} onClick={onOpenFilters} />
         </div>
 
-        <div role="tablist" aria-label="Inbox filter" className="flex gap-1.5 overflow-x-auto scrollbar-hide">
-          {VIEWS.map(v => {
-            const on = view === v.key;
-            const n = v.countKey ? counts?.[v.countKey] : undefined;
-            return (
-              <button
-                key={v.key || "all"}
-                role="tab"
-                aria-selected={on}
-                onClick={() => onViewChange(v.key)}
-                className={cn(
-                  "inline-flex min-h-9 flex-shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors",
-                  on ? "border-[var(--haip-tab-active-bg)] bg-[var(--haip-tab-active-bg)] text-[var(--haip-tab-active-fg)]"
-                    : "border-[var(--haip-btn-secondary-border)] bg-[var(--haip-card)] text-[var(--accent-foreground)] hover:bg-[var(--haip-btn-secondary-hover)]",
-                )}
-              >
-                {v.label}
-                {n != null && n > 0 && (
-                  <span className="num font-medium opacity-80">{n}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {tabs}
 
-        <div className="flex items-center justify-between relative">
-          <label className="relative inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "var(--haip-fg-subtle)" }}>
-            <select
-              value={channelFilter}
-              onChange={e => onChannelChange(e.target.value)}
-              aria-label="Channel"
-              className="appearance-none bg-transparent pr-4 outline-none cursor-pointer"
-            >
-              {channelOptions.map(o => (
-                <option key={o.value || "all"} value={o.value}>{o.value ? o.label : "All channels"}</option>
-              ))}
-            </select>
-            <ChevronDown size={12} className="absolute right-0 pointer-events-none" />
-          </label>
+        <div className="flex items-center justify-end relative">
           <div className="flex items-center gap-3">
           <button
             type="button"
@@ -297,14 +255,20 @@ export function ConversationList({
 
       <div className="flex-1 overflow-y-auto haip-scrollbar">
         {isLoading ? (
-          <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin" style={{ color: "var(--haip-fg-subtle)" }} /></div>
+          <div className="py-10 flex justify-center" aria-busy="true" aria-label="Loading chats"><Loader2 size={18} className="animate-spin" style={{ color: "var(--haip-fg-subtle)" }} /></div>
+        ) : isError ? (
+          <div className="py-16 px-6 text-center">
+            <p className="text-sm font-semibold text-[var(--haip-fg)]">Couldn&apos;t load chats</p>
+            <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">Check your connection, then try again.</p>
+            {onRetry && <button type="button" onClick={onRetry} className="haip-btn-secondary mt-3 min-h-9 cursor-pointer px-3 text-xs">Try again</button>}
+          </div>
         ) : sorted.length === 0 ? (
           <div className="py-16 px-6 text-center">
-            <p className="text-sm font-semibold" style={{ color: "var(--haip-fg)" }}>
-              {view === "needs_reply" ? "Nobody is waiting on a reply" : searchQuery ? "No matches" : "No conversations here"}
+            <p className="text-sm font-semibold text-[var(--haip-fg)]">
+              {searchQuery ? "No matches" : filterCount ? "No chats match these filters" : EMPTY_TEXT[folder].title}
             </p>
-            <p className="text-xs mt-1" style={{ color: "var(--haip-fg-subtle)" }}>
-              {view ? "Try the All filter to see every conversation." : "New messages will appear here."}
+            <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">
+              {searchQuery ? "Search covers the chats loaded so far." : filterCount ? "Clear a filter to see more." : EMPTY_TEXT[folder].hint}
             </p>
           </div>
         ) : sorted.map(conv => {

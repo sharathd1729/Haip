@@ -7,12 +7,16 @@ import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { Send, Sparkles } from "@/lib/icons";
+import { MessagesSquare, Phone } from "@/lib/icons";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { canSendMessages } from "@/lib/permissions";
-import { type InboxView } from "@/components/inbox/ConversationList";
+import { NO_FILTERS, folderFromParams, folderParams, type InboxFilters, type InboxFolder } from "@/components/inbox/folders";
+import type { CallsView } from "@/components/inbox/InboxCallsList";
+import type { CallItem } from "@/components/calls/CallListParts";
+import { CallDetailPanel } from "@/components/calls/CallDetailPanel";
+import { AiHandlingBar } from "@/components/inbox/thread/AiHandlingBar";
 
 import { PhoneDeclineCallout } from "@/components/inbox/PhoneDeclineCallout";
 
@@ -96,10 +100,16 @@ function InboxPageInner() {
   const [showGuestSheet, setShowGuestSheet] = useState(false);
   const [replyButtons, setReplyButtons] = useState<string[]>([]);  // WhatsApp reply buttons on the next message
 
-  const [channelFilter, setChannelFilter] = useState("");
-  // Filter chip (Needs reply / Unassigned / Mine / All) -- applied
-  // server-side, so it covers the whole inbox, not just the loaded page.
-  const [inboxView, setInboxView] = useState<InboxView>("");
+  // Folders (Dec 2026): Needs you (default) / AI handling / My WhatsApp / Done / Calls, decided server-side
+  // (inbox_service.state_parts), plus the filter sheet's owner / channel / stage / heat. ?folder= or ?ch=ai opens one.
+  const [folder, setFolderState] = useState<InboxFolder>(() => folderFromParams(searchParams) ?? "needs_you");
+  const [filters, setFilters] = useState<InboxFilters>(NO_FILTERS);
+  const [callsView, setCallsView] = useState<CallsView>("not_yet");
+  const [activeCall, setActiveCall] = useState<CallItem | null>(null);
+  const setFolder = (f: InboxFolder) => {
+    setFolderState(f);
+    if (f === "my_whatsapp" && filters.channel) setFilters({ ...filters, channel: "" });   // that folder is one channel already
+  };
   const [labelFilter, setLabelFilter] = useState("");
   const [replyText, setReplyText] = useState("");
   const [aiTyping, setAiTyping] = useState(false);
@@ -151,27 +161,9 @@ function InboxPageInner() {
   // far, matching how the list is already sorted server-side.
   const CONVERSATION_PAGE_SIZE = 50;
 
-  // "personal_whatsapp" isn't a real ChannelType -- it's this UI's tab for
-  // Conversation.source="personal_bridge" rows, which all carry
-  // channel="whatsapp". Translate the tab selection into the real params
-  // the backend understands (see conversations.py's list_conversations).
-  function channelQueryParams(filterValue: string): { channel?: string; source?: string } {
-    if (filterValue === "personal_whatsapp") {
-      return { channel: "whatsapp", source: "personal_bridge" };
-    }
-    return { channel: filterValue };
-  }
-
-  // Always-unfiltered feed: source of truth for useInboxStore (Sidebar's
-  // unread badge etc. read the global store, not whatever's currently
-  // rendered here) and what's shown when channelFilter === "" ("All").
-  const {
-    data: allConversationPages,
-    isLoading: allListLoading,
-    fetchNextPage: fetchNextAllPage,
-    hasNextPage: hasMoreAllConversations,
-    isFetchingNextPage: isLoadingMoreAllConversations,
-  } = useInfiniteQuery({
+  // Always-unfiltered feed: source of truth for useInboxStore (Sidebar's unread badge etc. read the global store, not
+  // whatever folder is rendered here). The list itself shows the folder feed below.
+  const { data: allConversationPages } = useInfiniteQuery({
     queryKey: ["conversations"],
     queryFn: ({ pageParam }: { pageParam?: string }) =>
       api.get("/conversations", { params: { limit: CONVERSATION_PAGE_SIZE, ...(pageParam ? { before: pageParam } : {}) } })
@@ -184,33 +176,23 @@ function InboxPageInner() {
     staleTime: 30_000,
   });
 
-  // Channel-scoped feed, only fetched while a channel tab is selected.
-  //
-  // Previously channelFilter was applied purely client-side (filtering
-  // whatever the unfiltered fetch above happened to have loaded), while
-  // that fetch always pulled the 50 most recent conversations across EVERY
-  // channel with no channel param at all. As newer Instagram/call/other
-  // traffic filled those 50 slots, older WhatsApp (or any other channel's)
-  // conversations fell out of the loaded window entirely -- and with
-  // "Load more" hidden whenever a channel filter was active (see
-  // ConversationList.tsx), there was no way to ever bring them back. A
-  // WhatsApp tab showing "2 chats" while more genuinely existed was this,
-  // not a data problem. This queries the backend's own channel filter
-  // (conversations.py already supported `channel=`) instead.
+  // The folder's own feed, filtered server-side (folder, owner, channel, stage, heat, label), so it covers the whole inbox
+  // and not just the loaded page. Keyed under ["conversations"] so every existing invalidation refreshes it too.
   const {
     data: filteredConversationPages,
-    isLoading: filteredListLoading,
-    fetchNextPage: fetchNextFilteredPage,
-    hasNextPage: hasMoreFilteredConversations,
-    isFetchingNextPage: isLoadingMoreFilteredConversations,
+    isLoading: listLoading,
+    isError: listError,
+    refetch: refetchList,
+    fetchNextPage: fetchNextConversationPage,
+    hasNextPage: hasMoreConversations,
+    isFetchingNextPage: isLoadingMoreConversations,
   } = useInfiniteQuery({
-    queryKey: ["conversations", channelFilter, inboxView, labelFilter],
+    queryKey: ["conversations", "folder", folder, filters, labelFilter],
     queryFn: ({ pageParam }: { pageParam?: string }) =>
       api.get("/conversations", {
         params: {
           limit: CONVERSATION_PAGE_SIZE,
-          ...(channelFilter ? channelQueryParams(channelFilter) : {}),
-          ...(inboxView ? { view: inboxView } : {}),
+          ...folderParams(folder, filters),
           ...(labelFilter ? { label: labelFilter } : {}),
           ...(pageParam ? { before: pageParam } : {}),
         },
@@ -220,22 +202,24 @@ function InboxPageInner() {
       lastPage.length === CONVERSATION_PAGE_SIZE
         ? lastPage[lastPage.length - 1]?.last_message_at
         : undefined,
-    enabled: !!channelFilter || !!inboxView || !!labelFilter,
+    enabled: folder !== "calls",
     staleTime: 30_000,
   });
 
-  const scopedFeed = !!channelFilter || !!inboxView || !!labelFilter;
-  const { data: viewCounts } = useQuery<{ needs_reply: number; unassigned: number; mine: number }>({
+  const { data: viewCounts } = useQuery<{ needs_you?: number; ai_handling?: number; needs_approval?: number }>({
     queryKey: ["conversations", "counts"],
     queryFn: () => api.get("/conversations/counts").then(r => r.data),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
-
-  const listLoading = scopedFeed ? filteredListLoading : allListLoading;
-  const fetchNextConversationPage = scopedFeed ? fetchNextFilteredPage : fetchNextAllPage;
-  const hasMoreConversations = scopedFeed ? hasMoreFilteredConversations : hasMoreAllConversations;
-  const isLoadingMoreConversations = scopedFeed ? isLoadingMoreFilteredConversations : isLoadingMoreAllConversations;
+  // Calls tab badge: missed or "call me back" calls not yet called back, last 7 days (GET /calls/inbox-counts).
+  const { data: callCounts } = useQuery<{ to_call_back: number; needs_wrap_up: number }>({
+    queryKey: ["calls", "inbox-counts"],
+    queryFn: () => api.get("/calls/inbox-counts").then(r => r.data),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const folderCounts = useMemo(() => ({ ...viewCounts, ...callCounts }), [viewCounts, callCounts]);
 
   // HOTFIX (production incident): .flat() on every render produced a new
   // array reference each time even when the underlying pages hadn't
@@ -253,7 +237,7 @@ function InboxPageInner() {
     () => filteredConversationPages?.pages.flat(),
     [filteredConversationPages]
   );
-  const displayConversations = scopedFeed ? filteredConversationData : allConversationData;
+  const displayConversations = filteredConversationData;
 
   // onSuccess was removed in TanStack Query v5 — use useEffect to sync store.
   // Always synced from the unfiltered feed, never the channel-scoped one, so
@@ -397,6 +381,8 @@ function InboxPageInner() {
   // composer only takes internal notes and no draft box shows (backend: ai_mode_service.can_send).
   const readOnly = detail?.can_send === false;
   const isInternalNote = internalNoteOn || readOnly;
+  // The AI is replying to this guest on its own: read-only here until someone takes it over (AiHandlingBar).
+  const aiHandling = detail?.inbox_state === "ai" && !readOnly;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const windowSecsLeft = isWhatsApp ? getWindowSecondsLeft(detail?.last_inbound_at) : Infinity;
   const windowOpen = windowSecsLeft > 0 || !isWhatsApp;
@@ -522,6 +508,15 @@ function InboxPageInner() {
       toast({ variant: "success", title: on ? "AI replies resumed" : "AI paused for this guest" });
     },
     onError: patchError("Couldn't change AI replies"),
+  });
+  // Take over a chat the AI is answering: AI off for this guest and the chat is yours (it moves to Needs you).
+  const takeOverMutation = useMutation({
+    mutationFn: () => patchConversation({ ai_enabled: false, ...(currentUserId ? { assigned_to: currentUserId } : {}) }),
+    onSuccess: () => {
+      refreshConversation();
+      toast({ variant: "success", title: "You have this chat now", description: "The AI stays off for this guest until you turn it back on." });
+    },
+    onError: patchError("Couldn't take over this chat"),
   });
   const assignMutation = useMutation({
     mutationFn: (assigned_to: string | null) => patchConversation({ assigned_to }),
@@ -724,10 +719,11 @@ function InboxPageInner() {
       <InboxListPane
         mobileView={mobileView} setMobileView={setMobileView} onlineUsers={onlineUsers}
         savedViews={savedViews as any[]} setActiveView={setActiveView} activeView={activeView}
-        displayConversations={displayConversations} scopedFeed={scopedFeed} conversations={conversations}
-        listLoading={listLoading} activeConversationId={activeConversationId} setActiveConversation={setActiveConversation}
-        inboxView={inboxView} setInboxView={setInboxView} viewCounts={viewCounts}
-        channelFilter={channelFilter} setChannelFilter={setChannelFilter}
+        displayConversations={displayConversations}
+        listLoading={listLoading} listError={listError} onRetry={() => refetchList()}
+        activeConversationId={activeConversationId} setActiveConversation={setActiveConversation}
+        folder={folder} setFolder={setFolder} filters={filters} setFilters={setFilters} folderCounts={folderCounts}
+        callsView={callsView} setCallsView={setCallsView} activeCallId={activeCall?.id ?? null} onSelectCall={setActiveCall}
         hasMoreConversations={hasMoreConversations} fetchNextConversationPage={() => fetchNextConversationPage()}
         isLoadingMoreConversations={isLoadingMoreConversations} clickToCallMutation={clickToCallMutation}
         labelFilter={labelFilter} setLabelFilter={setLabelFilter}
@@ -740,13 +736,22 @@ function InboxPageInner() {
         mobileView === "thread" ? "flex flex-1 pb-[env(safe-area-inset-bottom)] md:pb-0" : "hidden",
         "md:flex md:flex-1",
       )}>
-        {!activeConversationId ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center mx-auto mb-4" style={{ background: "var(--muted)" }}>
-              <Sparkles size={18} style={{ color: "var(--haip-fg-subtle)" }} />
+        {folder === "calls" ? (
+          activeCall ? (
+            <CallDetailPanel key={activeCall.id} callId={activeCall.id} channels={activeCall.guest_channels}
+              onClose={() => { setActiveCall(null); setMobileView("list"); }} className="flex-1 min-h-0" />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
+              <span aria-hidden className="mb-4 flex size-10 items-center justify-center rounded-xl bg-[var(--haip-dom-call-bg)] text-[var(--haip-dom-call-ink)]"><Phone size={18} /></span>
+              <p className="text-sm font-medium text-[var(--haip-fg)]">Pick a call</p>
+              <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">Its recording, summary and wrap-up open here.</p>
             </div>
-            <p className="text-sm font-medium" style={{ color: "var(--haip-fg)" }}>Select a conversation</p>
-            <p className="text-xs mt-1" style={{ color: "var(--haip-fg-subtle)" }}>Choose from the left panel</p>
+          )
+        ) : !activeConversationId ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
+            <span aria-hidden className="mb-4 flex size-10 items-center justify-center rounded-xl bg-[var(--muted)] text-[var(--haip-fg-subtle)]"><MessagesSquare size={18} /></span>
+            <p className="text-sm font-medium text-[var(--haip-fg)]">Pick a chat</p>
+            <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">The conversation opens here.</p>
           </div>
         ) : (
           <>
@@ -821,6 +826,8 @@ function InboxPageInner() {
               >
                 You have view-only access to this inbox, so you can read conversations but not reply to guests.
               </div>
+            ) : aiHandling ? (
+              <AiHandlingBar onTakeOver={() => takeOverMutation.mutate()} pending={takeOverMutation.isPending} />
             ) : (
             <>
             {isWhatsApp && !isInternalNote && !windowBlocked && attachment?.kind !== "video" && attachment?.kind !== "audio" && (
