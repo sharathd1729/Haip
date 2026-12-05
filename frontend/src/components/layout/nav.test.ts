@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_SECTIONS, areaFor, linkActive } from "./nav";
+import { NAV_SECTIONS, areaFor, isVisible, linkActive } from "./nav";
 
 const key = (path: string, search = "") => areaFor(NAV_SECTIONS, path, search)?.key;
 
@@ -24,5 +24,19 @@ describe("workspace areas", () => {
     expect(NAV_SECTIONS.map(s => s.key)).toEqual(["home", "inbox", "leads", "bookings", "ops", "marketing", "automations", "ai", "settings"]);
     const hrefs = NAV_SECTIONS.flatMap(s => s.links.map(l => l.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+});
+
+describe("capability-gated links", () => {
+  const ig = NAV_SECTIONS.flatMap(s => s.links).find(l => l.href === "/dashboard/instagram-automations")!;
+
+  it("lets an owner-made role see a link its capabilities grant", () => {
+    expect(isVisible(ig, "social_media", null, new Set(["ig_automations.read"]))).toBe(true);
+    expect(isVisible(ig, "manager", null, new Set())).toBe(false);
+  });
+
+  it("falls back to the role rules while capabilities load", () => {
+    expect(isVisible(ig, "manager", null, null)).toBe(true);
+    expect(isVisible(ig, "social_media", null, null)).toBe(false);
   });
 });

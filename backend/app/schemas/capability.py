@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CapabilityOut(BaseModel):
@@ -39,3 +39,24 @@ class RoleCapabilityMatrix(BaseModel):
 class RoleCapabilityMatrixUpdate(BaseModel):
     """PUT body -- caller sends only the cells that changed."""
     edits: list[RoleCapabilityEdit]
+
+
+class TenantRoleOut(BaseModel):
+    """One owner-defined access role with how many people hold it and what it may do (granted keys only)."""
+    key: str
+    label: str
+    description: str | None = None
+    is_system: bool
+    member_count: int
+    capabilities: list[str]
+
+
+class TenantRoleCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=300)
+    copy_from: str | None = Field(default=None, max_length=32)  # role key whose access to start from
+
+
+class TenantRoleUpdate(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=80)
+    description: str | None = Field(default=None, max_length=300)

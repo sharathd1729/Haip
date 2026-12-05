@@ -111,7 +111,8 @@ def test_foh_is_a_default_holder_and_nothing_else_about_the_defaults_changed():
 
 def test_a_newly_provisioned_tenant_lets_foh_send_and_every_other_cell_is_as_before(db):
     grid = _grid(db, _tenant(db).id)
-    grid = {cell: allowed for cell, allowed in grid.items() if cell[1] in PREVIOUS}
+    # Built-in roles only: the template roles (migration 224) are pinned in tests/api/test_access_roles.py.
+    grid = {cell: allowed for cell, allowed in grid.items() if cell[1] in PREVIOUS and cell[0] in ALL_ROLES}
     assert grid[CELL] is True
     assert len(grid) == len(ALL_ROLES) * len(PREVIOUS)
     for (role, key), allowed in grid.items():

@@ -80,7 +80,63 @@ _DEFAULT_GRANTS: dict[str, set[str]] = {
     "sops.read": {"owner", "manager", "marketing", "reservations", "concierge", "foh"},
     "sops.work": {"owner", "manager", "marketing"},
     "sops.manage": {"owner", "manager"},
+    # Owner-defined roles (migration 224 grants these to existing tenants). Holders match who reaches the same screens
+    # today, so nobody gains or loses anything; services/access_map.py groups them into the Roles editor's modules.
+    "leads.manage": {"owner", "manager"},
+    "leads.scope.all": {"owner", "manager", "reservations", "concierge", "foh", "marketing", "read_only"},
+    "conversations.scope.all": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
+    "conversations.whatsapp": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
+    "conversations.instagram": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
+    "conversations.email_web": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
+    "conversations.personal": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
+    "calls.write": {"owner", "manager", "reservations", "concierge"},
+    "calls.scope.all": {"owner", "manager", "reservations", "concierge", "marketing", "read_only"},
+    "bookings.write": {"owner", "manager", "reservations"},
+    "money.read": {"owner", "manager", "reservations", "concierge", "foh", "read_only"},
+    "money.collect": {"owner", "manager", "reservations"},
+    "ig_automations.read": {"owner", "manager"},
+    "ig_automations.manage": {"owner", "manager"},
+    "wa_campaigns.read": {"owner", "manager", "marketing"},
+    "wa_campaigns.send": {"owner", "manager", "marketing"},
+    "wa_campaigns.manage": {"owner", "manager"},
+    "automations.manage": {"owner", "manager"},
+    "ads.read": {"owner", "manager", "marketing"},
+    "reports.read": {"owner", "manager", "reservations", "concierge", "compliance"},
+    "reports.export": {"owner", "manager"},
+    "targets.manage": {"owner", "manager"},
 }
+
+# Ready-made templates (access_map.TEMPLATE_ROLES): custom keys, so require_roles() denies them; every grant here is a
+# capability. Scope keys are left out on purpose: these people see their own leads, chats and calls.
+_TEMPLATE_GRANTS: dict[str, set[str]] = {
+    "social_media": {"leads.read", "guests.read", "conversations.read", "conversations.send", "conversations.instagram",
+                     "ig_automations.read", "ig_automations.manage", "marketing.read", "marketing.edit",
+                     "analytics.read", "reports.read", "sops.read", "sops.work"},
+    "wa_campaigns": {"leads.read", "guests.read", "conversations.read", "conversations.whatsapp", "wa_campaigns.read",
+                     "wa_campaigns.send", "wa_campaigns.manage", "analytics.read", "reports.read"},
+    "operations": {"guests.read", "bookings.read", "ops.read", "ops.write", "ops.manage", "conversations.read",
+                   "conversations.send", "conversations.whatsapp", "analytics.read", "reports.read"},
+    "accounts": {"guests.read", "bookings.read", "money.read", "money.collect", "revenue.read", "analytics.read",
+                 "reports.read", "reports.export"},
+}
+
+
+def default_allowed(role: str, key: str) -> bool:
+    return role in _DEFAULT_GRANTS.get(key, set()) or key in _TEMPLATE_GRANTS.get(role, set())
+
+
+def seed_default_roles(db: Session, tenant_id: str) -> None:
+    """Insert any missing built-in role and template rows for a tenant (idempotent; never renames an owner's edit)."""
+    from app.models.capability import TenantRole
+    from app.services.access_map import SYSTEM_ROLES, TEMPLATE_ROLES
+
+    have = {k for (k,) in db.query(TenantRole.key).filter_by(tenant_id=tenant_id).all()}
+    system = {k for k, _, _ in SYSTEM_ROLES}
+    for key, label, description in SYSTEM_ROLES + TEMPLATE_ROLES:
+        if key not in have:
+            db.add(TenantRole(tenant_id=tenant_id, key=key, label=label, description=description,
+                              is_system=key in system))
+    db.flush()
 
 
 def seed_default_capabilities(db: Session, tenant_id: str) -> None:
@@ -88,6 +144,7 @@ def seed_default_capabilities(db: Session, tenant_id: str) -> None:
     default grants above. Idempotent -- a tenant that already has rows is
     left untouched (safe to call from both /auth/register and any future
     one-off backfill)."""
+    seed_default_roles(db, tenant_id)
     existing = db.query(RoleCapability.id).filter_by(tenant_id=tenant_id).first()
     if existing is not None:
         return
@@ -101,9 +158,9 @@ def seed_default_capabilities(db: Session, tenant_id: str) -> None:
         return
 
     rows = [
-        RoleCapability(tenant_id=tenant_id, role=role, capability_key=key, allowed=role in _DEFAULT_GRANTS.get(key, set()))
+        RoleCapability(tenant_id=tenant_id, role=role, capability_key=key, allowed=default_allowed(role, key))
         for key in cap_keys
-        for role in _ROLES
+        for role in (*_ROLES, *_TEMPLATE_GRANTS)
     ]
     db.add_all(rows)
     db.commit()

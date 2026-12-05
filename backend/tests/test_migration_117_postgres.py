@@ -85,7 +85,10 @@ def test_alembic_head_is_117_and_118_is_not_auto_applied():
     migration; 119 follows 117 directly because number 118 is reserved for the proposed RLS migration.
     """
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert script.get_heads() == ["221"]   # 221 embeddings 1536 for Gemini on 220 api_usage_logs (Track D)
+    assert script.get_heads() == ["224"]   # 224 tenant access roles
+    assert script.get_revision("224").down_revision == "223"
+    assert script.get_revision("223").down_revision == "222"
+    assert script.get_revision("222").down_revision == "221"
     assert script.get_revision("221").down_revision == "220"
     assert script.get_revision("220").down_revision == "219"
     assert script.get_revision("219").down_revision == "218"

@@ -103,7 +103,7 @@ class TestMatrixOwnerOnly:
         resp = client.get("/api/v1/capabilities/matrix", headers={"Authorization": f"Bearer {_jwt(owner)}"})
         assert resp.status_code == 200
         entries = resp.json()["entries"]
-        assert len(entries) == len(_TEST_CAPS) * 8  # 8 roles
+        assert len(entries) == len(_TEST_CAPS) * 12  # 8 built-in roles + 4 templates (migration 224)
 
     def test_manager_cannot_get_matrix(self, client, db):
         tenant = _make_tenant(db)
@@ -161,7 +161,8 @@ class TestMatrixEditAudited:
         events = db.query(AuditEvent).filter_by(tenant_id=tenant.id, action="role_capabilities.change").all()
         assert len(events) == 1
         assert events[0].actor_user_id == owner.id
-        assert events[0].payload["edits"] == [{"role": "concierge", "capability_key": "revenue.read", "allowed": True}]
+        assert events[0].payload["edits"] == [
+            {"role": "concierge", "capability_key": "revenue.read", "before": False, "allowed": True}]
 
     def test_unknown_capability_key_rejected(self, client, db):
         tenant = _make_tenant(db)

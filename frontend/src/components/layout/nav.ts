@@ -2,7 +2,8 @@
 // The one navigation model for the app shell (workspace redesign, Nov 2026: owner picked direction C, icon rail + area
 // panel + one bar for Ask HAIP and search). Eight AREAS, each a group of pages; Settings is one hub with its own groups.
 // The desktop rail and panel, the phone bottom bar and the phone menu all read this, so a page is reachable the same way
-// everywhere. Visibility rules (role via canSeeNav, onlyRoles, business type, owner-only) live here only.
+// everywhere. Visibility rules (capabilities via `cap`, else role via canSeeNav, onlyRoles, owner-only; business type)
+// live here only.
 // Plan: claude.ai/artifact/TmeAnWuJg4XTagvhdhrkpf. URLs are unchanged in this step.
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
@@ -23,6 +24,7 @@ import { BOOKING_READ_ROLES, QUOTE_WRITE_ROLES, REVENUE_READ_ROLES, canSeeNav, t
 import { useBusinessType, usePersonalMode } from "@/components/providers/WorkspaceProvider";
 import { OPS_BUSINESS_TYPES, segmentFor } from "@/lib/segments";
 import { useInboxStore } from "@/store/inbox";
+import { canWith, useCapabilities } from "@/lib/access";
 
 export type NavIcon = ComponentType<{ size?: number; className?: string; strokeWidth?: number }>;
 
@@ -36,6 +38,9 @@ export interface NavLink {
   onlyForBusinessTypes?: string[];
   onlyRoles?: string[];
   ownerOnly?: boolean;
+  /** Capability keys (any of). Once the person's capabilities are loaded they decide, instead of resource/onlyRoles/
+   *  ownerOnly, so an owner-made role sees exactly what its Roles page grants. Business-type rules still apply. */
+  cap?: string | string[];
 }
 export interface NavSection {
   title: string;
@@ -64,7 +69,7 @@ const SETTINGS_GROUPS: { title: string; links: NavLink[] }[] = [
   ] },
   { title: "Team and access", links: [
     { label: "Team", href: "/dashboard/settings/team", icon: UsersRound, resource: "users" },
-    { label: "Roles and permissions", href: "/dashboard/settings/permissions", icon: ShieldCheck, resource: "users", onlyRoles: ["owner"] },
+    { label: "Roles and permissions", href: "/dashboard/settings/permissions", icon: ShieldCheck, resource: "users", onlyRoles: ["owner"], cap: "users.manage" },
     { label: "Security and sign-in", href: "/dashboard/settings?tab=security", icon: Shield, resource: "settings" },
   ] },
   { title: "Channels and integrations", links: [
@@ -91,56 +96,56 @@ const SETTINGS_GROUPS: { title: string; links: NavLink[] }[] = [
 
 export const NAV_SECTIONS: NavSection[] = [
   { key: "home", title: "Home", icon: I["/dashboard"], links: [
-    { label: "My day", href: "/dashboard/my-day", icon: I["/dashboard/my-day"], resource: "inbox" },
+    { label: "My day", href: "/dashboard/my-day", icon: I["/dashboard/my-day"], resource: "inbox", cap: "conversations.read" },
     { label: "Dashboard", href: "/dashboard", icon: I["/dashboard"], resource: "dashboard" },
-    { label: "Targets", href: "/dashboard/targets", icon: TrendingUp, resource: "guests", onlyRoles: REVENUE_READ_ROLES },
-    { label: "Reports", href: "/dashboard/reports", icon: I["/dashboard/reports"], resource: "reports" },
-    { label: "Lead activity report", href: "/dashboard/leads-activity", icon: ClipboardList, resource: "reports" },
+    { label: "Targets", href: "/dashboard/targets", icon: TrendingUp, resource: "guests", onlyRoles: REVENUE_READ_ROLES, cap: "revenue.read" },
+    { label: "Reports", href: "/dashboard/reports", icon: I["/dashboard/reports"], resource: "reports", cap: "reports.read" },
+    { label: "Lead activity report", href: "/dashboard/leads-activity", icon: ClipboardList, resource: "reports", cap: "reports.read" },
   ] },
   { key: "inbox", title: "Inbox", icon: I["/dashboard/inbox"], links: [
-    { label: "All conversations", href: "/dashboard/inbox", icon: I["/dashboard/inbox"], resource: "inbox" },
-    { label: "AI conversations", href: "/dashboard/inbox?ch=ai", icon: Sparkles, resource: "inbox", hideForBusinessTypes: ["caravan"] },
+    { label: "All conversations", href: "/dashboard/inbox", icon: I["/dashboard/inbox"], resource: "inbox", cap: "conversations.read" },
+    { label: "AI conversations", href: "/dashboard/inbox?ch=ai", icon: Sparkles, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "conversations.read" },
     { label: "Calls", href: "/dashboard/calls", icon: I["/dashboard/calls"], resource: "calls" },
     { label: "Personal WhatsApp", href: "/dashboard/settings/whatsapp-personal", icon: MessageCircle, resource: "whatsapp_personal" },
   ] },
   { key: "leads", title: "Leads", icon: I["/dashboard/leads"], links: [
-    { label: "Pipeline", href: "/dashboard/leads", icon: I["/dashboard/leads"], resource: "guests" },
-    { label: "Segments", href: "/dashboard/leads/segments", icon: UsersRound, resource: "guests", onlyRoles: MANAGERS },
-    { label: "Quotes", href: "/dashboard/quotes", icon: Calculator, resource: "guests", onlyRoles: QUOTE_WRITE_ROLES, onlyForBusinessTypes: ["caravan"] },
+    { label: "Pipeline", href: "/dashboard/leads", icon: I["/dashboard/leads"], resource: "guests", cap: "leads.read" },
+    { label: "Segments", href: "/dashboard/leads/segments", icon: UsersRound, resource: "guests", onlyRoles: MANAGERS, cap: "leads.manage" },
+    { label: "Quotes", href: "/dashboard/quotes", icon: Calculator, resource: "guests", onlyRoles: QUOTE_WRITE_ROLES, onlyForBusinessTypes: ["caravan"], cap: "quotes.write" },
     { label: "Rate calculator", href: "/dashboard/calculator", icon: Calculator, resource: "properties", hideForBusinessTypes: ["caravan"] },
   ] },
   { key: "bookings", title: "Bookings", icon: I["/dashboard/bookings"], links: [
     { label: "Calendar", href: "/dashboard/portfolio/calendar", icon: I["/dashboard/portfolio/calendar"], resource: "properties" },
-    { label: "Bookings", href: "/dashboard/bookings", icon: I["/dashboard/bookings"], resource: "guests", onlyRoles: BOOKING_READ_ROLES },
+    { label: "Bookings", href: "/dashboard/bookings", icon: I["/dashboard/bookings"], resource: "guests", onlyRoles: BOOKING_READ_ROLES, cap: "bookings.read" },
     { label: "Properties", href: "/dashboard/properties", icon: Building, resource: "properties", hideForBusinessTypes: ["caravan"] },
     { label: "Channel manager", href: "/dashboard/inbox/channel-manager", icon: Building2, resource: "inbox", hideForBusinessTypes: ["caravan"] },
   ] },
   // Ops module: every segment with an ops pack (lib/segments.ts). Roster and alert chain: owner/manager (ops.manage).
   { key: "ops", title: "Ops", icon: I["/dashboard/ops"], links: [
-    { label: "Today and {booking} files", href: "/dashboard/ops", icon: I["/dashboard/ops"], resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES },
-    { label: "Money", href: "/dashboard/ops/money", icon: Wallet, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES },
-    { label: "Vehicle map", href: "/dashboard/ops/map", icon: MapPin, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: ["caravan"] },
-    { label: "Who is on duty", href: "/dashboard/ops/staff/duty", icon: CalendarClock, resource: "inbox", onlyRoles: MANAGERS, onlyForBusinessTypes: STAFF_TYPES },
-    { label: "If nobody answers", href: "/dashboard/ops/staff/alerts", icon: BellRing, resource: "inbox", onlyRoles: MANAGERS, onlyForBusinessTypes: STAFF_TYPES },
+    { label: "Today and {booking} files", href: "/dashboard/ops", icon: I["/dashboard/ops"], resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES, cap: "ops.read" },
+    { label: "Money", href: "/dashboard/ops/money", icon: Wallet, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES, cap: "ops.read" },
+    { label: "Vehicle map", href: "/dashboard/ops/map", icon: MapPin, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: ["caravan"], cap: "ops.read" },
+    { label: "Who is on duty", href: "/dashboard/ops/staff/duty", icon: CalendarClock, resource: "inbox", onlyRoles: MANAGERS, onlyForBusinessTypes: STAFF_TYPES, cap: "ops.manage" },
+    { label: "If nobody answers", href: "/dashboard/ops/staff/alerts", icon: BellRing, resource: "inbox", onlyRoles: MANAGERS, onlyForBusinessTypes: STAFF_TYPES, cap: "ops.manage" },
   ] },
   { key: "marketing", title: "Marketing", icon: Megaphone, links: [
-    { label: "Overview", href: "/dashboard/marketing", icon: Megaphone, resource: "analytics", onlyRoles: MARKETERS },
-    { label: "WhatsApp overview", href: "/dashboard/messaging", icon: Send, resource: "settings" },
-    { label: "Campaigns", href: "/dashboard/messaging/campaigns", icon: Megaphone, resource: "campaigns" },
-    { label: "Templates", href: "/dashboard/messaging/templates", icon: FileText, resource: "templates" },
-    { label: "WhatsApp contacts", href: "/dashboard/messaging/subscribers", icon: UserCheck, resource: "subscribers" },
-    { label: "Growth tools", href: "/dashboard/messaging/growth", icon: Link2, resource: "campaigns", onlyRoles: MARKETERS },
-    { label: "Website", href: "/dashboard/marketing/website", icon: Globe, resource: "analytics", onlyRoles: MARKETERS },
-    { label: "Get found", href: "/dashboard/marketing/sops", icon: ListChecks, resource: "inbox", onlyRoles: SOPS_READ_ROLES },
+    { label: "Overview", href: "/dashboard/marketing", icon: Megaphone, resource: "analytics", onlyRoles: MARKETERS, cap: "ads.read" },
+    { label: "WhatsApp overview", href: "/dashboard/messaging", icon: Send, resource: "settings", cap: "wa_campaigns.manage" },
+    { label: "Campaigns", href: "/dashboard/messaging/campaigns", icon: Megaphone, resource: "campaigns", cap: "wa_campaigns.read" },
+    { label: "Templates", href: "/dashboard/messaging/templates", icon: FileText, resource: "templates", cap: "wa_campaigns.read" },
+    { label: "WhatsApp contacts", href: "/dashboard/messaging/subscribers", icon: UserCheck, resource: "subscribers", cap: "wa_campaigns.read" },
+    { label: "Growth tools", href: "/dashboard/messaging/growth", icon: Link2, resource: "campaigns", onlyRoles: MARKETERS, cap: "wa_campaigns.read" },
+    { label: "Website", href: "/dashboard/marketing/website", icon: Globe, resource: "analytics", onlyRoles: MARKETERS, cap: "website.read" },
+    { label: "Get found", href: "/dashboard/marketing/sops", icon: ListChecks, resource: "inbox", onlyRoles: SOPS_READ_ROLES, cap: "sops.read" },
     { label: "Instagram insights", href: "/dashboard/instagram-insights", icon: AtSign, resource: "analytics" },
   ] },
   // One home for everything that runs on its own (it used to be four places).
   { key: "automations", title: "Automations", icon: Zap, links: [
-    { label: "WhatsApp and rules", href: "/dashboard/automations", icon: Zap, resource: "settings" },
-    { label: "Hours and welcome", href: "/dashboard/automations/whatsapp-hours", icon: Clock, resource: "settings", onlyRoles: MANAGERS },
-    { label: "Instagram", href: "/dashboard/instagram-automations", icon: AtSign, resource: "settings", onlyRoles: MANAGERS },
-    { label: "Lead workflows", href: "/dashboard/workflows", icon: Workflow, resource: "settings", onlyRoles: MANAGERS },
-    { label: "Flows and drips", href: "/dashboard/messaging/flows", icon: GitBranch, resource: "flows" },
+    { label: "WhatsApp and rules", href: "/dashboard/automations", icon: Zap, resource: "settings", cap: "automations.manage" },
+    { label: "Hours and welcome", href: "/dashboard/automations/whatsapp-hours", icon: Clock, resource: "settings", onlyRoles: MANAGERS, cap: "automations.manage" },
+    { label: "Instagram", href: "/dashboard/instagram-automations", icon: AtSign, resource: "settings", onlyRoles: MANAGERS, cap: "ig_automations.read" },
+    { label: "Lead workflows", href: "/dashboard/workflows", icon: Workflow, resource: "settings", onlyRoles: MANAGERS, cap: "automations.manage" },
+    { label: "Flows and drips", href: "/dashboard/messaging/flows", icon: GitBranch, resource: "flows", cap: "wa_campaigns.read" },
   ] },
   { key: "ai", title: "AI", icon: Sparkles, links: [
     { label: "HAIP Executive", href: "/dashboard/analyst", icon: Target, resource: "analytics", onlyRoles: MANAGERS },
@@ -182,12 +187,14 @@ export const PERSONAL_SECTIONS: NavSection[] = [
 ];
 const PERSONAL_TABS = [PERSONAL_HOME, "/dashboard/me/ask", "/dashboard/me/reminders", "/dashboard/me/calendar"];
 
-export function isVisible(link: NavLink, role: string, businessType: string | null | undefined): boolean {
-  return canSeeNav(role, link.resource)
-    && (!link.onlyRoles || link.onlyRoles.includes(role))
+export function isVisible(link: NavLink, role: string, businessType: string | null | undefined,
+                          caps: Set<string> | null = null): boolean {
+  const allowed = link.cap && caps
+    ? canWith(caps, role, link.cap)
+    : canSeeNav(role, link.resource) && (!link.onlyRoles || link.onlyRoles.includes(role)) && (!link.ownerOnly || role === "owner");
+  return allowed
     && (!businessType || !link.hideForBusinessTypes?.includes(businessType))
-    && (!link.onlyForBusinessTypes || (!!businessType && link.onlyForBusinessTypes.includes(businessType)))
-    && (!link.ownerOnly || role === "owner");
+    && (!link.onlyForBusinessTypes || (!!businessType && link.onlyForBusinessTypes.includes(businessType)));
 }
 
 /** A link with a query (`/dashboard/settings?tab=ai`) is that page only when the query matches; without `search` the query
@@ -216,9 +223,10 @@ export function areaFor(sections: NavSection[], pathname: string, search = ""): 
   return best?.section;
 }
 
-function filterSection(s: NavSection, role: string, businessType: string | null | undefined): NavSection {
+function filterSection(s: NavSection, role: string, businessType: string | null | undefined,
+                       caps: Set<string> | null): NavSection {
   const booking = segmentFor(businessType).booking.one;   // "{booking}" in a label = the segment's word: trip | stay
-  const keep = (l: NavLink) => isVisible(l, role, businessType);
+  const keep = (l: NavLink) => isVisible(l, role, businessType, caps);
   const word = (l: NavLink) => (l.label.includes("{booking}") ? { ...l, label: l.label.replace("{booking}", booking) } : l);
   const groups = s.groups?.map(g => ({ ...g, links: g.links.filter(keep).map(word) })).filter(g => g.links.length > 0);
   return { ...s, links: s.links.filter(keep).map(word), ...(groups ? { groups } : {}) };
@@ -232,7 +240,8 @@ export function useNav(role: string) {
   // Yaad's own pages are personal by definition: no flash of the business tabs while the workspace context loads.
   const personal = usePersonalMode() || pathname === PERSONAL_HOME || pathname.startsWith(PERSONAL_HOME + "/");
   const { conversations } = useInboxStore();
-  const canSeeMyDay = canSeeNav(role, "inbox") && !personal;
+  const caps = useCapabilities();
+  const canSeeMyDay = (caps ? caps.has("conversations.read") : canSeeNav(role, "inbox")) && !personal;
   // Same source and query key as My day, so the badge and the list always agree.
   const { data: queue } = useQuery<{ total: number; people_waiting?: number; severity?: { stale?: number } }>({
     queryKey: ["work-queue", ""],
@@ -242,9 +251,9 @@ export function useNav(role: string) {
     enabled: canSeeMyDay,
   });
   const sections = (personal ? PERSONAL_SECTIONS : NAV_SECTIONS)
-    .map(s => filterSection(s, role, businessType))
+    .map(s => filterSection(s, role, businessType, caps))
     .filter(s => s.links.length > 0);
-  const account = ACCOUNT_LINKS.filter(l => isVisible(l, role, businessType));
+  const account = ACCOUNT_LINKS.filter(l => isVisible(l, role, businessType, caps));
   const byHref = new Map([...sections.flatMap(s => s.links), ...account].map(l => [l.href, l]));
   const unread = conversations.filter(c => (c as { unread_count?: number }).unread_count! > 0).length;
   // People, not rows (one person with a missed call and a task is one), and not the cold tail: work_queue_service

@@ -8,12 +8,13 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.core.security import get_password_hash
 from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole, UserInvitation
+from app.models.user import User, UserRole, UserInvitation, coerce_role
 from app.models.tenant import Tenant
 from app.schemas.user import UserOut, UserLiteOut, UserInviteRequest, UserUpdateRequest, UserSelfUpdateRequest, InvitationOut
 from app.core.audit import append_audit
 from app.core.config import settings
 from app.services.email_service import send_invitation_email
+from app.services import access_roles_service
 import structlog
 
 log = structlog.get_logger()
@@ -148,10 +149,8 @@ def invite_user(
     if db.query(User).filter_by(email=body.email, tenant_id=current_user.tenant_id).first():
         raise HTTPException(status_code=400, detail="Email already invited")
 
-    try:
-        role = UserRole(body.role)
-    except ValueError:
-        raise HTTPException(status_code=400, detail=f"Invalid role: {body.role}")
+    access_roles_service.check_invite_role(db, current_user, body.role)
+    role = coerce_role(body.role)
 
     temp_password = str(uuid.uuid4())[:12]
     new_user = User(
@@ -186,11 +185,9 @@ def update_user(
         raise HTTPException(status_code=404, detail="User not found")
 
     changes = body.model_dump(exclude_none=True)
+    access_roles_service.check_member_change(db, current_user, user, changes.get("role"), changes.get("is_active"))
     if "role" in changes:
-        try:
-            changes["role"] = UserRole(changes["role"])
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid role: {changes['role']}")
+        changes["role"] = coerce_role(changes["role"])
 
     if "email" in changes:
         changes["email"] = str(changes["email"])
@@ -269,10 +266,8 @@ def create_invitation(
     if existing:
         raise HTTPException(status_code=400, detail="An active invitation already exists for this email.")
 
-    try:
-        role = UserRole(body.role)
-    except ValueError:
-        raise HTTPException(status_code=400, detail=f"Invalid role: {body.role}")
+    access_roles_service.check_invite_role(db, current_user, body.role)
+    role = coerce_role(body.role)
 
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(days=7)

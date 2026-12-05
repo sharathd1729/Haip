@@ -377,8 +377,12 @@ export function canSeeNav(
   resource: Resource
 ): boolean {
   if (!role) return false;
-  return (navByRole[role as UserRole] ?? []).includes(resource);
+  return (navByRole[role as UserRole] ?? OWN_ROLE_BASE).includes(resource);
 }
+
+/** An owner-made role (not one of the eight above) gets only personal pages from here; everything else it sees comes
+ *  from its capabilities through nav.ts `cap` (lib/access.ts). */
+const OWN_ROLE_BASE: Resource[] = ["dashboard", "profile", "help", "whatsapp_personal"];
 
 // ─── React Gate Components ────────────────────────────────────────────────────
 
