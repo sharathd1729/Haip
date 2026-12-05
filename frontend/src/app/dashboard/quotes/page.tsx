@@ -6,7 +6,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useSession } from "next-auth/react";
 import { useCan } from "@/lib/access";
 import { PageHeader } from "@/components/ui/kit";
 import { QuoteCalculator } from "@/components/quotes/calc/QuoteCalculator";
@@ -16,7 +15,6 @@ import { BTN, BTN_GHOST } from "@/components/quotes/ui";
 
 export default function QuotesPage() {
   const params = useSearchParams();
-  const { data: session } = useSession();
   const can = useCan();
   const [fresh, setFresh] = useState(0);
   const quoteId = params.get("quote");

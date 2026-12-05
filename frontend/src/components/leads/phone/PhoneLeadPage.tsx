@@ -54,7 +54,6 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
   const { toast } = useToast();
   const { data: session } = useSession();
   const user = session?.user as { role?: string; id?: string } | undefined;
-  const role = user?.role ?? "";
   const can = useCan();
   const quoteSheet = useQuoteSheet();
   const canQuote = useCanQuote();

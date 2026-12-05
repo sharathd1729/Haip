@@ -8,7 +8,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { cn, formatINR } from "@/lib/utils";
@@ -62,7 +61,6 @@ export function WrapUpCard({ call, onPlay }: { call: WrapUpCall; onPlay: (second
   const qc = useQueryClient();
   const router = useRouter();
   const { toast } = useToast();
-  const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? "";
   const can = useCan();
   const canEdit = can("leads.write");
   const canBook = can("bookings.write");

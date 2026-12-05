@@ -68,7 +68,6 @@ function Row({ lead, stageLabel, heat, canReveal, onOpen }: { lead: LeadCard; st
 export function PhoneLeads() {
   const booking = useSegment().booking.one;
   const { data: session } = useSession();
-  const role = session?.user?.role;
   const can = useCan();
   const { data: stages = [] } = usePipelineStages();
   const userId = session?.user?.id;

@@ -40,6 +40,7 @@ const selectCls = "min-h-10 rounded-xl border border-[var(--haip-border)] bg-[va
 
 export function OperationsHome() {
   const { data: session } = useSession();
+  const role = session?.user?.role;
   const isOwnerView = useCan()("reports.business");   // backend dashboard_overview: whole team, else their own
   const firstName = (session?.user?.name || "").split(" ")[0];
   const qc = useQueryClient();
