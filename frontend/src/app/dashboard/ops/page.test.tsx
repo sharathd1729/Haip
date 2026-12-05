@@ -16,6 +16,7 @@ vi.mock("@/lib/api", () => ({ default: {
 } }));
 const session = vi.hoisted(() => ({ role: "manager" }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { role: session.role } }, status: "authenticated" }) }));
+vi.mock("@/lib/access", async o => ({ ...(await o<object>()), ...(await import("@/test/roleCaps")).accessMock(() => session.role) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/ops", useParams: () => ({ id: "f1" }) }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/components/providers/WorkspaceProvider", async (orig) => ({ ...(await orig<object>()), useBusinessType: () => "caravan" }));   // trip files: the caravan experience

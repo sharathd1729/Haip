@@ -9,6 +9,7 @@ let role = "reservations";
 vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { name: "Asha", role } }, status: "authenticated" }) }));
+vi.mock("@/lib/access", async o => ({ ...(await o<object>()), ...(await import("@/test/roleCaps")).accessMock(() => role) }));
 
 import { QuoteSheetProvider } from "./QuoteSheetProvider";
 import { SendQuoteButton } from "./SendQuoteButton";

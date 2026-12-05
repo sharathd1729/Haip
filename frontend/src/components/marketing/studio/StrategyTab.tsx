@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, EmptyState, StatusPill, type Tone } from "@/components/ui/kit";
 import { STUDIO, btn, btnPrimary, day, inputCls, studioError, when } from "./types";
+import { useCan } from "@/lib/access";
 
 interface Theme { theme: string; kind: string; dates: { from: string; to: string } | null; score: number; shoot_by: string;
   evidence: { kind: "own" | "platform" | "google"; text: string }[] }
@@ -60,7 +61,8 @@ export function StrategyTab() {
   const unit = useSegment().unit;
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canApprove = role === "owner" || role === "manager";
+  const can = useCan();
+  const canApprove = can("marketing.approve");
   const qc = useQueryClient();
   const { toast } = useToast();
   const [form, setForm] = useState<{ theme: string; date: string; vehicle: string; route: string; people: string; collab: boolean; creator: string } | null>(null);

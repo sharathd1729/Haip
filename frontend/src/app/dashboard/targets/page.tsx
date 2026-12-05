@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { Target, TrendingUp, Users, Home, Loader2, AlertCircle, Check, Pencil } from "@/lib/icons";
 import api from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCan } from "@/lib/access";
 
 /* ── types ─────────────────────────────────────────────────────────────── */
 
@@ -192,7 +193,8 @@ function TargetCell({
 export default function TargetsPage() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canEdit = role === "owner" || role === "manager";
+  const can = useCan();
+  const canEdit = can("targets.manage");
 
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const [tab, setTab] = useState<TabKey>("pickup");

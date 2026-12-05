@@ -22,7 +22,6 @@ import { EmptyState, OneLineSummary, QuickAction, SheetActions, Tabs, sheetActio
 import { useQuoteSheet } from "@/components/quotes/QuoteSheetProvider";
 import { useCanQuote } from "@/components/quotes/SendQuoteButton";
 import { SalesActionCard } from "@/components/sales/SalesActionCard";
-import { BOOKING_READ_ROLES, canSendMessages } from "@/lib/permissions";
 import { deriveNextStep, pickLiveBooking } from "@/lib/leadNextStep";
 import { LeadThread } from "@/components/leads/lead-page/LeadThread";
 import { LeadComposer, type ComposerHandle } from "@/components/leads/lead-page/LeadComposer";
@@ -40,6 +39,7 @@ import { forgetChoices, hasRememberedChoice, useContactChoice } from "@/componen
 import { firstName } from "@/components/leads/lead-page/format";
 import type { LeadActionKey, LeadDetail, LeadFeed, PipelineStage } from "@/components/leads/lead-page/types";
 import { LeadHero, OutcomeReasonCard } from "./LeadHero";
+import { useCan } from "@/lib/access";
 
 type Tab = "activity" | "trip" | "quotes" | "evidence";
 const LIVE_QUOTE = new Set(["issued", "pending_approval", "accepted"]);
@@ -53,6 +53,7 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
   const { data: session } = useSession();
   const user = session?.user as { role?: string; id?: string } | undefined;
   const role = user?.role ?? "";
+  const can = useCan();
   const quoteSheet = useQuoteSheet();
   const canQuote = useCanQuote();
   const [tab, setTab] = useState<Tab>("activity");
@@ -97,12 +98,12 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
 
   const name = firstName(lead?.display_name);
   const hasPhone = !!feed?.contact.has_phone;
-  const canCall = hasPhone && !["read_only", "compliance", "marketing"].includes(role);
-  const canSend = canSendMessages(role);
-  const canBook = ["owner", "manager", "reservations"].includes(role);
-  const canEdit = ["owner", "manager", "reservations", "concierge"].includes(role);
-  const canReveal = ["owner", "manager", "reservations", "concierge", "compliance"].includes(role);
-  const canOpenBookings = (BOOKING_READ_ROLES as string[]).includes(role);
+  const canCall = hasPhone && can(["calls.write", "conversations.send"]);   // anyone who may reach the guest
+  const canSend = can("conversations.send");
+  const canBook = can("bookings.write");
+  const canEdit = can("leads.write");
+  const canReveal = can("guests.pii.reveal");
+  const canOpenBookings = can("bookings.read");
   const stage = stages.find(s => s.key === lead?.stage_key);
   const stageLabel = stage?.label ?? (lead?.stage_key || lead?.inquiry_stage || "").replace(/_/g, " ");   // same fallback as the details panel
   const quote = (lead?.quote_history ?? []).find(q => (q.option_rank ?? 1) === 1 && LIVE_QUOTE.has(q.status || ""));

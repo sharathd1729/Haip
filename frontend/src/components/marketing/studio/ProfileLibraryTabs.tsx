@@ -12,6 +12,7 @@ import { CreativePanel } from "./CreativePanel";
 import { ChannelsPanel } from "./ChannelsReviews";
 import { KeepWordsCard } from "./CaptionChecks";
 import { useSession } from "next-auth/react";
+import { useCan } from "@/lib/access";
 
 interface VoiceTrait { trait: string; we_are: string; we_are_not: string; sounds_like: string | null; not_like: string | null }
 type Channel = "instagram" | "whatsapp" | "review_replies" | "ads";
@@ -179,7 +180,8 @@ export function uploadError(e: unknown): string {
 export function LibraryTab() {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canReview = role === "owner" || role === "manager";
+  const can = useCan();
+  const canReview = can("marketing.approve");
   const qc = useQueryClient();
   const { toast } = useToast();
   const file = useRef<HTMLInputElement>(null);

@@ -6,6 +6,7 @@ const get = vi.fn();
 let role = "manager";
 vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a) } }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { role } } }) }));
+vi.mock("@/lib/access", async o => ({ ...(await o<object>()), ...(await import("@/test/roleCaps")).accessMock(() => role) }));
 vi.mock("@/components/ops/TripCards", () => ({
   GuestFormCard: ({ f, canWrite }: { f: { id: string }; canWrite: boolean }) => <p>guest form {f.id} {canWrite ? "edit" : "view"}</p>,
 }));

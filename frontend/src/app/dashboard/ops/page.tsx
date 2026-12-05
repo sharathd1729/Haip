@@ -7,19 +7,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useHydrated } from "@/lib/bookingAgenda";
 import { useSegment } from "@/lib/segments";
-import { canManageOps, showUnitCards, type OpsToday } from "@/lib/ops";
+import { showUnitCards, type OpsToday } from "@/lib/ops";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, EmptyState, PageHeader } from "@/components/ui/kit";
 import { DayList, NeedCard, UnitCards } from "@/components/ops/TodayParts";
 import { OpsNav } from "@/components/ops/OpsNav";
 import { OpsHealth } from "@/components/ops/OpsHealth";
+import { useCan } from "@/lib/access";
 
 export default function OpsTodayPage() {
   const hydrated = useHydrated();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data: session } = useSession();
+  const can = useCan();
   const files = useSegment().booking.Many;   // Trips | Stays
   const { data, isPending, isError, refetch } = useQuery<OpsToday>({
     queryKey: ["ops-today"],
@@ -72,7 +73,7 @@ export default function OpsTodayPage() {
               </p>
             ) : data.needs.map(n => (
               <NeedCard key={n.key} need={n} fileWord={data.file_word} onResolve={id => resolve.mutate(id)}
-                onDetour={canManageOps(session?.user?.role) ? (id, reason) => detour.mutate({ id, reason }) : undefined}
+                onDetour={can("ops.manage") ? (id, reason) => detour.mutate({ id, reason }) : undefined}
                 resolving={resolve.isPending && resolve.variables === n.item_id} />
             ))}
           </section>
@@ -84,7 +85,7 @@ export default function OpsTodayPage() {
               : <DayList day={data.day} today={data.date} />}
           </section>
 
-          {canManageOps(session?.user?.role) && <OpsHealth />}
+          {can("ops.manage") && <OpsHealth />}
         </>
       )}
     </div>

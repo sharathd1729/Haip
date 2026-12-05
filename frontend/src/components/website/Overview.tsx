@@ -11,6 +11,7 @@ import { webApi, webError, type SiteOut, type SiteSettings, type VersionRow } fr
 import { SPEC, type Page } from "@/site-blocks/types";
 import { ThemePicker } from "./PagePanel";
 import { useDraft } from "./useDraft";
+import { useCan } from "@/lib/access";
 
 const VERSION_TONE: Record<string, Tone> = { draft: "warning", in_review: "info", published: "success", superseded: "neutral", rejected: "danger", withdrawn: "neutral", approved: "success" };
 const MODE: Record<SiteSettings["booking_mode"], [string, string]> = {
@@ -29,7 +30,8 @@ export function Overview({ site, role }: { site: SiteOut; role: string }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const draft = useDraft();
-  const canApprove = role === "owner" || role === "manager";
+  const can = useCan();
+  const canApprove = can("website.approve");
   const versions = useQuery({ queryKey: ["web-versions"], queryFn: webApi.versions });
   const analytics = useQuery({ queryKey: ["web-analytics"], queryFn: () => webApi.analytics(30) });
   const done = (s: SiteOut, title: string) => { qc.setQueryData(["web-site"], s); qc.invalidateQueries({ queryKey: ["web-versions"] }); draft.load(); toast({ variant: "success", title }); };

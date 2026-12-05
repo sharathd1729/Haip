@@ -32,7 +32,8 @@ import {
   CHANNEL_STYLE, PAYMENT_STYLE, PAYMENT_TONE, STATUS_OPTIONS, STATUS_STYLE, STATUS_TONE, LOAD_FAILURES, describeActivity, errorMessage, fmtDate, httpStatus, loadFailure,
   type BookingDetail,
 } from "@/lib/bookings";
-import { addDays, canEditBookings, clock, shortDay, todayIST, useHydrated, vehicleSlot } from "@/lib/bookingAgenda";
+import { addDays, clock, shortDay, todayIST, useHydrated, vehicleSlot } from "@/lib/bookingAgenda";
+import { useCan } from "@/lib/access";
 
 const field = "w-full text-sm border border-[var(--haip-border)] rounded-lg px-2.5 py-2 bg-[var(--haip-card)] text-[var(--haip-fg)] focus:outline-none focus:ring-2 focus:ring-primary disabled:bg-[var(--haip-surface)] disabled:text-[var(--haip-fg-subtle)]";
 const label = "block text-xs font-medium text-[var(--haip-fg-subtle)]";
@@ -71,7 +72,8 @@ function Fact({ name, wide, children }: { name: string; wide?: boolean; children
 export function BookingDetailView({ id, variant = "page", onClose }: { id: string; variant?: "page" | "pane"; onClose?: () => void }) {
   const { data: session } = useSession();
   const role = session?.user?.role;
-  const canEdit = canEditBookings(role);
+  const can = useCan();
+  const canEdit = can("bookings.write");
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const pane = variant === "pane";
@@ -189,7 +191,7 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
   }
 
   const guest = booking.guest;
-  const canErase = role === "owner" || role === "compliance";
+  const canErase = can("compliance.export");
   const cancelled = booking.status === "cancelled";
   const showForm = editing || dirty;
   const name = guest?.name || (guest ? formatPhone(guest.phone) : "Booking");
@@ -282,7 +284,7 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
                 ? "Linked to a Google Calendar event. You changed this booking here, so the calendar no longer overwrites it."
                 : "Linked to a Google Calendar event. Dates, total and guest count follow the calendar until you change them here."}
             </span>
-            {role !== "foh" && (
+            {canEdit && (
               <button onClick={() => calendarSync.mutate(!booking.calendar_sync!.locked)} disabled={calendarSync.isPending} className={cn(chipBtn, "min-h-11 sm:min-h-9")}>
                 {booking.calendar_sync.locked ? "Follow the calendar again" : "Keep as it is here"}
               </button>

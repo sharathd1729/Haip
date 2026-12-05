@@ -9,6 +9,7 @@ import { Drawer } from "@/components/ui/kit";
 import { AskHaip, ASK_PROMPTS } from "@/components/analyst/AskHaip";
 import { useNav } from "@/components/layout/nav";
 import { useModule } from "@/components/providers/WorkspaceProvider";
+import { useCan } from "@/lib/access";
 
 const BY_AREA: Record<string, string[]> = {
   home: ["How many new leads did we get this week?", "What was our revenue this month?", "How many calls were missed today?"],
@@ -22,9 +23,10 @@ const BY_AREA: Record<string, string[]> = {
 export function AskHaipLauncher({ user }: { user?: { role?: string } }) {
   const nav = useNav(user?.role ?? "");
   const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? user?.role;
+  const can = useCan();
   const [open, setOpen] = useState(false);
   const included = useModule("ask_haip");      // the workspace's plan includes Ask HAIP
-  if (role !== "owner" || !included || nav.personal || nav.pathname.startsWith("/dashboard/analyst")) return null;
+  if (!role || !can("settings.manage") || !included || nav.personal || nav.pathname.startsWith("/dashboard/analyst")) return null;
   const area = nav.activeArea;
   // The inbox composer sits bottom-right: keep the button above it there.
   const lift = nav.pathname.startsWith("/dashboard/inbox") ? "bottom-[calc(9.5rem+env(safe-area-inset-bottom))] md:bottom-28" : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6";

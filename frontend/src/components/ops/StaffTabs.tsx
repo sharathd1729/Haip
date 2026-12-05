@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAppPathname } from "@/lib/useAppPathname";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
-import { canManageOps } from "@/lib/ops";
+import { useCan } from "@/lib/access";
 
 const LINKS = [
   { href: "/dashboard/ops/staff", label: "People", short: "People", manage: false },
@@ -15,7 +15,8 @@ const LINKS = [
 
 export function StaffTabs() {
   const path = useAppPathname();
-  const manage = canManageOps(useSession().data?.user?.role);
+  const can = useCan();
+  const manage = can("ops.manage");
   if (!manage) return null;
   return (
     <nav aria-label="Staff" className="flex w-full max-w-full gap-1 overflow-x-auto rounded-full bg-[var(--haip-tabs-track)] p-1 sm:w-fit haip-scrollbar-x">

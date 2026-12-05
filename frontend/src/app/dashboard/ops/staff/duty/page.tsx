@@ -10,7 +10,7 @@ import { useSession } from "next-auth/react";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { todayIST, useHydrated } from "@/lib/bookingAgenda";
-import { canManageOps, DUTY_LABELS, type OpsStaff } from "@/lib/ops";
+import { DUTY_LABELS, type OpsStaff } from "@/lib/ops";
 import {
   buildWeek, countGaps, dayRange, DUTY_ORDER, mondayOf, shiftWeek, weekDates, WEEKDAYS,
   type CellItem, type DutyRow, type ShiftOverride, type ShiftPattern,
@@ -22,6 +22,7 @@ import { BottomSheet, Card, EmptyState, Fab, PageHeader, SheetActions, sheetActi
 import { OpsNav } from "@/components/ops/OpsNav";
 import { StaffTabs } from "@/components/ops/StaffTabs";
 import { input, label, Shell } from "@/components/ops/TripSheets";
+import { useCan } from "@/lib/access";
 
 type Person = Exclude<CellItem, { kind: "gap" }>;
 interface Picked { day: number; duty: string; item: Person }
@@ -44,7 +45,8 @@ export default function WhoIsOnDutyPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const session = useSession();
-  const manage = canManageOps(session.data?.user?.role);
+  const can = useCan();
+  const manage = can("ops.manage");
   const [today, setToday] = useState("");
   const [monday, setMonday] = useState("");
   const [day, setDay] = useState(0);

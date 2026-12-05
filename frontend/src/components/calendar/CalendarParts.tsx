@@ -9,10 +9,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { canViewBookings } from "@/lib/permissions";
 import { cleanName, holdLabel, isWaiting, type HoldBlock } from "@/lib/calendarHolds";
 import { useSegment } from "@/lib/segments";
 import { Drawer, StatusPill } from "@/components/ui/kit";
+import { useCan } from "@/lib/access";
 
 export interface StayLite {
   id: string; check_in: string; check_out: string; status: string; guest_id?: string | null; guest_name: string; guest_phone?: string;
@@ -111,7 +111,8 @@ function PickUnit({ block, onDone }: { block: BlockLite; onDone: () => void }) {
 export function EntrySheet({ entry, onClose, channelLabel }: { entry: Entry | null; onClose: () => void; channelLabel: (src: string) => string }) {
   const { data: session } = useSession();
   const seg = useSegment();
-  const canOpenBooking = canViewBookings(session?.user?.role);   // the booking page needs bookings.read: don't offer a link that ends in "no access"
+  const can = useCan();
+  const canOpenBooking = can("bookings.read");   // the booking page needs bookings.read: don't offer a link that ends in "no access"
   const stay = entry?.kind === "stay" ? entry.stay : null;
   const block = entry?.kind === "block" ? entry.block : null;
   const waiting = !!block && isWaiting(block);

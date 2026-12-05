@@ -7,11 +7,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { AddonsCard } from "@/components/ops/AddonsCard";
 import { GuestFormCard } from "@/components/ops/TripCards";
-import { OPS_READ_ROLES, canManageOps, canWriteOps, type OpsFileFull } from "@/lib/ops";
+import { type OpsFileFull } from "@/lib/ops";
+import { useCan } from "@/lib/access";
 
 export function BookingGuestCards({ bookingId }: { bookingId: string }) {
-  const role = useSession().data?.user?.role;
-  const allowed = OPS_READ_ROLES.includes(role ?? "");
+  const can = useCan();
+  const allowed = can("ops.read");
   const qc = useQueryClient();
   const link = useQuery<{ id: string }>({
     queryKey: ["ops-file-by-stay", bookingId],
@@ -29,9 +30,9 @@ export function BookingGuestCards({ bookingId }: { bookingId: string }) {
   if (!allowed || !file.data) return null;       // no ops file for this booking (or no access): nothing to show
   return (
     <>
-      <GuestFormCard f={file.data} canWrite={canWriteOps(role)} canManage={canManageOps(role)}
+      <GuestFormCard f={file.data} canWrite={can("ops.write")} canManage={can("ops.manage")}
         onSent={() => qc.invalidateQueries({ queryKey: ["ops-file", fileId] })} />
-      <AddonsCard fileId={file.data.id} canWrite={canWriteOps(role)} />
+      <AddonsCard fileId={file.data.id} canWrite={can("ops.write")} />
     </>
   );
 }

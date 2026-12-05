@@ -13,6 +13,7 @@ import { DOWNLOAD_TIMEOUT_MS, downloadErrorMessage, saveBlob, toBlob } from "@/l
 import { cn } from "@/lib/utils";
 import { FilterControl, activeFilters, type FilterDef, type FilterValue } from "@/components/reports/ReportFilters";
 import { Phone, Users, MessageSquare, BarChart2, Star, Zap, Download, CheckSquare, Square, Loader2, AlertCircle, ChevronRight, FileText, RefreshCw, Check, FileSpreadsheet } from "@/lib/icons";
+import { useCan } from "@/lib/access";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -201,7 +202,8 @@ export default function ReportsPage() {
   // Owner / manager: two CRM reports beside the builder (GET /reports/daily-validation, /reports/checkin-coverage).
   const { data: session } = useSession();
   const role = (session?.user as { role?: string } | undefined)?.role ?? "";
-  const canCrmReports = role === "owner" || role === "manager";
+  const can = useCan();
+  const canCrmReports = can("reports.business");
   const [tab, setTab] = useState<"builder" | "daily" | "coverage" | "months" | "outcomes">("builder");
   const view = canCrmReports ? tab : "builder";
 

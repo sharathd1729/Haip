@@ -9,7 +9,7 @@ import { useSession } from "next-auth/react";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useHydrated } from "@/lib/bookingAgenda";
-import { canManageOps, DUTY_LABELS, type OpsStaff } from "@/lib/ops";
+import { DUTY_LABELS, type OpsStaff } from "@/lib/ops";
 import {
   chainTimes, DEFAULT_ACK, DUTY_ORDER, editableSteps, isOwnerStep, minutesLabel, moveStep, SEVERITIES, SEVERITY_LABELS, stepWords, withOwnerLast,
   type ChainSpec, type OnDuty, type OpsSettings, type Severity,
@@ -21,6 +21,7 @@ import { Card, CardBody, CardHeader, ChipRow, EmptyState, PageHeader } from "@/c
 import { OpsNav } from "@/components/ops/OpsNav";
 import { StaffTabs } from "@/components/ops/StaffTabs";
 import { input, label } from "@/components/ops/TripSheets";
+import { useCan } from "@/lib/access";
 
 interface Chains { chains: { id: string; duty: string; property_id: string | null; steps: ChainSpec[] }[] }
 const ADD_OPTIONS: { value: string; label: string; spec: ChainSpec }[] = [
@@ -41,7 +42,8 @@ export default function IfNobodyAnswersPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const session = useSession();
-  const manage = canManageOps(session.data?.user?.role);
+  const can = useCan();
+  const manage = can("ops.manage");
   const [duty, setDuty] = useState("caretaker");
   const [sev, setSev] = useState<Severity>("high");
   const [editing, setEditing] = useState<ChainSpec[] | null>(null);

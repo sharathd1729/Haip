@@ -18,7 +18,6 @@ import { EmptyState } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { useQuoteSheet } from "@/components/quotes/QuoteSheetProvider";
 import { useCanQuote } from "@/components/quotes/SendQuoteButton";
-import { BOOKING_READ_ROLES, canSendMessages } from "@/lib/permissions";
 import { deriveNextStep, leadTemperature, pickLiveBooking } from "@/lib/leadNextStep";
 import { LeadThread } from "@/components/leads/lead-page/LeadThread";
 import { LeadComposer, type ComposerHandle } from "@/components/leads/lead-page/LeadComposer";
@@ -37,6 +36,7 @@ import type { LeadActionKey, LeadDetail, LeadFeed, PipelineStage } from "@/compo
 import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneLeadPage } from "@/components/leads/phone/PhoneLeadPage";
 import { BookingThread } from "@/components/bookings/BookingThread";
+import { useCan } from "@/lib/access";
 
 const WIDE = "(min-width: 1200px)";
 const LIVE_QUOTE = new Set(["issued", "pending_approval", "accepted"]);
@@ -72,6 +72,7 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
   const { data: session } = useSession();
   const user = session?.user as { role?: string; id?: string } | undefined;
   const role = user?.role ?? "";
+  const can = useCan();
   const quoteSheet = useQuoteSheet();
   const canQuote = useCanQuote();
   const wide = useWide();
@@ -121,11 +122,11 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
   const name = firstName(lead?.display_name);
   const hasPhone = !!feed?.contact.has_phone;
   const perms: LeadPerms = {
-    canCall: hasPhone && !["read_only", "compliance", "marketing"].includes(role),
-    canSend: canSendMessages(role), canQuote, canBook: ["owner", "manager", "reservations"].includes(role),
-    canEdit: ["owner", "manager", "reservations", "concierge"].includes(role),
-    canReveal: ["owner", "manager", "reservations", "concierge", "compliance"].includes(role),
-    canOpenBookings: (BOOKING_READ_ROLES as string[]).includes(role),
+    canCall: hasPhone && can(["calls.write", "conversations.send"]),   // anyone who may reach the guest
+    canSend: can("conversations.send"), canQuote, canBook: can("bookings.write"),
+    canEdit: can("leads.write"),
+    canReveal: can("guests.pii.reveal"),
+    canOpenBookings: can("bookings.read"),
   };
   // Agents also use their own phone and WhatsApp (owner, 28 Nov 2026): Call and WhatsApp each offer two ways.
   const openComposer = () => { setTimeout(() => composer.current?.focus("whatsapp"), 250); };
