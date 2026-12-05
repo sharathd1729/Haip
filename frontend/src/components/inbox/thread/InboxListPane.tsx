@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { ConversationList } from "@/components/inbox/ConversationList";
 import { PhoneInboxList } from "@/components/inbox/phone/PhoneInboxList";
-import { InboxFolderTabs } from "@/components/inbox/InboxFolderTabs";
+import { FolderLine, InboxFolderPicker, InboxFolderTabs } from "@/components/inbox/InboxFolderTabs";
+import { PhoneMenuButton } from "@/components/inbox/phone/PhoneMenuButton";
 import { InboxFilterSheet } from "@/components/inbox/InboxFilterSheet";
 import { InboxCallsList, type CallsView } from "@/components/inbox/InboxCallsList";
 import { activeFilterCount, type FolderCounts, type InboxFilters, type InboxFolder } from "@/components/inbox/folders";
@@ -42,12 +43,15 @@ export function InboxListPane({
   const rows = displayConversations ?? [];
   const nOn = activeFilterCount(filters, folder);
   // "Show N results" only says a number the client really knows: every chat loaded, or the server's folder count.
-  const shownCount = !hasMoreConversations ? rows.length
-    : folder === "needs_you" && !nOn ? folderCounts?.needs_you : undefined;
+  const serverCount = !nOn && !labelFilter ? (folder === "needs_you" ? folderCounts?.needs_you : folder === "ai_handling" ? folderCounts?.ai_handling : undefined) : undefined;
+  const shownCount = listLoading ? undefined : !hasMoreConversations ? rows.length : serverCount;
   const tabs = <InboxFolderTabs value={folder} onChange={setFolder} counts={folderCounts} />;
-  const sheet = folder === "calls" ? null : (
+  // Phones have no folder tabs: the folder is the sheet's first section, and chat labels live in the sheet too.
+  const sheet = (folder === "calls" && !phone) ? null : (
     <InboxFilterSheet open={filtersOpen} onOpenChange={setFiltersOpen} folder={folder} value={filters} onChange={setFilters}
-      shownCount={listLoading ? undefined : shownCount} approvalCount={folderCounts?.needs_approval} />
+      shownCount={shownCount} approvalCount={folderCounts?.needs_approval}
+      folderPicker={phone ? <InboxFolderPicker value={folder} onChange={setFolder} counts={folderCounts} /> : undefined}
+      extra={phone ? <LabelFilter value={labelFilter} onChange={setLabelFilter} /> : undefined} />
   );
   const paneCls = phone
     ? cn("flex-col bg-card", mobileView === "list" ? "flex w-full" : "hidden")
@@ -57,7 +61,14 @@ export function InboxListPane({
     return (
       <div className={paneCls}>
         <InboxCallsList view={callsView} onViewChange={setCallsView} counts={folderCounts} activeCallId={activeCallId}
-          onSelect={c => { onSelectCall(c); setMobileView("thread"); }} header={tabs} />
+          onSelect={c => { onSelectCall(c); setMobileView("thread"); }}
+          header={phone ? (
+            <div className="-ml-3 flex items-center gap-1.5">
+              <PhoneMenuButton />
+              <FolderLine folder="calls" onOpen={() => setFiltersOpen(true)} />
+            </div>
+          ) : tabs} />
+        {sheet}
       </div>
     );
   }
@@ -66,10 +77,9 @@ export function InboxListPane({
   if (phone) {
     return (
       <div className={paneCls}>
-        <LabelFilter value={labelFilter} onChange={setLabelFilter} />
         <PhoneInboxList
-          conversations={rows} isLoading={listLoading} isError={listError} onRetry={onRetry} folder={folder} tabs={tabs}
-          filterCount={nOn} onOpenFilters={() => setFiltersOpen(true)}
+          conversations={rows} isLoading={listLoading} isError={listError} onRetry={onRetry} folder={folder} shownCount={shownCount}
+          filterCount={nOn + (labelFilter ? 1 : 0)} onOpenFilters={() => setFiltersOpen(true)}
           onSelect={id => { setActiveConversation(id); setMobileView("thread"); }}
           onLoadMore={hasMoreConversations ? () => fetchNextConversationPage() : undefined} isLoadingMore={isLoadingMoreConversations} />
         {sheet}

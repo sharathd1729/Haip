@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { InboxFolderTabs } from "./InboxFolderTabs";
+import { FolderLine, InboxFolderPicker, InboxFolderTabs } from "./InboxFolderTabs";
 import { activeFilterCount, folderFromParams, folderParams, stateBadge, NO_FILTERS } from "./folders";
 
 beforeEach(() => cleanup());
@@ -24,6 +24,31 @@ describe("Inbox folder tabs", () => {
     expect(onChange).toHaveBeenLastCalledWith("calls");
     fireEvent.keyDown(screen.getByRole("tablist"), { key: "Home" });
     expect(onChange).toHaveBeenLastCalledWith("needs_you");
+  });
+});
+
+describe("phone folder picker and thin line", () => {
+  it("lists every folder as a radio with counts; channel folders show the mark, not the channel word", async () => {
+    const onChange = vi.fn();
+    render(<InboxFolderPicker value="done" onChange={onChange} counts={{ needs_you: 14, ai_handling: 3, to_call_back: 2 }} />);
+    expect(screen.getAllByRole("radio")).toHaveLength(5);
+    expect(screen.getByRole("radio", { name: "Done" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "My WhatsApp" }).textContent).not.toMatch(/WhatsApp/);
+    expect(screen.getByRole("radio", { name: "Calls, 2" }).textContent).not.toMatch(/Call/);
+    await userEvent.click(screen.getByRole("radio", { name: "Needs you, 14" }));
+    expect(onChange).toHaveBeenCalledWith("needs_you");
+  });
+
+  it("the thin line says what is shown and opens the sheet; no count when it is not known", async () => {
+    const onOpen = vi.fn();
+    render(<FolderLine folder="needs_you" count={14} onOpen={onOpen} />);
+    expect(screen.getByText("Needs you")).toBeTruthy();
+    expect(screen.getByText("· 14")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Folder: Needs you, 14. Change" }));
+    expect(onOpen).toHaveBeenCalled();
+    cleanup();
+    render(<FolderLine folder="done" onOpen={onOpen} />);
+    expect(screen.getByRole("button", { name: "Folder: Done. Change" })).toBeTruthy();
   });
 });
 

@@ -1,14 +1,69 @@
 "use client";
-// One segmented control for the Inbox folders, phone and desktop alike (it must fit a 288px list column at 320px wide).
-// A channel is its icon: My WhatsApp and Calls show only their marks, named for screen readers. Counts sit in the corner.
+// Inbox folders. Desktop: one segmented control above the list. Phone: the folder is the first section of the filter sheet
+// (InboxFolderPicker), opened from one thin line under the search header (FolderLine).
+// A channel is its icon: My WhatsApp and Calls show their marks, with the full name for screen readers. Counts sit in the corner.
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Check, ChevronDown } from "@/lib/icons";
 import { CallIcon, WhatsAppIcon } from "@/components/inbox/ChannelIcon";
 import { FOLDERS, type FolderCounts, type InboxFolder } from "@/components/inbox/folders";
 
-const NAMES: Record<InboxFolder, string> = {
+export const FOLDER_NAMES: Record<InboxFolder, string> = {
   needs_you: "Needs you", ai_handling: "AI handling", my_whatsapp: "My WhatsApp", done: "Done", calls: "Calls",
 };
+const NAMES = FOLDER_NAMES;
+// Visible words beside a channel mark: the mark already says WhatsApp / call, so the word does not repeat it.
+const BESIDE_MARK: Partial<Record<InboxFolder, string>> = { my_whatsapp: "Personal number", calls: "Phone log" };
+
+function mark(f: InboxFolder, size = 16): ReactNode {
+  if (f === "my_whatsapp") return <WhatsAppIcon size={size + 1} />;
+  if (f === "calls") return <CallIcon size={size} />;
+  return null;
+}
+
+function countOf(f: InboxFolder, counts?: FolderCounts): number | undefined {
+  return f === "needs_you" ? counts?.needs_you : f === "ai_handling" ? counts?.ai_handling : f === "calls" ? counts?.to_call_back : undefined;
+}
+
+/** Phone: the folder choice, first section of the filter sheet. */
+export function InboxFolderPicker({ value, onChange, counts }: { value: InboxFolder; onChange: (f: InboxFolder) => void; counts?: FolderCounts }) {
+  return (
+    <div role="radiogroup" aria-label="Folder" className="grid gap-1.5">
+      <p className="mb-0.5 text-[12.5px] font-bold text-[var(--haip-fg-2)]">Folder</p>
+      {FOLDERS.map(f => {
+        const on = f === value;
+        const n = countOf(f, counts);
+        return (
+          <button key={f} type="button" role="radio" aria-checked={on} aria-label={n ? `${NAMES[f]}, ${n}` : NAMES[f]} onClick={() => onChange(f)}
+            className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-left text-[14.5px] font-semibold text-[var(--haip-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+              on ? "border-primary bg-[var(--haip-primary-tint)]" : "border-[var(--haip-border)] bg-[var(--haip-card)]")}>
+            <span aria-hidden className="flex min-w-0 items-center gap-2">{mark(f)}<span className="truncate">{BESIDE_MARK[f] ?? NAMES[f]}</span></span>
+            <span aria-hidden className="flex shrink-0 items-center gap-2 text-[13px] tabular-nums text-[var(--haip-fg-subtle)]">
+              {n ? n : ""}{on && <Check size={16} className="text-primary" />}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Phone: the one thin line under the header saying what is shown ("Needs you · 14"); tapping it opens the sheet at Folder. */
+export function FolderLine({ folder, count, onOpen, children }: { folder: InboxFolder; count?: number; onOpen: () => void; children?: ReactNode }) {
+  return (
+    <div className="flex h-8 items-center gap-2 px-4 text-[13px]">
+      <button type="button" onClick={onOpen} aria-haspopup="dialog" aria-label={`Folder: ${NAMES[folder]}${count != null ? `, ${count}` : ""}. Change`}
+        className="-my-1.5 flex h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg font-semibold text-[var(--haip-fg-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+        <span aria-hidden className="flex min-w-0 items-center gap-1.5">
+          {mark(folder, 14)}<span className="truncate">{BESIDE_MARK[folder] ?? NAMES[folder]}</span>
+          {count != null && <span className="tabular-nums text-[var(--haip-fg-subtle)]">· {count}</span>}
+          <ChevronDown size={14} className="shrink-0 text-[var(--haip-fg-subtle)]" />
+        </span>
+      </button>
+      {children}
+    </div>
+  );
+}
 
 function face(f: InboxFolder): ReactNode {
   if (f === "my_whatsapp") return <WhatsAppIcon size={17} />;

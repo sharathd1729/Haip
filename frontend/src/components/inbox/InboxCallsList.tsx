@@ -3,7 +3,8 @@
 // phone rule): To call back (missed calls and "call me back" calls, Not yet first), Called back, Needs wrap-up, All.
 // "Called back" = a connected call with the same guest within 24 hours, either direction (backend call_callback_service).
 // Call back offers My phone / Office line (ContactChoice). Tapping a row opens the call; the full log stays at /dashboard/calls.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -77,11 +78,13 @@ export function InboxCallsList({ view, onViewChange, counts, activeCallId, onSel
   view: CallsView; onViewChange: (v: CallsView) => void;
   counts?: { to_call_back?: number; needs_wrap_up?: number };
   activeCallId: string | null; onSelect: (call: CallItem) => void;
-  /** Search row and folder control, shown above the list. */
+  /** Folder control (desktop tabs, or the phone header row), shown above the list. */
   header: ReactNode;
 }) {
   const { toast } = useToast();
   const [picking, setPicking] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  usePhoneTopHide(scroller);
   const q = useQuery<{ total: number; items: InboxCall[] }>({
     queryKey: ["inbox-calls", view], queryFn: () => api.get("/calls", { params: params(view) }).then(r => r.data), staleTime: 30_000,
   });
@@ -98,8 +101,9 @@ export function InboxCallsList({ view, onViewChange, counts, activeCallId, onSel
   const items = q.data?.items ?? [];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="grid gap-2 border-b border-[var(--haip-border)] px-4 pb-1.5 pt-3 md:px-3">
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* sticky on every width; on phones it also hides on scroll down (usePhoneTopHide, .haip-phone-row) */}
+      <div className="haip-phone-row sticky top-0 z-10 grid gap-2 border-b border-[var(--haip-border)] bg-card px-4 pb-1.5 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-3">
         {header}
         <button type="button" onClick={() => setPicking(true)} aria-haspopup="dialog"
           className="flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-lg text-left text-[13px] font-semibold text-[var(--haip-fg-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
@@ -109,7 +113,7 @@ export function InboxCallsList({ view, onViewChange, counts, activeCallId, onSel
           <ChevronDown size={14} aria-hidden className="text-[var(--haip-fg-subtle)]" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-3 md:px-3">
+      <div className="px-4 pb-6 pt-3 md:px-3">
         {q.isLoading ? (
           <div className="grid gap-1.5" aria-busy="true" aria-label="Loading calls">{[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[64px] rounded-xl" />)}</div>
         ) : q.isError ? (

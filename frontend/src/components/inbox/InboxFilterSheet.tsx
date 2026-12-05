@@ -41,28 +41,35 @@ function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-export function InboxFilterSheet({ open, onOpenChange, folder, value, onChange, shownCount, approvalCount }: {
+export function InboxFilterSheet({ open, onOpenChange, folder, value, onChange, shownCount, approvalCount, folderPicker, extra }: {
   open: boolean; onOpenChange: (o: boolean) => void; folder: InboxFolder;
   value: InboxFilters; onChange: (f: InboxFilters) => void;
   /** How many chats the current choice shows, when known (undefined while more pages could still load). */
   shownCount?: number;
   approvalCount?: number;
+  /** Phone only: the folder choice, shown first (desktop has tabs instead). */
+  folderPicker?: ReactNode;
+  /** Phone only: other list filters that would otherwise be a row on screen (chat labels). */
+  extra?: ReactNode;
 }) {
   const stagesQ = usePipelineStages();
   const set = (patch: Partial<InboxFilters>) => onChange({ ...value, ...patch });
   const nOn = activeFilterCount(value, folder);
   const stages = stagesQ.data ?? [];
+  const calls = folder === "calls";
 
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} title="Filter chats"
+    <BottomSheet open={open} onOpenChange={onOpenChange} title={calls ? "Inbox" : "Filter chats"}
       footer={<div className="flex gap-2">
-        {nOn > 0 && <button type="button" onClick={() => onChange(NO_FILTERS)} className="haip-btn-secondary min-h-11 cursor-pointer px-4">Clear</button>}
+        {!calls && nOn > 0 && <button type="button" onClick={() => onChange(NO_FILTERS)} className="haip-btn-secondary min-h-11 cursor-pointer px-4">Clear</button>}
         <button type="button" onClick={() => onOpenChange(false)} className="haip-btn-primary min-h-11 flex-1 cursor-pointer">
-          {shownCount == null ? "Show results" : `Show ${shownCount} ${shownCount === 1 ? "result" : "results"}`}
+          {calls ? "Show calls" : shownCount == null ? "Show results" : `Show ${shownCount} ${shownCount === 1 ? "result" : "results"}`}
         </button>
       </div>}>
+      {folderPicker}
+      {!calls && <>
       {folder === "needs_you" && (
-        <label className="mb-4 flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3">
+        <label className="mt-4 flex min-h-11 first:mt-0 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3">
           <span className="grid">
             <span className="text-[14.5px] font-semibold text-[var(--haip-fg)]">Only drafts waiting for approval</span>
             <span className="text-[12.5px] text-[var(--haip-fg-subtle)]">Replies the AI wrote and held for a person{approvalCount ? ` · ${approvalCount}` : ""}</span>
@@ -98,6 +105,8 @@ export function InboxFilterSheet({ open, onOpenChange, folder, value, onChange, 
           </Pick>
         ))}
       </Group>
+      {extra && <div className="mt-4">{extra}</div>}
+      </>}
     </BottomSheet>
   );
 }
