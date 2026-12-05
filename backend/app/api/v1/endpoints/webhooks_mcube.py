@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request, HTTPException, Depends
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.adapters.ivr import get_ivr_adapter
+from app.adapters.ivr.mcube import GUEST_FIELD_KEY
 from app.models.tenant import Tenant
 from app.models.integration import Integration
 from app.core.config import settings
@@ -68,5 +69,8 @@ async def mcube_webhook(tenant_slug: str, url_secret: str, request: Request, db:
     log.info("mcube_payload_shape", tenant=tenant_slug, keys=sorted(payload), calltype=str(payload.get("calltype", ""))[:20],
              numbers={k: str(v)[-4:] for k, v in payload.items() if sum(ch.isdigit() for ch in str(v)) >= 10 and len(str(v)) <= 16})
     log.info("mcube_webhook_received", tenant=tenant_slug, call_id=payload.get("callid"))
+    # Which field holds the guest is an account setting, not something the payload says (Jade: callto, 5 Dec).
+    if (integration.config or {}).get("guest_field") == "callto":
+        payload[GUEST_FIELD_KEY] = "callto"
     ingest_call.delay(payload=payload, tenant_id=tenant.id, ivr_provider="mcube")
     return {"status": "queued"}

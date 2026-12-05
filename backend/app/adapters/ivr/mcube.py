@@ -18,6 +18,7 @@ _ALLOWED_RECORDING_HOSTS = frozenset({
 })
 _S3_BUCKET_PATH_PREFIX = "/app.mcube.com/"
 _OUTBOUND_CALLTYPES = frozenset({"outbound", "outgoing", "click2call", "clicktocall"})
+GUEST_FIELD_KEY = "_haip_guest_field"   # added by webhooks_mcube from Integration.config["guest_field"]; never sent by Mcube
 
 
 class McubeAdapter(IVRAdapter):
@@ -67,10 +68,15 @@ class McubeAdapter(IVRAdapter):
         outbound = str(payload.get("calltype", "")).strip().lower() in _OUTBOUND_CALLTYPES
         if outbound:
             # Business calling out: callto is the guest, the business number is the caller.
-            guest, agent = call_to, ""
+            # A callfrom other than the business number is the executive who placed the call.
+            guest, agent = call_to, (call_from if call_from != landing else "")
         elif call_from and call_from == landing and call_to and call_to != landing:
             # Jade's Mcube setup (7 Nov): callfrom repeats the landing number and the guest is in callto.
             guest, agent = call_to, ""
+        elif payload.get(GUEST_FIELD_KEY) == "callto" and call_to:
+            # Accounts set up the other way round (Jade, 5 Dec): callfrom is the executive who answered, callto the
+            # guest. Per tenant in Integration.config["guest_field"]; the webhook passes it in under GUEST_FIELD_KEY.
+            guest, agent = call_to, call_from
         else:
             # Documented inbound shape: callfrom is the guest, callto the agent the call rang.
             guest, agent = call_from, call_to

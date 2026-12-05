@@ -323,3 +323,59 @@ def test_webhook_old_slug_alias_delivers_to_new_tenant(client, tenant_and_user, 
     assert dispatched["tenant_id"] == tenant.id
 
     assert client.post("/api/v1/webhooks/mcube/old-ratha/wrong", content=json.dumps(_SAMPLE_INBOUND_PAYLOAD)).status_code == 401
+
+
+# ── Accounts that send the guest in callto (Jade, 5 Dec 2026) ───────────────
+
+def test_guest_field_callto_takes_guest_from_callto_and_agent_from_callfrom():
+    """Jade's live shape: callfrom = the executive's phone (not the landing number), callto = the guest."""
+    from app.adapters.ivr.mcube import GUEST_FIELD_KEY
+    payload = dict(_SAMPLE_INBOUND_PAYLOAD, callfrom="6364153366", callto="9876503098", **{GUEST_FIELD_KEY: "callto"})
+    normalized = McubeAdapter().parse_call_webhook(payload)
+    assert (normalized.direction, normalized.from_number, normalized.to_number, normalized.agent_number) == (
+        "inbound", "+919876503098", "+918035053336", "+916364153366")
+
+
+def test_without_guest_field_the_documented_shape_still_wins():
+    payload = dict(_SAMPLE_INBOUND_PAYLOAD, callfrom="6364153366", callto="9876503098")
+    normalized = McubeAdapter().parse_call_webhook(payload)
+    assert (normalized.from_number, normalized.agent_number) == ("+916364153366", "+919876503098")
+
+
+def test_outbound_from_an_executive_phone_keeps_the_executive_as_agent():
+    payload = dict(_SAMPLE_INBOUND_PAYLOAD, calltype="outbound", callfrom="6364153366", callto="9876503098")
+    normalized = McubeAdapter().parse_call_webhook(payload)
+    assert (normalized.to_number, normalized.agent_number) == ("+919876503098", "+916364153366")
+
+
+@pytest.mark.parametrize("config,expected", [({"guest_field": "callto"}, "callto"), ({}, None)])
+def test_webhook_passes_the_account_guest_field_to_ingest(client, tenant_and_user, db, monkeypatch, config, expected):
+    from app.adapters.ivr.mcube import GUEST_FIELD_KEY
+    tenant = tenant_and_user["tenant"]
+    integration = _connect_mcube(db, tenant.id, webhook_secret="correct-secret")
+    integration.config = config
+    db.commit()
+    dispatched = {}
+    from app.workers.tasks import call_ingest
+    monkeypatch.setattr(call_ingest.ingest_call, "delay", lambda **kw: dispatched.update(kw))
+
+    res = client.post(f"/api/v1/webhooks/mcube/{tenant.slug}/correct-secret", content=json.dumps(_SAMPLE_INBOUND_PAYLOAD))
+    assert res.status_code == 200
+    assert dispatched["payload"].get(GUEST_FIELD_KEY) == expected
+
+
+def test_agent_by_phone_matches_last_ten_digits_within_the_tenant_only(db, tenant_and_user):
+    from app.models.user import User, UserRole
+    from app.workers.tasks.call_ingest import _agent_by_phone
+    tenant, owner = tenant_and_user["tenant"], tenant_and_user["user"]
+    owner.phone = "63641 53366"
+    other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"other-{uuid.uuid4().hex[:6]}", plan="growth")
+    db.add(other)
+    db.flush()
+    db.add(User(id=str(uuid.uuid4()), tenant_id=other.id, name="Elsewhere", email=f"x-{uuid.uuid4().hex[:6]}@t.com",
+                role=UserRole.OWNER, is_active=True, phone="+919999912345"))
+    db.commit()
+
+    assert _agent_by_phone(db, tenant.id, "+916364153366") == owner.id
+    assert _agent_by_phone(db, tenant.id, "+919999912345") is None   # another tenant's staff
+    assert _agent_by_phone(db, tenant.id, "") is None
