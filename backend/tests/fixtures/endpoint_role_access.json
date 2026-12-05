@@ -1,0 +1,3539 @@
+{
+ "DELETE /api/v1/admin/dlq/{task_name}": [
+  "owner"
+ ],
+ "DELETE /api/v1/api-keys/{key_id}": [
+  "owner"
+ ],
+ "DELETE /api/v1/automations/{rule_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/bookings/{booking_id}/addons/{line_id}": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "DELETE /api/v1/bookings/{booking_id}/deposit": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/bookings/{booking_id}/payments/{payment_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/bookings/{booking_id}/service-requests/{request_id}": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "DELETE /api/v1/calls-app/team-numbers": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/dashboard/impact/baselines/{metric}": [
+  "owner"
+ ],
+ "DELETE /api/v1/ical-feeds/{feed_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/integrations/{kind}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/knowledge/{entry_id}": [
+  "owner"
+ ],
+ "DELETE /api/v1/lead-fields/{field_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/marketing/studio/canva": [
+  "owner"
+ ],
+ "DELETE /api/v1/marketing/studio/channels/{provider}": [
+  "owner"
+ ],
+ "DELETE /api/v1/marketing/studio/higgsfield": [
+  "owner"
+ ],
+ "DELETE /api/v1/marketing/studio/research/competitors/{competitor_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "DELETE /api/v1/marketing/studio/research/facebook": [
+  "owner"
+ ],
+ "DELETE /api/v1/messaging/campaigns/{campaign_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "DELETE /api/v1/messaging/contact-lists/{list_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "DELETE /api/v1/messaging/entry-links/{link_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "DELETE /api/v1/messaging/flows/{flow_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/messaging/templates/{template_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/meta-business": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/escalation-chains/{chain_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/files/{file_id}/meals/{meal_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/fleet/inventory/{item_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/fleet/papers/{paper_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/fleet/services/{service_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/gps/devices/{device_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/pack/checklists/{kind}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/shift-overrides/{override_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/ops/shifts/{shift_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/payments/razorpay": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/pipeline-stages/{stage_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/properties/{property_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/properties/{property_id}/addons/{addon_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/properties/{property_id}/rates/{rate_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/properties/{property_id}/rooms/{room_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/settings/invoice-profile/logo": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/targets": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/users/invitations/{token}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/webhook-endpoints/{endpoint_id}": [
+  "owner"
+ ],
+ "DELETE /api/v1/websites/domains/{domain_id}": [
+  "manager",
+  "owner"
+ ],
+ "DELETE /api/v1/websites/google/search-console": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/admin/dlq": [
+  "owner"
+ ],
+ "GET /api/v1/admin/dlq/{task_name}": [
+  "owner"
+ ],
+ "GET /api/v1/ai/agent-policy": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ai/consult-settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ai/learning-settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ai/routing": [
+  "owner"
+ ],
+ "GET /api/v1/ai/sales-agent": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ai/sales-playbook": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ai/scorecard": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/analyst/ask-haip/history": [
+  "owner"
+ ],
+ "GET /api/v1/analyst/ask-haip/recent": [
+  "owner"
+ ],
+ "GET /api/v1/analyst/ask-haip/{job_id}": [
+  "owner"
+ ],
+ "GET /api/v1/analyst/reports": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/analyst/reports/{report_id}": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/analyst/settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/analytics/executive": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/analytics/lost-reasons": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/analytics/lost-reasons/{theme}/inquiries": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/analytics/metrics/{metric_key}/drill": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/analytics/owner-daily": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/api-keys": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/api-keys/{key_id}/usage": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/audit/events": [
+  "compliance",
+  "owner"
+ ],
+ "GET /api/v1/automations/wa-reply-stats": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/bookings": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/compose/context": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/compose/guests": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/compose/setup": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/compose/vehicles": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/occupancy": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/summary": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/{booking_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/{booking_id}/booking-messages": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/{booking_id}/invoices": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/bookings/{booking_id}/thread": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/business-data/effective/{kind}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/business-data/effective/{kind}/{key}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/business-data/kinds": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/business-data/records": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/business-data/records/{kind}/{key}": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/business-data/records/{record_id}/diff": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/calendar": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/calls-app/team-numbers": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/approvals": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/duties": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/findings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/home": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/learning": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/proposals": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/proposals/{proposal_id}": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/chief/settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/consults": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/consults/{consult_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/dashboard/business-overview": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/dashboard/impact": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/dashboard/impact/baselines": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/dashboard/impact/case-study": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/dashboard/impact/export.pdf": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/dashboard/impact/since-haip": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/dashboard/ops-board": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/dashboard/overview": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/dashboard/payments": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/devices": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/google-sheets": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/grievance": [
+  "compliance",
+  "owner"
+ ],
+ "GET /api/v1/guests/consents": [
+  "compliance",
+  "owner"
+ ],
+ "GET /api/v1/guests/dpdp/pending-deletions": [
+  "compliance",
+  "owner"
+ ],
+ "GET /api/v1/ical-feeds": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ical-feeds/holds/{block_id}/options": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ical-feeds/{feed_id}/activity": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/incidents": [
+  "compliance",
+  "owner"
+ ],
+ "GET /api/v1/instagram/automations/overview": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/instagram/automations/pause": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/instagram/automations/posts": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/instagram/automations/stats": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/instagram/card-library": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/instagram/media": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/instagram/media/{media_id}/insights": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/instagram/welcome": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/integrations/email": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/invoices/{invoice_id}/pdf": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/knowledge/freshness": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/knowledge/health": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/knowledge/{entry_id}/history": [
+  "owner"
+ ],
+ "GET /api/v1/lead-autopilot/settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/lead-validity/settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/leads/{inquiry_id}/evidence": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/leads/{inquiry_id}/feed": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/leads/{inquiry_id}/journey": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/leads/{inquiry_id}/outcome": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/leads/{inquiry_id}/package-share": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/leads/{inquiry_id}/touches": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/learning/board": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/learning/experiments/{exp_id}": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/learning/lessons": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/ads/accounts": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/ads/status": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/ads/summary": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/ads": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/ads/capi": [
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/ads/insights": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/ads/review": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/agency": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/approvals": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/audits": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/audits/{audit_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/brand-kit": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/briefs": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/briefs/{doc_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/calendar": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/canva/templates": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/channels": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content/{item_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content/{item_id}/preview": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content/{item_id}/publishing": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content/{item_id}/reel": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content/{item_id}/review": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content/{item_id}/tracking": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/content/{item_id}/variants": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/creative": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/creative-model": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/decks/latest": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/demand": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/guest-reviews": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/image-models": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/images": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/insights": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/measured": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/media": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/newsletters": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/newsletters/{newsletter_id}/preview": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/partners/creators": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/partners/deals": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/partners/deals/{deal_id}/results": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/partners/free-dates": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/partners/ota": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/plans": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/plans/{plan_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/profile": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/profile-score": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/profile/draft": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/radar": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/research": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/results/ads-split": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/results/bookings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/results/health": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/results/learning": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/results/monthly": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/results/settings": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/results/weekly": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/settings": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/setup": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/signals": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/sources": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/swipe": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/tags": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/templates": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/usage": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/vision": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/marketing/studio/whatsapp": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/analytics": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/analytics/automatic": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/messaging/booking-form": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/campaigns/audience-options": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/campaigns/{campaign_id}/recipients.csv": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/campaigns/{campaign_id}/report": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/campaigns/{campaign_id}/retarget": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/contact-lists": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/entry-links": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/inbox-analytics": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/messaging/subscribers/count": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/subscribers/growth": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/subscribers/stats": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/subscribers/tags": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/messaging/templates/booking-pack": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/messaging/whatsapp/health": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/meta-business": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ops/escalation-chains": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files/by-stay/{stay_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files/metrics": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ops/files/today": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files/{file_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files/{file_id}/addons": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files/{file_id}/guest-form/guests/{n}/form-c": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files/{file_id}/money": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/files/{file_id}/report.pdf": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ops/fleet": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/fleet/papers": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/fleet/papers/{paper_id}/file": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/gps/devices": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/gps/files/{file_id}/track": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/gps/live": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/gps/settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/ops/guest-form/config": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/items": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/items/{item_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/money": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/on-duty": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/pack": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/pack/checklists/{kind}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/properties/{property_id}/self-check-in": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/settings": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/shift-overrides": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/shifts": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/ops/staff": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/payments/razorpay": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/platform-leads": [
+  "owner"
+ ],
+ "GET /api/v1/quote-calculator/context": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/quote-calculator/leads": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/quote-calculator/quotes/{quote_id}": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/quote-calculator/settings": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/quote-calculator/setup": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/quotes": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/quotes/catalog": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/quotes/leads": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/quotes/{quote_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/reports/checkin-coverage": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/reports/checkin-months": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/reports/daily-lead-email/settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/reports/daily-validation": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/reports/lead-funnel-daily": [
+  "compliance",
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/reports/lead-source-breakdown": [
+  "compliance",
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/reports/occupancy-summary": [
+  "compliance",
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/reports/outcome-reasons": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/roi-benchmarks": [
+  "owner"
+ ],
+ "GET /api/v1/roi-benchmarks/{version}": [
+  "owner"
+ ],
+ "GET /api/v1/roles": [
+  "compliance",
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/sales-actions": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "GET /api/v1/security/status": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/settings/ai": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/settings/invoice-profile": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/sops": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/sops/signals": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/sops/{instance_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/sops/{instance_id}/steps/{key}/evidence": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/sops/{instance_id}/versions": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/sops/{instance_id}/versions/{no}": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "GET /api/v1/targets": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/targets/agents": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/targets/pickup": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/targets/properties": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/targets/scopes": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/tenants/me/ivr-greeting-audio/url": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/tenants/me/ivr-voicemail-audio/url": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/tenants/me/lead-assignment": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/users": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/users/invitations": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/users/invitations/{invitation_id}/wa-link": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/webhook-endpoints": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/webhook-endpoints/{endpoint_id}/deliveries": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/websites/ai/jobs": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/ai/jobs/{job_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/analytics": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/blog": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/builder": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/websites/builder/brief/facts": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/websites/builder/jobs/{job_id}": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/websites/draft": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/google": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/grow": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/languages": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/launch-report": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/launch-report.pdf": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/live-data": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/media": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/media/videos": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/missing": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/preview-link": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/promos": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/report": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/reviews": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/site": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/stays/{slug}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/tracking": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/translate/{job_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/versions": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/websites/versions/{version_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "GET /api/v1/whatsapp-personal/sessions": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/whatsapp/bot-settings": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/workflows/activity": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/workflows/alerts/recipients": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/workflows/catalog": [
+  "manager",
+  "owner"
+ ],
+ "GET /api/v1/workflows/report": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/automations/{rule_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/bookings/{booking_id}": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PATCH /api/v1/bookings/{booking_id}/addons/{line_id}": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PATCH /api/v1/bookings/{booking_id}/guest": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PATCH /api/v1/bookings/{booking_id}/service-requests/{request_id}": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PATCH /api/v1/business-data/records/{record_id}": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PATCH /api/v1/grievance/{grievance_id}": [
+  "compliance",
+  "owner"
+ ],
+ "PATCH /api/v1/ical-feeds/{feed_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/incidents/{incident_id}/status": [
+  "compliance",
+  "owner"
+ ],
+ "PATCH /api/v1/integrations/vobiz/did-number": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/knowledge/{entry_id}": [
+  "owner"
+ ],
+ "PATCH /api/v1/lead-fields/{field_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/marketing/studio/tags/{row_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/messaging/campaigns/{campaign_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PATCH /api/v1/messaging/contact-lists/{list_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PATCH /api/v1/messaging/entry-links/{link_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PATCH /api/v1/messaging/flows/{flow_id}/activate": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/ops/fleet/inventory/{item_id}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/ops/gps/devices/{device_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/ops/staff/{staff_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/pipeline-stages/{stage_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/properties/{property_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/properties/{property_id}/addons/{addon_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/properties/{property_id}/rates/{rate_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/properties/{property_id}/rooms/{room_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/settings/ai": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/sops/{instance_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/tenants/me": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/tenants/me/ai-rate-limits": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/tenants/me/branding": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/tenants/me/ivr-routing": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/tenants/me/lead-assignment": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/users/{user_id}": [
+  "manager",
+  "owner"
+ ],
+ "PATCH /api/v1/webhook-endpoints/{endpoint_id}": [
+  "owner"
+ ],
+ "POST /api/v1/admin/dlq/{task_name}/{task_id}/retry": [
+  "owner"
+ ],
+ "POST /api/v1/analyst/ask": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/analyst/ask-haip": [
+  "owner"
+ ],
+ "POST /api/v1/analyst/reports/run": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/analyst/reports/{report_id}/recommendations/{index}/assign": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/analyst/templates": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/api-keys": [
+  "owner"
+ ],
+ "POST /api/v1/automations": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/automations/wa-reply-file": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/bookings": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/bookings/compose": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/bookings/compose/preview": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/bookings/{booking_id}/addons": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/bookings/{booking_id}/dpdp-delete": [
+  "compliance",
+  "owner"
+ ],
+ "POST /api/v1/bookings/{booking_id}/invoices/reissue": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/bookings/{booking_id}/payment-links": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/bookings/{booking_id}/payments": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/bookings/{booking_id}/service-requests": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/bookings/{booking_id}/whatsapp-thread": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/business-data/import-existing": [
+  "owner"
+ ],
+ "POST /api/v1/business-data/records": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/business-data/records/{kind}/{key}/deactivate": [
+  "owner"
+ ],
+ "POST /api/v1/business-data/records/{kind}/{key}/rollback": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/business-data/records/{record_id}/publish": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/business-data/records/{record_id}/reject": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/business-data/records/{record_id}/validate": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/calls-app/calls/{call_id}/not-a-lead": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/calls-app/team-numbers": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/calls/{call_id}/disposition/confirm": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/chief/findings/{finding_id}/dismiss": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/chief/proposals/{proposal_id}/approve": [
+  "owner"
+ ],
+ "POST /api/v1/chief/proposals/{proposal_id}/reject": [
+  "owner"
+ ],
+ "POST /api/v1/chief/run": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/chief/templates": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/chief/tuning/{code}/reset": [
+  "owner"
+ ],
+ "POST /api/v1/consults/{consult_id}/answer": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/consults/{consult_id}/take-over": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/attachments": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/composer/rewrite": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/messages": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/messages/ai-draft": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/messages/{message_id}/approve": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/messages/{message_id}/reject": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/messages/{message_id}/retry": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/messages/{message_id}/rewrite": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/send-booking-form": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/send-packages": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/conversations/{conversation_id}/send-template": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/dashboard/impact/case-study/publish": [
+  "owner"
+ ],
+ "POST /api/v1/dashboard/impact/case-study/withdraw": [
+  "owner"
+ ],
+ "POST /api/v1/google-sheets/test": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/guests/{guest_id}/dpdp/delete": [
+  "compliance",
+  "owner"
+ ],
+ "POST /api/v1/guests/{guest_id}/dpdp/restore": [
+  "compliance",
+  "owner"
+ ],
+ "POST /api/v1/guests/{guest_id}/whatsapp/start": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/ical-feeds": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ical-feeds/holds/{block_id}/assign": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/ical-feeds/{feed_id}/regenerate": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ical-feeds/{feed_id}/sync": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/incidents": [
+  "compliance",
+  "owner"
+ ],
+ "POST /api/v1/instagram/automations/media": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/instagram/automations/{rule_id}/send-existing": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/email/check": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/email/connect": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/email/disconnect": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/hostaway/connect-key": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/instagram/connect-key": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/retalwise/connect-key": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/whatsapp_meta/connect-key": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/{channel}/verify-token/reveal": [
+  "owner"
+ ],
+ "POST /api/v1/integrations/{channel}/verify-token/rotate": [
+  "owner"
+ ],
+ "POST /api/v1/integrations/{kind}/connect": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/{kind}/connect-key": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/integrations/{kind}/sync": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/knowledge": [
+  "owner"
+ ],
+ "POST /api/v1/knowledge/crawl": [
+  "owner"
+ ],
+ "POST /api/v1/knowledge/refresh": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/knowledge/reindex": [
+  "owner"
+ ],
+ "POST /api/v1/knowledge/test": [
+  "owner"
+ ],
+ "POST /api/v1/knowledge/upload": [
+  "owner"
+ ],
+ "POST /api/v1/knowledge/{entry_id}/reembed": [
+  "owner"
+ ],
+ "POST /api/v1/knowledge/{entry_id}/rollback": [
+  "owner"
+ ],
+ "POST /api/v1/lead-fields": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/autopilot/pin": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/autopilot/undo": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/contact/reveal": [
+  "compliance",
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/evidence": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/log-call": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/outcome/propose": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/package-share": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/playbooks/pause": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/leads/{inquiry_id}/viewed": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "read_only",
+  "reservations"
+ ],
+ "POST /api/v1/learning/experiments": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/learning/experiments/{exp_id}/approve": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/learning/experiments/{exp_id}/reject": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/learning/experiments/{exp_id}/undo": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/ads/backfill": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/ads/sync": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/drafts": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/drafts/{draft_id}/approve": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/drafts/{draft_id}/cancel": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/drafts/{draft_id}/pause": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/rules": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/rules/{rule_id}/approve": [
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/rules/{rule_id}/check": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/ads/rules/{rule_id}/pause": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/agency/run": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/approvals/{kind}/{item_id}/approve": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/approvals/{kind}/{item_id}/reject": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/audits": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/brand-kit/suggest": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/briefs": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/briefs/{doc_id}/produce": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/approve": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/archive": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/canva": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/generate": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/hooks/{n}/choose": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/pick-photos": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/reel/render": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/reject": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/review": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/schedule": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/submit": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/undo-humanize": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/unschedule": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/versions": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/content/{item_id}/whatsapp": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/decks/run": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/guest-reviews/sync": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/guest-reviews/{review_id}/draft": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/guest-reviews/{review_id}/post": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/images": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/insights/run": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media/clips": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media/tag-all": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media/{asset_id}/approve": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media/{asset_id}/people-ok": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media/{asset_id}/reject": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media/{asset_id}/render": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/media/{asset_id}/tag": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/newsletters": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/newsletters/{newsletter_id}/send": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/creators": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/deals": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/deals/{deal_id}/approve": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/deals/{deal_id}/book": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/deals/{deal_id}/cancel": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/deals/{deal_id}/deliver": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/ota": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/partners/reviews/{review_id}/to-post": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/plans": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/plans/{plan_id}/content": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/produce/reel-from-photos": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/profile/draft": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/research/competitors": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/research/competitors/{competitor_id}/posts": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/research/facebook/token": [
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/research/refresh": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/sources/run": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/tags/run": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/videos": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/marketing/studio/whatsapp/estimate": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/mcp-tokens": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/messaging/booking-form/publish": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/messaging/campaigns": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/campaigns/audience-count": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/campaigns/audience-preview": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/campaigns/{campaign_id}/launch": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/messaging/campaigns/{campaign_id}/pause": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/campaigns/{campaign_id}/retarget": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/contact-lists": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/entry-links": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/flows": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/messaging/flows/media": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/messaging/subscribers": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/subscribers/bulk": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/subscribers/enrol": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/subscribers/export": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/subscribers/import": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/templates": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/templates/booking-pack": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/messaging/templates/media": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/templates/sync": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/templates/{template_id}/sample-document": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/messaging/templates/{template_id}/submit": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/messaging/whatsapp/use-waba": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/meta-business/instagram": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/meta-business/lead-forms/import": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/meta-business/recheck": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/oauth/consent": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/addon-orders/{order_id}/approve": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/addon-orders/{order_id}/decline": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/sync": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/accept": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/addons/link": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/addons/send": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/check-in": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/check-out": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/cleaning/{job_id}/done": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/close": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/crew": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/deposit": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/dispatch": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/expenses": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/extras": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/extras/{extra_id}/{action}": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/guest-form/guests/{n}/form-c/reveal": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/ops/files/{file_id}/guest-form/guests/{n}/form-c/submitted": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/guest-form/link": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/guest-form/send": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/meals": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/meals/confirm": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/meals/send": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/people": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/return": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/files/{file_id}/settle": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/fleet/defects": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/fleet/defects/{defect_id}/close": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/fleet/inventory": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/fleet/papers": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/fleet/papers/{paper_id}/file": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/fleet/services": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/fleet/services/{service_id}/done": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/gps/alerts/{item_id}/approve-detour": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/gps/devices": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/gps/settings/rotate-secret": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/items": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/items/{item_id}/acknowledge": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/items/{item_id}/cancel": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/items/{item_id}/resolve": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/shift-overrides": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/shifts": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/staff": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/ops/templates/install": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/payments/razorpay/connect": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/payments/razorpay/reconcile": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/pipeline-stages": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/properties": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/properties/{property_id}/addons": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/properties/{property_id}/rates": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/properties/{property_id}/rooms": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/qa/scores/{score_id}/override": [
+  "compliance",
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/quote-calculator/leads": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/quote-calculator/price": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/quote-calculator/quotes": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/quote-calculator/quotes/{quote_id}/approve": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/quote-calculator/quotes/{quote_id}/share": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/quotes": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/quotes/preview": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/quotes/{quote_id}/send": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/roi-benchmarks": [
+  "owner"
+ ],
+ "POST /api/v1/roi-benchmarks/{version}/activate": [
+  "owner"
+ ],
+ "POST /api/v1/sales-actions/{action_id}/approve": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/sales-actions/{action_id}/confirm-stay": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/sales-actions/{action_id}/reject": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/settings/invoice-profile/logo": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/sops": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/sops/templates": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/sops/{instance_id}/check": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/sops/{instance_id}/regenerate": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/sops/{instance_id}/steps/{key}/evidence": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/sops/{instance_id}/steps/{key}/evidence-link": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/sops/{instance_id}/steps/{key}/{action}": [
+  "concierge",
+  "foh",
+  "manager",
+  "marketing",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/tenants/me/ai-kill-switch": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/tenants/me/ivr-greeting-audio": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/tenants/me/ivr-greeting-tts": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/tenants/me/ivr-voicemail-audio": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/tenants/me/ivr-voicemail-tts": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/users": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/users/invitations": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/users/{user_id}/send-password-reset": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/webhook-endpoints": [
+  "owner"
+ ],
+ "POST /api/v1/webhook-endpoints/deliveries/{delivery_id}/retry": [
+  "owner"
+ ],
+ "POST /api/v1/webhook-endpoints/{endpoint_id}/test": [
+  "owner"
+ ],
+ "POST /api/v1/websites/ai/edit": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/websites/ai/generate": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/websites/blog": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/websites/blog/{item_id}/{action}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/websites/builder/brief": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/builder/change": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/builder/change/{job_id}/undo": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/builder/copy": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/builder/steps/{step}/approve": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/builder/steps/{step}/run": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/builder/style/pick": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/domains": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/domains/{domain_id}/verify": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/draft/v2": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/google/refresh": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/make": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/media": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/websites/media/import": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/websites/promos": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/reviews/import": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/seo-agency/fixes/apply": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/seo-agency/run": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/site": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/site/{action}": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/translate": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/versions/{version_id}/publish": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/versions/{version_id}/reject": [
+  "manager",
+  "owner"
+ ],
+ "POST /api/v1/websites/versions/{version_id}/restore": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/websites/versions/{version_id}/submit": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "POST /api/v1/work-queue/take/{inquiry_id}": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "POST /api/v1/workflows/templates/lead-pack": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ai/agent-policy": [
+  "owner"
+ ],
+ "PUT /api/v1/ai/consult-settings": [
+  "owner"
+ ],
+ "PUT /api/v1/ai/learning-settings": [
+  "owner"
+ ],
+ "PUT /api/v1/ai/sales-agent": [
+  "owner"
+ ],
+ "PUT /api/v1/ai/sales-playbook": [
+  "owner"
+ ],
+ "PUT /api/v1/analyst/settings": [
+  "owner"
+ ],
+ "PUT /api/v1/bookings/{booking_id}/calendar-sync": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/bookings/{booking_id}/deposit": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/bookings/{booking_id}/schedule": [
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/chief/autopilot/{code}": [
+  "owner"
+ ],
+ "PUT /api/v1/chief/settings": [
+  "owner"
+ ],
+ "PUT /api/v1/dashboard/impact/baselines/{metric}": [
+  "owner"
+ ],
+ "PUT /api/v1/dashboard/impact/settings": [
+  "owner"
+ ],
+ "PUT /api/v1/google-sheets": [
+  "owner"
+ ],
+ "PUT /api/v1/instagram/automations/pause": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/instagram/card-library": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/instagram/welcome": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ivr/config": [
+  "owner"
+ ],
+ "PUT /api/v1/knowledge/source-settings": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/lead-autopilot/settings": [
+  "owner"
+ ],
+ "PUT /api/v1/lead-validity/settings": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/leads/{inquiry_id}/heard-about": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/leads/{inquiry_id}/lead-type": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/leads/{inquiry_id}/outcome": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/leads/{inquiry_id}/validation": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/marketing/ads/account": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/ads/rules/{rule_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/ads/settings": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/agency": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/brand-kit": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/calendar": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/channels/facebook/page": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/channels/google/location": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/content/{item_id}/targets": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/creative-model": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/guest-reviews/{review_id}/draft": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/higgsfield": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/profile": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/results/settings": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/settings": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/sources": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/video-settings": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/vision": [
+  "owner"
+ ],
+ "PUT /api/v1/marketing/studio/whatsapp": [
+  "owner"
+ ],
+ "PUT /api/v1/messaging/flows/{flow_id}": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/messaging/templates/{template_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PUT /api/v1/meta-business/lead-forms": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/meta-business/page": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/meta-business/token": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/escalation-chains": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/files/{file_id}/checklist/{key}": [
+  "concierge",
+  "foh",
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/gps/files/{file_id}/route": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/gps/settings": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/guest-form/config": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/pack/checklists/{kind}": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/pack/config": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/properties/{property_id}/self-check-in": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/ops/settings": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/pipeline-stages/reorder": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/quote-calculator/settings": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
+ "PUT /api/v1/reports/daily-lead-email/settings": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/settings/invoice-profile": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/settings/voice-platform": [
+  "owner"
+ ],
+ "PUT /api/v1/targets": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/tenants/me/ai-escalation-keywords": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/tenants/me/pipeline-config": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/websites/blog/{item_id}": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PUT /api/v1/websites/draft": [
+  "manager",
+  "marketing",
+  "owner"
+ ],
+ "PUT /api/v1/websites/google/money-queries": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/websites/google/search-console/property": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/websites/promos/{promo_id}": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/websites/reviews/{review_id}/consent": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/websites/seo-agency": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/websites/site/settings": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/websites/tracking": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/whatsapp/bot-settings": [
+  "manager",
+  "owner"
+ ],
+ "PUT /api/v1/workflows/settings": [
+  "manager",
+  "owner"
+ ]
+}
