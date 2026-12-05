@@ -19,14 +19,13 @@ from app.services.authz_service import require_capability
 from app.api.v1.endpoints.messaging import WACampaign, WATemplate
 from app.core.audit import append_audit
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import wa_campaign_delivery as delivery
 from app.services import wa_subscriber_import as importer
 
 router = APIRouter(prefix="/messaging", tags=["messaging"])
 log = structlog.get_logger()
 
-_MARKETERS = (UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)
 _STATUS_FILTER = "^(queued|sent|delivered|read|failed|replied)$"
 
 

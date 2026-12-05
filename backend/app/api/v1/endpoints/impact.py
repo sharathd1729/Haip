@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.deps import get_current_user
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.impact import BaselineIn, CaseStudyPublishIn, ImpactSettingsIn
 from app.services import impact_case_study as case_study
 from app.services import impact_pdf
@@ -36,6 +36,11 @@ public_router = APIRouter(prefix="/case-studies", tags=["case-studies"])
 
 _BUSINESS = require_capability("reports.business")
 _SETTINGS_MANAGE = require_capability("settings.manage")
+
+
+def _can_edit(db: Session, user: User) -> bool:
+    """The same key the impact settings writes need (settings.manage, owner only by default)."""
+    return "settings.manage" in get_capabilities(db, user)
 
 
 def _can_revenue(db: Session, user: User) -> bool:
@@ -65,7 +70,7 @@ def impact_view(
     profile = svc.get_profile(db, current_user.tenant_id)
     view["saved"] = {"go_live": profile.go_live_date.isoformat() if profile and profile.go_live_date else None,
                      "days": profile.window_days if profile else svc.DEFAULT_DAYS}
-    view["can_edit"] = current_user.role == UserRole.OWNER
+    view["can_edit"] = _can_edit(db, current_user)
     view["can_revenue"] = _can_revenue(db, current_user)
     view["tenant_name"] = _tenant(db, current_user).name
     return view
@@ -85,7 +90,7 @@ def since_haip(
                                   can_revenue="revenue.read" in caps)
     except svc.ImpactError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    view["can_edit"] = current_user.role == UserRole.OWNER
+    view["can_edit"] = _can_edit(db, current_user)
     return view
 
 
@@ -127,7 +132,7 @@ def list_baselines(current_user: User = Depends(_BUSINESS), db: Session = Depend
             continue
         b = rows.get(key)
         out.append({**item, "restricted": False, "baseline": svc._baseline_out(b) if b else None})
-    return {"metrics": out, "can_edit": current_user.role == UserRole.OWNER}
+    return {"metrics": out, "can_edit": _can_edit(db, current_user)}
 
 
 @router.put("/baselines/{metric}")
@@ -147,7 +152,7 @@ def remove_baseline(metric: str, current_user: User = Depends(_SETTINGS_MANAGE),
 
 @router.get("/case-study")
 def case_study_status(current_user: User = Depends(_BUSINESS), db: Session = Depends(get_db)):
-    return {**case_study.status(db, current_user.tenant_id), "can_edit": current_user.role == UserRole.OWNER}
+    return {**case_study.status(db, current_user.tenant_id), "can_edit": _can_edit(db, current_user)}
 
 
 @router.post("/case-study/publish")

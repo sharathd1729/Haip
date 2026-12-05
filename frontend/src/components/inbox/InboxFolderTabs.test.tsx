@@ -13,6 +13,7 @@ describe("Inbox folder tabs", () => {
     expect(screen.getByRole("tab", { name: "Needs you, 4" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tab", { name: "AI handling" })).toBeTruthy();                    // zero: no badge
     expect(screen.getByRole("tab", { name: "My WhatsApp" }).textContent).toBe("");            // a channel is its icon
+    expect(screen.getByRole("tab", { name: "Other" })).toBeTruthy();
     await userEvent.click(screen.getByRole("tab", { name: "Calls, 2" }));
     expect(onChange).toHaveBeenCalledWith("calls");
   });
@@ -21,7 +22,7 @@ describe("Inbox folder tabs", () => {
     const onChange = vi.fn();
     render(<InboxFolderTabs value="done" onChange={onChange} />);
     fireEvent.keyDown(screen.getByRole("tablist"), { key: "ArrowRight" });
-    expect(onChange).toHaveBeenLastCalledWith("calls");
+    expect(onChange).toHaveBeenLastCalledWith("other");
     fireEvent.keyDown(screen.getByRole("tablist"), { key: "Home" });
     expect(onChange).toHaveBeenLastCalledWith("needs_you");
   });
@@ -30,8 +31,9 @@ describe("Inbox folder tabs", () => {
 describe("phone folder picker and thin line", () => {
   it("lists every folder as a radio with counts; channel folders show the mark, not the channel word", async () => {
     const onChange = vi.fn();
-    render(<InboxFolderPicker value="done" onChange={onChange} counts={{ needs_you: 14, ai_handling: 3, to_call_back: 2 }} />);
-    expect(screen.getAllByRole("radio")).toHaveLength(5);
+    render(<InboxFolderPicker value="done" onChange={onChange} counts={{ needs_you: 14, ai_handling: 3, other: 6, to_call_back: 2 }} />);
+    expect(screen.getAllByRole("radio")).toHaveLength(6);
+    expect(screen.getByRole("radio", { name: "Other, 6" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Done" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("radio", { name: "My WhatsApp" }).textContent).not.toMatch(/WhatsApp/);
     expect(screen.getByRole("radio", { name: "Calls, 2" }).textContent).not.toMatch(/Call/);
@@ -64,6 +66,7 @@ describe("folder helpers", () => {
   it("reads deep links, including the Reports page's ?ch=ai", () => {
     const p = (q: string) => new URLSearchParams(q);
     expect(folderFromParams(p("folder=done"))).toBe("done");
+    expect(folderFromParams(p("folder=other"))).toBe("other");
     expect(folderFromParams(p("ch=ai"))).toBe("ai_handling");
     expect(folderFromParams(p("folder=nope"))).toBeNull();
   });

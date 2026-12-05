@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
+import { useCan, useCapabilities } from "@/lib/access";
 import { ShieldAlert, Phone, MessageSquare, LayoutGrid, ArrowLeft } from "@/lib/icons";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -59,8 +60,8 @@ type Tab = "overview" | "calls" | "messages";
 export default function AgentProfilePage() {
   const { userId } = useParams<{ userId: string }>();
   const { data: session } = useSession();
-  const role = session?.user?.role;
-  const isOwnerView = role === "owner" || role === "manager";
+  const caps = useCapabilities();
+  const isOwnerView = useCan()("reports.business");   // backend users._require_self_or_owner
   const isSelf = session?.user?.id === userId;
 
   const [tab, setTab] = useState<Tab>("overview");
@@ -92,7 +93,7 @@ export default function AgentProfilePage() {
     enabled: allowed && tab === "messages",
   });
 
-  if (!allowed) {
+  if (!allowed && (caps !== null || !session)) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6 bg-[var(--haip-surface)]">
         <ShieldAlert size={32} className="text-[var(--haip-fg-subtle)]/70" />

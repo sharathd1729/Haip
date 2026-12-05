@@ -27,7 +27,7 @@ from app.models.user import User
 from app.services import google_metrics
 from app.services import marketing_channel_connections as conns
 from app.services import search_console_connection as gsc
-from app.services.authz_service import require_capability
+from app.services.authz_service import has_capability, require_capability
 from app.services.marketing_content_service import MarketingError
 
 router = APIRouter(prefix="/websites/google", tags=["website"])
@@ -79,9 +79,8 @@ def oauth_start(token: str = Query(...), db: Session = Depends(get_db)):
     if not decoded or decoded.get("type") != "access":
         raise HTTPException(status_code=401, detail="Not signed in")
     user = db.query(User).filter_by(id=decoded.get("sub"), is_active=True).first()
-    role = getattr(getattr(user, "role", None), "value", getattr(user, "role", None))
-    if user is None or role not in ("owner", "manager"):
-        raise HTTPException(status_code=403, detail="Only an owner or manager can connect Search Console")
+    if user is None or not has_capability(db, user, "settings.workspace"):
+        raise HTTPException(status_code=403, detail="Your role can't connect Search Console. Ask the owner or a manager.")
     try:
         return RedirectResponse(gsc.start(user.tenant_id, user.id), status_code=302)
     except MarketingError as exc:

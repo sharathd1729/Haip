@@ -7,8 +7,9 @@
   computed server-side over the whole inbox rather than only the page of
   conversations the client happens to have loaded.
 - folders (Inbox restructure, Dec 2026): every conversation is in exactly ONE state (state_parts): done (resolved),
-  needs_you, ai (the bot is handling it) or waiting (open, nothing for us to do). The Needs you / AI handling / Done
-  tabs, their counts and each row's badge all read that one expression.
+  other (open, with a person marked partner / vendor / other: contact_types.NOT_SALES), needs_you, ai (the bot is
+  handling it) or waiting (open, nothing for us to do). The Needs you / AI handling / Done / Other tabs, their counts
+  and each row's badge all read that one expression.
 
 All queries are batched and tenant-scoped; nothing here is per-row.
 """
@@ -214,7 +215,7 @@ def view_counts(db: Session, tenant_id: str, user_id: str, user=None) -> dict[st
 
 # ── Folders (Inbox restructure, Dec 2026) ──────────────────────────────────────
 
-FOLDERS = ("needs_you", "ai_handling", "my_whatsapp", "done")
+FOLDERS = ("needs_you", "ai_handling", "my_whatsapp", "done", "other")
 HEAT = ("hot", "warm", "cold")
 HOT_WITHIN = timedelta(hours=48)   # the lead pages' heat rule (frontend leadTemperature): 48 h Hot, a week Warm, older Cold
 
@@ -232,6 +233,13 @@ def _open_consult(tenant_id: str):
                           AgentConsult.status == "open")
 
 
+def _not_sales_contact(tenant_id: str):
+    """The chat's person was marked partner / collab, vendor or other (guests.contact_type, set only by a person)."""
+    from app.models.guest import Guest
+    from app.services.contact_types import NOT_SALES
+    return exists().where(Guest.tenant_id == tenant_id, Guest.id == Conversation.guest_id, Guest.contact_type.in_(NOT_SALES))
+
+
 def autonomous_channels(tenant) -> list:
     """Channels where the bot replies on its own for this workspace, by ai_mode_service's own rule (kill switch included)."""
     from app.services import ai_mode_service
@@ -241,7 +249,9 @@ def autonomous_channels(tenant) -> list:
 
 def state_parts(db: Session, tenant_id: str):
     """(subquery, state expression). Outer-join the subquery on conv_id, then `state` reads one of
-    done | needs_you | ai | waiting. Every branch is NULL-safe (a conversation with no messages is "waiting")."""
+    done | other | needs_you | ai | waiting. Every branch is NULL-safe (a conversation with no messages is "waiting").
+    An open chat with a partner / vendor / other contact is "other" whatever else is true: it never waits in Needs you
+    or AI handling."""
     from app.models.tenant import Tenant
     from app.services.ai_mode_service import READ_ONLY_SOURCES
     sq = _last_in_out_subquery(db, tenant_id)
@@ -272,6 +282,7 @@ def state_parts(db: Session, tenant_id: str):
     )
     state = case(
         (Conversation.is_open.isnot(True), "done"),
+        (_not_sales_contact(tenant_id), "other"),
         (needs_you, "needs_you"),
         (ai_active, "ai"),
         else_="waiting",
@@ -283,7 +294,7 @@ def apply_folder(db: Session, q: Query, tenant_id: str, *, folder: str | None = 
                  needs_approval: bool = False) -> Query:
     """Narrow a Conversation query to one Inbox tab (my_whatsapp is a source filter, handled by the caller), a heat band
     (how recently the guest wrote) and/or "an AI draft waits for approval"."""
-    if folder in ("needs_you", "ai_handling", "done") or heat:
+    if folder in ("needs_you", "ai_handling", "done", "other") or heat:
         sq, state = state_parts(db, tenant_id)
         q = q.outerjoin(sq, sq.c.conv_id == Conversation.id)
         if folder == "needs_you":
@@ -292,6 +303,8 @@ def apply_folder(db: Session, q: Query, tenant_id: str, *, folder: str | None = 
             q = q.filter(state == "ai")
         elif folder == "done":
             q = q.filter(state.in_(("done", "waiting")))
+        elif folder == "other":
+            q = q.filter(state == "other")
         if heat:
             now = datetime.now(timezone.utc)
             hot, week = now - HOT_WITHIN, now - NEEDS_REPLY_MAX_AGE
@@ -330,7 +343,7 @@ def draft_waiting(db: Session, tenant_id: str, conversation_ids: Iterable[str]) 
 
 
 def folder_counts(db: Session, tenant_id: str, user=None) -> dict[str, int]:
-    """Badges for the Inbox tabs: Needs you, AI handling, and the AI drafts waiting inside Needs you."""
+    """Badges for the Inbox tabs: Needs you, AI handling, Other, and the AI drafts waiting inside Needs you."""
     base = inbox_base_query(db, tenant_id)
     if user is not None:
         base = apply_access(db, base, user)
@@ -338,4 +351,5 @@ def folder_counts(db: Session, tenant_id: str, user=None) -> dict[str, int]:
         "needs_you": apply_folder(db, base, tenant_id, folder="needs_you").count(),
         "ai_handling": apply_folder(db, base, tenant_id, folder="ai_handling").count(),
         "needs_approval": apply_folder(db, base, tenant_id, folder="needs_you", needs_approval=True).count(),
+        "other": apply_folder(db, base, tenant_id, folder="other").count(),
     }

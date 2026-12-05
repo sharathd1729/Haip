@@ -13,14 +13,13 @@ from sqlalchemy.orm import Session
 from app.api.v1.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.models.wa_entry_link import WaEntryLink
 from app.services import wa_entry_links as links
 from app.services.authz_service import require_capability
 
 router = APIRouter(tags=["whatsapp-growth"])
 
-_MARKETERS = (UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)
 
 
 class EntryLinkIn(BaseModel):
@@ -123,8 +122,10 @@ def _open_whatsapp_chat(db: Session, user: User, conversation_id: str):
     from app.api.v1.endpoints.conversations import _channel_value, _whatsapp_window_open
     from app.models.conversation import Conversation
 
+    from app.services import inbox_service
+
     conv = db.query(Conversation).filter_by(id=conversation_id, tenant_id=user.tenant_id).first()
-    if not conv:
+    if not conv or not inbox_service.can_open(db, user, conv.id):   # same rule as the Inbox list
         raise HTTPException(status_code=404, detail="Conversation not found")
     if _channel_value(conv).lower() != "whatsapp":
         raise HTTPException(status_code=422, detail="This works in WhatsApp chats only.")

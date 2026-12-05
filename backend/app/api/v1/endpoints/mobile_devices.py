@@ -29,17 +29,16 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from app.api.v1.deps import get_current_user
-from app.services.authz_service import require_capability
+from app.services.authz_service import has_capability, require_capability
 from app.core.database import get_db, set_tenant_context
 from app.models.mobile_device import MobileDevice
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.mobile_device import ContactNameBatch, DeviceCallBatch, DeviceRegister, DeviceSettings, ForgetCallsIn
 from app.services import mobile_call_forget, mobile_device_service
 
 router = APIRouter(prefix="/devices", tags=["calls-app"])
 calls_router = APIRouter(prefix="/device-calls", tags=["calls-app"])
 
-_MANAGERS = (UserRole.OWNER, UserRole.MANAGER)
 
 
 def current_device(authorization: str = Header(default=""), db: Session = Depends(get_db)) -> MobileDevice:
@@ -150,7 +149,7 @@ def revoke_device(device_pk: str, current_user: User = Depends(get_current_user)
     device = db.query(MobileDevice).filter_by(id=device_pk, tenant_id=current_user.tenant_id).first()
     if device is None:
         raise HTTPException(status_code=404, detail="Device not found")
-    if device.user_id != current_user.id and current_user.role not in _MANAGERS:
+    if device.user_id != current_user.id and not has_capability(db, current_user, "settings.workspace"):
         raise HTTPException(status_code=403, detail="Insufficient permissions")
     mobile_device_service.revoke(db, device, current_user)
     db.commit()

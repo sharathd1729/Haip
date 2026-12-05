@@ -11,8 +11,9 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.v1.deps import get_current_user
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import lead_activity_service
+from app.services.authz_service import has_capability
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/leads-activity", tags=["leads-activity"])
@@ -28,7 +29,7 @@ def get_leads_activity(
     """Every lead a human agent worked on this IST day. Owners/managers see
     every agent by default (or one via ?agent_id=); everyone else is always
     scoped to themselves, same rule dashboard_overview.py applies."""
-    is_owner_view = current_user.role in (UserRole.OWNER, UserRole.MANAGER)
+    is_owner_view = has_capability(db, current_user, "reports.business")   # every agent; else only themselves
     scope_agent_id = agent_id if is_owner_view else current_user.id
 
     leads = lead_activity_service.get_lead_activity(db, current_user.tenant_id, date, agent_id=scope_agent_id)

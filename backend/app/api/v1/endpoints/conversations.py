@@ -19,6 +19,21 @@ import structlog
 log = structlog.get_logger()
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
+
+def visible_conversation(conversation_id: str, current_user: User = Depends(get_current_user),
+                         db: Session = Depends(get_db)) -> str:
+    """404 unless this person sees the chat in their Inbox list (inbox_service.apply_access: the role's channel keys and
+    conversations.scope.all). Guards every action on one chat by id, so an id from elsewhere opens nothing."""
+    from app.services import inbox_service
+    q = db.query(Conversation.id).filter(Conversation.id == conversation_id,
+                                         Conversation.tenant_id == current_user.tenant_id)
+    if inbox_service.apply_access(db, q, current_user).first() is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return conversation_id
+
+
+_VISIBLE = Depends(visible_conversation)
+
 # Maximum length for Idempotency-Key header values
 _IDEMPOTENCY_KEY_MAX_LEN = 64
 # Deduplication window
@@ -96,8 +111,8 @@ def list_conversations(
     before: str | None = Query(None, description="ISO timestamp cursor (last_message_at) -- return conversations older than this, for 'load more'"),
     label: str | None = Query(None, max_length=24, description="Only conversations carrying this chat label"),
     include_outreach: bool = Query(False, description="Also list threads holding only our campaign / automated sends"),
-    folder: str | None = Query(None, pattern="^(needs_you|ai_handling|my_whatsapp|done)$",
-                               description="Inbox tab (inbox_service.state_parts): needs_you | ai_handling | my_whatsapp | done"),
+    folder: str | None = Query(None, pattern="^(needs_you|ai_handling|my_whatsapp|done|other)$",
+                               description="Inbox tab (inbox_service.state_parts): needs_you | ai_handling | my_whatsapp | done | other"),
     needs_approval: bool = Query(False, description="Only chats holding an AI draft that waits for a person"),
     stage_id: str | None = Query(None, max_length=64, description="Only chats whose lead is in this pipeline stage"),
     heat: str | None = Query(None, pattern="^(hot|warm|cold)$", description="When the guest last wrote: hot <48h, warm <7d, cold older"),
@@ -472,7 +487,7 @@ def get_messages(
     }
 
 
-@router.get("/{conversation_id}/timeline")
+@router.get("/{conversation_id}/timeline", dependencies=[_VISIBLE])
 def get_conversation_timeline_endpoint(
     conversation_id: str,
     current_user: User = Depends(get_current_user),
@@ -541,7 +556,7 @@ def _attachment_kind(conv, body: SendMessageRequest, tenant_id: str, interactive
     return kind
 
 
-@router.post("/{conversation_id}/attachments")
+@router.post("/{conversation_id}/attachments", dependencies=[_VISIBLE])
 def upload_attachment(
     conversation_id: str,
     file: UploadFile = File(...),
@@ -574,7 +589,7 @@ def upload_attachment(
             "preview_url": get_presigned_media_url(key, expires_in=3600)}
 
 
-@router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201)
+@router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201, dependencies=[_VISIBLE])
 def send_message(
     conversation_id: str,
     body: SendMessageRequest,
@@ -733,7 +748,7 @@ def send_message(
     return msg
 
 
-@router.post("/{conversation_id}/send-template", response_model=MessageOut, status_code=201)
+@router.post("/{conversation_id}/send-template", response_model=MessageOut, status_code=201, dependencies=[_VISIBLE])
 def send_template_message(
     conversation_id: str,
     body: SendTemplateRequest,
@@ -810,7 +825,7 @@ def send_template_message(
     return msg
 
 
-@router.post("/{conversation_id}/messages/ai-draft")
+@router.post("/{conversation_id}/messages/ai-draft", dependencies=[_VISIBLE])
 def request_ai_draft(
     conversation_id: str,
     body: AIDraftRequest,
@@ -845,7 +860,7 @@ def request_ai_draft(
     return {"status": "draft_queued", "draft_id": draft_id}
 
 
-@router.post("/{conversation_id}/messages/{message_id}/rewrite")
+@router.post("/{conversation_id}/messages/{message_id}/rewrite", dependencies=[_VISIBLE])
 def rewrite_draft_endpoint(
     conversation_id: str,
     message_id: str,
@@ -878,7 +893,7 @@ def rewrite_draft_endpoint(
     return {"status": "rewrite_queued"}
 
 
-@router.post("/{conversation_id}/composer/rewrite")
+@router.post("/{conversation_id}/composer/rewrite", dependencies=[_VISIBLE])
 def composer_rewrite_endpoint(
     conversation_id: str,
     body: ComposerRewriteRequest,
@@ -911,7 +926,7 @@ def composer_rewrite_endpoint(
     return {"status": "rewrite_queued", "job_id": job_id}
 
 
-@router.get("/{conversation_id}/composer/rewrite/{job_id}")
+@router.get("/{conversation_id}/composer/rewrite/{job_id}", dependencies=[_VISIBLE])
 def composer_rewrite_status(
     conversation_id: str,
     job_id: str,
@@ -930,7 +945,7 @@ def composer_rewrite_status(
     return cached
 
 
-@router.post("/{conversation_id}/messages/{message_id}/retry", response_model=MessageOut)
+@router.post("/{conversation_id}/messages/{message_id}/retry", response_model=MessageOut, dependencies=[_VISIBLE])
 def retry_failed_message(
     conversation_id: str,
     message_id: str,
@@ -1005,7 +1020,7 @@ def retry_failed_message(
     return msg
 
 
-@router.patch("/{conversation_id}")
+@router.patch("/{conversation_id}", dependencies=[_VISIBLE])
 def update_conversation(
     conversation_id: str,
     body: dict,
@@ -1058,7 +1073,7 @@ def update_conversation(
     }
 
 
-@router.post("/{conversation_id}/snooze")
+@router.post("/{conversation_id}/snooze", dependencies=[_VISIBLE])
 def snooze_conversation(
     conversation_id: str,
     body: dict,
@@ -1292,7 +1307,7 @@ def _not_pending_error(msg: Message) -> HTTPException:
     return _draft_error(409, "draft_not_pending", "This draft can no longer be changed.", state="sent")
 
 
-@router.post("/{conversation_id}/messages/{message_id}/approve")
+@router.post("/{conversation_id}/messages/{message_id}/approve", dependencies=[_VISIBLE])
 def approve_ai_draft(
     conversation_id: str,
     message_id: str,
@@ -1406,7 +1421,7 @@ def approve_ai_draft(
     return {"status": "approved_and_queued"}
 
 
-@router.post("/{conversation_id}/messages/{message_id}/reject")
+@router.post("/{conversation_id}/messages/{message_id}/reject", dependencies=[_VISIBLE])
 def reject_ai_draft(
     conversation_id: str,
     message_id: str,

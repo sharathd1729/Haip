@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
+import { useCan } from "@/lib/access";
 import api from "@/lib/api";
 import { PeriodBar, PERIOD_PRESETS, useDashboardPeriod } from "@/components/dashboard/PeriodBar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,8 +40,7 @@ const selectCls = "min-h-10 rounded-xl border border-[var(--haip-border)] bg-[va
 
 export function OperationsHome() {
   const { data: session } = useSession();
-  const role = session?.user?.role;
-  const isOwnerView = role === "owner" || role === "manager";
+  const isOwnerView = useCan()("reports.business");   // backend dashboard_overview: whole team, else their own
   const firstName = (session?.user?.name || "").split(" ")[0];
   const qc = useQueryClient();
   const phone = useIsPhone();

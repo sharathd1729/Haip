@@ -39,13 +39,15 @@ _NO_DATES = ("invalid_dates", "dates_in_past", "package_not_published")
 
 # ─── visibility ──────────────────────────────────────────────────────────────────────────────────────────
 
-def _sees_all(user: User) -> bool:
-    return user.role in (UserRole.OWNER, UserRole.MANAGER)
+def _sees_all(db: Session, user: User) -> bool:
+    """leads.scope.all: everyone's leads; without it their own and unclaimed ones (leads._visibility_scope's rule)."""
+    from app.services.authz_service import has_capability
+    return has_capability(db, user, "leads.scope.all")
 
 
 def visible_inquiry(db: Session, user: User, inquiry_id: str) -> Optional[Inquiry]:
     q = db.query(Inquiry).filter(Inquiry.id == inquiry_id, Inquiry.tenant_id == user.tenant_id)
-    if not _sees_all(user):
+    if not _sees_all(db, user):
         q = q.filter(or_(Inquiry.assigned_to == user.id, Inquiry.assigned_to.is_(None)))
     return q.first()
 
@@ -186,7 +188,7 @@ def get_quote(db: Session, user: User, quote_id: str) -> Optional[dict]:
 def search_leads(db: Session, user: User, text: str, limit: int = 20) -> list[dict]:
     q = (db.query(Inquiry, Guest).join(Guest, Guest.id == Inquiry.guest_id)
          .filter(Inquiry.tenant_id == user.tenant_id, Guest.tenant_id == user.tenant_id, Guest.is_deleted.is_(False)))
-    if not _sees_all(user):
+    if not _sees_all(db, user):
         q = q.filter(or_(Inquiry.assigned_to == user.id, Inquiry.assigned_to.is_(None)))
     text = (text or "").strip()
     if text:
@@ -264,6 +266,6 @@ def catalog(db: Session, user: User) -> dict:
             "can_quote": "quotes.write" in caps,
             "can_draft": bool({"business_data.draft", "settings.manage"} & caps),
             "can_publish": bool({"business_data.publish", "settings.manage"} & caps),
-            "can_manage_templates": _sees_all(user),
+            "can_manage_templates": bool({"business_data.publish", "settings.manage"} & caps),
         },
     }

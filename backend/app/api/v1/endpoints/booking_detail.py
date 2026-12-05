@@ -26,13 +26,12 @@ from app.core.database import get_db
 from app.models.audit_event import AuditEvent
 from app.models.property import PropertyAddOn, Stay
 from app.models.stay_finance import StayAddOn, StayDeposit, StayPayment, StayPaymentLink, StayServiceRequest
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import booking_service as bsvc
 from app.services import ical_booking_service
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
-_EDIT = (UserRole.OWNER, UserRole.MANAGER, UserRole.RESERVATIONS)
 _ACTIVITY_LIMIT = 50
 
 

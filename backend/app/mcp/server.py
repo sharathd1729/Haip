@@ -34,7 +34,7 @@ from app.core import cache
 from app.core.audit import append_audit
 from app.core.database import SessionLocal, set_tenant_context
 from app.mcp import redaction
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import authz_service, oauth_service, personal_calls, token_service
 from app.mcp.oauth import protected_resource_metadata_url
 from app.mcp.tools import TOOLS, TOOLS_BY_NAME, ToolError
@@ -51,12 +51,10 @@ yaad_router = APIRouter(prefix="/yaad/mcp", tags=["mcp"])
 # getting exactly the version they ask for.
 _SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
-# Locked 2026-08-02 (HAIP_MCP_Connector_Plan.md §1.1): access is owner/manager
-# only until the capability registry (Phase 1) lands. Widening this to a
-# third role without Phase 1 first recreates the exact "second source of
-# truth" drift the plan exists to prevent -- see the plan's §6 sequencing
-# note before changing this set.
-_MCP_ALLOWED_ROLES = {UserRole.OWNER, UserRole.MANAGER}
+# Who may use MCP at all: the role's mcp.use cell (owner + manager by default, migration 229; was the
+# owner/manager role set locked 2026-08-02 until the capability registry landed). Tool access is still the
+# role's capabilities intersected with the token's scopes, below.
+_MCP_CAPABILITY = "mcp.use"
 
 # 0.3: json.dumps of a full tool result is unbounded -- a long call
 # transcript or a 50-message thread can blow the client's context window
@@ -176,16 +174,15 @@ async def _handle(request: Request, yaad_door: bool):
         # sufficient on its own -- a user demoted from manager to concierge
         # *keeps a valid PAT*, same bug class as D1. Re-check on every
         # request, not just at token creation time.
-        if user.role not in _MCP_ALLOWED_ROLES:
-            log.warning("mcp_auth_denied_role", user_id=user.id, tenant_id=token_record.tenant_id, role=user.role.value)
-            return _forbidden(request_id, "Unauthorized: MCP access is limited to owner/manager roles")
-
         # 2.2/2.3: effective capability set = role's granted capabilities
         # intersected with what the token itself is scoped to. A token can
         # only narrow what its user's role already has -- it can never grant
         # more (fixes D2: scopes were written at issuance but never read,
         # so every PAT was full access regardless of what it said).
         role_caps = authz_service.get_capabilities(db, user)
+        if _MCP_CAPABILITY not in role_caps:
+            log.warning("mcp_auth_denied_role", user_id=user.id, tenant_id=token_record.tenant_id, role=user.role.value)
+            return _forbidden(request_id, "Unauthorized: this role can't use MCP (needs mcp.use)")
         token_caps = token_service.expand_scopes(db, token_record.scopes)
         effective_caps = role_caps & token_caps
         # A personal (Yaad) workspace gets only Yaad's tools; a business workspace only HAIP's.

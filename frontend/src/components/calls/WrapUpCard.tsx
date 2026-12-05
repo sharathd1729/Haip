@@ -225,7 +225,7 @@ export function WrapUpCard({ call, onPlay }: { call: WrapUpCall; onPlay: (second
 
       {inquiryId && lead && (<>
         <StageSheet open={sheet === "stage"} onClose={() => setSheet(null)} inquiryId={inquiryId} stages={stages} currentKey={lead.stage_key}
-          canReverse={["owner", "manager"].includes(role)} onLost={() => setSheet("lost")} onWon={s => { setWonStage(s); setSheet("won"); }} />
+          canReverse={can("leads.reopen")} onLost={() => setSheet("lost")} onWon={s => { setWonStage(s); setSheet("won"); }} />
         <SoldSheet open={sheet === "won"} onClose={() => setSheet(null)} inquiryId={inquiryId} name={lead.display_name} stage={wonStage ?? undefined} />
         <LostSheet open={sheet === "lost"} onClose={() => setSheet(null)} inquiryId={inquiryId} name={lead.display_name} lostStage={stages.find(s => s.is_closed_lost)} />
       </>)}

@@ -1,10 +1,11 @@
-// Inbox folders (Dec 2026): Needs you / AI handling / My WhatsApp / Done, plus the Calls tab. The server decides which
+// Inbox folders (Dec 2026): Needs you / AI handling / My WhatsApp / Done / Other, plus the Calls tab. Other holds open chats
+// with people marked partner / vendor / other (guests.contact_type), so they never wait in Needs you or AI handling. The server decides which
 // folder a chat is in (backend inbox_service.state_parts); this file only holds the names, the filter shape and the badge.
 import type { Tone } from "@/components/ui/page";
 import type { ConversationSummary } from "@/store/inbox";
 
-export type InboxFolder = "needs_you" | "ai_handling" | "my_whatsapp" | "done" | "calls";
-export const FOLDERS: InboxFolder[] = ["needs_you", "ai_handling", "my_whatsapp", "done", "calls"];
+export type InboxFolder = "needs_you" | "ai_handling" | "my_whatsapp" | "done" | "other" | "calls";
+export const FOLDERS: InboxFolder[] = ["needs_you", "ai_handling", "my_whatsapp", "done", "other", "calls"];
 
 export type Heat = "" | "hot" | "warm" | "cold";
 export interface InboxFilters {
@@ -21,6 +22,7 @@ export interface FolderCounts {
   needs_you?: number;
   ai_handling?: number;
   needs_approval?: number;
+  other?: number;
   to_call_back?: number;
 }
 
@@ -66,4 +68,5 @@ export const EMPTY_TEXT: Record<Exclude<InboxFolder, "calls">, { title: string; 
   ai_handling: { title: "The AI is not replying to anyone right now", hint: "Chats the AI answers on its own show here, so you can take one over." },
   my_whatsapp: { title: "No chats from your own WhatsApp", hint: "Link your phone in Settings, Personal WhatsApp to mirror those chats here." },
   done: { title: "Nothing done yet", hint: "Chats you resolve, and chats waiting on the guest, show here." },
+  other: { title: "No chats with partners or vendors", hint: "Mark a person as a partner, vendor or other on their lead page and their open chats move here." },
 };

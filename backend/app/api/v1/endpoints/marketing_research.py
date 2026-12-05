@@ -35,7 +35,7 @@ from app.schemas.marketing_research import CompetitorIn, CompetitorPostIn
 from app.services import marketing_content_service as svc
 from app.services import marketing_meta_token as meta_token
 from app.services import marketing_research_service as research
-from app.services.authz_service import require_capability
+from app.services.authz_service import has_capability, require_capability
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/marketing/studio/research", tags=["marketing-research"])
@@ -147,9 +147,8 @@ def fb_oauth_start(token: str = Query(...), db: Session = Depends(get_db)):
     if not decoded or decoded.get("type") != "access":
         raise HTTPException(status_code=401, detail="Not signed in")
     user = db.query(User).filter_by(id=decoded.get("sub"), is_active=True).first()
-    role = getattr(getattr(user, "role", None), "value", getattr(user, "role", None))
-    if user is None or role not in ("owner", "manager"):
-        raise HTTPException(status_code=403, detail="Only an owner or manager can connect Facebook")
+    if user is None or not has_capability(db, user, "settings.workspace"):
+        raise HTTPException(status_code=403, detail="Your role can't connect Facebook. Ask the owner or a manager.")
     if not settings.META_APP_ID or not settings.API_BASE_URL:
         raise HTTPException(status_code=503, detail="Facebook Login is not configured (META_APP_ID / API_BASE_URL)")
     nonce = secrets.token_urlsafe(32)

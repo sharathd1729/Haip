@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.deps import get_current_user, require_module
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import business_overview_service as svc
 from app.services.authz_service import get_capabilities, require_capability
 from app.services.date_presets import VALID_PRESETS, ist_range_to_utc, resolve_range
@@ -56,8 +56,8 @@ def business_overview(
         raise HTTPException(status_code=422, detail=str(exc))
 
     tid = current_user.tenant_id
-    tenant_wide = current_user.role in (UserRole.OWNER, UserRole.MANAGER)
     caps = get_capabilities(db, current_user)
+    tenant_wide = "reports.business" in caps   # the whole workspace; without it, their own numbers
     start, end, _, _ = ist_range_to_utc(d_from, d_to)
     prev_from, prev_to = svc.previous_period(d_from, d_to)
     prev_start, prev_end, _, _ = ist_range_to_utc(prev_from, prev_to)

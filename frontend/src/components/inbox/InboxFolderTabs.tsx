@@ -9,7 +9,7 @@ import { CallIcon, WhatsAppIcon } from "@/components/inbox/ChannelIcon";
 import { FOLDERS, type FolderCounts, type InboxFolder } from "@/components/inbox/folders";
 
 export const FOLDER_NAMES: Record<InboxFolder, string> = {
-  needs_you: "Needs you", ai_handling: "AI handling", my_whatsapp: "My WhatsApp", done: "Done", calls: "Calls",
+  needs_you: "Needs you", ai_handling: "AI handling", my_whatsapp: "My WhatsApp", done: "Done", other: "Other", calls: "Calls",
 };
 const NAMES = FOLDER_NAMES;
 // Visible words beside a channel mark: the mark already says WhatsApp / call, so the word does not repeat it.
@@ -22,7 +22,8 @@ function mark(f: InboxFolder, size = 16): ReactNode {
 }
 
 function countOf(f: InboxFolder, counts?: FolderCounts): number | undefined {
-  return f === "needs_you" ? counts?.needs_you : f === "ai_handling" ? counts?.ai_handling : f === "calls" ? counts?.to_call_back : undefined;
+  return f === "needs_you" ? counts?.needs_you : f === "ai_handling" ? counts?.ai_handling : f === "other" ? counts?.other
+    : f === "calls" ? counts?.to_call_back : undefined;
 }
 
 /** Phone: the folder choice, first section of the filter sheet. */
@@ -79,6 +80,7 @@ export function InboxFolderTabs({ value, onChange, counts, className }: {
   const badge: Partial<Record<InboxFolder, { n?: number; cls: string }>> = {
     needs_you: { n: counts?.needs_you, cls: "bg-[var(--haip-accent)] text-[var(--haip-on-accent)]" },
     ai_handling: { n: counts?.ai_handling, cls: "bg-[var(--haip-status-neutral-bg)] text-[var(--haip-status-neutral-fg)]" },
+    other: { n: counts?.other, cls: "bg-[var(--haip-status-neutral-bg)] text-[var(--haip-status-neutral-fg)]" },   // parked chats: grey, not a call to act
     calls: { n: counts?.to_call_back, cls: "bg-[var(--haip-dom-call-bg)] text-[var(--haip-dom-call-ink)]" },
   };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {

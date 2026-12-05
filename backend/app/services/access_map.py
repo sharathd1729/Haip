@@ -72,6 +72,14 @@ PHASE_0B_CAPABILITIES: list[tuple[str, str, str, bool, str]] = [
     ("reports.scope.all", "Reports on everyone's data, not only their own", "reports", False, "medium"),
 ]
 
+# Access cleanup catalogue keys (migration 229): the inline role checks left after phase 0b. Same tuple shape.
+CLEANUP_CAPABILITIES: list[tuple[str, str, str, bool, str]] = [
+    ("leads.reopen", "Move a lead back a stage or reopen a lost lead", "leads", True, "medium"),
+    ("quotes.approve", "Approve a lowered price on a quote or booking", "quotes", True, "high"),
+    ("guests.identity", "Add a phone number or email to a person", "guests", True, "medium"),
+    ("mcp.use", "Use HAIP from connected assistant apps (MCP)", "settings", False, "high"),
+]
+
 # Module rows of the Roles editor. levels: level -> keys added at that level. switches: independent keys shown under
 # the module. scope: the "everyone, not only their own" key. sensitive: shown with a warning mark.
 ACCESS_MODULES: list[dict] = [
@@ -84,7 +92,11 @@ ACCESS_MODULES: list[dict] = [
             "manage": ["leads.merge", "leads.manage"],
         },
         "scope": "leads.scope.all",
-        "switches": [],
+        "switches": [
+            {"key": "leads.reopen", "label": "Move leads back or reopen lost ones"},
+            {"key": "quotes.approve", "label": "Approve lowered prices"},
+            {"key": "guests.identity", "label": "Add a phone or email to a person"},
+        ],
     },
     {
         "key": "inbox",
@@ -182,7 +194,7 @@ ACCESS_MODULES: list[dict] = [
         "key": "settings",
         "label": "Settings",
         "levels": {"work": ["settings.workspace"], "manage": ["settings.manage"]},
-        "switches": [],
+        "switches": [{"key": "mcp.use", "label": "Use HAIP from connected assistant apps"}],
     },
     {"key": "privacy", "label": "Privacy", "levels": {"manage": ["compliance.export"]}, "switches": []},
 ]

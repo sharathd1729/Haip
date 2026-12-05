@@ -61,3 +61,20 @@ def test_no_endpoint_checks_role_names():
     left = sorted(r.path for r in app.routes
                   if isinstance(r, APIRoute) and any(kind == "require_roles" for kind, _ in _guards(r.dependant)))
     assert not left, f"endpoints still guarded by require_roles(): {left}"
+
+
+# Access cleanup (migration 229): routes whose inline role-name check became a capability guard. Not in the snapshot
+# (it only saw role/capability guards), so pinned here to the roles the old inline check admitted.
+NEWLY_GUARDED = {
+    "POST /api/v1/leads/{inquiry_id}/signals": ["manager", "owner", "reservations"],   # was _SIGNAL_ALLOWED_ROLES
+    "POST /api/v1/workspace/modules/{module_code}/activate": ["owner"],                 # was role == owner
+    "DELETE /api/v1/workspace/modules/{module_code}": ["owner"],
+    "PUT /api/v1/workspace/flags/{flag_key}": ["owner"],
+    "POST /api/v1/sample-data/seed": ["owner"],                                         # was owner / "admin"
+    "POST /api/v1/sample-data/wipe": ["owner"],
+}
+
+
+def test_newly_guarded_routes_admit_the_same_built_in_roles():
+    now = route_access()
+    assert {k: now.get(k) for k in NEWLY_GUARDED} == NEWLY_GUARDED

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.api.v1.deps import get_current_user, require_module
 from app.services.authz_service import has_capability, require_capability
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.models.inquiry import Inquiry
 from app.models.pipeline_stage import PipelineStage
 from app.models.call import Call
@@ -62,7 +62,7 @@ def dashboard_overview(
     _module=Depends(require_module("analytics")),
 ):
     tid = current_user.tenant_id
-    is_owner_view = current_user.role in (UserRole.OWNER, UserRole.MANAGER)
+    is_owner_view = has_capability(db, current_user, "reports.business")   # whole workspace; else their own
 
     if date_preset not in VALID_PRESETS:
         raise HTTPException(status_code=422, detail=f"Invalid date_preset: {date_preset}")

@@ -91,7 +91,7 @@ def test_other_roles_get_a_clear_403(client, db, tenant_and_user):
     r = client.patch(f"/api/v1/inquiries/{inq.id}", json={"stage_id": st["active"].id, "reason": "guest is back"},
                      headers=_auth(agent))
     assert r.status_code == 403
-    assert r.json()["detail"] == "Only an owner or manager can reopen a lost lead."
+    assert r.json()["detail"] == "Your role can't reopen a lost lead. Ask the owner or a manager."
     db.refresh(inq)
     assert inq.stage_id == st["lost"].id
 

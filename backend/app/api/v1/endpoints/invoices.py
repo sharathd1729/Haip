@@ -23,16 +23,15 @@ from app.core.audit import append_audit
 from app.core.database import get_db
 from app.models.invoice import Invoice
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.invoice import InvoiceSettingsIn, ReissueRequest
 from app.services import invoice_profile_service as ips
 from app.services import invoice_service, media_storage, wa_booking_messages, wa_booking_pack
-from app.services.authz_service import require_capability
+from app.services.authz_service import has_capability, require_capability
 
 log = structlog.get_logger()
 router = APIRouter(tags=["invoices"])
 
-_MANAGE = (UserRole.OWNER, UserRole.MANAGER)
 
 
 def _tenant(db: Session, user: User) -> Tenant:
@@ -75,7 +74,7 @@ def delete_invoice_logo(current_user: User = Depends(require_capability("money.m
 def _invoices_out(db: Session, user: User, stay_id: str) -> dict:
     rows = invoice_service.list_for_stay(db, user.tenant_id, stay_id)
     return {"invoices": [invoice_service.invoice_out(i) for i in rows],
-            "can_reissue": user.role.value in ("owner", "manager")}
+            "can_reissue": has_capability(db, user, "money.manage")}
 
 
 @router.get("/bookings/{booking_id}/invoices")

@@ -26,7 +26,7 @@ from app.models.inquiry import Inquiry, InquirySource
 from app.models.inquiry_360 import InquiryQuote
 from app.models.property import Property
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.booking_compose import ComposeIn
 from app.schemas.quote_calculator import CalcIn, OverrideIn
 from app.services import booking_clash as bc
@@ -56,8 +56,10 @@ class ComposeError(Exception):
         self.message, self.status, self.problems, self.code = message, status, problems or [], code
 
 
-def privileged(user: User) -> bool:
-    return user.role in (UserRole.OWNER, UserRole.MANAGER)
+def privileged(db: Session, user: User) -> bool:
+    """quotes.approve: may book at a price that needs the owner's or a manager's OK (quote_calc_service.privileged)."""
+    from app.services.quote_calc_service import privileged as can_approve
+    return can_approve(db, user)
 
 
 @dataclass
@@ -132,7 +134,7 @@ def setup(db: Session, user: User) -> dict:
         "vehicles": [{"id": v.id, "name": v.name} for v in bc.vehicles(db, tenant.id)],
         "payments": {"razorpay_connected": _send_setup(db, tenant.id)["razorpay_connected"],
                      "confirmation_template": statuses.get(pack.BOOKING_CONFIRMED)},
-        "user": {"id": user.id, "name": user.name, "privileged": privileged(user)},
+        "user": {"id": user.id, "name": user.name, "privileged": privileged(db, user)},
         "advance_days": ADVANCE_DAYS,
         "stay_times": _stay_times(db, tenant.id, today),
     }
@@ -319,7 +321,7 @@ def _price(db: Session, tenant: Tenant, user: User, body: ComposeIn, p: Plan) ->
         p.need("price", "Enter the new price, or switch off Change the price.", True)
     elif ov is not None and not (ov.reason or "").strip():
         p.need("price", "Add a reason for changing the price (only the team sees it).")
-    if t["needs_approval"] and not privileged(user):
+    if t["needs_approval"] and not privileged(db, user):
         p.need("price", f"This price needs the owner's or a manager's OK ({'; '.join(t['approval_reasons'])}). Ask them to "
                         "create the booking, or change the price.", True)
 

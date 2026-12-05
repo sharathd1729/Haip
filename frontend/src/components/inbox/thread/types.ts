@@ -56,7 +56,7 @@ export interface ConversationDetail {
   ai_off_reason?: string | null;
   assigned_to?: string | null;
   /** Who acts next (backend inbox_service.row_states): "ai" = the AI is answering on its own, the composer waits for Take over. */
-  inbox_state?: "needs_you" | "ai" | "waiting" | "done" | null;
+  inbox_state?: "needs_you" | "ai" | "waiting" | "done" | "other" | null;
 }
 
 // HAIP Inbox prototype-wiring plan, ticket 2/5: the call side of the merged

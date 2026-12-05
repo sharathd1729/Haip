@@ -43,7 +43,7 @@ export function InboxListPane({
   const rows = displayConversations ?? [];
   const nOn = activeFilterCount(filters, folder);
   // "Show N results" only says a number the client really knows: every chat loaded, or the server's folder count.
-  const serverCount = !nOn && !labelFilter ? (folder === "needs_you" ? folderCounts?.needs_you : folder === "ai_handling" ? folderCounts?.ai_handling : undefined) : undefined;
+  const serverCount = !nOn && !labelFilter ? (folder === "needs_you" ? folderCounts?.needs_you : folder === "ai_handling" ? folderCounts?.ai_handling : folder === "other" ? folderCounts?.other : undefined) : undefined;
   const shownCount = listLoading ? undefined : !hasMoreConversations ? rows.length : serverCount;
   const tabs = <InboxFolderTabs value={folder} onChange={setFolder} counts={folderCounts} />;
   // Phones have no folder tabs: the folder is the sheet's first section, and chat labels live in the sheet too.
