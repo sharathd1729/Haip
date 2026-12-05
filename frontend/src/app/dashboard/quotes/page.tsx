@@ -6,7 +6,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useCan } from "@/lib/access";
 import { PageHeader } from "@/components/ui/kit";
 import { QuoteCalculator } from "@/components/quotes/calc/QuoteCalculator";
 import { SavedQuote } from "@/components/quotes/calc/SavedQuote";
@@ -15,8 +15,7 @@ import { BTN, BTN_GHOST } from "@/components/quotes/ui";
 
 export default function QuotesPage() {
   const params = useSearchParams();
-  const { data: session } = useSession();
-  const role = (session?.user as { role?: string } | undefined)?.role;
+  const can = useCan();
   const [fresh, setFresh] = useState(0);
   const quoteId = params.get("quote");
   const args: QuoteOpenArgs | undefined = fresh === 0 && (params.get("inquiry") || params.get("guest") || params.get("conversation") || params.get("call") || params.get("phone"))
@@ -29,7 +28,7 @@ export default function QuotesPage() {
       <PageHeader title="Rate calculator" subtitle="Price a trip, then copy the quote or send it to the guest on WhatsApp."
         actions={(
           <div className="flex flex-wrap items-center gap-2">
-            {(role === "owner" || role === "manager") && <Link href="/dashboard/settings/quotes" className={BTN_GHOST}>Edit packages and routes</Link>}
+            {can("business_data.publish") && <Link href="/dashboard/settings/quotes" className={BTN_GHOST}>Edit packages and routes</Link>}
             {(quoteId || args || fresh > 0) && (
               <Link href="/dashboard/quotes" className={BTN} onClick={() => setFresh(n => n + 1)}>New quote</Link>
             )}

@@ -8,6 +8,7 @@ from app.models.guest import Guest
 from app.models.inquiry import Inquiry, InquiryStage, InquirySource
 from app.models.pipeline_stage import PipelineStage
 from app.services.inquiry_service import update_stage_by_id, InvalidStageTransition
+from tests.conftest import seed_capabilities
 
 
 def _make_tenant(db):
@@ -17,10 +18,10 @@ def _make_tenant(db):
     return t
 
 
-def _actor(db, tenant_id):
+def _actor(db, tenant_id, role=UserRole.CONCIERGE):
     """A real user: audit_events.actor_user_id is a foreign key to users.id, enforced by PostgreSQL."""
     u = User(id=str(uuid.uuid4()), tenant_id=tenant_id, name="Agent", email=f"a-{uuid.uuid4().hex[:6]}@t.com",
-             role=UserRole.CONCIERGE, is_active=True)
+             role=role, is_active=True)
     db.add(u)
     db.flush()
     return u.id
@@ -102,6 +103,7 @@ def test_terminal_stage_blocks_further_transitions(db):
 
 def test_backward_transition_requires_role_and_reason(db):
     t, s_new, s_negotiation, s_won, s_lost = _setup(db)
+    seed_capabilities(db, t.id)   # moving back reads leads.reopen for the acting user (owner + manager by default)
     inq = _make_inquiry(db, t.id, s_negotiation.id)
 
     with pytest.raises(InvalidStageTransition):
@@ -113,12 +115,12 @@ def test_backward_transition_requires_role_and_reason(db):
     with pytest.raises(InvalidStageTransition):
         update_stage_by_id(
             db, tenant_id=t.id, inquiry_id=inq.id, new_stage_id=s_new.id,
-            actor_user_id=_actor(db, t.id), actor_role="owner",
+            actor_user_id=_actor(db, t.id, UserRole.OWNER), actor_role="owner",
         )
 
     update_stage_by_id(
         db, tenant_id=t.id, inquiry_id=inq.id, new_stage_id=s_new.id,
-        actor_user_id=_actor(db, t.id), actor_role="owner", reason="mistake",
+        actor_user_id=_actor(db, t.id, UserRole.OWNER), actor_role="owner", reason="mistake",
     )
     assert inq.stage_id == s_new.id
 

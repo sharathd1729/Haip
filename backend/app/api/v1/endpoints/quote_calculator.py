@@ -42,9 +42,11 @@ def _err(exc) -> HTTPException:
     return HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message})
 
 
-def _owner_or_manager(user: User) -> None:
-    if user.role not in (UserRole.OWNER, UserRole.MANAGER):
-        raise HTTPException(status_code=403, detail={"code": "forbidden", "message": "Only the owner or a manager can change this."})
+def _owner_or_manager(db: Session, user: User) -> None:
+    """Quote settings (discounts, GST, advance): business_data.publish, the Packages and prices "manage" level."""
+    from app.services.authz_service import has_capability
+    if not has_capability(db, user, "business_data.publish"):
+        raise HTTPException(status_code=403, detail={"code": "forbidden", "message": "Your role can't change quote settings."})
 
 
 @router.get("/setup")
@@ -58,8 +60,8 @@ def setup(current_user: User = Depends(get_current_user), db: Session = Depends(
         "gst_slabs": list(cat.GST_SLABS), "discount_options": cat.discount_options(s),
         **cat.packages(db, tenant.id, today), "custom": cat.custom_rules_out(cat.custom_rules(db, tenant, today)),
         "addons": cat.addon_defaults(db, tenant, today), "send_setup": _send_setup(db, tenant.id),
-        "permissions": {"user_id": current_user.id, "privileged": svc.privileged(current_user),
-                        "is_owner": current_user.role == UserRole.OWNER, "can_manage": svc.privileged(current_user)},
+        "permissions": {"user_id": current_user.id, "privileged": svc.privileged(db, current_user),
+                        "is_owner": current_user.role == UserRole.OWNER, "can_manage": svc.privileged(db, current_user)},
         "lead_sources": list(leads.SOURCE_MAP),
     }
 
@@ -131,14 +133,14 @@ def context(inquiry_id: Optional[str] = Query(None, max_length=64), guest_id: Op
 
 @router.get("/settings")
 def get_settings(current_user: User = Depends(get_current_user), db: Session = Depends(get_db), _cap=_write):
-    _owner_or_manager(current_user)
+    _owner_or_manager(db, current_user)
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
     return cat.settings_out(cat.settings(db, tenant))
 
 
 @router.put("/settings")
 def put_settings(body: QuoteSettingsIn, current_user: User = Depends(get_current_user), db: Session = Depends(get_db), _cap=_write):
-    _owner_or_manager(current_user)
+    _owner_or_manager(db, current_user)
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
     cfg = dict(tenant.brand_config or {})
     before = dict(cfg.get("quotes") or {})

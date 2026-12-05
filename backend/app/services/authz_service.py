@@ -118,6 +118,12 @@ _DEFAULT_GRANTS: dict[str, set[str]] = {
     "ai.manage": {"owner", "manager"},
     "reports.business": {"owner", "manager"},
     "reports.scope.all": {"owner", "manager", "compliance"},
+    # Access cleanup (migration 229): the inline role checks left after phase 0b. Holders = the roles those checks
+    # admitted (inquiry_service BACKWARD_ROLES, quote privileged(), leads add-signal, mcp/server allowed roles).
+    "leads.reopen": {"owner", "manager"},
+    "quotes.approve": {"owner", "manager"},
+    "guests.identity": {"owner", "manager", "reservations"},
+    "mcp.use": {"owner", "manager"},
 }
 
 # Ready-made templates (access_map.TEMPLATE_ROLES): custom keys, so require_roles() denies them; every grant here is a

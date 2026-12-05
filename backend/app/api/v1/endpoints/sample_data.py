@@ -7,12 +7,13 @@ POST /sample-data/wipe      — deletes all is_sample rows
 GET  /sample-data/status    — returns { has_sample: bool, counts: {...} }
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.api.v1.deps import get_current_user
 from app.models.user import User
+from app.services.authz_service import require_capability
 from app.models.guest import Guest
 from app.models.conversation import Conversation
 from app.models.call import Call
@@ -48,12 +49,10 @@ def get_sample_status(
 
 @router.post("/seed", status_code=status.HTTP_201_CREATED)
 def seed(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_capability("settings.manage")),
     db: Session = Depends(get_db),
 ):
     """Seed full sample dataset. Idempotent — safe to call if already seeded."""
-    if current_user.role not in ("owner", "admin"):
-        raise HTTPException(status_code=403, detail="Only owners can seed sample data")
 
     if has_sample_data(db, current_user.tenant_id):
         return {"message": "Sample data already present. Wipe first to re-seed.", "already_present": True}
@@ -78,12 +77,10 @@ def seed_welcome(
 
 @router.post("/wipe", status_code=status.HTTP_200_OK)
 def wipe(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_capability("settings.manage")),
     db: Session = Depends(get_db),
 ):
     """Delete all sample data for this tenant."""
-    if current_user.role not in ("owner", "admin"):
-        raise HTTPException(status_code=403, detail="Only owners can wipe sample data")
 
     counts = wipe_sample_data(db, current_user.tenant_id)
     return {"message": "Sample data wiped", "deleted": counts}

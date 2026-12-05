@@ -332,13 +332,10 @@ def _get_agent_scorecard(db: Session, user: User, tenant_id: str, args: dict) ->
 
 
 async def _ask_haip(db: Session, user: User, tenant_id: str, args: dict) -> Any:
-    from app.models.user import UserRole
-    # ask_freeform_endpoint (the REST equivalent) is explicitly owner-only
-    # "for this initial rollout ... expand roles once real usage/audit logs
-    # have been reviewed" -- MCP access being owner/manager-only doesn't
-    # override that narrower, deliberate product decision.
-    if user.role != UserRole.OWNER:
-        raise ToolError("Ask HAIP free-form analyst is owner-only for this rollout.")
+    from app.services import authz_service
+    # Same gate as ask_freeform_endpoint (the REST equivalent): settings.manage, owner only by default.
+    if not authz_service.has_capability(db, user, "settings.manage"):
+        raise ToolError("Ask HAIP free-form analyst needs settings.manage (owner only by default).")
     _check_module(db, user, "ask_haip")
     from app.services.ask_haip_freeform_service import answer_freeform_question
     question = (args.get("question") or "").strip()
@@ -841,7 +838,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "move_lead_stage",
-        "description": "Move a lead/inquiry to a different pipeline stage. This is a real action -- confirm with the user before calling. Moving backward, or out of Lost into an open stage (a reopen), requires a reason and owner/manager role; a Sold lead stays Sold. Requires confirm:true and idempotency_key.",
+        "description": "Move a lead/inquiry to a different pipeline stage. This is a real action -- confirm with the user before calling. Moving backward, or out of Lost into an open stage (a reopen), requires a reason and the leads.reopen permission (owner and manager by default); a Sold lead stays Sold. Requires confirm:true and idempotency_key.",
         "inputSchema": _write_schema(
             {
                 "inquiry_id": {"type": "string"},
@@ -918,7 +915,7 @@ TOOLS: list[dict] = [
         # detection -- treat as destructive even though it's framed as an
         # additive "add a signal" action.
         "annotations": {"readOnlyHint": False, "destructiveHint": True},
-        "capability": "leads.write",  # no dedicated guests.write key in the v1 catalogue (§2.2) -- this is the closest fit, documented gap.
+        "capability": "guests.identity",  # same key as REST POST /leads/{id}/signals (migration 229)
         "handler": _add_guest_signal,
     },
 ]

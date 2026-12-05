@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry, InquirySource, InquiryStage
 from app.models.pipeline_stage import PipelineStage
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import phone_identity
 
 SOURCE_MAP = {"whatsapp": InquirySource.WA_DIRECT, "phone_call": InquirySource.ORGANIC_CALL, "instagram": InquirySource.META_IG,
@@ -34,12 +34,14 @@ class LeadError(Exception):
         self.code, self.message, self.status = code, message, status
 
 
-def sees_all(user: User) -> bool:
-    return user.role in (UserRole.OWNER, UserRole.MANAGER)
+def sees_all(db: Session, user: User) -> bool:
+    """leads.scope.all: everyone's leads; without it their own and unclaimed ones (leads._visibility_scope's rule)."""
+    from app.services.authz_service import has_capability
+    return has_capability(db, user, "leads.scope.all")
 
 
-def _visible(q, user: User):
-    return q if sees_all(user) else q.filter(or_(Inquiry.assigned_to == user.id, Inquiry.assigned_to.is_(None)))
+def _visible(db: Session, q, user: User):
+    return q if sees_all(db, user) else q.filter(or_(Inquiry.assigned_to == user.id, Inquiry.assigned_to.is_(None)))
 
 
 def _stages(db: Session, tenant_id: str) -> dict[str, PipelineStage]:
@@ -89,7 +91,7 @@ def search(db: Session, user: User, text: str, limit: int = 20) -> dict:
     usable phone number and no visible lead has it."""
     tid = user.tenant_id
     text = (text or "").strip()
-    q = _visible(db.query(Inquiry, Guest).join(Guest, Guest.id == Inquiry.guest_id)
+    q = _visible(db, db.query(Inquiry, Guest).join(Guest, Guest.id == Inquiry.guest_id)
                  .filter(Inquiry.tenant_id == tid, Guest.tenant_id == tid, Guest.is_deleted.is_(False)), user)
     digits = "".join(ch for ch in text if ch.isdigit())
     if text:
@@ -121,8 +123,8 @@ def _open_lead_for(db: Session, user: User, guest_id: str, stages: dict) -> tupl
     return next((i for i in rows if is_open(i, stages)), None), (rows[0] if rows else None)
 
 
-def _can_see(user: User, inq: Inquiry) -> bool:
-    return sees_all(user) or inq.assigned_to in (None, user.id)
+def _can_see(db: Session, user: User, inq: Inquiry) -> bool:
+    return sees_all(db, user) or inq.assigned_to in (None, user.id)
 
 
 def create_lead(db: Session, user: User, phone: str, name: Optional[str], source: str) -> dict:
@@ -138,7 +140,7 @@ def create_lead(db: Session, user: User, phone: str, name: Optional[str], source
     if existing:
         open_lead, _ = _open_lead_for(db, user, existing, stages)
         if open_lead is not None:
-            if not _can_see(user, open_lead):
+            if not _can_see(db, user, open_lead):
                 raise LeadError("lead_owned", "This number already has an open lead owned by someone else. Ask them or a manager.", 409)
             guest = db.query(Guest).filter_by(id=existing, tenant_id=tid).first()
             return {**lead_out(open_lead, guest, stages), "created": False, "matched_existing": True}
@@ -167,10 +169,10 @@ def new_trip_lead(db: Session, user: User, guest_id: str) -> tuple[Inquiry, bool
     stages = _stages(db, tid)
     open_lead, last = _open_lead_for(db, user, guest_id, stages)
     if open_lead is not None:
-        if not _can_see(user, open_lead):
+        if not _can_see(db, user, open_lead):
             raise LeadError("lead_owned", "This guest already has an open lead owned by someone else.", 409)
         return open_lead, False
-    if last is not None and not _can_see(user, last):
+    if last is not None and not _can_see(db, user, last):
         raise LeadError("not_found", "Guest not found.", 404)
     inq = inquiry_service.create_lead_for_guest(db, tid, guest_id, source=last.source if last else None,
                                                 has_phone=bool(phone_identity.normalize(guest.phone or "")), assigned_to=user.id,
@@ -241,7 +243,7 @@ def context(db: Session, user: User, *, inquiry_id=None, guest_id=None, conversa
     stages = _stages(db, tid)
     inq = call = None
     if inquiry_id:
-        inq = _visible(db.query(Inquiry).filter(Inquiry.id == inquiry_id, Inquiry.tenant_id == tid), user).first()
+        inq = _visible(db, db.query(Inquiry).filter(Inquiry.id == inquiry_id, Inquiry.tenant_id == tid), user).first()
         if inq is None:
             raise LeadError("not_found", "Lead not found.", 404)
         guest_id = inq.guest_id
@@ -268,7 +270,7 @@ def context(db: Session, user: User, *, inquiry_id=None, guest_id=None, conversa
     if guest is not None and (inq is None or not is_open(inq, stages)):
         open_lead, last = _open_lead_for(db, user, guest.id, stages)
         inq = open_lead or inq or last
-    if inq is not None and not _can_see(user, inq):
+    if inq is not None and not _can_see(db, user, inq):
         raise LeadError("not_found", "Lead not found.", 404)
     trip = _trip(inq, today)
     trip.update(_call_trip(call, today))

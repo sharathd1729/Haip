@@ -19,6 +19,21 @@ import structlog
 log = structlog.get_logger()
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
+
+def visible_conversation(conversation_id: str, current_user: User = Depends(get_current_user),
+                         db: Session = Depends(get_db)) -> str:
+    """404 unless this person sees the chat in their Inbox list (inbox_service.apply_access: the role's channel keys and
+    conversations.scope.all). Guards every action on one chat by id, so an id from elsewhere opens nothing."""
+    from app.services import inbox_service
+    q = db.query(Conversation.id).filter(Conversation.id == conversation_id,
+                                         Conversation.tenant_id == current_user.tenant_id)
+    if inbox_service.apply_access(db, q, current_user).first() is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return conversation_id
+
+
+_VISIBLE = Depends(visible_conversation)
+
 # Maximum length for Idempotency-Key header values
 _IDEMPOTENCY_KEY_MAX_LEN = 64
 # Deduplication window
@@ -96,8 +111,8 @@ def list_conversations(
     before: str | None = Query(None, description="ISO timestamp cursor (last_message_at) -- return conversations older than this, for 'load more'"),
     label: str | None = Query(None, max_length=24, description="Only conversations carrying this chat label"),
     include_outreach: bool = Query(False, description="Also list threads holding only our campaign / automated sends"),
-    folder: str | None = Query(None, pattern="^(needs_you|ai_handling|my_whatsapp|done)$",
-                               description="Inbox tab (inbox_service.state_parts): needs_you | ai_handling | my_whatsapp | done"),
+    folder: str | None = Query(None, pattern="^(needs_you|ai_handling|my_whatsapp|done|other)$",
+                               description="Inbox tab (inbox_service.state_parts): needs_you | ai_handling | my_whatsapp | done | other"),
     needs_approval: bool = Query(False, description="Only chats holding an AI draft that waits for a person"),
     stage_id: str | None = Query(None, max_length=64, description="Only chats whose lead is in this pipeline stage"),
     heat: str | None = Query(None, pattern="^(hot|warm|cold)$", description="When the guest last wrote: hot <48h, warm <7d, cold older"),
@@ -472,7 +487,7 @@ def get_messages(
     }
 
 
-@router.get("/{conversation_id}/timeline")
+@router.get("/{conversation_id}/timeline", dependencies=[_VISIBLE])
 def get_conversation_timeline_endpoint(
     conversation_id: str,
     current_user: User = Depends(get_current_user),
@@ -548,6 +563,7 @@ def upload_attachment(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """Store a file to send in this WhatsApp conversation. Returns ``key`` (pass it as ``media_url`` on send),
     ``kind``, ``filename``, ``size`` and a short-lived ``preview_url``."""
@@ -584,6 +600,7 @@ def send_message(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """
     Send an outbound message on a conversation.
@@ -742,6 +759,7 @@ def send_template_message(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """
     T3.2: send an approved template to re-open a closed WhatsApp service
@@ -818,6 +836,7 @@ def request_ai_draft(
     db: Session = Depends(get_db),
     # A draft request spends provider credit, so it needs the same capability as sending a message (as the rewrite endpoints do).
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     conv = db.query(Conversation).filter_by(id=conversation_id, tenant_id=current_user.tenant_id).first()
     if not conv:
@@ -854,6 +873,7 @@ def rewrite_draft_endpoint(
     db: Session = Depends(get_db),
     # An AI rewrite spends provider credit, so it needs the same capability as sending a message.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """HAIP Inbox prototype-wiring plan, ticket 3: real translate/tone-fix.
     Queues rewrite_draft, which updates the same Message.body in place --
@@ -886,6 +906,7 @@ def composer_rewrite_endpoint(
     db: Session = Depends(get_db),
     # An AI rewrite spends provider credit, so it needs the same capability as sending a message.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """HAIP Inbox full-parity pass, ticket 5: Translate/Tone-Fix on the
     composer's free-typed text, before it's ever sent -- unlike
@@ -911,7 +932,7 @@ def composer_rewrite_endpoint(
     return {"status": "rewrite_queued", "job_id": job_id}
 
 
-@router.get("/{conversation_id}/composer/rewrite/{job_id}")
+@router.get("/{conversation_id}/composer/rewrite/{job_id}", dependencies=[_VISIBLE])
 def composer_rewrite_status(
     conversation_id: str,
     job_id: str,
@@ -939,6 +960,7 @@ def retry_failed_message(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """
     Re-enqueue delivery for a failed message (W23).
@@ -1005,7 +1027,7 @@ def retry_failed_message(
     return msg
 
 
-@router.patch("/{conversation_id}")
+@router.patch("/{conversation_id}", dependencies=[_VISIBLE])
 def update_conversation(
     conversation_id: str,
     body: dict,
@@ -1058,7 +1080,7 @@ def update_conversation(
     }
 
 
-@router.post("/{conversation_id}/snooze")
+@router.post("/{conversation_id}/snooze", dependencies=[_VISIBLE])
 def snooze_conversation(
     conversation_id: str,
     body: dict,
@@ -1302,6 +1324,7 @@ def approve_ai_draft(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """Approve a pending AI draft, optionally with edited text, and queue exactly one send.
 
@@ -1415,6 +1438,7 @@ def reject_ai_draft(
     db: Session = Depends(get_db),
     # Rejecting is a decision about what goes to a guest; it was open to every signed-in role, including read-only.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """Reject a pending AI draft. Same guarded UPDATE as approve: only an AI draft that nobody has approved, rejected or sent can
     be rejected; a sent human message, an inbound message or an already-approved draft is refused and left untouched. Rejecting

@@ -68,7 +68,6 @@ function Row({ lead, stageLabel, heat, canReveal, onOpen }: { lead: LeadCard; st
 export function PhoneLeads() {
   const booking = useSegment().booking.one;
   const { data: session } = useSession();
-  const role = session?.user?.role;
   const can = useCan();
   const { data: stages = [] } = usePipelineStages();
   const userId = session?.user?.id;
@@ -163,7 +162,7 @@ export function PhoneLeads() {
 
       <Fab label="New lead" onClick={() => setAdding(true)} />
       {adding && <AddLeadModal onClose={() => setAdding(false)} onCreated={() => setAdding(false)} />}
-      <LeadRowSheet lead={picked} onClose={() => setPicked(null)} stages={stages} canReverse={role === "owner" || role === "manager"} />
+      <LeadRowSheet lead={picked} onClose={() => setPicked(null)} stages={stages} canReverse={can("leads.reopen")} />
       <LeadFiltersSheet open={showFilters} onClose={() => setShowFilters(false)} filters={filters} onChange={setFilters}
         views={LEAD_VIEWS} view={view} onView={v => setView(v as LeadView)}
         stages={stageItems} stage={stage} onStage={setStage} shown={total} />

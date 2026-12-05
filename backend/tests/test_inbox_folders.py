@@ -1,4 +1,4 @@
-"""Inbox restructure (Dec 2026): the Needs you / AI handling / My WhatsApp / Done tabs, the row state badge, the
+"""Inbox restructure (Dec 2026): the Needs you / AI handling / My WhatsApp / Done / Other tabs, the row state badge, the
 "Needs approval" filter, heat and stage filters (inbox_service.state_parts / apply_folder)."""
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -117,6 +117,61 @@ def test_done_holds_resolved_and_waiting_on_guest(client, db, tenant_and_user):
     assert snoozed.id not in _ids(client, tenant_and_user, folder="needs_you")   # "Later" until the snooze ends
 
 
+def _typed(db, c, contact_type):
+    db.get(Guest, c.guest_id).contact_type = contact_type
+    db.commit()
+    return c
+
+
+def test_partner_vendor_and_other_chats_go_to_other(client, db, tenant_and_user):
+    tid = tenant_and_user["tenant"].id
+    _autonomous(db, tenant_and_user["tenant"])
+    others = []
+    for kind in ("partner_collab", "vendor", "other"):          # unanswered: would be Needs you for a guest
+        c = _typed(db, _conv(db, tid), kind)
+        _msg(db, c, "inbound", 10)
+        others.append(c.id)
+    bot = _typed(db, _conv(db, tid), "vendor")                    # the bot replying: would be AI handling
+    _msg(db, bot, "inbound", 10)
+    _bot_reply(db, bot, 9)
+    others.append(bot.id)
+    agent = _typed(db, _conv(db, tid), "travel_agent")            # a travel agent is still sales
+    _msg(db, agent, "inbound", 10)
+    closed = _typed(db, _conv(db, tid, is_open=False), "vendor")  # resolved stays Done
+    _msg(db, closed, "inbound", 10)
+
+    other = _ids(client, tenant_and_user, folder="other")
+    assert set(other) == set(others) and {r["inbox_state"] for r in other.values()} == {"other"}
+    assert not set(others) & set(_ids(client, tenant_and_user, folder="needs_you"))
+    assert not set(others) & set(_ids(client, tenant_and_user, folder="ai_handling"))
+    assert agent.id in _ids(client, tenant_and_user, folder="needs_you")
+    assert closed.id in _ids(client, tenant_and_user, folder="done")
+    counts = client.get("/api/v1/conversations/counts", headers=_h(tenant_and_user)).json()
+    assert counts["other"] == 4 and counts["needs_you"] == 1 and counts["ai_handling"] == 0
+
+
+def test_other_folder_honours_inbox_scope(client, db, tenant_and_user):
+    from app.models.capability import RoleCapability
+    from tests.api.test_capability_scope import _h as auth_for, _user
+    tid = tenant_and_user["tenant"].id
+    agent = _user(db, tid, UserRole.RESERVATIONS)
+    db.query(RoleCapability).filter_by(tenant_id=tid, role="reservations", capability_key="conversations.scope.all") \
+        .update({"allowed": False})
+    db.commit()
+    teammates = _typed(db, _conv(db, tid), "vendor")
+    teammates.assigned_to = tenant_and_user["user"].id
+    mine = _typed(db, _conv(db, tid), "vendor")
+    mine.assigned_to = agent.id
+    db.commit()
+    for c in (teammates, mine):
+        _msg(db, c, "inbound", 10)
+    from app.core.cache import _rdel
+    _rdel(f"cap:{tid}:reservations")   # the role's cached capabilities predate the cell change
+    r = client.get("/api/v1/conversations", params={"folder": "other"}, headers=auth_for(agent))
+    assert {row["id"] for row in r.json()} == {mine.id}
+    assert client.get("/api/v1/conversations/counts", headers=auth_for(agent)).json()["other"] == 1
+
+
 def test_my_whatsapp_is_the_personal_bridge_only(client, db, tenant_and_user):
     tid = tenant_and_user["tenant"].id
     mine = _conv(db, tid, source="personal_bridge")
@@ -157,6 +212,8 @@ def test_invalid_folder_is_rejected(client, tenant_and_user):
 def test_another_workspace_never_sees_these_chats(client, db, tenant_and_user):
     c = _conv(db, tenant_and_user["tenant"].id)
     _msg(db, c, "inbound", 5)
+    vendor = _typed(db, _conv(db, tenant_and_user["tenant"].id), "vendor")
+    _msg(db, vendor, "inbound", 5)
     other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(other)
     db.flush()
@@ -167,4 +224,6 @@ def test_another_workspace_never_sees_these_chats(client, db, tenant_and_user):
     tu = {"access_token": create_access_token({"sub": u.id, "tenant_id": other.id, "role": "owner"})}
     assert _ids(client, tu, folder="needs_you") == {}
     assert client.get("/api/v1/conversations/counts", headers=_h(tu)).json()["needs_you"] == 0
+    assert _ids(client, tu, folder="other") == {}
+    assert client.get("/api/v1/conversations/counts", headers=_h(tu)).json()["other"] == 0
     assert client.get(f"/api/v1/conversations/{c.id}", headers=_h(tu)).status_code == 404

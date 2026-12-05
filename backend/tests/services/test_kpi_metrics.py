@@ -193,11 +193,10 @@ def test_the_dashboard_overview_endpoint_reports_the_same_lead_count(client, db,
     if not module:
         module = Module(id=str(uuid.uuid4()), code="analytics", name="Analytics"); db.add(module); db.flush()
     db.add(WorkspaceModule(id=str(uuid.uuid4()), workspace_id=t.id, module_id=module.id, enabled=True))
-    cap = db.query(Capability).filter_by(key="analytics.read").first()
-    if not cap:
-        cap = Capability(key="analytics.read", label="analytics.read", category="analytics", is_write=False, risk="low")
-        db.add(cap); db.flush()
-    db.add(RoleCapability(id=str(uuid.uuid4()), tenant_id=t.id, role="owner", capability_key="analytics.read", allowed=True))
+    for key in ("analytics.read", "reports.business"):   # reports.business = the whole-workspace numbers
+        if not db.query(Capability).filter_by(key=key).first():
+            db.add(Capability(key=key, label=key, category=key.split(".")[0], is_write=False, risk="low")); db.flush()
+        db.add(RoleCapability(id=str(uuid.uuid4()), tenant_id=t.id, role="owner", capability_key=key, allowed=True))
     db.commit()
     monkeypatch.setattr(overview_module, "chat_response_avg_seconds", lambda *a, **k: 0.0)
     monkeypatch.setattr(overview_module, "get_agent_scorecard_rows", lambda *a, **k: [])

@@ -13,6 +13,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
+import { useCan } from "@/lib/access";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/toast";
@@ -274,8 +275,7 @@ export default function MyDayPage() {
 
 function DesktopMyDay() {
   const { data: session } = useSession();
-  const role = session?.user?.role;
-  const isOwnerView = role === "owner" || role === "manager";
+  const isOwnerView = useCan()("leads.scope.all");   // backend work_queue_service: everyone's queue
   const [mineOnly, setMineOnly] = useState(false);
   const [showAllChase, setShowAllChase] = useState(false);
   // The dashboard cards deep-link here with ?kind=, so a card opens exactly the rows it counted.

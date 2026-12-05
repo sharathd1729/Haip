@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
+import { useCan, useCapabilities } from "@/lib/access";
 import { AlertCircle } from "@/lib/icons";
 import api from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,8 +22,9 @@ type Tab = "packages" | "routes" | "messages" | "defaults";
 
 export default function QuoteSettingsPage() {
   const { data: session } = useSession();
-  const role = (session?.user as { role?: string } | undefined)?.role;
-  const allowed = role === "owner" || role === "manager";
+  const caps = useCapabilities();
+  const can = useCan();
+  const allowed = can("business_data.publish");   // backend: quote settings need business_data.publish
   const [tab, setTab] = useState<Tab>("packages");
   // ?tab=messages etc. (the sales agent checklist's Fix links). Read after mount: the first render must match the server's.
   useEffect(() => {
@@ -31,10 +33,10 @@ export default function QuoteSettingsPage() {
   }, []);
   const catalog = useQuery<Catalog>({ queryKey: ["quote-catalog"], queryFn: () => api.get("/quotes/catalog").then(r => r.data), retry: 1, enabled: allowed });
 
-  if (session && !allowed) {
+  if (session && caps !== null && !allowed) {
     return (
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-        <Card><EmptyState title="Only the owner or a manager can change packages and quote settings" hint="Ask them to update a price or a route." /></Card>
+        <Card><EmptyState title="Your role can't change packages and quote settings" hint="Ask them to update a price or a route." /></Card>
       </div>
     );
   }

@@ -5,7 +5,6 @@ from typing import Optional
 from sqlalchemy.orm import Session
 from app.models.inquiry import Inquiry, InquiryStage, InquirySource
 from app.models.pipeline_stage import PipelineStage
-from app.models.user import UserRole
 import structlog
 
 log = structlog.get_logger()
@@ -148,8 +147,19 @@ ALLOWED_FORWARD: dict[InquiryStage, set[InquiryStage]] = {
 #: Terminal exit stages — reachable from *any* non-terminal stage.
 EXIT_STAGES: set[InquiryStage] = {InquiryStage.LOST, InquiryStage.GHOSTED}
 
-#: Roles allowed to perform backward transitions.
-BACKWARD_ROLES: set[str] = {UserRole.OWNER.value, UserRole.MANAGER.value}
+#: Capability for backward moves and reopening a lost lead (owner + manager by default; migration 229).
+REVERSE_CAPABILITY = "leads.reopen"
+
+
+def may_reverse(db: Session, tenant_id: str, actor_user_id: Optional[str], actor_role: str) -> bool:
+    """Whether this person may move a lead back or reopen a lost one: their role's leads.reopen cell. A caller with no
+    user row (a script naming a role) falls back to that role's default grant, so "system" never reverses here."""
+    from app.models.user import User
+    from app.services import authz_service
+    user = (db.query(User).filter_by(id=actor_user_id, tenant_id=tenant_id).first() if actor_user_id else None)
+    if user is None:
+        return authz_service.default_allowed(actor_role, REVERSE_CAPABILITY)
+    return authz_service.has_capability(db, user, REVERSE_CAPABILITY)
 
 
 class InvalidStageTransition(Exception):
@@ -162,9 +172,9 @@ class InvalidStageTransition(Exception):
 
 
 class ReopenNotAllowed(InvalidStageTransition):
-    """Someone other than an owner/manager tried to move a lead out of Lost. API: 403 with the message."""
+    """Someone without leads.reopen tried to move a lead out of Lost. API: 403 with the message."""
     def __init__(self):
-        super().__init__("lost", "open", "Only an owner or manager can reopen a lost lead.")
+        super().__init__("lost", "open", "Your role can't reopen a lost lead. Ask the owner or a manager.")
 
 
 class OutcomeReasonRequired(InvalidStageTransition):
@@ -483,7 +493,7 @@ def update_stage(
     Forward transitions are always allowed.
     Exit transitions (→ LOST / GHOSTED) are allowed from any non-terminal stage.
     Backward transitions require:
-      - actor_role in {owner, manager}
+      - the actor's role holds leads.reopen (owner, manager by default)
       - reason string supplied
       - an AuditEvent row written
 
@@ -531,11 +541,10 @@ def update_stage(
 
     # ── Backward transition — needs elevated role + reason ────────────────────
     if _is_backward(current, new_stage):
-        if actor_role not in BACKWARD_ROLES:
+        if not may_reverse(db, tenant_id, actor_user_id, actor_role):
             raise InvalidStageTransition(
                 current.value, new_stage.value,
-                f"Only owner or manager can reverse a stage transition "
-                f"(actor role: {actor_role})."
+                f"Your role can't move a lead back a stage (actor role: {actor_role})."
             )
         if not reason or not reason.strip():
             raise InvalidStageTransition(
@@ -765,7 +774,7 @@ def update_stage_by_id(
       - Forward: allowed to any stage with a higher `order`.
       - Exit: any stage with is_closed_won/is_closed_lost is reachable from
         any non-terminal stage.
-      - Backward (lower `order`): requires actor_role in {owner, manager}
+      - Backward (lower `order`): requires leads.reopen (owner, manager by default)
         plus a reason, same guardrail as the legacy update_stage().
       - Terminal stages (is_closed_won/is_closed_lost) block further moves.
 
@@ -825,10 +834,10 @@ def update_stage_by_id(
         return inquiry
 
     if new_stage.order < current.order:
-        if actor_role not in BACKWARD_ROLES:
+        if not may_reverse(db, tenant_id, actor_user_id, actor_role):
             raise InvalidStageTransition(
                 current.key, new_stage.key,
-                f"Only owner or manager can reverse a stage transition (actor role: {actor_role})."
+                f"Your role can't move a lead back a stage (actor role: {actor_role})."
             )
         if not reason or not reason.strip():
             raise InvalidStageTransition(
@@ -862,7 +871,7 @@ def reopen_lost_inquiry(
     target must be an open stage. It writes the same stage log, ledger event and audit entry as any
     other move, and clears the lost reason/note so reports don't count it as lost.
     """
-    if actor_role not in BACKWARD_ROLES and actor_role != "system":
+    if actor_role != "system" and not may_reverse(db, tenant_id, actor_user_id, actor_role):
         raise ReopenNotAllowed()
     if not reason or not reason.strip():
         raise InvalidStageTransition("lost", "open", "A reason is required to reopen a lost lead.")

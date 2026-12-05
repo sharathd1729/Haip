@@ -224,7 +224,7 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
       {booking && perms.canOpenBookings && <div className="pt-3"><BookingThread bookingId={booking.booking_id} /></div>}
       <LeadDetailsPanel lead={lead} feed={feed} stages={stages} step={step} temp={temp} perms={perms} run={run} meRole={role}
         onClose={() => setPanelOpen(false)} onRefresh={() => refresh.mutate()} refreshing={refresh.isPending}
-        onAddSignal={["owner", "manager", "reservations"].includes(role) ? () => setSignalOpen(true) : undefined} />
+        onAddSignal={can("guests.identity") ? () => setSignalOpen(true) : undefined} />
     </>
   );
 
@@ -306,7 +306,7 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
           onSuccess={() => { qc.invalidateQueries({ queryKey: ["lead", inquiryId] }); qc.invalidateQueries({ queryKey: ["lead-feed", inquiryId] }); }} />
       )}
       <StageSheet open={sheet === "stage"} onClose={() => setSheet(null)} inquiryId={inquiryId} stages={stages} currentKey={lead.stage_key}
-        canReverse={["owner", "manager"].includes(role)} onLost={() => setSheet("lost")} onWon={s => { setWonStage(s); setSheet("won"); }} />
+        canReverse={can("leads.reopen")} onLost={() => setSheet("lost")} onWon={s => { setWonStage(s); setSheet("won"); }} />
       <SoldSheet open={sheet === "won"} onClose={() => setSheet(null)} inquiryId={inquiryId} name={name} hasBooking={!!booking}
         stage={wonStage ?? stages.find(s => s.is_closed_won)} />
       <LostSheet open={sheet === "lost"} onClose={() => setSheet(null)} inquiryId={inquiryId} name={name} lostStage={stages.find(s => s.is_closed_lost)} />

@@ -8,8 +8,8 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.core.security import get_password_hash
 from app.api.v1.deps import get_current_user
-from app.services.authz_service import require_capability
-from app.models.user import User, UserRole, UserInvitation, coerce_role
+from app.services.authz_service import has_capability, require_capability
+from app.models.user import User, UserInvitation, coerce_role
 from app.models.tenant import Tenant
 from app.schemas.user import UserOut, UserLiteOut, UserInviteRequest, UserUpdateRequest, UserSelfUpdateRequest, InvitationOut
 from app.core.audit import append_audit
@@ -29,13 +29,13 @@ _ALLOWED_AVATAR_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 _MAX_AVATAR_MB = 5
 
 
-def _require_self_or_owner(user_id: str, current_user: User) -> None:
+def _require_self_or_owner(db: Session, user_id: str, current_user: User) -> None:
     """Agent profile pages (scorecard/messages): an agent can always view
-    their own, an owner/manager can view anyone's. Same binary check
-    dashboard_overview.py already uses for agent-scoped data."""
+    their own; reports.business (owner + manager by default) views anyone's.
+    Same check dashboard_overview.py uses for agent-scoped data."""
     if user_id == current_user.id:
         return
-    if current_user.role in (UserRole.OWNER, UserRole.MANAGER):
+    if has_capability(db, current_user, "reports.business"):
         return
     raise HTTPException(status_code=403, detail="Can only view your own profile")
 
@@ -462,7 +462,7 @@ def get_user_scorecard(
 ):
     """One agent's own numbers (leads/response time/calls/follow-ups/AI
     drafts/conversions) -- the Agent Profile page's Overview tab."""
-    _require_self_or_owner(user_id, current_user)
+    _require_self_or_owner(db, user_id, current_user)
 
     from app.services.date_presets import VALID_PRESETS, resolve_range
     from app.services.agent_analytics_service import get_agent_scorecard_rows
@@ -496,7 +496,7 @@ def get_user_messages(
     Message.sender_id (stamped on every human-sent reply, conversations.py's
     send/send-media/approve-draft handlers), not Conversation.assigned_to,
     which has no write path anywhere in the app today."""
-    _require_self_or_owner(user_id, current_user)
+    _require_self_or_owner(db, user_id, current_user)
 
     from sqlalchemy import func
     from app.models.conversation import Conversation, Message, MessageDirection

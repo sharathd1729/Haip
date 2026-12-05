@@ -2,16 +2,13 @@
 the capability registry: tools/list filtering, tools/call re-check, token
 scope narrowing (D2), and one-audit-row-per-call (D4).
 
-Note: MCP access itself is still locked to owner/manager roles only
-(Phase 0 ticket 0.7, `_MCP_ALLOWED_ROLES` in app/mcp/server.py) -- per the
-plan's own §6 sequencing note, that restriction stays until Phase 1's
-registry has landed, which it now has. A concierge/marketing PAT can't
-reach the capability gate at all yet in production; these tests
-monkeypatch `_MCP_ALLOWED_ROLES` to prove the capability layer itself is
-correct *now*, so it's ready the moment that restriction is lifted --
-exactly the scenario Phase 1+2 exist to prepare for.
+Note: MCP access itself needs the role's mcp.use cell (owner + manager by
+default, migration 229; it was the `_MCP_ALLOWED_ROLES` set until then).
+These tests grant mcp.use to a marketing role (`_admit_role`) to prove the
+capability layer behind that gate.
 """
 import uuid
+from contextlib import nullcontext
 from unittest.mock import patch
 
 import pytest
@@ -32,6 +29,8 @@ _TOOL_CAPS = [
     ("conversations.read", "Conversations read", "conversations", False, "low"),
     ("conversations.send", "Conversations send", "conversations", True, "medium"),
     ("guests.read", "Guests read", "guests", False, "low"),
+    ("guests.identity", "Add a phone or email", "guests", True, "medium"),
+    ("mcp.use", "Use MCP", "settings", False, "high"),
 ]
 
 
@@ -86,11 +85,14 @@ def _jsonrpc(client, db, raw_pat, method, params=None):
         )
 
 
-def _admit_role(role: UserRole):
-    """Context manager-style helper: temporarily widen _MCP_ALLOWED_ROLES
-    to admit a role beyond owner/manager, for testing the capability layer
-    in isolation from the still-active Phase 0 restriction."""
-    return patch("app.mcp.server._MCP_ALLOWED_ROLES", {UserRole.OWNER, UserRole.MANAGER, role})
+def _admit_role(db, tenant_id, role: UserRole):
+    """Grant mcp.use to a role beyond owner/manager (what an owner does on the Roles page), so the capability layer
+    behind the MCP gate can be tested for it."""
+    from app.core.cache import _rdel
+    db.query(RoleCapability).filter_by(tenant_id=tenant_id, role=role.value, capability_key="mcp.use").update({"allowed": True})
+    db.commit()
+    _rdel(f"cap:{tenant_id}:{role.value}")
+    return nullcontext()
 
 
 class TestToolsListFiltersByCapability:
@@ -104,7 +106,7 @@ class TestToolsListFiltersByCapability:
         raw_pat, _ = token_service.generate_token(db, tenant.id, marketing.id, "Claude")
         db.commit()
 
-        with _admit_role(UserRole.MARKETING):
+        with _admit_role(db, tenant.id, UserRole.MARKETING):
             resp = _jsonrpc(client, db, raw_pat, "tools/list")
 
         assert resp.status_code == 200
@@ -123,7 +125,7 @@ class TestToolsCallReChecksCapability:
         raw_pat, _ = token_service.generate_token(db, tenant.id, marketing.id, "Claude")
         db.commit()
 
-        with _admit_role(UserRole.MARKETING):
+        with _admit_role(db, tenant.id, UserRole.MARKETING):
             resp = _jsonrpc(client, db, raw_pat, "tools/call", {
                 "name": "move_lead_stage", "arguments": {"inquiry_id": "x", "new_stage_id": "y"},
             })
@@ -273,5 +275,5 @@ class TestZeroRowTenantFailsClosedAtMcp:
         db.commit()
 
         resp = _jsonrpc(client, db, raw_pat, "tools/list")
-        assert resp.status_code == 200
-        assert resp.json()["result"]["tools"] == []
+        assert resp.status_code == 403                   # no capabilities at all, so not even mcp.use: refused up front
+        assert resp.json()["error"]["code"] == -32001

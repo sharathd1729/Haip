@@ -5,8 +5,8 @@ from pydantic import BaseModel, field_validator
 from app.core.audit import append_audit
 from app.core.database import get_db
 from app.api.v1.deps import get_current_user
-from app.services.authz_service import require_capability
-from app.models.user import User, UserRole
+from app.services.authz_service import has_capability, require_capability
+from app.models.user import User
 from app.models.tenant import Tenant
 from app.schemas.tenant import TenantOut, TenantUpdate
 from app.schemas.user import UserOut
@@ -98,7 +98,7 @@ def update_my_tenant(
     if "business_type" in data:
         if data["business_type"] == tenant.business_type:
             data.pop("business_type")
-        elif current_user.role != UserRole.OWNER:
+        elif not has_capability(db, current_user, "settings.manage"):
             raise HTTPException(status_code=403, detail="Only the owner can change the type of business.")
         else:
             # The segment picks the ops pack: seed its checklists and pack data (insert-only, never over an edit).

@@ -31,14 +31,13 @@ from app.core.encryption import decrypt_credentials, encrypt_credentials
 from app.models.integration import Integration
 from app.models.stay_finance import StayPaymentLink
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 
 log = structlog.get_logger()
 
 router = APIRouter(prefix="/payments/razorpay", tags=["payments"])
 webhook_router = APIRouter(prefix="/webhooks", tags=["webhooks-razorpay"])
 
-_MANAGE = (UserRole.OWNER, UserRole.MANAGER)
 EVENTS = ["payment_link.paid", "payment_link.expired", "payment_link.cancelled"]
 
 

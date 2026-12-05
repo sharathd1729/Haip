@@ -33,13 +33,12 @@ from app.core.encryption import decrypt_credentials, encrypt_credentials
 from app.core.url_safety import UnsafeURLError, assert_public_url
 from app.models.ical_feed import ICalEventBooking, ICalEventDetail, ICalFeed, ICalFeedVehicle
 from app.models.property import BlockedDate, Property
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import ical_sync_service as svc
 
 router = APIRouter(prefix="/ical-feeds", tags=["ical"])
 public_router = APIRouter(prefix="/ical", tags=["ical"])
 
-_MANAGE = (UserRole.OWNER, UserRole.MANAGER)
 
 
 class FeedCreate(BaseModel):
@@ -156,7 +155,6 @@ def _get_feed(db: Session, user: User, feed_id: str) -> ICalFeed:
 
 
 # "Which villa?": put a shared-calendar event that named no unit on one unit (services/calendar_holds.py).
-_PLACE = (UserRole.OWNER, UserRole.MANAGER, UserRole.RESERVATIONS)
 
 
 class HoldAssign(BaseModel):

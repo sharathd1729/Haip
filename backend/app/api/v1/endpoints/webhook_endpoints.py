@@ -23,14 +23,13 @@ from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db, set_tenant_context
 from app.core.url_safety import UnsafeURLError, assert_public_url
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.models.webhook import WebhookDelivery, WebhookEndpoint
 from app.services import webhook_service as ws
 
 router = APIRouter(prefix="/webhook-endpoints", tags=["webhook-endpoints"])
 
 _MAX_ENDPOINTS = 10
-_READ = (UserRole.OWNER, UserRole.MANAGER)
 
 
 class EndpointCreate(BaseModel):

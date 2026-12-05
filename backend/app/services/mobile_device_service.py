@@ -140,14 +140,14 @@ def unknown_numbers_on(device: MobileDevice, started_at: datetime, tz) -> bool:
 
 def register(db: Session, user: User, body: DeviceRegister) -> tuple[MobileDevice, str]:
     """Create the device, or re-register it (same app install id in this workspace): a new token replaces the old one.
-    Only an owner/manager may move a phone to another person or bring a revoked phone back (RegisterRefused otherwise),
+    Only someone with settings.workspace (owner/manager by default) may move a phone to another person or bring a revoked phone back (RegisterRefused otherwise),
     so knowing another phone's install id is not enough to take it over or undo a revoke. Audited. Returns the row and
     the raw token (only here)."""
-    from app.models.user import UserRole
+    from app.services.authz_service import has_capability
 
     device = db.query(MobileDevice).filter_by(tenant_id=user.tenant_id, device_id=body.device_id).first()
     again = device is not None
-    if again and user.role not in (UserRole.OWNER, UserRole.MANAGER):
+    if again and not has_capability(db, user, "settings.workspace"):
         if device.revoked_at is not None:
             raise RegisterRefused(403, "This phone was removed from HAIP. Ask your manager to add it back.")
         if device.user_id != user.id:

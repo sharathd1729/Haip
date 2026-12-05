@@ -41,10 +41,11 @@ def _tenant(db, provisioned=True):
     db.add(t); db.flush()
     if provisioned:
         # SQLite starts with an empty capability catalogue; PostgreSQL built by alembic already has the real one.
-        if db.query(Capability).filter_by(key="conversations.send").first() is None:
-            db.add(Capability(key="conversations.send", label="Send guest-facing messages",
-                              category="conversations", is_write=True, risk="medium"))
-            db.flush()
+        # The Inbox channel/scope keys too: acting on one chat checks the list's visibility (visible_conversation).
+        for key in ("conversations.send", "conversations.whatsapp", "conversations.instagram", "conversations.scope.all"):
+            if db.query(Capability).filter_by(key=key).first() is None:
+                db.add(Capability(key=key, label=key, category="conversations", is_write=key.endswith(".send"), risk="medium"))
+        db.flush()
         authz_service.seed_default_capabilities(db, t.id)
     db.commit()
     return t
@@ -178,8 +179,10 @@ def test_a_tenant_can_revoke_the_capability_from_a_default_role(client, db, post
 @ENDPOINTS
 def test_a_tenant_can_grant_the_capability_to_another_role(client, db, post):
     tenant = _tenant(db)
-    db.query(RoleCapability).filter_by(tenant_id=tenant.id, role="marketing",
-                                       capability_key="conversations.send").update({"allowed": True})
+    # Sending plus seeing WhatsApp chats in the Inbox (the chat must be one the role can open, like the list).
+    db.query(RoleCapability).filter(RoleCapability.tenant_id == tenant.id, RoleCapability.role == "marketing",
+                                    RoleCapability.capability_key.in_(["conversations.send", "conversations.whatsapp"])
+                                    ).update({"allowed": True}, synchronize_session=False)
     db.commit()
     resp, delay = post(client, db, _user(db, tenant.id, UserRole.MARKETING), tenant.id)
     assert resp.status_code == 200, resp.text

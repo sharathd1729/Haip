@@ -63,7 +63,7 @@ export function StageSheet({ open, onClose, inquiryId, stages, currentKey, canRe
           : "Every move is logged on the lead."}>
       {backTo ? (
         <div className="grid gap-3">
-          <p className="text-[14px] text-[var(--haip-fg-2)]">{lost ? "Reopening this lost lead into " : "Moving back to "}<strong>{backTo.label}</strong> needs a reason{canReverse ? "" : " and an owner or manager"}.</p>
+          <p className="text-[14px] text-[var(--haip-fg-2)]">{lost ? "Reopening this lost lead into " : "Moving back to "}<strong>{backTo.label}</strong> needs a reason{canReverse ? "" : ", and someone allowed to move leads back"}.</p>
           <label className="grid gap-1 text-[12.5px] font-semibold text-[var(--haip-fg-2)]">Reason
             <input className={input} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. dates changed, back to qualifying" />
           </label>

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.leads import (
     AddSignalRequest, AddSignalResponse,
     LeadDetailSchema, LeadsListResponse, NeedsActionResponse,
@@ -41,23 +41,6 @@ from app.services.authz_service import get_capabilities, own_scope, require_capa
 from app.services.date_presets import clean_date_str, resolve_range, VALID_PRESETS
 
 router = APIRouter(prefix="/leads", tags=["leads360"])
-
-# ── Role helpers ──────────────────────────────────────────────────────────────
-
-_SIGNAL_ALLOWED_ROLES = {
-    UserRole.OWNER.value,
-    UserRole.MANAGER.value,
-    UserRole.RESERVATIONS.value,
-}
-
-def _require_role(user: User, allowed: set[str], action: str) -> None:
-    role = user.role.value if hasattr(user.role, "value") else str(user.role)
-    if role not in allowed:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Role '{role}' is not permitted to {action}.",
-        )
-
 
 def _visibility_scope(user: User, db: Session) -> Optional[str]:
     """Only a role holding leads.scope.all (owner and manager by default) sees the whole tenant's leads. Every other
@@ -314,15 +297,14 @@ def reveal_lead_contact(
 def add_signal(
     inquiry_id: str,
     body: AddSignalRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_capability("guests.identity")),
     db: Session = Depends(get_db),
 ) -> AddSignalResponse:
     """
     Add an identity signal to the guest linked to this inquiry.
-    Restricted to owner, manager, reservations roles.
+    Needs guests.identity (owner, manager, reservations by default).
     Automatically writes DPDP Consent row for phone/email signals.
     """
-    _require_role(current_user, _SIGNAL_ALLOWED_ROLES, "add identity signals")
 
     # Resolve inquiry → guest_id (with tenant isolation)
     from app.models.inquiry import Inquiry

@@ -46,8 +46,10 @@ log = structlog.get_logger()
 APPROVAL_PREFIX = "Approve quote"
 
 
-def privileged(user: User) -> bool:
-    return user.role in (UserRole.OWNER, UserRole.MANAGER)
+def privileged(db: Session, user: User) -> bool:
+    """quotes.approve (owner + manager by default): a lowered price needs no one else's OK, and they may approve one."""
+    from app.services.authz_service import has_capability
+    return has_capability(db, user, "quotes.approve")
 
 
 def _tenant(db: Session, tenant_id: str) -> Tenant:
@@ -74,14 +76,14 @@ def price(db: Session, user: User, body: CalcIn) -> dict:
     c = rc.compute(db, tenant, body)
     avail = rc.availability(db, user.tenant_id, c) if c.check_in else []
     if not c.ok:
-        return rc.result_out(c, None, None, avail, privileged(user))
+        return rc.result_out(c, None, None, avail, privileged(db, user))
     snap = rc.to_snapshot(c, body)
     guest = None
     if body.inquiry_id:
-        inq = leads._visible(db.query(Inquiry).filter(Inquiry.id == body.inquiry_id, Inquiry.tenant_id == user.tenant_id), user).first()
+        inq = leads._visible(db, db.query(Inquiry).filter(Inquiry.id == body.inquiry_id, Inquiry.tenant_id == user.tenant_id), user).first()
         guest = _guest_of(db, user.tenant_id, inq)
     text = text_for(db, tenant, snap, guest, rc.PAY_PLACEHOLDER if body.payment_link else None)
-    return rc.result_out(c, snap, text, avail, privileged(user))
+    return rc.result_out(c, snap, text, avail, privileged(db, user))
 
 
 # ─── helpers ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -90,7 +92,7 @@ def _check_target(db: Session, user: User, body: CalcSaveIn) -> None:
     if body.guest_id:
         found = db.query(Guest.id).filter_by(id=body.guest_id, tenant_id=user.tenant_id, is_deleted=False).first()
     else:
-        found = leads._visible(db.query(Inquiry.id).filter(Inquiry.id == body.inquiry_id, Inquiry.tenant_id == user.tenant_id),
+        found = leads._visible(db, db.query(Inquiry.id).filter(Inquiry.id == body.inquiry_id, Inquiry.tenant_id == user.tenant_id),
                                user).first()
     if found is None:
         raise qs.QuoteError("not_found", "Lead not found.", 404)
@@ -102,7 +104,7 @@ def _target_inquiry(db: Session, user: User, body: CalcSaveIn) -> tuple[Inquiry,
             return leads.new_trip_lead(db, user, body.guest_id)
         except leads.LeadError as exc:
             raise qs.QuoteError(exc.code, exc.message, exc.status)
-    inq = leads._visible(db.query(Inquiry).filter(Inquiry.id == body.inquiry_id, Inquiry.tenant_id == user.tenant_id), user).first()
+    inq = leads._visible(db, db.query(Inquiry).filter(Inquiry.id == body.inquiry_id, Inquiry.tenant_id == user.tenant_id), user).first()
     if inq is None:
         raise qs.QuoteError("not_found", "Lead not found.", 404)
     if not leads.is_open(inq, leads._stages(db, user.tenant_id)):
@@ -341,7 +343,7 @@ def save(db: Session, user: User, body: CalcSaveIn) -> dict:
         raise qs.QuoteError("not_quotable", c.message, 422)
     inquiry, created = _target_inquiry(db, user, body)
     snap = rc.to_snapshot(c, body)
-    pending = c.t["needs_approval"] and not privileged(user)
+    pending = c.t["needs_approval"] and not privileged(db, user)
     row = qs.issue_calculated(db, user.tenant_id, inquiry.id, snap, rc.params_hash(snap), user.id, pending_approval=pending)
     task = _set_next_step(db, user, inquiry, row.valid_until, f"{FOLLOW_UP_PREFIX}: {c.title}")
     guest = _guest_of(db, user.tenant_id, inquiry)
@@ -358,7 +360,7 @@ def save(db: Session, user: User, body: CalcSaveIn) -> dict:
 
 def _visible_quote(db: Session, user: User, quote_id: str) -> tuple[InquiryQuote, Inquiry]:
     row = db.query(InquiryQuote).filter_by(id=quote_id, tenant_id=user.tenant_id).first()
-    inq = (leads._visible(db.query(Inquiry).filter(Inquiry.id == row.inquiry_id, Inquiry.tenant_id == user.tenant_id), user).first()
+    inq = (leads._visible(db, db.query(Inquiry).filter(Inquiry.id == row.inquiry_id, Inquiry.tenant_id == user.tenant_id), user).first()
            if row is not None else None)
     if row is None or inq is None:
         raise qs.QuoteError("not_found", "Quote not found.", 404)
@@ -383,8 +385,8 @@ def share(db: Session, user: User, quote_id: str, action: str) -> dict:
 
 def approve(db: Session, user: User, quote_id: str) -> dict:
     """Owner/manager OK for a lowered price. No self-approval except the owner. Guarded UPDATE; audited. Commits."""
-    if not privileged(user):
-        raise qs.QuoteError("forbidden", "Only the owner or a manager can approve a quote.", 403)
+    if not privileged(db, user):
+        raise qs.QuoteError("forbidden", "Your role can't approve quotes. Ask the owner or a manager.", 403)
     row, inquiry = _visible_quote(db, user, quote_id)
     if row.created_by == user.id and user.role != UserRole.OWNER:
         raise qs.QuoteError("self_approval", "You made this quote, so someone else must approve it.", 403)
@@ -417,7 +419,7 @@ def view(db: Session, user: User, quote_id: str) -> dict:
     link = qss.latest_links(db, user.tenant_id, [row.id]).get(row.id)
     live = link if qss.is_live(link) else None
     stages = leads._stages(db, user.tenant_id)
-    can_approve = (row.status == "pending_approval" and privileged(user)
+    can_approve = (row.status == "pending_approval" and privileged(db, user)
                    and (row.created_by != user.id or user.role == UserRole.OWNER))
     names = {u.id: u.name for u in db.query(User).filter(User.tenant_id == user.tenant_id,
                                                          User.id.in_([x for x in (row.created_by, row.approved_by) if x])).all()}

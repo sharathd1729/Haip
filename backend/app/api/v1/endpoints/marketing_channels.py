@@ -37,7 +37,7 @@ from app.models.user import User
 from app.services import marketing_channel_connections as conns
 from app.services import marketing_channels as channels
 from app.services import marketing_content_service as svc
-from app.services.authz_service import require_capability
+from app.services.authz_service import has_capability, require_capability
 
 router = APIRouter(prefix="/marketing/studio", tags=["marketing-channels"])
 
@@ -70,9 +70,8 @@ def oauth_start(provider: str, token: str = Query(...), db: Session = Depends(ge
     if not decoded or decoded.get("type") != "access":
         raise HTTPException(status_code=401, detail="Not signed in")
     user = db.query(User).filter_by(id=decoded.get("sub"), is_active=True).first()
-    role = getattr(getattr(user, "role", None), "value", getattr(user, "role", None))
-    if user is None or role not in ("owner", "manager"):
-        raise HTTPException(status_code=403, detail="Only an owner or manager can connect a channel")
+    if user is None or not has_capability(db, user, "settings.workspace"):
+        raise HTTPException(status_code=403, detail="Your role can't connect a channel. Ask the owner or a manager.")
     try:
         start = conns.facebook_start if provider == "facebook" else conns.google_start
         return RedirectResponse(start(user.tenant_id, user.id), status_code=302)

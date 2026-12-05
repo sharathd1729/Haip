@@ -24,7 +24,7 @@ from app.core.database import get_db
 from app.models.guest import Guest
 from app.models.stay_finance import StayDeposit, StayInstalment, StayServiceRequest
 from app.models.task import Task
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import booking_service as bsvc
 from app.services import guest_ops_tickets
 from app.services.identity_service import resolve_gid
@@ -32,7 +32,6 @@ from app.workers.tasks.ops_escalation import queue_delivery
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
-_EDIT = (UserRole.OWNER, UserRole.MANAGER, UserRole.RESERVATIONS)
 _MAX_INSTALMENTS = 12
 _DEPOSIT_STATUSES = ("pending", "held", "released", "forfeited")
 

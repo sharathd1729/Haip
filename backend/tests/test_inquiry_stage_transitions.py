@@ -43,6 +43,16 @@ def _mock_db(inquiry: Inquiry) -> MagicMock:
     return db
 
 
+@pytest.fixture(autouse=True)
+def _reverse_by_default_matrix():
+    """The db here is a mock, so leads.reopen is read from the default matrix (owner + manager); the per-tenant check is
+    covered in tests/api/test_access_cleanup.py."""
+    from app.services import authz_service
+    with patch("app.services.inquiry_service.may_reverse",
+               side_effect=lambda db, tenant_id, user_id, role: authz_service.default_allowed(role, "leads.reopen")):
+        yield
+
+
 OWNER = "owner"
 MANAGER = "manager"
 CONCIERGE = "concierge"
@@ -178,7 +188,7 @@ def test_backward_blocked_for_concierge_role():
             actor_user_id=ACTOR_ID, actor_role=CONCIERGE,
             reason="I want to move it back",
         )
-    assert "owner or manager" in exc_info.value.detail.lower()
+    assert "can't move a lead back" in exc_info.value.detail.lower()
 
 
 # ── No-op: same stage ─────────────────────────────────────────────────────────

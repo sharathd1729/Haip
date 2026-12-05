@@ -14,8 +14,8 @@ from app.core.config import settings
 from app.core.encryption import encrypt_credentials, decrypt_credentials, get_credential
 from app.core.security import create_access_token, decode_token
 from app.api.v1.deps import get_current_user
-from app.services.authz_service import require_capability
-from app.models.user import User, UserRole
+from app.services.authz_service import has_capability, require_capability
+from app.models.user import User
 from app.models.integration import Integration
 from app.models.tenant import Tenant
 from app.workers.tasks.meta_quality_poll import MetaQualitySnapshot   # module level so create_all sees the inline table
@@ -337,7 +337,7 @@ def _webhook_info(db: Session, user: User, channel: str, path: str, steps: list[
         "verify_token_set": bool(token),
         "verify_token_hint": webhook_verify_service.hint(token),
         "legacy_token_active": bool(settings.ALLOW_LEGACY_WEBHOOK_VERIFY_TOKEN and settings.META_WHATSAPP_WEBHOOK_VERIFY_TOKEN),
-        "can_reveal": user.role == UserRole.OWNER,
+        "can_reveal": has_capability(db, user, "settings.manage"),
         "instructions": steps,
     }
 
@@ -501,7 +501,7 @@ def start_instagram_oauth(token: str, db: Session = Depends(get_db)):
     current_user = db.query(User).filter_by(id=decoded["sub"], is_deleted=False, is_active=True).first()
     if not current_user:
         raise HTTPException(status_code=401, detail="User not found")
-    if current_user.role.value not in (UserRole.OWNER.value, UserRole.MANAGER.value):
+    if not has_capability(db, current_user, "settings.workspace"):
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     if not settings.INSTAGRAM_APP_ID:

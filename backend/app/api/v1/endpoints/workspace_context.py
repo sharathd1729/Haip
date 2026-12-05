@@ -7,15 +7,19 @@ All subsequent rendering decisions are driven by this response.
 from __future__ import annotations
 
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.api.v1.deps import get_current_user
 from app.models.user import User
+from app.services.authz_service import require_capability
 from app.services.workspace_context import load_workspace_context
 from app.services.personal_calls import is_personal_tenant
+
+# Module switches and flag overrides: settings.manage (owner only by default).
+_OWNER_SETTINGS = require_capability("settings.manage")
 
 router = APIRouter(prefix="/workspace", tags=["workspace"])
 
@@ -87,11 +91,9 @@ def list_workspace_modules(
 def activate_module(
     module_code: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(_OWNER_SETTINGS),
 ):
-    """Enable a module for this workspace. Owner only."""
-    if current_user.role not in ("owner",):
-        raise HTTPException(status_code=403, detail="owner_required")
+    """Enable a module for this workspace. Needs settings.manage (owner by default)."""
     from app.workers.tasks.module_activation import activate
     activate.delay(workspace_id=current_user.tenant_id, module_code=module_code, activated_by=current_user.id)
     return {"module_code": module_code, "status": "activation_queued"}
@@ -101,11 +103,9 @@ def activate_module(
 def deactivate_module(
     module_code: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(_OWNER_SETTINGS),
 ):
-    """Disable a module for this workspace. Owner only."""
-    if current_user.role not in ("owner",):
-        raise HTTPException(status_code=403, detail="owner_required")
+    """Disable a module for this workspace. Needs settings.manage (owner by default)."""
     from app.workers.tasks.module_activation import deactivate
     deactivate.delay(workspace_id=current_user.tenant_id, module_code=module_code, deactivated_by=current_user.id)
     return {"module_code": module_code, "status": "deactivation_queued"}
@@ -126,11 +126,9 @@ def override_flag(
     flag_key: str,
     value: bool,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(_OWNER_SETTINGS),
 ):
-    """Manual flag override. Owner only."""
-    if current_user.role not in ("owner",):
-        raise HTTPException(status_code=403, detail="owner_required")
+    """Manual flag override. Needs settings.manage (owner by default)."""
 
     from app.models.feature_flag import FeatureFlag
     from app.models.base import gen_uuid

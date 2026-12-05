@@ -51,7 +51,7 @@ from app.schemas.ops import (
 )
 from app.services import ops_escalation_service as esc
 from app.services import roster_service, staff_service
-from app.services.authz_service import require_capability
+from app.services.authz_service import has_capability, require_capability
 from app.workers.tasks.ops_escalation import queue_delivery
 
 router = APIRouter(prefix="/ops", tags=["operations"])
@@ -408,7 +408,7 @@ def get_settings(user: User = Depends(_read), db: Session = Depends(get_db)):
 
 @router.put("/settings")
 def put_settings(body: OpsSettingsPut, user: User = Depends(_manage), db: Session = Depends(get_db)):
-    if body.staff_assistant_enabled is not None and user.role.value != "owner":
+    if body.staff_assistant_enabled is not None and not has_capability(db, user, "settings.manage"):
         raise HTTPException(403, "Only the owner can turn the staff assistant on or off.")
     row = esc.get_settings_row(db, user.tenant_id)
     if row is None:

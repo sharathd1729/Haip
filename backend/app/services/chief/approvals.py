@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.models.chief import ChiefProposal
 from app.models.lead_workflow import PlaybookAction
 from app.models.user import User, UserRole
+from app.services.authz_service import has_capability
 from app.services.chief import executor
 from app.services.chief import settings as chief_settings
 
@@ -205,7 +206,7 @@ def handle_tap(db: Session, tenant_id: str, from_phone: str, payload: str | None
     expected = str((action.payload or {}).get("nonce") or "")
     if (
         user is None
-        or user.role != UserRole.OWNER
+        or not has_capability(db, user, "settings.manage")
         or lead_alert_service.staff_phone(user) != from_phone
         or not secrets.compare_digest(expected, nonce)
     ):

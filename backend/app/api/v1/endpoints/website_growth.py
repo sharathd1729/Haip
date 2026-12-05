@@ -22,7 +22,7 @@ from app.services import google_ads_conversions as gads
 from app.services import website_blog, website_promos, website_report, website_reviews
 from app.services import website_service as svc
 from app.services import website_tracking as track
-from app.services.authz_service import require_capability
+from app.services.authz_service import has_capability, require_capability
 
 router = APIRouter(prefix="/websites", tags=["website"])
 _module = Depends(require_module("website"))
@@ -117,9 +117,8 @@ def google_ads_oauth_start(token: str = Query(...), db: Session = Depends(get_db
     if not decoded or decoded.get("type") != "access":
         raise HTTPException(status_code=401, detail="Not signed in")
     user = db.query(User).filter_by(id=decoded.get("sub"), is_active=True).first()
-    role = getattr(getattr(user, "role", None), "value", getattr(user, "role", None))
-    if user is None or role not in ("owner", "manager"):
-        raise HTTPException(status_code=403, detail="Only an owner or manager can connect Google Ads")
+    if user is None or not has_capability(db, user, "settings.workspace"):
+        raise HTTPException(status_code=403, detail="Your role can't connect Google Ads. Ask the owner or a manager.")
     try:
         return RedirectResponse(gads.start(user.tenant_id, user.id), status_code=302)
     except svc.WebsiteError as exc:
