@@ -276,6 +276,21 @@ def bookings_by_lead_cohort(db: Session, tenant_id: str, start: Bound, end: Boun
     return {k: {"count": v[0], "value": v[1]} for k, v in out.items()}
 
 
+def time_to_book(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> dict:
+    """leads.time_to_book: median days from becoming a lead to the first live booking, for the cohort's booked people."""
+    first = (select(func.min(Stay.created_at)).where(Stay.guest_id == Guest.id, Stay.tenant_id == tenant_id,
+                                                     Stay.status.in_(list(OCCUPYING_STATUSES)))
+             .correlate(Guest).scalar_subquery())
+    rows = db.query(Guest.lead_identified_at, first).filter(*new_leads_conditions(tenant_id, start, end, **filters),
+                                                           _booked_exists(tenant_id)).all()
+    days = sorted(max(0.0, (as_datetime(b) - as_datetime(a)).total_seconds() / 86400) for a, b in rows if a and b)
+    if not days:
+        return {"people": 0, "median_days": None}
+    mid = len(days) // 2
+    median = days[mid] if len(days) % 2 else (days[mid - 1] + days[mid]) / 2
+    return {"people": len(days), "median_days": round(median, 1)}
+
+
 def lead_to_booking(cohort_counts: dict) -> dict:
     """Conversion, with its numerator and denominator spelled out: leads identified in the period that have booked so far."""
     n, d = cohort_counts["booked"], cohort_counts["identified"]
@@ -300,6 +315,19 @@ def by_first_touch(db: Session, tenant_id: str, start: Bound, end: Bound, *, wit
             rows[key or "unknown"]["bookings"] += 1
             rows[key or "unknown"]["value"] += float(amount or 0)
     return [{"key": k, "label": CHANNEL_LABELS.get(k, k.title()), **v} for k, v in sorted(rows.items(), key=lambda kv: -kv[1]["leads"])]
+
+
+def cohort_by_first_touch(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> list[dict]:
+    """leads.conversion_cohort split by first-touch channel: per channel, the people who became leads in the period and how many of
+    them have booked so far (people, not bookings). Rows add up to ``cohort``'s identified / booked."""
+    channel = first_touch_expr(tenant_id)
+    rows: dict[str, dict] = defaultdict(lambda: {"leads": 0, "booked": 0})
+    for key, booked in db.query(channel, _booked_exists(tenant_id)).filter(*new_leads_conditions(tenant_id, start, end, **filters)).all():
+        rows[key or "unknown"]["leads"] += 1
+        rows[key or "unknown"]["booked"] += 1 if booked else 0
+    return [{"key": k, "label": CHANNEL_LABELS.get(k, k.title()), **v,
+             "rate": round(v["booked"] / v["leads"] * 100, 1) if v["leads"] else None}
+            for k, v in sorted(rows.items(), key=lambda kv: -kv[1]["leads"])]
 
 
 def by_owner(db: Session, tenant_id: str, start: Bound, end: Bound, *, with_bookings: bool, **filters) -> dict:

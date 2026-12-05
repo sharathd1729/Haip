@@ -235,43 +235,11 @@ def calls_summary(
     span = end - start
     prev_start, prev_end = start - span, start
 
+    from app.services import calls_summary
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
-    base = db.query(Call).filter(Call.tenant_id == current_user.tenant_id)
-    if tenant and tenant.ivr_provider:
-        base = base.filter(Call.shown_for(tenant.ivr_provider))
-
-    calls = base.filter(Call.created_at >= start, Call.created_at <= end).all()
-    inbound = [c for c in calls if _dir(c) == "inbound"]
-    outbound = [c for c in calls if _dir(c) == "outbound"]
-    missed = [c for c in inbound if call_status_service.is_missed_call(c)]
-    open_missed = [c for c in missed if not c.recovered_by_call_id and not c.callback_dismissed_at]
-    answered = [c for c in calls if not call_status_service.is_missed_call(c) and (c.duration_seconds or 0) > 0]
-
-    def _avg_score(rows):
-        scores = [float(c.ai_score) for c in rows if c.ai_score]
-        return round(sum(scores) / len(scores), 1) if scores else None
-
-    avg_qa = _avg_score(calls)
-    prev_qa = _avg_score(base.filter(Call.created_at >= prev_start, Call.created_at < prev_end).all())
-    oldest = min((c.created_at for c in open_missed if c.created_at), default=None)
-
-    return {
-        "range": {"from": d_from, "to": d_to},
-        "total": len(calls),
-        "inbound": len(inbound),
-        "outbound": len(outbound),
-        "missed": len(missed),
-        "missed_not_called_back": len(open_missed),
-        "oldest_missed_at": oldest.isoformat() if oldest else None,
-        "answer_rate": round(100 * (len(inbound) - len(missed)) / len(inbound)) if inbound else None,
-        "avg_answered_seconds": round(sum(c.duration_seconds for c in answered) / len(answered)) if answered else None,
-        "avg_qa_score": avg_qa,
-        "avg_qa_change": round(avg_qa - prev_qa, 1) if avg_qa is not None and prev_qa is not None else None,
-    }
-
-
-def _dir(call: Call) -> str:
-    return call.direction.value if hasattr(call.direction, "value") else str(call.direction)
+    out = calls_summary.summary(db, tenant, start, end, prev_start=prev_start, prev_end=prev_end)
+    out.pop("answered"); out.pop("talk_seconds")
+    return {"range": {"from": d_from, "to": d_to}, **out}
 
 
 @router.get("/{call_id}")

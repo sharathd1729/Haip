@@ -15,7 +15,6 @@ Usage (inside the API container, against production):
 """
 import argparse
 import os
-import re
 import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -29,6 +28,7 @@ from app.models.conversation import Conversation, Message, MessageDirection  # n
 from app.models.tenant import Tenant  # noqa: E402
 from app.services import ai_mode_service  # noqa: E402
 from app.services.ai_draft_expiry import is_expired  # noqa: E402
+from app.services.reports_area_team import reason_group  # noqa: E402
 
 HOLDING = "let me check and get right back to you"
 
@@ -39,19 +39,6 @@ def _aware(dt):
 
 def _enum(v):
     return str(getattr(v, "value", v))
-
-
-def reason_group(reason: str) -> list[str]:
-    """Split a stored reason ("a; b: detail") into short groups so counts add up: "price leak", "escalation", "AI reply generation failed"."""
-    out = []
-    for part in (reason or "").split("; "):
-        part = part.strip()
-        if not part:
-            continue
-        part = re.sub(r"\(.*", "", part)          # drop the parenthesised detail (error text, matched phrase)
-        part = re.sub(r"['\"].*", "", part)       # drop quoted matches
-        out.append(part.split(":")[0].strip()[:70] or "unspecified")
-    return out
 
 
 def error_group(err: str) -> str:
