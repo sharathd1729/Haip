@@ -19,6 +19,7 @@ import api from "@/lib/api";
 import { useSegment } from "@/lib/segments";
 import { GuestAvatar } from "@/components/crm/GuestAvatar";
 import { StayCard } from "./StayCard";
+import { useCan } from "@/lib/access";
 
 interface ConversationDetail {
   id: string;
@@ -105,7 +106,8 @@ export function GuestPanel({ detail, mobileVariant }: { detail: ConversationDeta
   const inquiryId = detail.inquiry_id ?? null;
   const currentUserId = session?.user?.id;
   const canAssignAnyone = session?.user?.role === "owner" || session?.user?.role === "manager";
-  const canEditLead = ["owner", "manager", "reservations", "concierge"].includes(session?.user?.role ?? "");   // the lead page's rule
+  const can = useCan();
+  const canEditLead = can("leads.write");   // the lead page's rule
 
   const { data: leadOwnerStage } = useQuery<LeadOwnerStage>({
     queryKey: ["lead-detail", inquiryId],

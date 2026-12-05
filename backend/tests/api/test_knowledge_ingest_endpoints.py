@@ -49,7 +49,11 @@ def _grant_capability(db, tenant_id, role, key="settings.manage"):
         cap = Capability(key=key, label=key, category="settings", is_write=True, risk="low")
         db.add(cap)
         db.flush()
-    db.add(RoleCapability(id=str(uuid.uuid4()), tenant_id=tenant_id, role=role, capability_key=key, allowed=True))
+    row = db.query(RoleCapability).filter_by(tenant_id=tenant_id, role=role, capability_key=key).first()
+    if row:  # tenant_and_user already seeds the default matrix
+        row.allowed = True
+    else:
+        db.add(RoleCapability(id=str(uuid.uuid4()), tenant_id=tenant_id, role=role, capability_key=key, allowed=True))
     db.commit()
 
 

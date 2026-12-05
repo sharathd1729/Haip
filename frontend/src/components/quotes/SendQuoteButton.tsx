@@ -5,16 +5,15 @@ import type { MouseEvent } from "react";
 import { useSession } from "next-auth/react";
 import { Calculator } from "@/lib/icons";
 import { cn } from "@/lib/utils";
-import { canWriteQuotes } from "@/lib/permissions";
 import { useBusinessType } from "@/components/providers/WorkspaceProvider";
 import { useQuoteSheet } from "./QuoteSheetProvider";
 import type { QuoteOpenArgs } from "./calc/types";
+import { useCan } from "@/lib/access";
 
 export function useCanQuote(): boolean {
-  const { data: session } = useSession();
-  const role = (session?.user as { role?: string } | undefined)?.role;
+  const can = useCan();
   const bt = useBusinessType();
-  return canWriteQuotes(role) && (bt === null || bt === "caravan");
+  return can("quotes.write") && (bt === null || bt === "caravan");
 }
 
 const VARIANT = {

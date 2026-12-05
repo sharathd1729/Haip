@@ -35,7 +35,7 @@ def get_prefs(current_user: User = Depends(get_current_user), db: Session = Depe
 
 @router.put("")
 def put_prefs(body: OwnerBriefPrefs, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if current_user.role not in delivery.ROLES:
+    if not delivery.eligible(db, current_user):
         raise HTTPException(status_code=403, detail="The daily brief goes to owners and managers")
     try:
         return delivery.update(db, current_user, body.model_dump(exclude_none=True))

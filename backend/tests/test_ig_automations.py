@@ -16,6 +16,7 @@ from app.models.tenant import Tenant
 from app.services import ig_automation, ig_next_post
 from app.services.ig_keyword_match import find_matching_rule
 from app.services.ig_quick_reply import dispatch_quick_reply
+from tests.conftest import seed_capabilities
 
 
 class FakeIG:
@@ -47,6 +48,7 @@ def _tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="T", slug=f"t-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(t)
     db.commit()
+    seed_capabilities(db, t.id)
     return t
 
 

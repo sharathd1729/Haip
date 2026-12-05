@@ -15,7 +15,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.adapters.llm.embeddings import EMBED_DIM, EmbeddingError
-from app.models.capability import Capability, RoleCapability
 from app.models.conversation import ChannelType, Conversation
 from app.models.guest import Guest
 from app.models.knowledge import KnowledgeEntry
@@ -380,12 +379,7 @@ def api(db, client, tenant_and_user):
     db.add(module)
     db.flush()
     db.add(WorkspaceModule(id=str(uuid.uuid4()), workspace_id=tid, module_id=module.id, enabled=True))
-    cap = db.query(Capability).filter_by(key="settings.manage").first() or Capability(
-        key="settings.manage", label="x", category="settings", is_write=True, risk="low")
-    db.add(cap)
-    db.flush()
-    db.add(RoleCapability(id=str(uuid.uuid4()), tenant_id=tid, role="owner", capability_key="settings.manage", allowed=True))
-    db.commit()
+    db.commit()  # tenant_and_user seeds the default matrix (owner holds settings.manage)
     return client, {"Authorization": f"Bearer {tenant_and_user['access_token']}"}, tid
 
 

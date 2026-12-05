@@ -30,6 +30,7 @@ from app.services import wa_campaign_money as money
 from app.services import wa_campaign_retarget as retarget
 from app.services import wa_costs, wa_send_limits
 from app.workers.tasks import run_campaign as runner_mod
+from tests.conftest import seed_capabilities
 
 NOW = datetime.now(UTC)
 TRACKED = [{"type": "BODY", "text": "Hi {{1}}"},
@@ -57,6 +58,7 @@ def _other_tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="O", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(t)
     db.commit()
+    seed_capabilities(db, t.id)
     return t.id
 
 

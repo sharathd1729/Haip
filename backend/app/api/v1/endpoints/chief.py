@@ -24,16 +24,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.chief import ROLE_LABELS, ApproveIn, ChiefSettings, DismissIn, RejectIn
 from app.services.chief import approvals, catalogue, executor, findings
 from app.services.chief import settings as settings_svc
 
 router = APIRouter(prefix="/chief", tags=["chief"])
-_readers = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_readers = require_capability("ai.read")
 
 
 def _tenant(db: Session, user: User) -> Tenant:
@@ -68,7 +68,7 @@ def list_findings(
 
 
 @router.post("/findings/{finding_id}/dismiss")
-def dismiss(finding_id: str, body: DismissIn, current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def dismiss(finding_id: str, body: DismissIn, current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     row = findings.get(db, current_user.tenant_id, finding_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Finding not found")
@@ -80,7 +80,7 @@ def dismiss(finding_id: str, body: DismissIn, current_user: User = Depends(_read
 
 
 @router.post("/run", status_code=202)
-def run_now(current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def run_now(current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     if not settings_svc.get(_tenant(db, current_user)).enabled:
         raise HTTPException(status_code=409, detail="Turn the AI Executive on first")
     from app.workers.tasks.chief_tasks import detect_tenant
@@ -104,7 +104,7 @@ def get_settings(current_user: User = Depends(_readers), db: Session = Depends(g
 
 @router.put("/settings")
 def put_settings(
-    body: ChiefSettings, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)
+    body: ChiefSettings, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)
 ):
     tenant = _tenant(db, current_user)
     changes = settings_svc.update(db, tenant, current_user.id, body)
@@ -117,7 +117,7 @@ def put_settings(
     return {"settings": settings_svc.get(tenant).model_dump(), "changed": sorted(changes)}
 
 
-_owner = require_roles(UserRole.OWNER)
+_settings_manage = require_capability("settings.manage")
 _PROPOSAL_STATUSES = ("awaiting_approval", "open", "done", "failed", "rejected", "expired", "all")
 
 
@@ -152,7 +152,7 @@ def get_proposal(proposal_id: str, current_user: User = Depends(_readers), db: S
 
 
 @router.post("/proposals/{proposal_id}/approve")
-def approve(proposal_id: str, body: ApproveIn, current_user: User = Depends(_owner), db: Session = Depends(get_db)):
+def approve(proposal_id: str, body: ApproveIn, current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
     p = _proposal(db, current_user, proposal_id)
     try:
         executor.approve(db, _tenant(db, current_user), p, current_user.id, body.plan_sha, via="app")
@@ -167,7 +167,7 @@ def approve(proposal_id: str, body: ApproveIn, current_user: User = Depends(_own
 
 
 @router.post("/proposals/{proposal_id}/reject")
-def reject(proposal_id: str, body: RejectIn, current_user: User = Depends(_owner), db: Session = Depends(get_db)):
+def reject(proposal_id: str, body: RejectIn, current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
     p = _proposal(db, current_user, proposal_id)
     try:
         executor.reject(db, _tenant(db, current_user), p, current_user.id, body.reason, body.note, via="app")
@@ -183,7 +183,7 @@ def approvals_inbox(current_user: User = Depends(_readers), db: Session = Depend
 
 
 @router.post("/templates")
-def create_template_drafts(current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def create_template_drafts(current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     """The approval template is added as a DRAFT; the owner submits it from the template editor."""
     from app.services import wa_lead_pack
 
@@ -212,7 +212,7 @@ def learning(current_user: User = Depends(_readers), db: Session = Depends(get_d
 
 
 @router.put("/autopilot/{code}")
-def set_autopilot(code: str, body: AutopilotIn, current_user: User = Depends(_owner), db: Session = Depends(get_db)):
+def set_autopilot(code: str, body: AutopilotIn, current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
     from app.services.chief import tuning
 
     if code not in catalogue.BY_CODE:
@@ -231,7 +231,7 @@ def set_autopilot(code: str, body: AutopilotIn, current_user: User = Depends(_ow
 
 
 @router.post("/tuning/{code}/reset")
-def reset_tuning(code: str, current_user: User = Depends(_owner), db: Session = Depends(get_db)):
+def reset_tuning(code: str, current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
     from app.services.chief import tuning
 
     if code not in catalogue.BY_CODE:

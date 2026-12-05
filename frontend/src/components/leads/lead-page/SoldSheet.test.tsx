@@ -9,6 +9,7 @@ const role = vi.hoisted(() => ({ value: "reservations" }));
 vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), patch: vi.fn() } }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { role: role.value } } }) }));
+vi.mock("@/lib/access", async o => ({ ...(await o<object>()), ...(await import("@/test/roleCaps")).accessMock(() => role.value) }));
 
 import { SoldSheet } from "./SoldSheet";
 

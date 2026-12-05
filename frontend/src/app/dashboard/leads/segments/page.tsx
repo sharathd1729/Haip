@@ -8,6 +8,7 @@ import { useSession } from "next-auth/react";
 import api from "@/lib/api";
 import { Loader2, RefreshCw } from "@/lib/icons";
 import { Card, CardBody, CardHeader, EmptyState, PageHeader } from "@/components/ui/kit";
+import { useCan, useCapabilities } from "@/lib/access";
 
 interface Preset { id: string; label: string; description: string; people: number; reachable: number; opted_out: number }
 interface TagGroup { label: string; tags: { tag: string; open_leads: number }[] }
@@ -17,19 +18,20 @@ const n = (v: number) => v.toLocaleString("en-IN");
 
 export default function SegmentsPage() {
   const { data: session } = useSession();
-  const role = session?.user?.role;
+  const caps = useCapabilities();
+  const can = useCan();
   const qc = useQueryClient();
   const q = useQuery<Segments>({
     queryKey: ["lead-segments"],
     queryFn: () => api.get("/leads/segments").then(r => r.data),
-    enabled: role === "owner" || role === "manager",
+    enabled: can("leads.manage"),
   });
   const refresh = async () => {
     const fresh = await api.get("/leads/segments", { params: { refresh: true } }).then(r => r.data);
     qc.setQueryData(["lead-segments"], fresh);
   };
-  if (role && role !== "owner" && role !== "manager") {
-    return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Segments are for owners and managers.</div>;
+  if (caps && !can("leads.manage")) {
+    return <div className="p-8 text-sm text-[var(--haip-fg-muted)]">Your role does not include this. Ask the owner to add it on the Roles page.</div>;
   }
   const anyTagged = (q.data?.tags ?? []).some(g => g.tags.some(t => t.open_leads > 0));
 

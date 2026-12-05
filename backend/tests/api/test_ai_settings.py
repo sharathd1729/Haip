@@ -14,6 +14,8 @@ from app.models.tenant import Tenant
 from app.models.usage_event import UsageEvent
 from app.models.user import User, UserRole
 
+from tests.conftest import seed_capabilities
+
 URL = "/api/v1/settings/ai"
 
 
@@ -21,6 +23,7 @@ def _tenant(db, **cols):
     t = Tenant(id=str(uuid.uuid4()), name="T", slug=f"t-{uuid.uuid4().hex[:6]}", plan="growth", **cols)
     db.add(t)
     db.commit()
+    seed_capabilities(db, t.id)
     return t
 
 

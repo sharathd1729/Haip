@@ -13,6 +13,7 @@ from app.services import wa_template_service as wts
 from app.services.template_linter import lint_template
 from app.services.wa_booking_messages import rzp_suffix
 from app.workers.tasks.send_whatsapp import _template_components
+from tests.conftest import seed_capabilities
 
 CONFIRMED = wa_booking_pack.BY_NAME[wa_booking_pack.BOOKING_CONFIRMED]["components"]
 BALANCE = wa_booking_pack.BY_NAME[wa_booking_pack.BALANCE_DUE]["components"]
@@ -137,6 +138,7 @@ def test_booking_pack_endpoint_forbidden_and_per_tenant(client, db, tenant_and_u
     other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(other)
     db.commit()
+    seed_capabilities(db, other.id)
     h = {"Authorization": f"Bearer {tenant_and_user['access_token']}"}
     client.post("/api/v1/messaging/templates/booking-pack", headers=h)
     oh = _tok(db, other.id, UserRole.OWNER)

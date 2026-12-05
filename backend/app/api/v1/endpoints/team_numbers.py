@@ -13,21 +13,21 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db
 from app.models.call import Call
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.mobile_device import NotALeadIn, TeamNumberIn
 from app.services import mobile_call_forget, team_numbers
 from app.services.lead_types import VENDOR
 from app.services.mobile_device_service import PROVIDER
 
 router = APIRouter(prefix="/calls-app", tags=["calls-app"])
-_MANAGERS = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_MANAGERS = require_capability("settings.workspace")
 
 
 def _tenant(db: Session, user: User) -> Tenant:
@@ -58,7 +58,7 @@ def remove_team_number(number: str = Query(min_length=4, max_length=40), user: U
 
 
 @router.post("/calls/{call_id}/not-a-lead")
-def call_not_a_lead(call_id: str, body: NotALeadIn, user: User = Depends(_MANAGERS), db: Session = Depends(get_db)):
+def call_not_a_lead(call_id: str, body: NotALeadIn, user: User = Depends(require_capability("leads.manage")), db: Session = Depends(get_db)):
     from app.services.media_storage import delete_tenant_objects
 
     call = db.query(Call).filter_by(id=call_id, tenant_id=user.tenant_id).first()

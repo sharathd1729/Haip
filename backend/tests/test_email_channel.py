@@ -19,6 +19,7 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import email_channel
 from app.workers.tasks import email_channel as tasks
+from tests.conftest import seed_capabilities
 
 pytestmark = pytest.mark.usefixtures("capabilities_seeded")
 
@@ -211,6 +212,7 @@ def test_staff_cannot_connect_and_another_workspace_sees_nothing(client, db, ten
     )
     db.add(owner2)
     db.commit()
+    seed_capabilities(db, other.id)
 
     def tok(u):
         return {

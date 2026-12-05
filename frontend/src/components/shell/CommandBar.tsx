@@ -5,6 +5,7 @@ import { LayoutGrid, Search } from "@/lib/icons";
 import { useNav } from "@/components/layout/nav";
 import { NotificationBell, ThemeToggle, UserMenu } from "./TopBar";
 import { PANEL_EVENT } from "./RailNav";
+import { useCan } from "@/lib/access";
 
 interface Props { user?: { name?: string | null; email?: string | null; role?: string; tenantId?: string } }
 
@@ -12,8 +13,9 @@ export const COMMAND_EVENT = "haip:open-command";
 
 export function CommandBar({ user }: Props) {
   const nav = useNav(user?.role ?? "");
+  const can = useCan();
   if (nav.personal) return null;
-  const canAsk = user?.role === "owner";
+  const canAsk = can("settings.manage");
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-[var(--haip-nav-border)] bg-[var(--haip-nav-bg)] px-4 text-[var(--haip-nav-fg)] lg:px-6">
       <button type="button" onClick={() => window.dispatchEvent(new Event(PANEL_EVENT))}

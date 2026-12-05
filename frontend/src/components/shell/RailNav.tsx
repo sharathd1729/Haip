@@ -1,5 +1,5 @@
 "use client";
-// Desktop shell, direction C (workspace redesign, owner pick 16 Nov 2026): a deep-green icon rail with the eight areas and
+// Desktop shell, direction C (workspace redesign, owner pick 16 Nov 2026): a deep-green icon rail with the six areas and
 // Settings, and beside it a panel listing the current area's pages (Settings shows its groups, which makes it the
 // Settings hub). Both read the one nav model (components/layout/nav.ts). The panel is open by default from 1024px; below
 // that it opens over the page from the command bar's "Pages" button and closes after a pick.
@@ -11,7 +11,6 @@ import { SETTINGS_KEY, type NavSection, useNav } from "@/components/layout/nav";
 
 interface Props { user?: { role?: string } }
 
-const RAIL_LABEL: Record<string, string> = { automations: "Automate", marketing: "Marketing" };
 const PANEL_KEY = "haip.panel";      // per-browser convenience: whether the panel is open on wide screens
 export const PANEL_EVENT = "haip:toggle-panel";
 
@@ -99,7 +98,7 @@ export function RailNav({ user }: Props) {
           active ? "bg-[var(--sidebar-accent)] font-semibold text-[var(--sidebar-accent-foreground)]"
             : "text-[var(--sidebar-foreground)] hover:bg-[color-mix(in_srgb,var(--sidebar-foreground)_12%,transparent)]")}>
         <Icon size={20} />
-        <span className="max-w-full truncate px-1">{RAIL_LABEL[area.key ?? ""] ?? area.title}</span>
+        <span className="max-w-full truncate px-1">{area.title}</span>
         <Count n={nav.areaBadge(area)} onRail />
       </Link>
     );

@@ -31,10 +31,11 @@ def _app_url() -> str:
 
 
 def recipients(db, tenant_id: str, kind: str = "morning") -> list[User]:
-    """Owners / managers who keep this brief (``kind``) on and have a way to get it (email, or WhatsApp chosen)."""
-    users = (db.query(User).filter(User.tenant_id == tenant_id, User.role.in_(list(delivery.ROLES)),
-                                   User.is_active.is_(True), User.is_deleted.is_(False)).all())
-    return [u for u in users if delivery.wants(u, kind) and (delivery.by_email(u) or delivery.by_whatsapp(u))]
+    """People holding reports.business (owners / managers by default) who keep this brief (``kind``) on and have a way
+    to get it (email, or WhatsApp chosen)."""
+    users = (db.query(User).filter(User.tenant_id == tenant_id, User.is_active.is_(True), User.is_deleted.is_(False)).all())
+    return [u for u in users if delivery.wants(u, kind) and (delivery.by_email(u) or delivery.by_whatsapp(u))
+            and delivery.eligible(db, u)]
 
 
 @shared_task(name="reports.send_daily_owner_report", bind=True, max_retries=2)

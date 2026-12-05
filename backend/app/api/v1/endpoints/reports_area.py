@@ -35,7 +35,7 @@ def report_tabs(current_user: User = Depends(get_current_user), db: Session = De
                 _cap=Depends(require_capability("analytics.read"))):
     """Which tabs this person may open, and whether they see the workspace or only their own work."""
     caps = get_capabilities(db, current_user)
-    wide = "users.read" in caps
+    wide = "reports.scope.all" in caps
     tabs = [t for t, c in TAB_CAPABILITY.items() if c in caps and (wide or t not in WORKSPACE_ONLY)]
     return {"tabs": tabs, "scope": "workspace" if wide else "own", "money": "revenue.read" in caps,
             "qa": "qa.read" in caps, "targets": "revenue.read" in caps}
@@ -58,7 +58,7 @@ def report_tab(
     if tab not in TAB_CAPABILITY:
         raise HTTPException(status_code=404, detail="No such report")
     caps = get_capabilities(db, current_user)
-    wide = "users.read" in caps
+    wide = "reports.scope.all" in caps
     if TAB_CAPABILITY[tab] not in caps or (tab in WORKSPACE_ONLY and not wide):
         raise HTTPException(status_code=403, detail="Your role can't open this report")
     if date_preset not in VALID_PRESETS:

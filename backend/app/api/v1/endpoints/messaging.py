@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from pydantic import BaseModel
 from app.core.database import get_db, Base
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.models.base import TimestampMixin, TenantMixin, gen_uuid
 
 router = APIRouter(prefix="/messaging", tags=["messaging"])
@@ -291,7 +292,7 @@ def _wa_integration_and_token(db: Session, tenant_id: str):
 
 @router.post("/templates/sync")
 def sync_templates_from_meta(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     """Make this list match the WhatsApp Business Account: templates created
@@ -326,7 +327,7 @@ def list_templates(
 @router.post("/templates", response_model=TemplateOut, status_code=status.HTTP_201_CREATED)
 def create_template(
     body: TemplateCreateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     try:
@@ -365,7 +366,7 @@ _EDITABLE_STATUSES = (TemplateStatus.DRAFT, TemplateStatus.REJECTED, TemplateSta
 def update_template(
     template_id: str,
     body: TemplateUpdateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     """Edit a template that isn't with Meta right now. Approved and pending
@@ -404,7 +405,7 @@ def update_template(
 def upload_template_media(
     format: str = Form(...),
     file: UploadFile = File(...),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     """Upload the image / video / PDF a template header uses.
@@ -443,7 +444,7 @@ def upload_template_media(
 @router.post("/templates/{template_id}/sample-document", response_model=TemplateOut)
 def add_sample_document(
     template_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     """Attach a generated sample PDF to a template's DOCUMENT header, so it can be submitted.
@@ -555,7 +556,7 @@ def _missing_variable_examples(components: list) -> list[str]:
 @router.post("/templates/{template_id}/submit")
 def submit_template(
     template_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("wa_campaigns.manage")),
     db: Session = Depends(get_db),
 ):
     """Submit template to Meta for approval."""
@@ -649,7 +650,7 @@ def submit_to_meta(db: Session, tmpl: "WATemplate", template_id: str) -> dict:
 @router.delete("/templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_template(
     template_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("wa_campaigns.manage")),
     db: Session = Depends(get_db),
 ):
     tmpl = db.query(WATemplate).filter_by(id=template_id, tenant_id=current_user.tenant_id).first()
@@ -732,7 +733,7 @@ def _validated_schedule(value: Optional[str], template_id: Optional[str], db: Se
 @router.post("/campaigns", response_model=CampaignOut, status_code=status.HTTP_201_CREATED)
 def create_campaign(
     body: CampaignCreateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     _check_campaign_variables(db, current_user.tenant_id, body.template_id, body.variable_map)
@@ -771,7 +772,7 @@ _CAMPAIGN_EDITABLE = ("name", "template_id", "audience_filter", "scheduled_at", 
 def update_campaign(
     campaign_id: str,
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     campaign = db.query(WACampaign).filter_by(id=campaign_id, tenant_id=current_user.tenant_id).first()
@@ -806,7 +807,7 @@ def update_campaign(
 @router.post("/campaigns/{campaign_id}/launch")
 def launch_campaign(
     campaign_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("wa_campaigns.manage")),
     db: Session = Depends(get_db),
 ):
     campaign = db.query(WACampaign).filter_by(id=campaign_id, tenant_id=current_user.tenant_id).first()
@@ -835,7 +836,7 @@ def launch_campaign(
 @router.post("/campaigns/{campaign_id}/pause")
 def pause_campaign(
     campaign_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     """Stop a running (or scheduled) campaign after the batch in flight. Launch it again to continue: people already
@@ -855,7 +856,7 @@ def pause_campaign(
 @router.get("/campaigns/{campaign_id}/retarget")
 def retarget_options(
     campaign_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """How many people each retarget segment of this campaign would reach now."""
@@ -870,7 +871,7 @@ def retarget_options(
 def create_retarget(
     campaign_id: str,
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     """A new draft campaign for one segment of this one (same template unless another is given)."""
@@ -902,7 +903,7 @@ def create_retarget(
 @router.delete("/campaigns/{campaign_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_campaign(
     campaign_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     campaign = db.query(WACampaign).filter_by(id=campaign_id, tenant_id=current_user.tenant_id).first()
@@ -935,7 +936,7 @@ def list_subscribers(
 @router.post("/subscribers", response_model=SubscriberOut, status_code=status.HTTP_201_CREATED)
 def upsert_subscriber(
     body: SubscriberUpsertRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     # Normalize to E.164 -- Guest.phone already is (guest_service.normalize_phone),
@@ -1058,7 +1059,7 @@ def list_flows(
 @router.post("/flows", response_model=FlowOut, status_code=status.HTTP_201_CREATED)
 def create_flow(
     body: FlowSaveRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     trigger = _checked_trigger(body, current_user.tenant_id)
@@ -1081,7 +1082,7 @@ def create_flow(
 def save_flow(
     flow_id: str,
     body: FlowSaveRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     flow = db.query(WAFlow).filter_by(id=flow_id, tenant_id=current_user.tenant_id).first()
@@ -1101,7 +1102,7 @@ def save_flow(
 @router.patch("/flows/{flow_id}/activate")
 def activate_flow(
     flow_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     flow = db.query(WAFlow).filter_by(id=flow_id, tenant_id=current_user.tenant_id).first()
@@ -1148,7 +1149,7 @@ def list_flow_runs(
 @router.delete("/flows/{flow_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_flow(
     flow_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     flow = db.query(WAFlow).filter_by(id=flow_id, tenant_id=current_user.tenant_id).first()

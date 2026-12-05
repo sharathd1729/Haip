@@ -20,6 +20,7 @@ import { useNav } from "@/components/layout/nav";
 import { COMMAND_EVENT } from "@/components/shell/CommandBar";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
+import { useCan } from "@/lib/access";
 
 // Pages come from the one nav model (components/layout/nav.ts), so every page the person can open is findable and
 // nothing they can't open is offered.
@@ -55,6 +56,8 @@ function fuzzyMatch(query: string, text: string): boolean {
 export function CommandPalette() {
   const router = useRouter();
   const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? "";
+  const can = useCan();
+  const canAsk = can("settings.manage");
   const nav = useNav(role);
   const PAGES: ResultItem[] = nav.sections.flatMap(section => section.links.map(link => ({
     id: `page-${link.href}`, label: link.label, subtitle: section.title, href: link.href,
@@ -106,7 +109,7 @@ export function CommandPalette() {
   });
 
   // Ask HAIP (owner, POST /analyst/ask-haip): any typed question can go straight to it.
-  const askItem: ResultItem[] = role === "owner" && query.trim().length >= 3 ? [{
+  const askItem: ResultItem[] = canAsk && query.trim().length >= 3 ? [{
     id: "ask-haip", label: `Ask HAIP: ${query.trim()}`, subtitle: "Answers from your live leads, calls, bookings and revenue",
     href: `/dashboard/analyst?tab=ask&q=${encodeURIComponent(query.trim())}`, icon: <AskBubble size={14} />, group: "Ask HAIP",
   }] : [];
@@ -191,7 +194,7 @@ export function CommandPalette() {
               ref={inputRef}
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder={role === "owner" ? "Ask HAIP, or search pages, guests, conversations…" : "Search pages, guests, conversations…"}
+              placeholder={canAsk ? "Ask HAIP, or search pages, guests, conversations…" : "Search pages, guests, conversations…"}
               aria-label="Ask HAIP or search"
               className="flex-1 text-sm text-[var(--haip-fg)] placeholder:text-[var(--haip-fg-subtle)] outline-none bg-transparent"
             />

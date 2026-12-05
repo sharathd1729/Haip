@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
 import { BTN_PRIMARY } from "@/components/quotes/ui";
+import { useCan } from "@/lib/access";
 
 type PriceMode = "handoff" | "grounded";
 type AgentMode = "off" | "suggest" | "autopilot";
@@ -103,7 +104,8 @@ export function SalesAgentSettingsCard() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: session } = useSession();
-  const isOwner = (session?.user as { role?: string } | undefined)?.role === "owner";
+  const can = useCan();
+  const isOwner = can("settings.manage");
   const { data, isPending, isError } = useQuery<SalesAgentSettings>({
     queryKey: ["ai-sales-agent"],
     queryFn: () => api.get("/ai/sales-agent").then(r => r.data),

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Card, CardBody, CardHeader } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
 import { BTN_PRIMARY, INPUT, LABEL } from "@/components/quotes/ui";
+import { useCan } from "@/lib/access";
 
 export type Playbook = {
   opening_line: string; qualification_questions: string[]; never_ask_budget_first: boolean; objection_answers: Record<string, string>;
@@ -26,7 +27,8 @@ export function SalesPlaybookCard() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: session } = useSession();
-  const isOwner = (session?.user as { role?: string } | undefined)?.role === "owner";
+  const can = useCan();
+  const isOwner = can("settings.manage");
   const { data, isPending, isError } = useQuery<{ playbook: Playbook; empty: boolean }>({
     queryKey: ["ai-sales-playbook"],
     queryFn: () => api.get("/ai/sales-playbook").then(r => r.data),

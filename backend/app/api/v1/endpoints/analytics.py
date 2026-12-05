@@ -18,9 +18,10 @@ import structlog
 from pydantic import BaseModel
 
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles, require_module, require_flag
+from app.api.v1.deps import get_current_user, require_module, require_flag
+from app.services.authz_service import require_capability
 from app.api.v1.deps import oauth2_scheme
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.models.call import Call
 from app.models.inquiry import Inquiry, InquiryStage
 from app.models.conversation import Message, Conversation
@@ -138,7 +139,7 @@ def owner_daily(
     range_days: int = Query(default=7, ge=1, le=90, description="Days to look back"),
     compare_to: str = Query(default="none", description="none | previous_period | previous_year"),
     property_ids: Optional[str] = Query(default=None, description="Comma-separated property IDs"),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("reports.business")),
     db: Session = Depends(get_db),
     _ctx=Depends(require_module("leads360")),
 ):
@@ -284,7 +285,7 @@ def personal_scorecard(
 @router.get("/lost-reasons", response_model=List[LostReasonTheme])
 def lost_reasons(
     days: int = Query(default=90, le=365),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("reports.business")),
     db: Session = Depends(get_db),
     _ctx=Depends(require_module("leads360")),
 ):
@@ -309,7 +310,7 @@ _METRIC_META = {
 def metric_drill(
     metric_key: str,
     range_days: int = Query(default=7, ge=1, le=90),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("reports.business")),
     db: Session = Depends(get_db),
     _ctx=Depends(require_module("analytics")),
 ):
@@ -396,7 +397,7 @@ def lost_reason_inquiries(
     theme: str,
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, le=100),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("reports.business")),
     db: Session = Depends(get_db),
     _ctx=Depends(require_module("leads360")),
 ):

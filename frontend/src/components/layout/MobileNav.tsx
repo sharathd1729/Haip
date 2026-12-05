@@ -1,13 +1,14 @@
 "use client";
-// Phone navigation (greens + terracotta). A white bottom bar with four destinations (forest icons, the active one in a mint
-// pill) around a raised sea-green "Now" button with a lime glyph that opens My day (with how many people are waiting), and
-// a full menu sheet opened from the header's menu button. Both read the one
-// nav model (components/layout/nav.ts), so nothing reachable on desktop is phone-only-by-URL or the other way round.
+// Phone navigation (greens + terracotta). A white bottom bar: Today, Inbox, Leads, Calendar (forest icons, the active one in a
+// mint pill; Today carries how many people are waiting, Inbox the unread chats) and a Menu button that opens every page the
+// person can reach. The header's menu button opens the same sheet. Both read the one nav model (components/layout/nav.ts),
+// so nothing reachable on desktop is phone-only-by-URL or the other way round.
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { useQuery } from "@tanstack/react-query";
 import api, { clearTokenCache } from "@/lib/api";
-import { LogOut, X, Zap } from "@/lib/icons";
+import { LogOut, Menu, X } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import { AppVersionRow } from "@/components/AppVersionRow";
 import { UserAvatar } from "@/components/crm/UserAvatar";
@@ -19,55 +20,56 @@ interface MobileNavProps {
   user?: { name?: string | null; email?: string | null; role?: string };
 }
 
-// Tab names on the bar (Home, Inbox, Now, Leads, Calendar); the menu's page names ("All conversations", "Pipeline") are too long.
+// Tab names on the bar; the menu's page names ("All conversations", "Pipeline") are too long.
 const SHORT: Record<string, string> = {
-  "/dashboard": "Home", "/dashboard/inbox": "Inbox", "/dashboard/leads": "Leads", "/dashboard/portfolio/calendar": "Calendar",
+  "/dashboard": "Today", "/dashboard/inbox": "Inbox", "/dashboard/leads": "Leads", "/dashboard/portfolio/calendar": "Calendar",
   "/dashboard/me/ask": "Ask",
 };
-const NOW_FALLBACK = "/dashboard/my-day";
+const LABEL = "text-[11px] font-semibold";
 
 export function MobileNav({ user }: MobileNavProps) {
   const nav = useNav(user?.role ?? "");
+  const [menuOpen, setMenuOpen] = useState(false);
   const tabs = nav.phoneTabs.map(h => nav.byHref.get(h)).filter(Boolean) as NonNullable<ReturnType<typeof nav.byHref.get>>[];
-  const NOW_HREF = nav.nowHref ?? NOW_FALLBACK;
-  const now = nav.nowHref ? nav.byHref.get(nav.nowHref) : undefined;
-  const slots: (typeof tabs[number] | "now")[] = now ? [...tabs.slice(0, 2), "now", ...tabs.slice(2)] : tabs;
-  const nowActive = nav.isActive(NOW_HREF);
+  useEffect(() => { setMenuOpen(false); }, [nav.pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   return (
-    <nav aria-label="Primary"
-      className={cn("haip-phone-nav fixed inset-x-0 bottom-0 z-50 flex items-stretch border-t border-[var(--haip-border)] bg-[var(--haip-card)] md:hidden", nav.personal && "yaad-shell")}
-      style={{ paddingBottom: "env(safe-area-inset-bottom)", paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}>
-      {slots.map(slot => {
-        if (slot === "now") {
+    <>
+      <nav aria-label="Primary"
+        className={cn("haip-phone-nav fixed inset-x-0 bottom-0 z-50 flex items-stretch border-t border-[var(--haip-border)] bg-[var(--haip-card)] md:hidden", nav.personal && "yaad-shell")}
+        style={{ paddingBottom: "env(safe-area-inset-bottom)", paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}>
+        {tabs.map(slot => {
+          const active = nav.isActive(slot.href);
+          const n = nav.badge(slot.href);
+          const name = SHORT[slot.href] ?? slot.label;
+          const countWords = slot.href === "/dashboard" ? (n === 1 ? "person waiting" : "people waiting") : "unread";
           return (
-            <Link key="now" href={NOW_HREF} aria-current={nowActive ? "page" : undefined}
-              aria-label={nav.waiting ? `Now: ${nav.waiting} people waiting` : "Now: nobody waiting"}
-              className="relative flex min-h-[60px] flex-1 flex-col items-center justify-end pb-1.5">
-              <span className={cn("absolute -top-5 flex size-14 flex-col items-center justify-center rounded-2xl text-[var(--haip-tile-fg)] ring-4 ring-[var(--haip-app-bg)] transition-transform active:scale-95",
-                "bg-[var(--haip-tile-bg)] shadow-[0_8px_20px_-6px_color-mix(in_srgb,var(--haip-tile-bg)_70%,transparent)]")}>
-                <Zap size={20} />
-                <span className="num text-[11px] font-bold leading-none">{nav.waiting > 99 ? "99+" : nav.waiting}</span>
+            <Link key={slot.href} href={slot.href} aria-current={active ? "page" : undefined}
+              aria-label={n > 0 ? `${name}, ${n} ${countWords}` : undefined}
+              className="relative flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-opacity active:opacity-70">
+              <span className={cn("relative flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+                active ? "bg-[var(--haip-tabbar-active-bg)] text-[var(--haip-tabbar-active-fg)]" : "text-[var(--haip-tabbar-icon)]")}>
+                <slot.icon size={21} />
+                {n > 0 && <span aria-hidden className="num absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-[var(--haip-accent)] px-1 text-center text-[10px] font-bold leading-4 text-[var(--haip-on-accent)]">{n > 99 ? "99+" : n}</span>}
               </span>
-              <span className={cn("text-[11px] font-semibold", nowActive ? "text-[var(--haip-tabbar-active-fg)]" : "text-[var(--haip-fg-muted)]")}>Now</span>
+              <span className={cn(LABEL, active ? "text-[var(--haip-tabbar-active-fg)]" : "text-[var(--haip-fg-muted)]")}>{name}</span>
             </Link>
           );
-        }
-        const active = nav.isActive(slot.href);
-        const n = nav.badge(slot.href);
-        return (
-          <Link key={slot.href} href={slot.href} aria-current={active ? "page" : undefined}
-            className="relative flex min-h-[60px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition-opacity active:opacity-70">
-            <span className={cn("relative flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-              active ? "bg-[var(--haip-tabbar-active-bg)] text-[var(--haip-tabbar-active-fg)]" : "text-[var(--haip-tabbar-icon)]")}>
-              <slot.icon size={21} />
-              {n > 0 && <span className="num absolute -right-1 -top-1.5 min-w-4 rounded-full bg-[var(--haip-accent)] px-1 text-center text-[10px] font-bold leading-4 text-[var(--haip-on-accent)]">{n > 9 ? "9+" : n}</span>}
-            </span>
-            <span className={cn("text-[11px] font-semibold", active ? "text-[var(--haip-tabbar-active-fg)]" : "text-[var(--haip-fg-muted)]")}>{SHORT[slot.href] ?? slot.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
+        })}
+        <button type="button" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-haspopup="dialog"
+          className="relative flex min-h-[60px] min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 transition-opacity active:opacity-70">
+          <span className="flex h-7 w-12 items-center justify-center rounded-full text-[var(--haip-tabbar-icon)]"><Menu size={21} aria-hidden /></span>
+          <span className={cn(LABEL, "text-[var(--haip-fg-muted)]")}>Menu</span>
+        </button>
+      </nav>
+      <MobileMenuSheet open={menuOpen} onClose={() => setMenuOpen(false)} user={user} />
+    </>
   );
 }
 

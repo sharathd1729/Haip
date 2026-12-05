@@ -19,6 +19,7 @@ import { PhoneEditor } from "./PhoneEditor";
 import { PhotoPicker } from "./PhotoPicker";
 import { PuckBuilder } from "./PuckBuilder";
 import { useDraft, type SaveState } from "./useDraft";
+import { useCan } from "@/lib/access";
 
 export const SAVE_LABEL: Record<SaveState, string> = { idle: "All changes saved", saving: "Saving…", saved: "Saved", conflict: "Changed elsewhere", error: "Not saved" };
 
@@ -49,7 +50,8 @@ export function Editor({ site, role, initialPage }: { site: SiteOut; role: strin
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [picker, setPicker] = useState<((ref: string) => void) | null>(null);
   const canPublish = role === "owner";
-  const canApprove = role === "owner" || role === "manager";
+  const can = useCan();
+  const canApprove = can("website.approve");
 
   // A v2 (new builder) draft is a SiteSpec, not a block document: this editor can't show it; preview it instead.
   const isSpecV2 = (draft.doc as unknown as { spec_version?: number } | null)?.spec_version === 2;

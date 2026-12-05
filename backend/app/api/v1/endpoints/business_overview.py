@@ -12,7 +12,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_module, require_roles
+from app.api.v1.deps import get_current_user, require_module
 from app.core.database import get_db
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
@@ -78,7 +78,7 @@ def business_overview(
 
 @router.get("/payments")
 def payments_tab(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("reports.business")),
     db: Session = Depends(get_db),
     _cap=Depends(require_capability("bookings.read")),
 ):
@@ -92,7 +92,7 @@ def payments_tab(
 
 @router.get("/ops-board")
 def ops_tab(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("reports.business")),
     db: Session = Depends(get_db),
 ):
     """Ops tab: the next 7 days of arrivals with each one's ID form state, and post-stay review answers (30 days)."""

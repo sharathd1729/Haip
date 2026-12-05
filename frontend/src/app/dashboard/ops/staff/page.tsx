@@ -9,13 +9,14 @@ import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useHydrated } from "@/lib/bookingAgenda";
 import { useSegment } from "@/lib/segments";
-import { canManageOps, DUTY_LABELS, expiryLevel, type OpsStaff } from "@/lib/ops";
+import { DUTY_LABELS, expiryLevel, type OpsStaff } from "@/lib/ops";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, EmptyState, PageHeader, StatusPill } from "@/components/ui/kit";
 import { OpsNav } from "@/components/ops/OpsNav";
 import { StaffTabs } from "@/components/ops/StaffTabs";
 import { input, label, Shell } from "@/components/ops/TripSheets";
+import { useCan } from "@/lib/access";
 
 const SHOWN_DUTIES = ["driver", "caretaker", "maintenance", "housekeeping", "ops_manager"];
 
@@ -33,8 +34,8 @@ export default function OpsStaffPage() {
   const hydrated = useHydrated();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const role = useSession().data?.user?.role;
-  const manage = canManageOps(role);
+  const can = useCan();
+  const manage = can("ops.manage");
   const seg = useSegment();
   const crew = seg.ops.fleet ? "drivers and helpers" : "caretakers and helpers";
   const [form, setForm] = useState<Form | null>(null);

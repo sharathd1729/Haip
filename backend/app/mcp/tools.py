@@ -121,14 +121,11 @@ def _search_conversations(db: Session, user: User, tenant_id: str, args: dict) -
     return redaction.wrap_untrusted(_dump(result), key="results")
 
 
-def _visibility_scope(user: User) -> Optional[str]:
-    """Same guard as leads.py's endpoint -- Ask HAIP must not let a non-owner/
-    manager agent list or open a peer agent's lead just because the UI-level
-    restriction doesn't apply to a tool call."""
-    from app.models.user import UserRole
-    if user.role in (UserRole.OWNER, UserRole.MANAGER):
-        return None
-    return user.id
+def _visibility_scope(user: User, db: Session) -> Optional[str]:
+    """Same guard as leads.py's endpoint (leads.scope.all) -- Ask HAIP must not let a scoped agent list or open a
+    peer agent's lead just because the UI-level restriction doesn't apply to a tool call."""
+    from app.services.authz_service import own_scope
+    return own_scope(db, user, "leads.scope.all")
 
 
 def _list_leads(db: Session, user: User, tenant_id: str, args: dict) -> Any:
@@ -158,7 +155,7 @@ def _list_leads(db: Session, user: User, tenant_id: str, args: dict) -> Any:
         checkin_date_to=checkin_to,
         page=args.get("page", 1),
         page_size=min(int(args.get("page_size", 25)), 100),
-        scope_user_id=_visibility_scope(user),
+        scope_user_id=_visibility_scope(user, db),
         people="leads",   # same default as the Leads page: people who shared a phone, not businesses
     )
     out = _dump(result)
@@ -171,7 +168,7 @@ def _get_lead_detail(db: Session, user: User, tenant_id: str, args: dict) -> Any
     from app.services.leads_service import get_lead_detail
     result = get_lead_detail(
         db, tenant_id=tenant_id, inquiry_id=args["inquiry_id"],
-        scope_user_id=_visibility_scope(user),
+        scope_user_id=_visibility_scope(user, db),
     )
     if result is None:
         raise ToolError(f"Lead {args['inquiry_id']} not found")

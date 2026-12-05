@@ -20,6 +20,7 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import identity_service
 from app.workers.tasks import call_ingest
+from tests.conftest import seed_capabilities
 
 KNOWN = "+919845612345"
 UNKNOWN = "+917249066854"
@@ -46,6 +47,7 @@ def _other_tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"other-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(t)
     db.commit()
+    seed_capabilities(db, t.id)
     return t
 
 

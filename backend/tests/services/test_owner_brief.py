@@ -15,6 +15,7 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.services import owner_brief_email, owner_brief_service
 from app.services.date_presets import IST
+from tests.conftest import seed_capabilities
 
 NOW = datetime.now(IST).replace(hour=8, minute=0, second=0, microsecond=0)        # the morning brief's moment
 YESTERDAY_NOON = (NOW - timedelta(days=1)).replace(hour=12).astimezone(timezone.utc)
@@ -25,6 +26,7 @@ def _tenant(db, provider="vobiz"):
     t = Tenant(id=str(uuid.uuid4()), name="Ratha", slug=f"ob-{uuid.uuid4().hex[:6]}", plan="growth", ivr_provider=provider)
     db.add(t)
     db.commit()
+    seed_capabilities(db, t.id)   # the brief goes to holders of reports.business (owner_brief_delivery.eligible)
     return t
 
 

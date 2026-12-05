@@ -10,8 +10,9 @@ is migrated over to this API.
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.schemas.pipeline_stage import (
     PipelineStageOut, PipelineStageCreate, PipelineStageUpdate,
     PipelineStageReorder, PipelineStageDelete,
@@ -40,7 +41,7 @@ def list_pipeline_stages(
 @router.post("", response_model=PipelineStageOut, status_code=201)
 def create_pipeline_stage(
     body: PipelineStageCreate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     try:
@@ -61,7 +62,7 @@ def create_pipeline_stage(
 def update_pipeline_stage(
     stage_id: str,
     body: PipelineStageUpdate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     try:
@@ -80,7 +81,7 @@ def update_pipeline_stage(
 @router.put("/reorder", response_model=list[PipelineStageOut])
 def reorder_pipeline_stages(
     body: PipelineStageReorder,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     try:
@@ -97,7 +98,7 @@ def reorder_pipeline_stages(
 def delete_pipeline_stage(
     stage_id: str,
     body: PipelineStageDelete,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     try:

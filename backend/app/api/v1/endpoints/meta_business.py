@@ -19,16 +19,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.adapters.marketing.meta_ads import MetaAdsError
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db, set_tenant_context
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import meta_business_service as svc
 from app.services import meta_lead_forms_service as lead_forms
 
 router = APIRouter(prefix="/meta-business", tags=["integrations"])
 
-_Manager = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER))
+_Manager = Depends(require_capability("settings.workspace"))
 
 
 def _meta_error(exc: MetaAdsError) -> HTTPException:

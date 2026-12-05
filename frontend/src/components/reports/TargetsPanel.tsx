@@ -1,7 +1,7 @@
 "use client";
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import { useCan } from "@/lib/access";
 import { Target, TrendingUp, Users, Home, Loader2, AlertCircle, Check, Pencil } from "@/lib/icons";
 import api from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -192,9 +192,8 @@ function TargetCell({
 /** Targets: set a monthly number and track it (moved from /dashboard/targets into Reports > Calls & team, Dec 2026).
  *  `embedded` drops the page title when it sits inside Reports. */
 export function TargetsPanel({ embedded = false }: { embedded?: boolean }) {
-  const { data: session } = useSession();
-  const role = session?.user?.role;
-  const canEdit = role === "owner" || role === "manager";
+  const can = useCan();
+  const canEdit = can("targets.manage");
 
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const [tab, setTab] = useState<TabKey>("pickup");

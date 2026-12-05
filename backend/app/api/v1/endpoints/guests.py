@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, R
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.models.user import User
 from app.models.guest import Guest
 from app.schemas.guest import GuestOut, GuestUpsertRequest, GuestUpdateRequest
 from app.services.guest_service import upsert_by_phone, get_timeline, dpdp_delete
@@ -63,7 +63,7 @@ def upsert_guest(
 
 @router.get("/consents")
 def list_consents(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     """Compliance Center > Consents: the workspace's consent records, newest first (phone masked to its last 4 digits).
@@ -206,7 +206,7 @@ def update_guest(
 def dpdp_delete_guest(
     guest_id: str,
     background_tasks: BackgroundTasks,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     """
@@ -243,7 +243,7 @@ def dpdp_delete_guest(
 @router.post("/{guest_id}/dpdp/restore")
 def dpdp_restore_guest(
     guest_id: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     """D11: Restore a guest from pending deletion (admin only, within 30-day window)."""
@@ -269,7 +269,7 @@ def dpdp_restore_guest(
 
 @router.get("/dpdp/pending-deletions")
 def list_pending_deletions(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     """D11: Admin queue — guests pending hard deletion."""

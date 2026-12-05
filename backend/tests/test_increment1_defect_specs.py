@@ -8,7 +8,6 @@ must keep passing (they stop an over-eager fix from breaking legitimate behaviou
 Registered, not hidden: these are the only expected failures in the suite (see CLAUDE.md "no known failures").
 """
 from tests._wa_window import open_window
-import os
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -18,16 +17,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.core.security import create_access_token, get_password_hash
-from app.models.capability import Capability
 from app.models.consent import Consent
 from app.models.conversation import ChannelType, Conversation, Message, MessageDeliveryState
 from app.models.guest import Guest
 from app.models.integration import Integration
 from app.models.tenant import Tenant
 from app.models.user import User, UserRole
-from app.services import authz_service
 from app.services.opt_out_detector import detect_opt_out
-from tests.conftest import TestingSessionLocal, engine
+from tests.conftest import TestingSessionLocal, engine, seed_capabilities
 
 DELAY = "celery.app.task.Task.delay"          # patched on the class: the endpoint runs in a worker thread (see test_knowledge_lifecycle)
 
@@ -42,10 +39,7 @@ def _tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="T", slug=f"i1-{uuid.uuid4().hex[:8]}", plan="growth")
     db.add(t)
     db.flush()
-    if db.query(Capability).filter_by(key="conversations.send").first() is None:
-        db.add(Capability(key="conversations.send", label="Send", category="conversations", is_write=True, risk="medium"))
-        db.flush()
-    authz_service.seed_default_capabilities(db, t.id)
+    seed_capabilities(db, t.id)
     db.commit()
     return t
 

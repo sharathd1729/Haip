@@ -25,13 +25,14 @@ import { BookingsViewSwitch } from "@/components/bookings/BookingsViewSwitch";
 import { useGuestCall } from "@/components/bookings/useGuestCall";
 import { PAYMENT_STYLE, STATUS_STYLE } from "@/lib/bookings";
 import {
-  NO_FILTERS, SEGMENTS, linkedList, SEGMENT_EMPTY_HINT, SEGMENT_NOUN, canEditBookings, filterCount, filterParams, guestName, todayIST, useHydrated, vehicleSlot,
+  NO_FILTERS, SEGMENTS, linkedList, SEGMENT_EMPTY_HINT, SEGMENT_NOUN, filterCount, filterParams, guestName, todayIST, useHydrated, vehicleSlot,
   type AgendaList, type AgendaRow, type Filters, type Segment,
 } from "@/lib/bookingAgenda";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneBookings } from "@/components/bookings/phone/PhoneBookings";
 import { EntrySheet, type Entry } from "@/components/calendar/CalendarParts";
 import { useSegment } from "@/lib/segments";
+import { useCan } from "@/lib/access";
 
 const PER_PAGE = 50;
 const outlineBtn = "inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3.5 text-[13.5px] font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] disabled:opacity-40 md:min-h-10";
@@ -45,8 +46,8 @@ function BookingsList() {
   const router = useRouter();
   const params = useSearchParams();
   const call = useGuestCall();
-  const { data: session } = useSession();
-  const canEdit = canEditBookings(session?.user?.role);
+  const can = useCan();
+  const canEdit = can("bookings.write");
   const guestId = params.get("guest") ?? "";
   const quick = params.get("quick") ?? "";
   const initialQ = params.get("q") ?? params.get("phone") ?? "";

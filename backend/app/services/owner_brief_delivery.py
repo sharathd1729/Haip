@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 import structlog
 from sqlalchemy.orm import Session
 
-from app.models.user import User, UserRole
+from app.models.user import User
 
 log = structlog.get_logger()
 
@@ -29,7 +29,12 @@ CHANNEL = "owner_brief_channel"
 CHANNELS = ("email", "whatsapp", "both")
 OPT_IN = "owner_brief_wa_opt_in_at"
 LAST = "owner_brief_wa_last"
-ROLES = (UserRole.OWNER, UserRole.MANAGER)
+CAPABILITY = "reports.business"   # who gets the daily brief: owners and managers by default
+
+
+def eligible(db: Session, user: User) -> bool:
+    from app.services.authz_service import get_capabilities
+    return CAPABILITY in get_capabilities(db, user)
 
 
 def _prefs(user: User) -> dict:
@@ -85,7 +90,7 @@ def view(db: Session, user: User) -> dict:
     state, reason = whatsapp_state(db, user)
     p = _prefs(user)
     return {
-        "eligible": user.role in ROLES, "enabled": p.get(MASTER, True) is not False,
+        "eligible": eligible(db, user), "enabled": p.get(MASTER, True) is not False,
         "morning": p.get(KIND_KEY["morning"], True) is not False, "evening": p.get(KIND_KEY["evening"], True) is not False,
         "channel": channel(user), "has_email": bool(user.email),
         "whatsapp": {"state": state, "reason": reason, "template": OWNER_BRIEF, "template_status": _template_status(db, user.tenant_id),

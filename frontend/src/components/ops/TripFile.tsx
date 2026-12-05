@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { useHydrated } from "@/lib/bookingAgenda";
 import { useSegment } from "@/lib/segments";
 import { DOWNLOAD_TIMEOUT_MS, downloadErrorMessage, saveBlob, toBlob } from "@/lib/download";
-import { canManageOps, canWriteOps, EXPENSE_LABELS, nextAction, rupees, type ChecklistItem, type OpsFileFull } from "@/lib/ops";
+import { EXPENSE_LABELS, nextAction, rupees, type ChecklistItem, type OpsFileFull } from "@/lib/ops";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, EmptyState, PageHeader, StatusPill } from "@/components/ui/kit";
@@ -22,6 +22,7 @@ import { StayFile } from "./StayFile";
 import { TripGps } from "./TripGps";
 import { FileMoneyCard } from "./money/FileMoneyCard";
 import { BookingThread } from "@/components/bookings/BookingThread";
+import { useCan } from "@/lib/access";
 
 const BOX = {
   green: "bg-[var(--haip-status-success-bg)] text-[var(--haip-status-success-fg)]",
@@ -50,6 +51,7 @@ export function TripFile({ id }: { id: string }) {
   const { toast } = useToast();
   const { data: session } = useSession();
   const role = session?.user?.role;
+  const can = useCan();
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [item, setItem] = useState<ChecklistItem | null>(null);
   const word = useSegment().booking;   // the error card shows before the file says trip or stay
@@ -96,7 +98,7 @@ export function TripFile({ id }: { id: string }) {
     );
   }
 
-  const write = canWriteOps(role), manage = canManageOps(role);
+  const write = can("ops.write"), manage = can("ops.manage");
   if (f.machine === "stay") {
     return <StayFile f={f} submit={submit} busy={act.isPending} write={write} manage={manage}
       onReport={() => report.mutate()} reportBusy={report.isPending} />;

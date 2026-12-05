@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import { useCan } from "@/lib/access";
 import { Tabs } from "@/components/ui/kit";
 import { DailyLeadReport } from "@/components/reports/DailyLeadReport";
 import { CheckinCoverage } from "@/components/reports/CheckinCoverage";
@@ -200,9 +200,8 @@ export function CustomExport() {
   const [previewCols, setPreviewCols]   = useState<string[]>([]);
   const [previewMeta, setPreviewMeta]   = useState<PreviewMeta>({ total: null, scope: "workspace" });
   // Owner / manager: two CRM reports beside the builder (GET /reports/daily-validation, /reports/checkin-coverage).
-  const { data: session } = useSession();
-  const role = (session?.user as { role?: string } | undefined)?.role ?? "";
-  const canCrmReports = role === "owner" || role === "manager";
+  const can = useCan();
+  const canCrmReports = can("reports.business");
   const [tab, setTab] = useState<"builder" | "daily" | "coverage" | "months" | "outcomes">("builder");
   const view = canCrmReports ? tab : "builder";
 

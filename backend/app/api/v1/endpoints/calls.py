@@ -20,7 +20,7 @@ from app.models.guest import Guest
 from app.models.user import User
 from app.adapters.ivr import get_ivr_adapter
 from app.services import next_action_service, call_status_service
-from app.services.authz_service import require_capability
+from app.services.authz_service import own_scope, require_capability
 from pydantic import BaseModel
 import structlog
 
@@ -67,6 +67,12 @@ class WrapUpRequest(BaseModel):
     next_action: Optional[str] = None
 
 
+def _own_calls(db: Session, user: User, q):
+    """Without calls.scope.all (every built-in role has it by default) a person sees only the calls they took."""
+    scope = own_scope(db, user, "calls.scope.all")
+    return q if scope is None else q.filter(Call.agent_id == scope)
+
+
 @router.get("")
 def list_calls(
     page: int = 1,
@@ -105,6 +111,7 @@ def list_calls(
     # nothing here deletes or mutates Call rows.
     if tenant and tenant.ivr_provider:
         q = q.filter(Call.shown_for(tenant.ivr_provider))
+    q = _own_calls(db, current_user, q)
 
     if direction:
         q = q.filter(Call.direction == direction)
@@ -262,7 +269,8 @@ def calls_summary(
 
     from app.services import calls_summary
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
-    out = calls_summary.summary(db, tenant, start, end, prev_start=prev_start, prev_end=prev_end)
+    out = calls_summary.summary(db, tenant, start, end, agent_id=own_scope(db, current_user, "calls.scope.all"),
+                                prev_start=prev_start, prev_end=prev_end)
     out.pop("answered"); out.pop("talk_seconds")
     return {"range": {"from": d_from, "to": d_to}, **out}
 
@@ -284,6 +292,7 @@ def calls_inbox_counts(
     base = db.query(Call).filter(Call.tenant_id == current_user.tenant_id, Call.created_at >= start, Call.created_at <= end)
     if tenant and tenant.ivr_provider:
         base = base.filter(Call.shown_for(tenant.ivr_provider))
+    base = _own_calls(db, current_user, base)
     due = base.filter(call_callback_service.due_filter()).limit(call_callback_service.CANDIDATE_CAP).all()
     done_at = call_callback_service.called_back_at(db, current_user.tenant_id, due)
     wrap = base.filter(Call.ai_score_status == "done", Call.disposition_set_by.is_(None),
@@ -294,7 +303,7 @@ def calls_inbox_counts(
 @router.get("/{call_id}")
 def get_call(call_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     from app.models.tenant import Tenant
-    call = db.query(Call).filter_by(id=call_id, tenant_id=current_user.tenant_id).first()
+    call = _own_calls(db, current_user, db.query(Call)).filter_by(id=call_id, tenant_id=current_user.tenant_id).first()
     if not call:
         raise HTTPException(status_code=404, detail="Call not found")
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()

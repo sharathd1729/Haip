@@ -13,21 +13,21 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.core.database import get_db
 from app.models.inquiry import Inquiry
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.lead_autopilot import AutopilotSettingsOut, AutopilotSettingsUpdate, PinRequest, UndoRequest
 from app.services import lead_autopilot_service as svc
 from app.services import lead_autopilot_view
-from app.services.authz_service import require_capability
+from app.services.authz_service import own_scope, require_capability
 
 router = APIRouter(tags=["lead-autopilot"])
 
 
 @router.get("/lead-autopilot/settings", response_model=AutopilotSettingsOut)
 def get_settings(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     tid = current_user.tenant_id
@@ -37,7 +37,7 @@ def get_settings(
 @router.put("/lead-autopilot/settings", response_model=AutopilotSettingsOut)
 def put_settings(
     body: AutopilotSettingsUpdate,
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_capability("settings.manage")),
     db: Session = Depends(get_db),
 ):
     tid = current_user.tenant_id
@@ -49,7 +49,7 @@ def put_settings(
 def _visible_inquiry(db: Session, user: User, inquiry_id: str) -> Inquiry:
     inquiry = db.query(Inquiry).filter_by(id=inquiry_id, tenant_id=user.tenant_id).first()
     if inquiry is None or (
-        user.role not in (UserRole.OWNER, UserRole.MANAGER) and inquiry.assigned_to not in (None, user.id)
+        own_scope(db, user, "leads.scope.all") and inquiry.assigned_to not in (None, user.id)
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lead not found")
     return inquiry

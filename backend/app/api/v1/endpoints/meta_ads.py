@@ -20,17 +20,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.adapters.marketing.meta_ads import MetaAdsError
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db, set_tenant_context
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import meta_ads_service
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/marketing/ads", tags=["marketing"])
 
-_Manager = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER))
-_Reader = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.MARKETING))
+_Manager = Depends(require_capability("settings.workspace"))
+_Reader = Depends(require_capability("ads.read"))
 
 
 def _meta_error(exc: MetaAdsError) -> HTTPException:

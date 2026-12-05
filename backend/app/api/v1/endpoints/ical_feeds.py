@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, object_session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.config import settings
 from app.core.database import get_db, set_tenant_context
@@ -164,7 +164,7 @@ class HoldAssign(BaseModel):
 
 
 @router.get("/holds/{block_id}/options")
-def hold_options(block_id: str, current_user: User = Depends(require_roles(*_PLACE)), db: Session = Depends(get_db)):
+def hold_options(block_id: str, current_user: User = Depends(require_capability("bookings.write")), db: Session = Depends(get_db)):
     """The units this calendar hold could be for, each marked free or not on its dates."""
     from app.services import calendar_holds
     try:
@@ -174,7 +174,7 @@ def hold_options(block_id: str, current_user: User = Depends(require_roles(*_PLA
 
 
 @router.post("/holds/{block_id}/assign")
-def hold_assign(block_id: str, body: HoldAssign, current_user: User = Depends(require_roles(*_PLACE)), db: Session = Depends(get_db)):
+def hold_assign(block_id: str, body: HoldAssign, current_user: User = Depends(require_capability("bookings.write")), db: Session = Depends(get_db)):
     """Hold only this unit: frees the others now and on every later sync, closes the "Which vehicle?" task. Audited."""
     from app.services import calendar_holds
     try:
@@ -186,14 +186,14 @@ def hold_assign(block_id: str, body: HoldAssign, current_user: User = Depends(re
 
 
 @router.get("")
-def list_feeds(current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def list_feeds(current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     names = {p.id: p.name for p in db.query(Property).filter_by(tenant_id=current_user.tenant_id).all()}
     feeds = db.query(ICalFeed).filter_by(tenant_id=current_user.tenant_id).order_by(ICalFeed.created_at).all()
     return [_out(f, names.get(f.property_id)) for f in feeds]
 
 
 @router.post("", status_code=201)
-def create_feed(body: FeedCreate, current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def create_feed(body: FeedCreate, current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     prop = db.query(Property).filter_by(id=body.property_id, tenant_id=current_user.tenant_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
@@ -219,7 +219,7 @@ def create_feed(body: FeedCreate, current_user: User = Depends(require_roles(*_M
 
 
 @router.patch("/{feed_id}")
-def update_feed(feed_id: str, body: FeedUpdate, current_user: User = Depends(require_roles(*_MANAGE)),
+def update_feed(feed_id: str, body: FeedUpdate, current_user: User = Depends(require_capability("settings.workspace")),
                 db: Session = Depends(get_db)):
     feed = _get_feed(db, current_user, feed_id)
     if body.name is not None:
@@ -242,7 +242,7 @@ def update_feed(feed_id: str, body: FeedUpdate, current_user: User = Depends(req
 
 
 @router.delete("/{feed_id}", status_code=204)
-def delete_feed(feed_id: str, current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def delete_feed(feed_id: str, current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     feed = _get_feed(db, current_user, feed_id)
     # Lift what this link imported: its source is gone, so nothing would ever
     # free those dates again. Blocks a person made by hand are untouched.
@@ -259,7 +259,7 @@ def delete_feed(feed_id: str, current_user: User = Depends(require_roles(*_MANAG
 
 
 @router.post("/{feed_id}/sync")
-def sync_now(feed_id: str, current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def sync_now(feed_id: str, current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     feed = _get_feed(db, current_user, feed_id)
     if not feed.import_url_enc:
         raise HTTPException(status_code=422, detail="This link has no import URL, so there is nothing to read.")
@@ -270,7 +270,7 @@ def sync_now(feed_id: str, current_user: User = Depends(require_roles(*_MANAGE))
 
 
 @router.get("/{feed_id}/activity")
-def activity(feed_id: str, current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def activity(feed_id: str, current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     """Bookings this calendar has made and the upcoming events that stayed calendar blocks, with the reason."""
     from datetime import date as _date
     from app.services import ical_booking_service
@@ -279,7 +279,7 @@ def activity(feed_id: str, current_user: User = Depends(require_roles(*_MANAGE))
 
 
 @router.post("/{feed_id}/regenerate")
-def regenerate(feed_id: str, current_user: User = Depends(require_roles(*_MANAGE)), db: Session = Depends(get_db)):
+def regenerate(feed_id: str, current_user: User = Depends(require_capability("settings.workspace")), db: Session = Depends(get_db)):
     feed = _get_feed(db, current_user, feed_id)
     feed.export_token = svc.new_export_token()
     append_audit(db, tenant_id=current_user.tenant_id, action="ical.export_url_regenerated",

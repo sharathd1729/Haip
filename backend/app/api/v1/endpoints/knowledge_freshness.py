@@ -16,17 +16,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_module, require_roles
+from app.api.v1.deps import require_module
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import knowledge_freshness, knowledge_health
 
 log = structlog.get_logger()
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 
-_owner_or_manager = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_ai_read = require_capability("ai.read")
 
 
 class KnowledgeSourceSettings(BaseModel):
@@ -44,7 +45,7 @@ def _tenant(db: Session, user: User) -> Tenant:
 
 @router.get("/freshness")
 def knowledge_freshness_report(
-    current_user: User = Depends(_owner_or_manager),
+    current_user: User = Depends(_ai_read),
     db: Session = Depends(get_db),
     _module=Depends(require_module("ai_concierge")),
 ):
@@ -54,7 +55,7 @@ def knowledge_freshness_report(
 @router.get("/health")
 def knowledge_health_report(
     days: int = Query(30, ge=1, le=90),
-    current_user: User = Depends(_owner_or_manager),
+    current_user: User = Depends(_ai_read),
     db: Session = Depends(get_db),
     _module=Depends(require_module("ai_concierge")),
 ):
@@ -63,7 +64,7 @@ def knowledge_health_report(
 
 @router.post("/refresh")
 def refresh_knowledge(
-    current_user: User = Depends(_owner_or_manager),
+    current_user: User = Depends(require_capability("ai.manage")),
     db: Session = Depends(get_db),
     _module=Depends(require_module("ai_concierge")),
 ):
@@ -79,7 +80,7 @@ def refresh_knowledge(
 @router.put("/source-settings")
 def update_knowledge_source_settings(
     body: KnowledgeSourceSettings,
-    current_user: User = Depends(_owner_or_manager),
+    current_user: User = Depends(require_capability("ai.manage")),
     db: Session = Depends(get_db),
     _module=Depends(require_module("ai_concierge")),
 ):
