@@ -4,7 +4,8 @@ from typing import Optional, List
 from pydantic import BaseModel, field_validator
 from app.core.audit import append_audit
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.models.user import User, UserRole
 from app.models.tenant import Tenant
 from app.schemas.tenant import TenantOut, TenantUpdate
@@ -48,7 +49,7 @@ def get_my_tenant(current_user: User = Depends(get_current_user), db: Session = 
 @router.patch("/tenants/me", response_model=TenantOut)
 def update_my_tenant(
     body: TenantUpdate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
@@ -247,7 +248,7 @@ def get_ai_safety(
 @router.post("/tenants/me/ai-kill-switch", response_model=AISafetyOut)
 def set_kill_switch(
     body: KillSwitchRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ai.manage")),
     db: Session = Depends(get_db),
 ):
     """Emergency stop. When enabled the AI stops sending to guests on every
@@ -280,7 +281,7 @@ def set_kill_switch(
 @router.patch("/tenants/me/ai-rate-limits", response_model=AISafetyOut)
 def set_ai_rate_limits(
     body: AIRateLimits,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ai.manage")),
     db: Session = Depends(get_db),
 ):
     """Tune the caps on autonomous sending."""
@@ -301,7 +302,7 @@ def set_ai_rate_limits(
 @router.put("/tenants/me/ai-escalation-keywords", response_model=AISafetyOut)
 def set_escalation_keywords(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("ai.manage")),
     db: Session = Depends(get_db),
 ):
     """Replace the tenant's *additional* escalation keywords.
@@ -354,7 +355,7 @@ def get_branding(
 @router.patch("/tenants/me/branding", response_model=BrandingTheme)
 def update_branding(
     body: BrandingTheme,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """Persist brand theme. Deep-merged into brand_config[branding_theme]."""
@@ -462,7 +463,7 @@ def get_pipeline_config(
 @router.put("/tenants/me/pipeline-config", response_model=PipelineConfigOut)
 def update_pipeline_config(
     body: PipelineConfigBody,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
@@ -525,7 +526,7 @@ def get_ivr_routing(
 
 @router.get("/tenants/me/ivr-greeting-audio/url")
 def get_ivr_greeting_audio_url(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """Short-lived playback URL for the currently-configured greeting, so
@@ -547,7 +548,7 @@ def get_ivr_greeting_audio_url(
 @router.patch("/tenants/me/ivr-routing", response_model=IVRRoutingSettings)
 def update_ivr_routing(
     body: IVRRoutingSettings,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
@@ -568,7 +569,7 @@ def update_ivr_routing(
 @router.post("/tenants/me/ivr-greeting-audio", response_model=IVRRoutingSettings)
 async def upload_ivr_greeting_audio(
     file: UploadFile = File(...),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """Client-uploaded greeting played before the agent leg dials (see
@@ -620,7 +621,7 @@ class IVRGreetingTTSRequest(BaseModel):
 @router.post("/tenants/me/ivr-greeting-tts", response_model=IVRRoutingSettings)
 def generate_ivr_greeting_tts(
     body: IVRGreetingTTSRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """Generate the greeting from text via Sarvam TTS and set it as this
@@ -676,7 +677,7 @@ def generate_ivr_greeting_tts(
 
 @router.get("/tenants/me/ivr-voicemail-audio/url")
 def get_ivr_voicemail_audio_url(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     from app.services import media_storage
@@ -693,7 +694,7 @@ def get_ivr_voicemail_audio_url(
 @router.post("/tenants/me/ivr-voicemail-audio", response_model=IVRRoutingSettings)
 async def upload_ivr_voicemail_audio(
     file: UploadFile = File(...),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """Client-uploaded voicemail prompt -- same validation/storage as the
@@ -739,7 +740,7 @@ class IVRVoicemailTTSRequest(BaseModel):
 @router.post("/tenants/me/ivr-voicemail-tts", response_model=IVRRoutingSettings)
 def generate_ivr_voicemail_tts(
     body: IVRVoicemailTTSRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """Sarvam-generated voicemail prompt -- identical shape to
@@ -810,7 +811,7 @@ def _lead_assignment_out(db: Session, tenant: Tenant):
 
 @router.get("/tenants/me/lead-assignment")
 def get_lead_assignment(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
@@ -822,7 +823,7 @@ def get_lead_assignment(
 @router.patch("/tenants/me/lead-assignment")
 def update_lead_assignment(
     body: LeadAssignmentUpdate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("leads.manage")),
     db: Session = Depends(get_db),
 ):
     """Save the method + rules and which team members take new leads."""

@@ -27,7 +27,7 @@ def _out(db: Session, user: User, inq) -> dict:
 def put_lead_type(inquiry_id: str, body: LeadTypeIn, current_user: User = Depends(require_capability("leads.write")),
                   db: Session = Depends(get_db)) -> dict:
     try:
-        inq = svc.set_lead_type(db, current_user, inquiry_id, body.lead_type, scope_user_id=_visibility_scope(current_user))
+        inq = svc.set_lead_type(db, current_user, inquiry_id, body.lead_type, scope_user_id=_visibility_scope(current_user, db))
     except svc.ReviewError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
     db.commit()
@@ -40,7 +40,7 @@ def put_validation(inquiry_id: str, body: ValidationIn, current_user: User = Dep
     try:
         inq = svc.set_validation(db, current_user, inquiry_id, valid=body.valid, dates_confirmed=body.dates_confirmed,
                                  budget_fits=body.budget_fits, clear_intent=body.clear_intent, note=body.note,
-                                 scope_user_id=_visibility_scope(current_user))
+                                 scope_user_id=_visibility_scope(current_user, db))
     except svc.ReviewError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
     db.commit()

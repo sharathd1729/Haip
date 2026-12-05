@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 import structlog
 
-from app.api.v1.deps import get_current_user, get_db, require_roles
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user, get_db
+from app.services.authz_service import require_capability
+from app.models.user import User
 from app.schemas.whatsapp_personal import WhatsAppPersonalSessionOut, WhatsAppPersonalPairingOut, WhatsAppPersonalPairingIn
 from app.services import whatsapp_personal_service as svc
 
@@ -81,7 +82,7 @@ def logout_my_session(
 
 @router.get("/sessions", response_model=list[WhatsAppPersonalSessionOut])
 def list_all_sessions(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     """Ops directory view -- every agent's bridge status for this tenant.

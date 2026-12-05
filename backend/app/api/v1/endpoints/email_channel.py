@@ -9,13 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services import email_channel
 
 router = APIRouter(prefix="/integrations/email", tags=["integrations"])
-_MANAGERS = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_MANAGERS = require_capability("settings.workspace")
 
 
 class EmailConnectIn(BaseModel):

@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.api.v1.endpoints.messaging import WACampaign, WATemplate
 from app.core.audit import append_audit
 from app.core.database import get_db
@@ -44,7 +44,7 @@ def _rate(part: int, whole: int) -> Optional[float]:
 @router.get("/analytics")
 def messaging_analytics(
     days: int = Query(default=30, ge=1, le=365),
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """The WhatsApp overview: sent / delivered / read / failed, trends, why
@@ -56,7 +56,7 @@ def messaging_analytics(
 @router.get("/analytics/automatic")
 def messaging_analytics_automatic(
     days: int = Query(default=30, ge=1, le=365),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("automations.manage")),
     db: Session = Depends(get_db),
 ):
     """What HAIP sent on its own in the same period: team alerts (staff WhatsApp + app) and the playbooks' automatic
@@ -68,7 +68,7 @@ def messaging_analytics_automatic(
 @router.get("/whatsapp/health")
 def whatsapp_health(
     request: Request,
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """Can Meta tell us about replies and delivery? Checks the App Secret, the
@@ -83,7 +83,7 @@ def whatsapp_health(
 @router.post("/whatsapp/use-waba")
 def whatsapp_use_waba(
     body: dict,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("wa_campaigns.manage")),
     db: Session = Depends(get_db),
 ):
     """Fix a wrong WhatsApp Business Account ID with one Meta itself says the
@@ -118,7 +118,7 @@ def campaign_report(
     search: Optional[str] = Query(default=None, max_length=60),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     campaign = _campaign_or_404(db, current_user.tenant_id, campaign_id)
@@ -169,7 +169,7 @@ def _safe(value):
 def campaign_recipients_csv(
     campaign_id: str,
     status: Optional[str] = Query(default=None, pattern=_STATUS_FILTER),
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     campaign = _campaign_or_404(db, current_user.tenant_id, campaign_id)
@@ -207,7 +207,7 @@ def campaign_recipients_csv(
 
 @router.get("/subscribers/stats")
 def subscriber_stats(
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """Real totals for the Subscribers page (the list it shows is paged)."""
@@ -225,7 +225,7 @@ def subscriber_stats(
 
 @router.get("/subscribers/tags")
 def subscriber_tags(
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """Every tag in use among opted-in subscribers with how many people carry
@@ -245,7 +245,7 @@ def _mask(phone: str) -> str:
 @router.post("/campaigns/audience-count")
 def audience_count(
     body: dict,
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """How many people a campaign with this audience would go to."""
@@ -257,7 +257,7 @@ def audience_count(
 
 @router.get("/campaigns/audience-options")
 def audience_options(
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """The choices for a CRM-leads audience -- stages, sources, owners, and
@@ -270,7 +270,7 @@ def audience_options(
 @router.post("/campaigns/audience-preview")
 def audience_preview(
     body: dict,
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.read")),
     db: Session = Depends(get_db),
 ):
     """Who a CRM-leads audience would reach right now, and who is left out and
@@ -298,7 +298,7 @@ def import_subscribers(
     file: UploadFile = File(...),
     consent: bool = Form(default=False),
     tag: Optional[str] = Form(default=None),
-    current_user: User = Depends(require_roles(*_MARKETERS)),
+    current_user: User = Depends(require_capability("wa_campaigns.send")),
     db: Session = Depends(get_db),
 ):
     """Add people from a CSV. The person importing must confirm these contacts

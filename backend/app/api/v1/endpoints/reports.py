@@ -19,9 +19,9 @@ from pydantic import BaseModel
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
-from app.services.authz_service import has_capability
-from app.models.user import User, UserRole
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import get_capabilities, has_capability, require_capability
+from app.models.user import User
 from app.models.call import Call, CallDirection, CallDisposition
 from app.models.inquiry import Inquiry, InquiryStage, InquirySource
 from app.models.guest import Guest
@@ -554,17 +554,17 @@ def run_report(
 MAX_DOWNLOAD_ROWS = lead_report_service.MAX_ROWS
 PREVIEW_ROWS = 50
 
-FULL_ACCESS_ROLES = (UserRole.OWNER, UserRole.MANAGER, UserRole.COMPLIANCE)
-# Sales agents can download the lead and call reports -- their own only.
-AGENT_ROLES = (UserRole.CONCIERGE, UserRole.RESERVATIONS)
+# reports.scope.all (owner, manager, compliance by default) runs every report on the whole workspace. reports.read
+# without it (sales agents) downloads the lead and call reports -- their own only.
 AGENT_REPORTS = ("inquiries", "calls")
 
 
-def _allowed_reports(user: User) -> Optional[tuple]:
+def _allowed_reports(db: Session, user: User) -> Optional[tuple]:
     """None = every report. Otherwise the report ids this role may run."""
-    if user.role in FULL_ACCESS_ROLES:
+    caps = get_capabilities(db, user)
+    if "reports.scope.all" in caps:
         return None
-    if user.role in AGENT_ROLES:
+    if "reports.read" in caps:
         return AGENT_REPORTS
     return ()
 
@@ -576,10 +576,10 @@ def _catalog_entry(report_id: str) -> Dict[str, Any]:
     return entry
 
 
-def _report_scope(user: User, report_id: str) -> Optional[str]:
+def _report_scope(db: Session, user: User, report_id: str) -> Optional[str]:
     """Whose data the report is limited to: None = the whole workspace, a user
     id = only that person's leads and calls. 403 if the role can't run it."""
-    allowed = _allowed_reports(user)
+    allowed = _allowed_reports(db, user)
     if allowed is None:
         return None
     if report_id in allowed:
@@ -600,7 +600,7 @@ def _require_report_money(db: Session, user: User, report_id: str) -> None:
 def _catalog_for(db: Session, user: User) -> List[Dict[str, Any]]:
     """The catalog this person sees: only their reports, with the workspace's
     own stages and owners filled into the filter choices."""
-    allowed = _allowed_reports(user)
+    allowed = _allowed_reports(db, user)
     options = lead_report_service.resolve_options(db, user.tenant_id)
     out = []
     for entry in REPORT_CATALOG:
@@ -747,7 +747,7 @@ def preview_report(
 ):
     """The first few rows, plus how many rows the full report would hold."""
     entry = _catalog_entry(body.report_id)
-    scope = _report_scope(current_user, body.report_id)
+    scope = _report_scope(db, current_user, body.report_id)
     _require_report_money(db, current_user, body.report_id)
     fields = _clean_fields(entry, body.fields)
     req = body.model_copy(update={"fields": fields, "limit": max(1, min(body.limit, PREVIEW_ROWS))})
@@ -775,7 +775,7 @@ def download_report(
     """The full report as CSV, JSON or Excel -- every matching row, up to
     MAX_DOWNLOAD_ROWS, and the audit trail says how many."""
     entry = _catalog_entry(body.report_id)
-    scope = _report_scope(current_user, body.report_id)
+    scope = _report_scope(db, current_user, body.report_id)
     _require_report_money(db, current_user, body.report_id)
     fields = _clean_fields(entry, body.fields)
     req = body.model_copy(update={"fields": fields, "limit": MAX_DOWNLOAD_ROWS})
@@ -796,7 +796,7 @@ def export_report(
     """GET form of /download with the report's default columns and no
     filters -- for a plain link. Same access rules and audit as /download."""
     entry = _catalog_entry(report_id)
-    scope = _report_scope(current_user, report_id)
+    scope = _report_scope(db, current_user, report_id)
     _require_report_money(db, current_user, report_id)
     fields = [f["key"] for f in entry["fields"] if f.get("default")]
     body = ReportRequest(
@@ -820,7 +820,7 @@ def get_lead_source_breakdown(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("reports.scope.all")),
 ):
     from app.services.leads_service import get_source_breakdown
     df, dt = _date_range(date_from, date_to)
@@ -833,7 +833,7 @@ def get_lead_funnel_daily(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("reports.scope.all")),
 ):
     from app.services.leads_service import get_daily_lead_funnel
     df, dt = _date_range(date_from, date_to)
@@ -846,7 +846,7 @@ def get_reports_occupancy_summary(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("reports.scope.all")),
 ):
     """Thin wrapper around calendar.py's occupancy grid aggregation so this
     report sits alongside the others under /reports for the frontend."""

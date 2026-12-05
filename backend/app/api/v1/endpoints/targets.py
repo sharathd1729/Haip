@@ -23,11 +23,11 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, get_db, require_roles
+from app.api.v1.deps import get_current_user, get_db
 from app.services.authz_service import require_capability
 from app.models.property import Property
 from app.models.sales_target import SCOPE_AGENT, SCOPE_PROPERTY, SCOPE_TENANT
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.sales_target import SalesTargetIn, SalesTargetOut
 from app.services import sales_performance_service, targets_service
 
@@ -112,7 +112,7 @@ def list_targets(
 @router.put("", response_model=SalesTargetOut)
 def set_target(
     body: SalesTargetIn,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("targets.manage")),
     db: Session = Depends(get_db),
 ):
     """Upsert one target. The owner enters the MONTHLY figure; the daily
@@ -141,7 +141,7 @@ def delete_target(
     scope_type: str = Query(...),
     scope_id: Optional[str] = Query(None),
     month: Optional[str] = Query(None),
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("targets.manage")),
     db: Session = Depends(get_db),
 ):
     m = _parse_month(month)

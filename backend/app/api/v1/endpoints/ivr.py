@@ -4,11 +4,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.core.config import settings as app_settings
 from app.core.database import get_db
 from app.core.encryption import decrypt_credentials
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.ivr import IVRAnalyticsOut, IVRConfigIn, IVRConfigOut, IVROptionOut
 from app.services import ivr_service
 import structlog
@@ -71,7 +72,7 @@ def _webhook_url(tenant_slug: str) -> str:
 def upsert_ivr_config(
     body: IVRConfigIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(UserRole.OWNER)),
+    current_user: User = Depends(require_capability("settings.manage")),
 ):
     """
     Create or replace IVR configuration.

@@ -18,18 +18,18 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_roles
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.analyst import AgentLesson
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.learning import DecideIn, LearningSettings, ProposeIn
 from app.services.learning import experiments as exps
 from app.services.learning import lessons
 from app.services.learning import settings as ls
 
 router = APIRouter(tags=["learning"])
-_readers = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_readers = require_capability("ai.read")
 
 
 def _tenant(db: Session, user: User) -> Tenant:
@@ -55,7 +55,7 @@ def get_settings(current_user: User = Depends(_readers), db: Session = Depends(g
 
 
 @router.put("/ai/learning-settings")
-def put_settings(body: LearningSettings, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def put_settings(body: LearningSettings, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     changes = ls.update(db, tenant, current_user.id, body)
     db.commit()
@@ -79,7 +79,7 @@ def get_experiment(exp_id: str, current_user: User = Depends(_readers), db: Sess
 
 
 @router.post("/learning/experiments", status_code=201)
-def propose(body: ProposeIn, current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def propose(body: ProposeIn, current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     try:
         exp = exps.propose(db, tenant, body.change_type, body.diff, title=body.title, target_metric=body.target_metric,
@@ -92,7 +92,7 @@ def propose(body: ProposeIn, current_user: User = Depends(_readers), db: Session
 
 
 @router.post("/learning/experiments/{exp_id}/approve")
-def approve(exp_id: str, body: Optional[DecideIn] = None, current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def approve(exp_id: str, body: Optional[DecideIn] = None, current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     try:
         exp = exps.approve(db, tenant, exp_id, current_user, defer=True)
@@ -104,7 +104,7 @@ def approve(exp_id: str, body: Optional[DecideIn] = None, current_user: User = D
 
 
 @router.post("/learning/experiments/{exp_id}/reject")
-def reject(exp_id: str, current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def reject(exp_id: str, current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     try:
         exp = exps.reject(db, tenant, exp_id, current_user)
@@ -115,7 +115,7 @@ def reject(exp_id: str, current_user: User = Depends(_readers), db: Session = De
 
 
 @router.post("/learning/experiments/{exp_id}/undo")
-def undo(exp_id: str, current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def undo(exp_id: str, current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     try:
         exp = exps.undo(db, tenant, exp_id, current_user)

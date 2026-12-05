@@ -38,7 +38,7 @@ class OutcomeIn(BaseModel):
 
 def _lead(db: Session, user: User, inquiry_id: str) -> Inquiry:
     inq = db.query(Inquiry).filter_by(id=inquiry_id, tenant_id=user.tenant_id).first()
-    scope = _visibility_scope(user)
+    scope = _visibility_scope(user, db)
     if inq is None or (scope and inq.assigned_to and inq.assigned_to != scope):
         raise HTTPException(status_code=404, detail="Lead not found")
     return inq

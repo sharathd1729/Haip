@@ -10,8 +10,8 @@ from pydantic import BaseModel
 from typing import Optional
 from app.core.database import get_db, Base
 from app.models.base import TimestampMixin, gen_uuid
-from app.api.v1.deps import require_roles
-from app.models.user import User, UserRole
+from app.services.authz_service import require_capability
+from app.models.user import User
 import structlog
 
 log = structlog.get_logger()
@@ -51,7 +51,7 @@ VALID_SEVERITIES = {"low", "medium", "high", "critical"}
 @router.post("", status_code=201)
 def create_incident(
     body: IncidentCreate,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     if body.incident_type not in VALID_TYPES:
@@ -96,7 +96,7 @@ def create_incident(
 
 @router.get("")
 def list_incidents(
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     return db.query(Incident).filter_by(
@@ -108,7 +108,7 @@ def list_incidents(
 def update_incident_status(
     incident_id: str,
     status: str,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.COMPLIANCE)),
+    current_user: User = Depends(require_capability("compliance.export")),
     db: Session = Depends(get_db),
 ):
     inc = db.query(Incident).filter_by(

@@ -10,12 +10,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 import structlog
 
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
+from app.services.authz_service import require_capability
 from app.core.audit import append_audit
 from app.core.database import get_db
 from app.mcp.oauth import is_yaad_resource, mcp_urls
 from app.models.mcp_oauth import OAuthClient
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.mcp_oauth import (
     OAuthClientPublic, OAuthConsentRequest, OAuthConsentResult, OAuthGrantOut,
 )
@@ -42,7 +43,7 @@ def get_client_public(
 def consent(
     body: OAuthConsentRequest,
     request: Request,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+    current_user: User = Depends(require_capability("settings.workspace")),
     db: Session = Depends(get_db),
 ):
     try:

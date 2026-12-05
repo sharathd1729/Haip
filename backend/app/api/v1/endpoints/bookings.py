@@ -25,12 +25,12 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.audit import append_audit
 from app.core.database import get_db
-from app.api.v1.deps import get_current_user, require_roles
+from app.api.v1.deps import get_current_user
 from app.services import price_policy
 from app.services.authz_service import require_capability
 from app.models.property import Property, RatePlan, Stay
 from app.models.guest import Guest
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.services.date_presets import VALID_PRESETS, resolve_range
 from app.services.identity_service import resolve_gid
 from app.services import booking_service as bsvc
@@ -395,7 +395,7 @@ class BookingCreateRequest(BaseModel):
 @router.post("", status_code=201)
 def create_booking(
     payload: BookingCreateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.RESERVATIONS)),
+    current_user: User = Depends(require_capability("bookings.write")),
     db: Session = Depends(get_db),
 ):
     tenant_id = current_user.tenant_id
@@ -502,7 +502,7 @@ VALID_STATUSES = ("confirmed", "checked_in", "checked_out", "cancelled")
 def update_booking(
     booking_id: str,
     payload: BookingUpdateRequest,
-    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER, UserRole.RESERVATIONS)),
+    current_user: User = Depends(require_capability("bookings.write")),
     db: Session = Depends(get_db),
 ):
     tenant_id = current_user.tenant_id

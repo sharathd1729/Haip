@@ -21,17 +21,18 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import require_module, require_roles
+from app.api.v1.deps import require_module
+from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.analyst import KINDS, AnalystSettings, AskHaipIn, AskIn, AssignRecIn, RunIn
 from app.services.analyst import ask as ask_svc
 from app.services.analyst import reports as reports_svc
 from app.services.analyst import settings as settings_svc
 
 router = APIRouter(prefix="/analyst", tags=["analyst"])
-_readers = require_roles(UserRole.OWNER, UserRole.MANAGER)
+_readers = require_capability("ai.read")
 
 
 def _tenant(db: Session, user: User) -> Tenant:
@@ -61,14 +62,14 @@ def get_report(report_id: str, current_user: User = Depends(_readers), db: Sessi
 
 
 @router.post("/reports/run", status_code=202)
-def run_report(body: RunIn, current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def run_report(body: RunIn, current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     from app.workers.tasks.analyst_tasks import run_report as task
     task.delay(current_user.tenant_id, body.kind, actor_id=current_user.id, force=True)
     return {"queued": True, "kind": body.kind}
 
 
 @router.post("/reports/{report_id}/recommendations/{index}/assign")
-def assign_recommendation(report_id: str, index: int, body: AssignRecIn, current_user: User = Depends(_readers),
+def assign_recommendation(report_id: str, index: int, body: AssignRecIn, current_user: User = Depends(require_capability("ai.manage")),
                           db: Session = Depends(get_db)):
     r = reports_svc.get(db, current_user.tenant_id, report_id)
     if r is None:
@@ -96,11 +97,11 @@ def ask(body: AskIn, current_user: User = Depends(_readers), db: Session = Depen
     return item
 
 
-_owner = require_roles(UserRole.OWNER)  # the free-form analyst is owner-only (mcp/tools.py _ask_haip, same decision)
+_settings_manage = require_capability("settings.manage")  # free-form analyst: owner by default (same as mcp/tools.py _ask_haip)
 
 
 @router.post("/ask-haip", status_code=202, dependencies=[Depends(require_module("ask_haip"))])
-def ask_haip(body: AskHaipIn, current_user: User = Depends(_owner)):
+def ask_haip(body: AskHaipIn, current_user: User = Depends(_settings_manage)):
     import uuid
 
     from app.services.analyst import ask_haip_jobs as jobs
@@ -121,7 +122,7 @@ def ask_haip(body: AskHaipIn, current_user: User = Depends(_owner)):
 
 
 @router.get("/ask-haip/history", dependencies=[Depends(require_module("ask_haip"))])
-def ask_haip_history(current_user: User = Depends(_owner), db: Session = Depends(get_db)):
+def ask_haip_history(current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
     """The person's own Ask HAIP chats from the last 30 days (answered and failed turns), newest chat first."""
     from datetime import UTC, datetime, timedelta
 
@@ -141,7 +142,7 @@ def ask_haip_history(current_user: User = Depends(_owner), db: Session = Depends
 
 
 @router.get("/ask-haip/recent", dependencies=[Depends(require_module("ask_haip"))])
-def ask_haip_recent(current_user: User = Depends(_owner), db: Session = Depends(get_db)):
+def ask_haip_recent(current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
     from app.models.ask_haip import AskHaipFreeformQuery
 
     rows = (
@@ -160,7 +161,7 @@ def ask_haip_recent(current_user: User = Depends(_owner), db: Session = Depends(
 
 
 @router.get("/ask-haip/{job_id}", dependencies=[Depends(require_module("ask_haip"))])
-def ask_haip_result(job_id: str, current_user: User = Depends(_owner)):
+def ask_haip_result(job_id: str, current_user: User = Depends(_settings_manage)):
     from app.services.analyst import ask_haip_jobs as jobs
 
     job = jobs.get(current_user.tenant_id, job_id)
@@ -176,7 +177,7 @@ def get_settings(current_user: User = Depends(_readers), db: Session = Depends(g
 
 
 @router.put("/settings")
-def put_settings(body: AnalystSettings, current_user: User = Depends(require_roles(UserRole.OWNER)), db: Session = Depends(get_db)):
+def put_settings(body: AnalystSettings, current_user: User = Depends(require_capability("settings.manage")), db: Session = Depends(get_db)):
     tenant = _tenant(db, current_user)
     changes = settings_svc.update(db, tenant, current_user.id, body)
     db.commit()
@@ -185,7 +186,7 @@ def put_settings(body: AnalystSettings, current_user: User = Depends(require_rol
 
 
 @router.post("/templates")
-def create_template_drafts(current_user: User = Depends(_readers), db: Session = Depends(get_db)):
+def create_template_drafts(current_user: User = Depends(require_capability("ai.manage")), db: Session = Depends(get_db)):
     """The delivery template is added as a DRAFT next to the lead pack; the owner submits it from the template editor."""
     from app.services import wa_lead_pack
     return wa_lead_pack.create_analyst_drafts(db, current_user.tenant_id, current_user.id)
