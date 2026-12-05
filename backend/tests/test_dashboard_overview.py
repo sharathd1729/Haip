@@ -66,6 +66,7 @@ def test_owner_sees_tenant_wide_data_and_agents_table(client, db):
     tenant, user, token = _make_tenant_and_user(db, role=UserRole.OWNER)
     _grant_module(db, tenant.id)
     _grant_capability(db, tenant.id, "owner")
+    _grant_capability(db, tenant.id, "owner", "reports.business")  # whole-workspace view
 
     resp = client.get("/api/v1/dashboard/overview", headers=_auth(token))
     assert resp.status_code == 200
@@ -90,6 +91,7 @@ def test_agent_role_sees_no_agents_table(client, db):
 def test_403_when_analytics_module_off(client, db):
     tenant, user, token = _make_tenant_and_user(db, role=UserRole.OWNER)
     _grant_capability(db, tenant.id, "owner")
+    _grant_capability(db, tenant.id, "owner", "reports.business")  # whole-workspace view
     # Deliberately no _grant_module -- module gate should fire before the
     # capability check ever matters.
 
@@ -111,10 +113,12 @@ def test_tenant_isolation_agents_table(client, db):
     tenant_a, user_a, token_a = _make_tenant_and_user(db, role=UserRole.OWNER)
     _grant_module(db, tenant_a.id)
     _grant_capability(db, tenant_a.id, "owner")
+    _grant_capability(db, tenant_a.id, "owner", "reports.business")  # whole-workspace view
 
     tenant_b, user_b, _ = _make_tenant_and_user(db, role=UserRole.OWNER)
     _grant_module(db, tenant_b.id)
     _grant_capability(db, tenant_b.id, "owner")
+    _grant_capability(db, tenant_b.id, "owner", "reports.business")  # whole-workspace view
 
     resp = client.get("/api/v1/dashboard/overview", headers=_auth(token_a))
     assert resp.status_code == 200
