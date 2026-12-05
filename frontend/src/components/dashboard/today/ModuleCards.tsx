@@ -37,12 +37,19 @@ function ModuleCard({ icon: Icon, chip = "plain", title, caption, href, facts, n
   icon: ComponentType<{ size?: number; className?: string }>; chip?: keyof typeof CHIP; title: string; caption: string; href: string;
   facts: Fact[]; note?: { text: string; tone?: "danger" | "plain" } | null; loading: boolean; error: string | null; onRetry: () => void;
 }) {
+  const warning = !loading && !error && note?.tone === "danger" ? note.text : null;
   return (
     <section aria-label={`${title}, ${caption}`} className="haip-card @container flex min-w-0 flex-col gap-1 px-3.5 py-2">
       <Link href={href} className="group -mx-1 flex min-h-8 items-center gap-2 rounded-lg px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
         <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded-[9px]", CHIP[chip])}><Icon size={15} /></span>
-        <h2 className="min-w-0 truncate text-[14px] font-bold text-[var(--haip-fg)]">{title}</h2>
-        <span className="ml-auto shrink-0 text-[12px] font-semibold tabular-nums text-[var(--haip-fg-subtle)]">{caption}</span>
+        <h2 className={cn("min-w-0 truncate text-[14px] font-bold text-[var(--haip-fg)]", warning && "group-data-[compact]/mods:shrink-0")}>{title}</h2>
+        {/* On a crowded phone (data-compact on the grid) a warning takes the caption's place instead of its own line. */}
+        <span className={cn("ml-auto shrink-0 text-[12px] font-semibold tabular-nums text-[var(--haip-fg-subtle)]", warning && "group-data-[compact]/mods:hidden")}>{caption}</span>
+        {warning && (
+          <span className="ml-auto hidden min-w-0 items-center gap-1 text-[12px] font-semibold text-[var(--haip-status-danger-fg)] group-data-[compact]/mods:flex">
+            <AlertTriangle size={12} className="shrink-0" aria-hidden /><span className="truncate">{warning}</span>
+          </span>
+        )}
         <ArrowRight size={14} aria-hidden className="shrink-0 text-primary transition-transform duration-150 group-hover:translate-x-0.5" />
       </Link>
       {loading ? (
@@ -63,7 +70,7 @@ function ModuleCard({ icon: Icon, chip = "plain", title, caption, href, facts, n
             ))}
           </dl>
           {note && (
-            <p className={cn("flex min-w-0 items-center gap-1.5 text-[12.5px]", note.tone === "danger" ? "font-semibold text-[var(--haip-status-danger-fg)]" : "text-[var(--haip-fg-2)] group-data-[compact]/mods:hidden")}>
+            <p className={cn("flex min-w-0 items-center gap-1.5 text-[12.5px]", note.tone === "danger" ? "font-semibold text-[var(--haip-status-danger-fg)]" : "text-[var(--haip-fg-2)]", "group-data-[compact]/mods:hidden")}>
               {note.tone === "danger" && <AlertTriangle size={13} className="shrink-0" aria-hidden />}
               <span className="truncate">{note.text}</span>
             </p>

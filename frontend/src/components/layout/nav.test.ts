@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_SECTIONS, PHONE_TABS, areaFor, filterSection, isVisible, linkActive } from "./nav";
+import { NAV_SECTIONS, PHONE_TABS, areaFor, filterSection, isVisible, landingPage, linkActive } from "./nav";
 
 const key = (path: string, search = "") => areaFor(NAV_SECTIONS, path, search)?.key;
 const link = (href: string) => NAV_SECTIONS.flatMap(s => s.links).find(l => l.href === href)!;
@@ -88,5 +88,27 @@ describe("the menu follows capabilities, not job titles (spec 5.3)", () => {
     const exec = link("/dashboard/analyst");
     expect(isVisible(exec, "manager", null, new Set())).toBe(true);
     expect(isVisible(exec, "reservations", null, new Set(["analytics.read"]))).toBe(false);
+  });
+});
+
+describe("where someone with nothing on Today lands (spec 5b)", () => {
+  const land = (caps: string[], businessType: string | null = "caravan") =>
+    landingPage(menu(caps, businessType), keys => keys.some(k => caps.includes(k)));
+
+  it("follows the person's work, by capability", () => {
+    expect(land(["conversations.read", "leads.read"])).toBe("/dashboard/inbox");
+    expect(land(["leads.read", "conversations.read", "wa_campaigns.read"])).toBe("/dashboard/inbox");
+    expect(land(["wa_campaigns.read", "analytics.read"])).toBe("/dashboard/messaging/campaigns");
+    expect(land(["ads.read"])).toBe("/dashboard/marketing");
+    expect(land(["ops.read", "bookings.read"])).toBe("/dashboard/ops");
+    expect(land(["leads.read"])).toBe("/dashboard/leads");
+    expect(land(["reports.read"])).toBe("/dashboard/reports");
+    expect(land(["analytics.read"])).toBe("/dashboard/overview");
+  });
+
+  it("skips a match whose page is not offered, then falls back to the first page in the menu", () => {
+    expect(land(["ops.read", "leads.read"], null)).toBe("/dashboard/leads");   // no ops pages without an ops pack
+    expect(land(["compliance.export"])).toBe("/dashboard/compliance");
+    expect(land([])).toBe("/dashboard/profile");
   });
 });

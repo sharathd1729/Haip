@@ -20,12 +20,13 @@ import {
 import { GitBranch, UserCheck } from "lucide-react";
 import { ROUTE_ICONS as I } from "./PageIcon";
 import { OPS_READ_ROLES } from "@/lib/ops";
-import { canSeeNav, type Resource } from "@/lib/permissions";
+import { SOPS_READ_ROLES } from "@/lib/sops";
+import { BOOKING_READ_ROLES, QUOTE_WRITE_ROLES, REVENUE_READ_ROLES, canSeeNav, navByRole, type Resource } from "@/lib/permissions";
 import { useBusinessType, usePersonalMode } from "@/components/providers/WorkspaceProvider";
 import { OPS_BUSINESS_TYPES, segmentFor } from "@/lib/segments";
 import { useInboxStore } from "@/store/inbox";
 import { canWith, useCapabilities } from "@/lib/access";
-import { BLOCK_CAPS, TODAY_CAPS } from "@/components/dashboard/today/blocks";
+import { TODAY_CAPS } from "@/components/dashboard/today/blocks";
 
 export type NavIcon = ComponentType<{ size?: number; className?: string; strokeWidth?: number }>;
 
@@ -42,6 +43,9 @@ export interface NavLink {
   /** Capability keys (any of). Once the person's capabilities are loaded they decide, instead of resource/onlyRoles/
    *  ownerOnly, so an owner-made role sees exactly what its Roles page grants. Business-type rules still apply. */
   cap?: string | string[];
+  /** The built-in roles keep the role rule above (what they saw before capabilities); `cap` decides only for roles the
+   *  owner made. For links that had no capability before, so no built-in role gains or loses a page. */
+  builtInByRole?: boolean;
 }
 export interface NavSection {
   title: string;
@@ -54,6 +58,8 @@ export interface NavSection {
 }
 
 const MANAGERS = ["owner", "manager"];
+const MARKETERS = ["owner", "manager", "marketing"];
+const BUILT_IN_ROLES = Object.keys(navByRole);
 const STAFF_TYPES = ["caravan", "villa", "villa_resort"];
 
 export const SETTINGS_KEY = "settings";
@@ -78,7 +84,7 @@ const SETTINGS_GROUPS: { title: string; links: NavLink[] }[] = [
     { label: "Saved replies", href: "/dashboard/settings/saved-replies", icon: BookmarkIcon, resource: "templates" },
   ] },
   { title: "Team and access", links: [
-    { label: "Team", href: "/dashboard/settings/team", icon: UsersRound, resource: "users", cap: "users.read" },
+    { label: "Team", href: "/dashboard/settings/team", icon: UsersRound, resource: "users", cap: "users.read", builtInByRole: true },
     { label: "Roles and permissions", href: "/dashboard/settings/permissions", icon: ShieldCheck, resource: "users", onlyRoles: ["owner"], cap: "users.manage" },
     { label: "Lead assignment", href: "/dashboard/settings/lead-assignment", icon: Shuffle, resource: "settings" },
     { label: "Lead rules", href: "/dashboard/settings/lead-rules", icon: BadgeCheck, resource: "settings", onlyRoles: MANAGERS },
@@ -95,7 +101,7 @@ const SETTINGS_GROUPS: { title: string; links: NavLink[] }[] = [
   ] },
   { title: "Privacy and security", links: [
     { label: "Security and sign-in", href: "/dashboard/settings?tab=security", icon: Shield, resource: "settings" },
-    { label: "Privacy and compliance", href: "/dashboard/compliance", icon: Shield, resource: "compliance", cap: "compliance.export" },
+    { label: "Privacy and compliance", href: "/dashboard/compliance", icon: Shield, resource: "compliance", cap: "compliance.export", builtInByRole: true },
   ] },
   { title: "Billing and developers", links: [
     { label: "Billing", href: "/dashboard/billing", icon: CreditCard, resource: "billing" },
@@ -108,25 +114,25 @@ const SETTINGS_GROUPS: { title: string; links: NavLink[] }[] = [
 export const AUTOMATIONS_GROUP = "Automations";
 const MARKETING_GROUPS: { title: string; links: NavLink[] }[] = [
   { title: "Home", links: [
-    { label: "Overview", href: "/dashboard/marketing", icon: Megaphone, resource: "analytics", cap: "ads.read" },
+    { label: "Overview", href: "/dashboard/marketing", icon: Megaphone, resource: "analytics", onlyRoles: MARKETERS, cap: "ads.read" },
     { label: "WhatsApp overview", href: "/dashboard/messaging", icon: Send, resource: "settings", cap: "wa_campaigns.manage" },
-    { label: "Instagram insights", href: "/dashboard/instagram-insights", icon: AtSign, resource: "analytics", cap: ["marketing.read", "ads.read"] },
+    { label: "Instagram insights", href: "/dashboard/instagram-insights", icon: AtSign, resource: "analytics", cap: ["marketing.read", "ads.read"], builtInByRole: true },
   ] },
   { title: "Campaigns", links: [
     { label: "Campaigns", href: "/dashboard/messaging/campaigns", icon: Megaphone, resource: "campaigns", cap: "wa_campaigns.read" },
     { label: "Templates", href: "/dashboard/messaging/templates", icon: FileText, resource: "templates", cap: "wa_campaigns.read" },
     { label: "WhatsApp contacts", href: "/dashboard/messaging/subscribers", icon: UserCheck, resource: "subscribers", cap: "wa_campaigns.read" },
-    { label: "Growth tools", href: "/dashboard/messaging/growth", icon: Link2, resource: "campaigns", cap: "wa_campaigns.read" },
+    { label: "Growth tools", href: "/dashboard/messaging/growth", icon: Link2, resource: "campaigns", onlyRoles: MARKETERS, cap: "wa_campaigns.read" },
   ] },
   { title: "Content", links: [
-    { label: "Website", href: "/dashboard/marketing/website", icon: Globe, resource: "analytics", cap: "website.read" },
-    { label: "Get found", href: "/dashboard/marketing/sops", icon: ListChecks, resource: "inbox", cap: "sops.read" },
+    { label: "Website", href: "/dashboard/marketing/website", icon: Globe, resource: "analytics", onlyRoles: MARKETERS, cap: "website.read" },
+    { label: "Get found", href: "/dashboard/marketing/sops", icon: ListChecks, resource: "inbox", onlyRoles: SOPS_READ_ROLES, cap: "sops.read" },
   ] },
   { title: AUTOMATIONS_GROUP, links: [
     { label: "WhatsApp and rules", href: "/dashboard/automations", icon: Zap, resource: "settings", cap: "automations.manage" },
-    { label: "Hours and welcome", href: "/dashboard/automations/whatsapp-hours", icon: Clock, resource: "settings", cap: "automations.manage" },
+    { label: "Hours and welcome", href: "/dashboard/automations/whatsapp-hours", icon: Clock, resource: "settings", onlyRoles: MANAGERS, cap: "automations.manage" },
     { label: "Instagram", href: "/dashboard/instagram-automations", icon: AtSign, resource: "settings", onlyRoles: MANAGERS, cap: "ig_automations.read" },
-    { label: "Lead workflows", href: "/dashboard/workflows", icon: Workflow, resource: "settings", cap: "automations.manage" },
+    { label: "Lead workflows", href: "/dashboard/workflows", icon: Workflow, resource: "settings", onlyRoles: MANAGERS, cap: "automations.manage" },
     { label: "Flows and drips", href: "/dashboard/messaging/flows", icon: GitBranch, resource: "flows", cap: "wa_campaigns.read" },
   ] },
 ];
@@ -135,35 +141,35 @@ export const NAV_SECTIONS: NavSection[] = [
   // One landing page for everyone: its blocks follow the person's capabilities (components/dashboard/today).
   { key: "today", title: "Today", icon: Home, links: [
     { label: "Today", href: TODAY_HREF, icon: Home, resource: "dashboard", cap: TODAY_CAPS },
-    { label: "Everyone waiting", href: "/dashboard/my-day", icon: I["/dashboard/my-day"], resource: "inbox", cap: BLOCK_CAPS.queue },
+    { label: "Everyone waiting", href: "/dashboard/my-day", icon: I["/dashboard/my-day"], resource: "inbox", cap: "conversations.read" },
     { label: "{booking} files and checks", href: "/dashboard/ops", icon: I["/dashboard/ops"], resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES, cap: "ops.read" },
     { label: "Who is on duty", href: "/dashboard/ops/staff/duty", icon: CalendarClock, resource: "inbox", onlyRoles: MANAGERS, onlyForBusinessTypes: STAFF_TYPES, cap: "ops.manage" },
   ] },
   { key: "inbox", title: "Inbox", icon: I["/dashboard/inbox"], links: [
     { label: "All conversations", href: "/dashboard/inbox", icon: I["/dashboard/inbox"], resource: "inbox", cap: "conversations.read" },
     { label: "AI conversations", href: "/dashboard/inbox?ch=ai", icon: Sparkles, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "conversations.read" },
-    { label: "Calls", href: "/dashboard/calls", icon: I["/dashboard/calls"], resource: "calls", cap: "calls.read" },
-    { label: "Personal WhatsApp", href: "/dashboard/settings/whatsapp-personal", icon: MessageCircle, resource: "whatsapp_personal", cap: "conversations.personal" },
+    { label: "Calls", href: "/dashboard/calls", icon: I["/dashboard/calls"], resource: "calls", cap: "calls.read", builtInByRole: true },
+    { label: "Personal WhatsApp", href: "/dashboard/settings/whatsapp-personal", icon: MessageCircle, resource: "whatsapp_personal", cap: "conversations.personal", builtInByRole: true },
   ] },
   { key: "leads", title: "Leads", icon: I["/dashboard/leads"], links: [
     { label: "Pipeline", href: "/dashboard/leads", icon: I["/dashboard/leads"], resource: "guests", cap: "leads.read" },
-    { label: "Segments", href: "/dashboard/leads/segments", icon: UsersRound, resource: "guests", cap: "leads.manage" },
-    { label: "Quotes", href: "/dashboard/quotes", icon: Calculator, resource: "guests", onlyForBusinessTypes: ["caravan"], cap: "quotes.write" },
-    { label: "Rate calculator", href: "/dashboard/calculator", icon: Calculator, resource: "properties", hideForBusinessTypes: ["caravan"], cap: ["quotes.write", "bookings.read"] },
+    { label: "Segments", href: "/dashboard/leads/segments", icon: UsersRound, resource: "guests", onlyRoles: MANAGERS, cap: "leads.manage" },
+    { label: "Quotes", href: "/dashboard/quotes", icon: Calculator, resource: "guests", onlyRoles: QUOTE_WRITE_ROLES, onlyForBusinessTypes: ["caravan"], cap: "quotes.write" },
+    { label: "Rate calculator", href: "/dashboard/calculator", icon: Calculator, resource: "properties", hideForBusinessTypes: ["caravan"], cap: ["quotes.write", "bookings.read"], builtInByRole: true },
   ] },
   { key: "bookings", title: "Bookings", icon: I["/dashboard/bookings"], links: [
-    { label: "Calendar", href: "/dashboard/portfolio/calendar", icon: I["/dashboard/portfolio/calendar"], resource: "properties", cap: "bookings.read" },
-    { label: "Bookings", href: "/dashboard/bookings", icon: I["/dashboard/bookings"], resource: "guests", cap: "bookings.read" },
+    { label: "Calendar", href: "/dashboard/portfolio/calendar", icon: I["/dashboard/portfolio/calendar"], resource: "properties", cap: "bookings.read", builtInByRole: true },
+    { label: "Bookings", href: "/dashboard/bookings", icon: I["/dashboard/bookings"], resource: "guests", onlyRoles: BOOKING_READ_ROLES, cap: "bookings.read" },
     { label: "Money", href: "/dashboard/ops/money", icon: Wallet, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES, cap: "ops.read" },
     { label: "Vehicle map", href: "/dashboard/ops/map", icon: MapPin, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: ["caravan"], cap: "ops.read" },
-    { label: "Channel manager", href: "/dashboard/inbox/channel-manager", icon: Building2, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "bookings.read" },
+    { label: "Channel manager", href: "/dashboard/inbox/channel-manager", icon: Building2, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "bookings.read", builtInByRole: true },
   ] },
   { key: "marketing", title: "Marketing", icon: Megaphone, groups: MARKETING_GROUPS, links: MARKETING_GROUPS.flatMap(g => g.links) },
   { key: "reports", title: "Reports", icon: BarChart2, links: [
-    { label: "Reports", href: "/dashboard/reports", icon: I["/dashboard/reports"], resource: "reports", cap: ["reports.read", "analytics.read"] },
+    { label: "Reports", href: "/dashboard/reports", icon: I["/dashboard/reports"], resource: "reports", cap: "reports.read" },
     { label: "Business overview", href: "/dashboard/overview", icon: TrendingUp, resource: "dashboard", cap: "analytics.read" },
     { label: "Team, calls and response times", href: "/dashboard/operations", icon: UsersRound, resource: "dashboard", cap: "analytics.read" },
-    { label: "Targets", href: "/dashboard/targets", icon: Target, resource: "guests", cap: "revenue.read" },
+    { label: "Targets", href: "/dashboard/targets", icon: Target, resource: "guests", onlyRoles: REVENUE_READ_ROLES, cap: "revenue.read" },
     { label: "Lead activity report", href: "/dashboard/leads-activity", icon: ClipboardList, resource: "reports", cap: "reports.read" },
     // No capability key for the HAIP Executive yet (GET /analyst is owner + manager by role).
     { label: "HAIP Executive", href: "/dashboard/analyst", icon: Target, resource: "analytics", onlyRoles: MANAGERS },
@@ -201,7 +207,7 @@ const PERSONAL_TABS = [PERSONAL_HOME, "/dashboard/me/ask", "/dashboard/me/remind
 
 export function isVisible(link: NavLink, role: string, businessType: string | null | undefined,
                           caps: Set<string> | null = null): boolean {
-  const allowed = link.cap && caps
+  const allowed = link.cap && caps && !(link.builtInByRole && BUILT_IN_ROLES.includes(role))
     ? canWith(caps, role, link.cap)
     : canSeeNav(role, link.resource) && (!link.onlyRoles || link.onlyRoles.includes(role)) && (!link.ownerOnly || role === "owner");
   return allowed
@@ -248,6 +254,27 @@ export function filterSection(s: NavSection, role: string, businessType: string 
   return { ...s, links: s.links.filter(keep).map(word), ...(groups ? { groups } : {}) };
 }
 
+// Where someone whose Today has nothing for them starts (spec 5b): the first area that matches their work, by capability,
+// then the first page their menu offers. `area` = that area's first visible page.
+const LANDING: { caps: string[]; href?: string; area?: string }[] = [
+  { caps: ["conversations.read"], href: "/dashboard/inbox" },
+  { caps: ["ads.read", "wa_campaigns.read", "marketing.read", "ig_automations.read", "website.read"], area: "marketing" },
+  { caps: ["ops.read"], href: "/dashboard/ops" },
+  { caps: ["leads.read"], href: "/dashboard/leads" },
+  { caps: ["bookings.read"], href: "/dashboard/bookings" },
+  { caps: ["reports.read", "analytics.read"], area: "reports" },
+];
+
+export function landingPage(sections: NavSection[], can: (keys: string[]) => boolean): string {
+  const links = sections.flatMap(s => s.links);
+  for (const l of LANDING) {
+    if (!can(l.caps)) continue;
+    const href = l.area ? sections.find(s => s.key === l.area)?.links[0]?.href : links.find(x => x.href === l.href)?.href;
+    if (href) return href;
+  }
+  return links.find(l => l.href !== TODAY_HREF)?.href ?? "/dashboard/profile";
+}
+
 /** Everything the shell needs: visible areas, a lookup by href, live badge counts, the active area and the active test. */
 export function useNav(role: string) {
   const businessType = useBusinessType();
@@ -257,7 +284,7 @@ export function useNav(role: string) {
   const personal = usePersonalMode() || pathname === PERSONAL_HOME || pathname.startsWith(PERSONAL_HOME + "/");
   const { conversations } = useInboxStore();
   const caps = useCapabilities();
-  const canSeeQueue = (caps ? canWith(caps, role, BLOCK_CAPS.queue) : canSeeNav(role, "inbox")) && !personal;
+  const canSeeQueue = (caps ? canWith(caps, role, "conversations.read") : canSeeNav(role, "inbox")) && !personal;
   // Same source and query key as Today's queue block and Everyone waiting, so the badge and the lists always agree.
   const { data: queue } = useQuery<{ total: number; people_waiting?: number; severity?: { stale?: number } }>({
     queryKey: ["work-queue", ""],
@@ -280,9 +307,8 @@ export function useNav(role: string) {
   const areaBadge = (s: NavSection): number => s.links.reduce((n, l) => n + badge(l.href), 0);
   const phoneTabs = personal ? PERSONAL_TABS : PHONE_TABS;
   const activeArea = personal ? undefined : areaFor(sections, pathname, search);
-  /** Where someone whose Today has nothing for them starts: the first page their menu offers. */
-  const firstPage = sections.flatMap(s => s.links).find(l => l.href !== TODAY_HREF)?.href ?? "/dashboard/profile";
-  return { sections, byHref, account, badge, areaBadge, waiting, phoneTabs, personal, activeArea, firstPage,
+  const landing = landingPage(sections, keys => canWith(caps, role, keys));
+  return { sections, byHref, account, badge, areaBadge, waiting, phoneTabs, personal, activeArea, landing,
     isActive: (href: string) => linkActive(pathname, href),
     /** Exact match for a panel: a page with a query only when the query matches, and the plain page not when one does. */
     isCurrent: (href: string, siblings: string[] = []) => linkActive(pathname, href, search)

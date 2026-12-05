@@ -9,7 +9,7 @@ vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), po
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { name: "Asha", role, tenantId: "t1" } }, status: "authenticated" }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/dashboard" }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
-vi.mock("@/components/layout/nav", () => ({ useNav: () => ({ firstPage: "/dashboard/reports" }) }));
+vi.mock("@/components/layout/nav", () => ({ useNav: () => ({ landing: "/dashboard/reports" }) }));
 vi.mock("@/components/providers/WorkspaceProvider", async (orig) => ({ ...(await orig<object>()), useBusinessType: () => "caravan" }));
 
 import { TodayPage } from "./TodayPage";
@@ -41,7 +41,7 @@ describe("Today", () => {
     renderToday();
     expect(await screen.findByRole("region", { name: /Instagram automations/ })).toBeTruthy();
     expect(await screen.findByText("12")).toBeTruthy();                                 // DMs sent, from the server
-    expect(screen.getByText("2 DMs failed to send")).toBeTruthy();
+    expect(screen.getAllByText("2 DMs failed to send").length).toBeGreaterThan(0);   // its line, or the header on a crowded phone
     expect(await screen.findByRole("link", { name: /1 person waiting/ })).toBeTruthy();
     expect(screen.queryByRole("region", { name: /WhatsApp campaigns/ })).toBeNull();
     expect(screen.queryByRole("region", { name: /today,/i })).toBeNull();               // no stays block
@@ -55,7 +55,7 @@ describe("Today", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
-  it("sends someone with no Today blocks to the first page their menu offers", async () => {
+  it("sends someone with no Today blocks to the page that matches their work", async () => {
     route(["reports.read"]);
     renderToday();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/dashboard/reports"));

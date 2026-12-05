@@ -73,10 +73,10 @@ export function TodayPage() {
   const blocks = todayBlocks(can, businessType);
   const loadingCaps = caps === null && role !== "owner";
 
-  // Nothing on Today for this person (say a compliance role): start them on the first page their menu offers instead.
+  // Nothing on Today for this person: start them where their work is (spec 5b, nav.ts landingPage).
   useEffect(() => {
-    if (caps !== null && blocks.length === 0) router.replace(nav.firstPage);
-  }, [caps, blocks.length, nav.firstPage, router]);
+    if (caps !== null && blocks.length === 0) router.replace(nav.landing);
+  }, [caps, blocks.length, nav.landing, router]);
 
   if (loadingCaps || blocks.length === 0) {
     return (
@@ -112,7 +112,7 @@ export function TodayPage() {
 
         {modules.length > 0 && (
           // Four cards sit 2 x 2 until there is room for four abreast; fewer share one row. On a phone with three or more
-          // cards, only warnings keep their note line (data-compact), so the whole day still fits one screen.
+          // cards (data-compact) note lines go and a warning moves into its card's header, so the day still fits one screen.
           <div data-compact={phone && modules.length >= 3 ? "" : undefined} className={cn("group/mods grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3",
             modules.length === 4 ? "2xl:grid-cols-4" : "xl:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]")}>
             {has("stays") && <StaysCard many={seg.booking.many} Many={seg.booking.Many} money={can(["money.read"])} />}
