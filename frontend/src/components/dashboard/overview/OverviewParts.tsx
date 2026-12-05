@@ -100,7 +100,7 @@ export function WaitingStrip({ wide }: { wide?: boolean }) {
     );
   }
   return (
-    <Link href="/dashboard/my-day" aria-label={`${n} ${n === 1 ? "person" : "people"} waiting: ${breakdown}. Open My day`}
+    <Link href="/dashboard/my-day" aria-label={`${n} ${n === 1 ? "person" : "people"} waiting: ${breakdown}. See everyone waiting`}
       className={cn(base, "@container min-h-[52px] py-1.5 pl-2.5 pr-1.5", wide && "min-h-14 gap-4 pl-3.5")}>
       <span aria-hidden className="flex shrink-0">
         {people.slice(0, wide ? 5 : 4).map((p, i) => (
@@ -117,7 +117,7 @@ export function WaitingStrip({ wide }: { wide?: boolean }) {
       </span>
       <span className={cn("ml-auto inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl font-bold",
         wide ? "min-h-10 bg-[var(--haip-logo-bg)] px-4 text-[13.5px] text-[var(--haip-logo-fg)]" : "size-10 bg-[color-mix(in_srgb,var(--haip-stat-dark-fg)_14%,transparent)]")}>
-        {wide && "Open My day"}<ArrowRight size={wide ? 16 : 19} aria-hidden />
+        {wide && "See everyone"}<ArrowRight size={wide ? 16 : 19} aria-hidden />
       </span>
     </Link>
   );
@@ -318,7 +318,7 @@ export function WaitingList({ limit = 3, className }: { limit?: number; classNam
   const people = waitingPeople(data);
   return (
     <ListCard title="Waiting for you" icon={MessageSquare} className={className}
-      more={people.length > 0 ? { href: "/dashboard/my-day", label: people.length > limit ? `All ${people.length}` : "My day" } : undefined}>
+      more={people.length > 0 ? { href: "/dashboard/my-day", label: people.length > limit ? `All ${people.length}` : "See all" } : undefined}>
       {isPending ? (
         <div className="grid gap-1.5" aria-busy="true" aria-label="Loading who is waiting">{Array.from({ length: limit }, (_, i) => <Skeleton key={i} className="h-[56px] rounded-xl" />)}</div>
       ) : isError ? (
