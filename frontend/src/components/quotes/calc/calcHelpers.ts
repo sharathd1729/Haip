@@ -173,6 +173,7 @@ const FROM_TEXT: Record<QuoteFrom, (name: string) => string> = {
   home: n => `Opened from Home (${n}).`,
   operations: n => `Opened from the agent dashboard (${n}).`,
   quotes: n => `Quote for ${n}.`,
+  bookings: n => `Opened from New booking (${n}).`,
 };
 const FILLED_SOURCE: Partial<Record<QuoteFrom, string>> = { inbox: "the chat", call: "the call summary", calls: "the call summary" };
 

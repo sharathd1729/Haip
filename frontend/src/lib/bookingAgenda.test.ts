@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildEvents, clock, filterParams, freeColumns, groupByDay, isOverdue, lakh, moneyChip, newBookingHref, stripBlocks,
+  buildEvents, clock, filterParams, freeColumns, groupByDay, isOverdue, lakh, linkedList, moneyChip, newBookingHref, stripBlocks,
   NO_FILTERS, type AgendaRow, type Occupancy,
 } from "./bookingAgenda";
 
@@ -106,5 +106,25 @@ describe("helpers", () => {
     expect(filterParams({ ...NO_FILTERS, vehicle: ["r1", "r2"], pay: ["overdue"], from: "2026-10-01" })).toEqual({
       status: undefined, payment_status: "overdue", property_id: "r1,r2", channel: undefined, check_in_from: "2026-10-01", check_in_to: undefined,
     });
+  });
+});
+
+describe("linkedList (Home and Reports deep links)", () => {
+  const q = (s: string) => linkedList(new URLSearchParams(s));
+  it("maps ?quick= to a list preset; due keeps the upcoming list with the due filter", () => {
+    expect(q("quick=overdue").segment).toBe("overdue");
+    expect(q("quick=cancelled").segment).toBe("cancelled");
+    expect(q("quick=current").segment).toBe("staying");
+    expect(q("quick=due")).toEqual({ segment: "upcoming", filters: { ...NO_FILTERS, pay: ["due"] } });
+    expect(q("quick=nonsense").segment).toBe("upcoming");
+  });
+  it("reads check-in dates and the channel, ignores booked-on dates and bad input", () => {
+    expect(q("from=2099-01-01&to=2099-01-31&source=airbnb").filters).toEqual({ ...NO_FILTERS, from: "2099-01-01", to: "2099-01-31", channel: ["airbnb"] });
+    expect(q("from=2099-01-01&basis=booked").filters).toEqual(NO_FILTERS);
+    expect(q("from=01/02/2026").filters.from).toBe("");
+  });
+  it("a range that already ended opens the past list", () => {
+    expect(q("from=2020-01-01&to=2020-01-31").segment).toBe("past");
+    expect(q("quick=cancelled&to=2020-01-31").segment).toBe("cancelled");
   });
 });

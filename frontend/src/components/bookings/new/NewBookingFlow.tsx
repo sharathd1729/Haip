@@ -9,7 +9,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useSegment } from "@/lib/segments";
-import { ArrowLeft } from "@/lib/icons";
+import { ArrowLeft, Calculator } from "@/lib/icons";
+import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
+import { useBusinessType } from "@/components/providers/WorkspaceProvider";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/kit";
@@ -33,6 +35,7 @@ export function NewBookingFlow({ params }: { params: FlowParams }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const seg = useSegment();
+  const businessType = useBusinessType();
   const setupQ = useQuery<ComposeSetup>({ queryKey: ["new-booking-setup"], queryFn: () => api.get("/bookings/compose/setup").then(r => r.data) });
   const [form, setForm] = useState<BookingForm | null>(null);
   const [ctx, setCtx] = useState<ComposeContext | undefined>();
@@ -164,6 +167,14 @@ export function NewBookingFlow({ params }: { params: FlowParams }) {
         <h1 className="haip-page-title font-[family-name:var(--font-display)] text-[24px] font-semibold leading-tight">New booking</h1>
         <span className="truncate text-[13px] text-[var(--haip-fg-subtle)]">{subtitle}</span>
       </div>
+      {/* Quote first, book after: the caravan quote sheet (prefilled with this guest / lead), else the rate calculator page. */}
+      <SendQuoteButton label="Quote" iconOnlyBelowSm
+        args={{ inquiryId: params.inquiry ?? null, guestId: form?.guest?.guest_id ?? params.guest ?? null, name: form?.guest?.name ?? form?.newGuest?.name ?? null, phone: form?.guest ? null : form?.newGuest?.phone ?? null, from: "bookings" }} />
+      {businessType && businessType !== "caravan" && (
+        <Link href="/dashboard/calculator" aria-label="Quote" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[13px] font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] sm:min-h-9">
+          <Calculator size={14} aria-hidden /><span className="hidden sm:inline">Quote</span>
+        </Link>
+      )}
     </div>
   );
 
