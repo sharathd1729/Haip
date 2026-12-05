@@ -17,8 +17,9 @@ import { UserAvatar } from "@/components/crm/UserAvatar";
 import { MobileMenuSheet } from "./MobileNav";
 
 const ROUTE_LABELS: Record<string, string> = {
-  dashboard:    "Home",
-  "my-day":     "My day",
+  dashboard:    "Today",
+  overview:     "Business overview",
+  "my-day":     "Everyone waiting",
   ops:          "Ops today",
   money:        "Money",
   "guest-form": "Guest details form",
@@ -85,7 +86,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "leads-activity": "Lead activity",
   "mcp-access": "AI assistants",
   "meta-quality": "Meta quality",
-  operations:   "Operations",
+  operations:   "Team and calls",
   payments:     "Payments",
   permissions:  "Roles & permissions",
   "saved-replies": "Saved replies",

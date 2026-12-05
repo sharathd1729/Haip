@@ -5,12 +5,12 @@
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
-import { useNav } from "@/components/layout/nav";
+import { AUTOMATIONS_GROUP, useNav } from "@/components/layout/nav";
 
 export function AutomationsNav({ className }: { className?: string }) {
   const role = (useSession().data?.user as { role?: string } | undefined)?.role ?? "";
   const nav = useNav(role);
-  const links = nav.sections.find(s => s.key === "automations")?.links ?? [];
+  const links = nav.sections.find(s => s.key === "marketing")?.groups?.find(g => g.title === AUTOMATIONS_GROUP)?.links ?? [];
   if (links.length < 2) return null;
   return (
     <nav aria-label="Automations" className={cn("-mx-1 flex gap-2 overflow-x-auto px-1 pb-1", className)}>
