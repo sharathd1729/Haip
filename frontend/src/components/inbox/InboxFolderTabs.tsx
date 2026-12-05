@@ -9,7 +9,7 @@ import { CallIcon, WhatsAppIcon } from "@/components/inbox/ChannelIcon";
 import { FOLDERS, type FolderCounts, type InboxFolder } from "@/components/inbox/folders";
 
 export const FOLDER_NAMES: Record<InboxFolder, string> = {
-  needs_you: "Needs you", ai_handling: "AI handling", my_whatsapp: "My WhatsApp", done: "Done", other: "Other", calls: "Calls",
+  needs_you: "Needs you", ai_handling: "AI handling", my_whatsapp: "My WhatsApp", done: "Done", other: "Other", all: "All", calls: "Calls",
 };
 const NAMES = FOLDER_NAMES;
 // Visible words beside a channel mark: the mark already says WhatsApp / call, so the word does not repeat it.

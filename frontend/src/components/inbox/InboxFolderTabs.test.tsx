@@ -32,7 +32,8 @@ describe("phone folder picker and thin line", () => {
   it("lists every folder as a radio with counts; channel folders show the mark, not the channel word", async () => {
     const onChange = vi.fn();
     render(<InboxFolderPicker value="done" onChange={onChange} counts={{ needs_you: 14, ai_handling: 3, other: 6, to_call_back: 2 }} />);
-    expect(screen.getAllByRole("radio")).toHaveLength(6);
+    expect(screen.getAllByRole("radio")).toHaveLength(7);
+    expect(screen.getByRole("radio", { name: "All" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Other, 6" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Done" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("radio", { name: "My WhatsApp" }).textContent).not.toMatch(/WhatsApp/);
@@ -59,6 +60,7 @@ describe("folder helpers", () => {
     const f = { ...NO_FILTERS, owner: "mine" as const, heat: "hot" as const, needsApproval: true };
     expect(folderParams("needs_you", f)).toEqual({ folder: "needs_you", view: "mine", heat: "hot", needs_approval: true });
     expect(folderParams("done", f)).toEqual({ folder: "done", view: "mine", heat: "hot" });      // approval only inside Needs you
+    expect(folderParams("all", NO_FILTERS)).toEqual({});                                         // All = no folder: every chat
     expect(activeFilterCount(f, "needs_you")).toBe(3);
     expect(activeFilterCount(f, "done")).toBe(2);
   });
