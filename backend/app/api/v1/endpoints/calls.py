@@ -79,8 +79,12 @@ def list_calls(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     disposition: Optional[str] = None,
-    view: Optional[str] = Query(None, pattern="^needs_callback$",
-                                description="needs_callback = missed calls nobody has returned yet"),
+    view: Optional[str] = Query(None, pattern="^(needs_callback|to_call_back|needs_wrap_up)$",
+                                description="needs_callback = missed calls nobody has returned yet; to_call_back = missed "
+                                            "or asked-to-call-back calls with Called back / Not yet "
+                                            "(call_callback_service); needs_wrap_up = answered calls no person wrapped up"),
+    callback_state: Optional[str] = Query(None, pattern="^(not_yet|called_back)$",
+                                          description="With view=to_call_back: only calls not yet / already called back"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -129,6 +133,13 @@ def list_calls(
             Call.recovered_by_call_id.is_(None),
             Call.callback_dismissed_at.is_(None),
         )
+    elif view == "to_call_back":
+        from app.services import call_callback_service
+        q = q.filter(call_callback_service.due_filter())
+    elif view == "needs_wrap_up":
+        # SQL twin of needs_wrap_up() below: read by HAIP, not missed, nobody wrapped it up.
+        q = q.filter(Call.ai_score_status == "done", Call.disposition_set_by.is_(None),
+                     ~call_status_service.missed_call_sql_filter())
     if disposition:
         # The page has always sent this, but the parameter didn't exist, so
         # the Outcome filter silently did nothing. Human disposition wins
@@ -155,8 +166,19 @@ def list_calls(
             _, _, range_start_dt, range_end_dt = ist_range_to_utc(d_from, d_to)
             q = q.filter(Call.created_at >= range_start_dt, Call.created_at <= range_end_dt)
 
-    total = q.count()
-    calls = q.order_by(Call.created_at.desc()).offset((page - 1) * limit).limit(limit).all()
+    callback_at: dict = {}
+    if view == "to_call_back":
+        # Called back / Not yet is decided per call in Python (call_callback_service), so filter and page after it.
+        from app.services import call_callback_service
+        due = q.order_by(Call.created_at.desc()).limit(call_callback_service.CANDIDATE_CAP).all()
+        callback_at = call_callback_service.called_back_at(db, current_user.tenant_id, due)
+        if callback_state:
+            due = [c for c in due if (callback_at.get(c.id) is not None) == (callback_state == "called_back")]
+        total = len(due)
+        calls = due[(page - 1) * limit: page * limit]
+    else:
+        total = q.count()
+        calls = q.order_by(Call.created_at.desc()).offset((page - 1) * limit).limit(limit).all()
 
     guest_ids = {c.guest_id for c in calls if c.guest_id}
     guest_names = {}
@@ -192,19 +214,22 @@ def list_calls(
     from app.services import inbox_service
     channels_by_guest = inbox_service.guest_channels(db, current_user.tenant_id, guest_ids)
 
-    return {
-        "total": total,
-        "page": page,
-        "limit": limit,
-        "items": [
-            _serialize_call(
-                c, guest_names.get(c.guest_id), agent_names.get(c.agent_id),
-                called_back_at=recovery_at.get(c.recovered_by_call_id),
-                guest_channels=channels_by_guest.get(c.guest_id, []),
-            )
-            for c in calls
-        ],
-    }
+    items = [
+        _serialize_call(
+            c, guest_names.get(c.guest_id), agent_names.get(c.agent_id),
+            called_back_at=recovery_at.get(c.recovered_by_call_id),
+            guest_channels=channels_by_guest.get(c.guest_id, []),
+        )
+        for c in calls
+    ]
+    if view == "to_call_back":
+        from app.services import call_callback_service
+        for c, item in zip(calls, items):
+            at = callback_at.get(c.id)
+            item["asked_callback"] = call_callback_service.asked_callback(c)
+            item["called_back"] = at is not None
+            item["called_back_at"] = at.isoformat() if at else None
+    return {"total": total, "page": page, "limit": limit, "items": items}
 
 
 @router.get("/summary")
@@ -268,6 +293,30 @@ def calls_summary(
         "avg_qa_score": avg_qa,
         "avg_qa_change": round(avg_qa - prev_qa, 1) if avg_qa is not None and prev_qa is not None else None,
     }
+
+
+@router.get("/inbox-counts")
+def calls_inbox_counts(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Badges for the Inbox Calls tab over the last 7 days (IST, date preset last_7d, the tab's own window): calls still
+    to call back (not yet) and answered calls that wait for a wrap-up. Declared before /{call_id}."""
+    from app.models.tenant import Tenant
+    from app.services import call_callback_service
+    from app.services.date_presets import resolve_range, ist_range_to_utc
+
+    d_from, d_to = resolve_range("last_7d", None, None)
+    _, _, start, end = ist_range_to_utc(d_from, d_to)
+    tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
+    base = db.query(Call).filter(Call.tenant_id == current_user.tenant_id, Call.created_at >= start, Call.created_at <= end)
+    if tenant and tenant.ivr_provider:
+        base = base.filter(Call.shown_for(tenant.ivr_provider))
+    due = base.filter(call_callback_service.due_filter()).limit(call_callback_service.CANDIDATE_CAP).all()
+    done_at = call_callback_service.called_back_at(db, current_user.tenant_id, due)
+    wrap = base.filter(Call.ai_score_status == "done", Call.disposition_set_by.is_(None),
+                       ~call_status_service.missed_call_sql_filter()).count()
+    return {"to_call_back": sum(1 for c in due if done_at.get(c.id) is None), "needs_wrap_up": wrap, "days": 7}
 
 
 def _dir(call: Call) -> str:

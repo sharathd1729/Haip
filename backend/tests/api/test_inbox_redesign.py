@@ -135,7 +135,8 @@ def test_counts_match_views_and_ignore_other_tenants(client, db, tenant_and_user
 
     res = client.get("/api/v1/conversations/counts", headers=_auth(tenant_and_user))
     assert res.status_code == 200
-    assert res.json() == {"needs_reply": 2, "unassigned": 3, "mine": 1}
+    assert res.json() == {"needs_reply": 2, "unassigned": 3, "mine": 1,
+                          "needs_you": 2, "ai_handling": 0, "needs_approval": 1}
 
 
 def test_invalid_view_rejected(client, tenant_and_user):
