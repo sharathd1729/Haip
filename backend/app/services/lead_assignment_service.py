@@ -90,6 +90,20 @@ def within_working_hours(tenant: Tenant, cfg: LeadAssignmentConfig, at: Optional
 
 # ── Agents ──────────────────────────────────────────────────────────────────
 
+def assignable_roles(db: Session, tenant_id: str) -> tuple:
+    """The built-in roles above plus the workspace's own roles that may edit leads (leads.write), e.g. Jade's
+    "Instagram sales" (owner, 6 Dec 2026). Built-in roles keep their fixed rule whatever their matrix says."""
+    from app.models.capability import RoleCapability
+    builtin = {r.value for r in UserRole}
+    custom = [
+        role for (role,) in db.query(RoleCapability.role).filter(
+            RoleCapability.tenant_id == tenant_id, RoleCapability.capability_key == "leads.write",
+            RoleCapability.allowed.is_(True),
+        ).all() if role not in builtin
+    ]
+    return (*ASSIGNABLE_ROLES, *custom)
+
+
 def eligible_agents(db: Session, tenant_id: str) -> list[User]:
     """Active agents who take new leads, in a stable order."""
     return (
@@ -99,7 +113,7 @@ def eligible_agents(db: Session, tenant_id: str) -> list[User]:
             User.is_active.is_(True),
             User.is_deleted.is_(False),
             User.is_available_for_assignment.is_(True),
-            User.role.in_(ASSIGNABLE_ROLES),
+            User.role.in_(assignable_roles(db, tenant_id)),
         )
         .order_by(User.email.asc())
         .all()
@@ -114,7 +128,7 @@ def assignable_team(db: Session, tenant_id: str) -> list[User]:
             User.tenant_id == tenant_id,
             User.is_active.is_(True),
             User.is_deleted.is_(False),
-            User.role.in_(ASSIGNABLE_ROLES),
+            User.role.in_(assignable_roles(db, tenant_id)),
         )
         .order_by(User.name.asc())
         .all()
@@ -390,7 +404,7 @@ def claim_on_first_touch(db: Session, tenant_id: str, guest_id: Optional[str], u
         return
     try:
         user = db.query(User).filter_by(id=user_id, tenant_id=tenant_id).first()
-        if not user or user.role not in ASSIGNABLE_ROLES:
+        if not user or user.role not in assignable_roles(db, tenant_id):
             return
         inquiry = (
             _open_leads_query(db, tenant_id)
@@ -413,7 +427,7 @@ def take_unowned(db: Session, tenant_id: str, inquiry_id: str, user: User) -> In
     tapping at once cannot both win (the second gets AlreadyOwned). Audited ``lead.claimed``. Caller commits."""
     from app.core.audit import append_audit
 
-    if user.role not in ASSIGNABLE_ROLES:
+    if user.role not in assignable_roles(db, tenant_id):
         raise PermissionError("This role cannot own leads.")
     inquiry = db.query(Inquiry).filter_by(id=inquiry_id, tenant_id=tenant_id).first()
     if inquiry is None:
