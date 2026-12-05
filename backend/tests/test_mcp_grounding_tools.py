@@ -17,14 +17,15 @@ from app.services import authz_service, token_service
 _TOOL_CAPS = [
     ("bookings.read", "Bookings read", "bookings", False, "low"),
     ("revenue.read", "Revenue read", "revenue", False, "medium"),
+    ("mcp.use", "Use HAIP from connected assistant apps", "settings", False, "high"),   # the MCP server's own gate
 ]
 
 
 def _seed_capabilities(db, *tenant_ids):
-    if db.query(Capability.key).first() is None:
-        for key, label, category, is_write, risk in _TOOL_CAPS:
+    for key, label, category, is_write, risk in _TOOL_CAPS:
+        if db.query(Capability).filter_by(key=key).first() is None:
             db.add(Capability(key=key, label=label, category=category, is_write=is_write, risk=risk))
-        db.commit()
+    db.commit()
     for tenant_id in tenant_ids:
         authz_service.seed_default_capabilities(db, tenant_id)
 

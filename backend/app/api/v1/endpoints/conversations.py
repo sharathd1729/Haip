@@ -556,13 +556,14 @@ def _attachment_kind(conv, body: SendMessageRequest, tenant_id: str, interactive
     return kind
 
 
-@router.post("/{conversation_id}/attachments", dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/attachments")
 def upload_attachment(
     conversation_id: str,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """Store a file to send in this WhatsApp conversation. Returns ``key`` (pass it as ``media_url`` on send),
     ``kind``, ``filename``, ``size`` and a short-lived ``preview_url``."""
@@ -589,7 +590,7 @@ def upload_attachment(
             "preview_url": get_presigned_media_url(key, expires_in=3600)}
 
 
-@router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201, dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201)
 def send_message(
     conversation_id: str,
     body: SendMessageRequest,
@@ -599,6 +600,7 @@ def send_message(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """
     Send an outbound message on a conversation.
@@ -748,7 +750,7 @@ def send_message(
     return msg
 
 
-@router.post("/{conversation_id}/send-template", response_model=MessageOut, status_code=201, dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/send-template", response_model=MessageOut, status_code=201)
 def send_template_message(
     conversation_id: str,
     body: SendTemplateRequest,
@@ -757,6 +759,7 @@ def send_template_message(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """
     T3.2: send an approved template to re-open a closed WhatsApp service
@@ -825,7 +828,7 @@ def send_template_message(
     return msg
 
 
-@router.post("/{conversation_id}/messages/ai-draft", dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/messages/ai-draft")
 def request_ai_draft(
     conversation_id: str,
     body: AIDraftRequest,
@@ -833,6 +836,7 @@ def request_ai_draft(
     db: Session = Depends(get_db),
     # A draft request spends provider credit, so it needs the same capability as sending a message (as the rewrite endpoints do).
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     conv = db.query(Conversation).filter_by(id=conversation_id, tenant_id=current_user.tenant_id).first()
     if not conv:
@@ -860,7 +864,7 @@ def request_ai_draft(
     return {"status": "draft_queued", "draft_id": draft_id}
 
 
-@router.post("/{conversation_id}/messages/{message_id}/rewrite", dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/messages/{message_id}/rewrite")
 def rewrite_draft_endpoint(
     conversation_id: str,
     message_id: str,
@@ -869,6 +873,7 @@ def rewrite_draft_endpoint(
     db: Session = Depends(get_db),
     # An AI rewrite spends provider credit, so it needs the same capability as sending a message.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """HAIP Inbox prototype-wiring plan, ticket 3: real translate/tone-fix.
     Queues rewrite_draft, which updates the same Message.body in place --
@@ -893,7 +898,7 @@ def rewrite_draft_endpoint(
     return {"status": "rewrite_queued"}
 
 
-@router.post("/{conversation_id}/composer/rewrite", dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/composer/rewrite")
 def composer_rewrite_endpoint(
     conversation_id: str,
     body: ComposerRewriteRequest,
@@ -901,6 +906,7 @@ def composer_rewrite_endpoint(
     db: Session = Depends(get_db),
     # An AI rewrite spends provider credit, so it needs the same capability as sending a message.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """HAIP Inbox full-parity pass, ticket 5: Translate/Tone-Fix on the
     composer's free-typed text, before it's ever sent -- unlike
@@ -945,7 +951,7 @@ def composer_rewrite_status(
     return cached
 
 
-@router.post("/{conversation_id}/messages/{message_id}/retry", response_model=MessageOut, dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/messages/{message_id}/retry", response_model=MessageOut)
 def retry_failed_message(
     conversation_id: str,
     message_id: str,
@@ -954,6 +960,7 @@ def retry_failed_message(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """
     Re-enqueue delivery for a failed message (W23).
@@ -1307,7 +1314,7 @@ def _not_pending_error(msg: Message) -> HTTPException:
     return _draft_error(409, "draft_not_pending", "This draft can no longer be changed.", state="sent")
 
 
-@router.post("/{conversation_id}/messages/{message_id}/approve", dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/messages/{message_id}/approve")
 def approve_ai_draft(
     conversation_id: str,
     message_id: str,
@@ -1317,6 +1324,7 @@ def approve_ai_draft(
     # Sends a message to a guest, so it needs the same capability as the AI-rewrite endpoints.
     # Checked as a dependency, i.e. before the body runs and before anything is queued or delivered.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """Approve a pending AI draft, optionally with edited text, and queue exactly one send.
 
@@ -1421,7 +1429,7 @@ def approve_ai_draft(
     return {"status": "approved_and_queued"}
 
 
-@router.post("/{conversation_id}/messages/{message_id}/reject", dependencies=[_VISIBLE])
+@router.post("/{conversation_id}/messages/{message_id}/reject")
 def reject_ai_draft(
     conversation_id: str,
     message_id: str,
@@ -1430,6 +1438,7 @@ def reject_ai_draft(
     db: Session = Depends(get_db),
     # Rejecting is a decision about what goes to a guest; it was open to every signed-in role, including read-only.
     _cap=Depends(require_capability("conversations.send")),
+    _visible: str = _VISIBLE,   # after _cap: no send right is a 403 before the chat is looked up
 ):
     """Reject a pending AI draft. Same guarded UPDATE as approve: only an AI draft that nobody has approved, rejected or sent can
     be rejected; a sent human message, an inbound message or an already-approved draft is refused and left untouched. Rejecting

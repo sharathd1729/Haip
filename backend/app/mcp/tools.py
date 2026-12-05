@@ -838,7 +838,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "move_lead_stage",
-        "description": "Move a lead/inquiry to a different pipeline stage. This is a real action -- confirm with the user before calling. Moving backward, or out of Lost into an open stage (a reopen), requires a reason and owner/manager role; a Sold lead stays Sold. Requires confirm:true and idempotency_key.",
+        "description": "Move a lead/inquiry to a different pipeline stage. This is a real action -- confirm with the user before calling. Moving backward, or out of Lost into an open stage (a reopen), requires a reason and the leads.reopen permission (owner and manager by default); a Sold lead stays Sold. Requires confirm:true and idempotency_key.",
         "inputSchema": _write_schema(
             {
                 "inquiry_id": {"type": "string"},

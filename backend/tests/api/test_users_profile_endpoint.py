@@ -10,6 +10,7 @@ from app.models.user import User, UserRole
 from app.models.guest import Guest
 from app.models.conversation import Conversation, Message, ChannelType
 from app.core.security import create_access_token, get_password_hash
+from tests.conftest import seed_capabilities
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +23,9 @@ def _no_postgres_lateral_join():
 
 def _make_tenant(db, name="T"):
     t = Tenant(id=str(uuid.uuid4()), name=name, slug=f"slug-{uuid.uuid4().hex[:6]}", plan="growth")
-    db.add(t); db.flush(); return t
+    db.add(t); db.flush()
+    seed_capabilities(db, t.id)   # viewing another agent's profile reads reports.business from the matrix
+    return t
 
 
 def _make_user(db, tenant_id, role=UserRole.CONCIERGE, name="Agent"):

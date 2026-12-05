@@ -62,7 +62,8 @@ CELL = ("foh", "conversations.send")
 # ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _catalogue(db):
-    for key in PREVIOUS:
+    # Every default key, not just PREVIOUS: acting on one chat also reads the Inbox channel/scope keys (visible_conversation).
+    for key in authz_service._DEFAULT_GRANTS:
         if db.query(Capability).filter_by(key=key).first() is None:
             db.add(Capability(key=key, label=key, category=key.split(".")[0], is_write=False, risk="low"))
     db.commit()

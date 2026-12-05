@@ -275,5 +275,5 @@ class TestZeroRowTenantFailsClosedAtMcp:
         db.commit()
 
         resp = _jsonrpc(client, db, raw_pat, "tools/list")
-        assert resp.status_code == 200
-        assert resp.json()["error"]["code"] == -32001   # no capabilities at all, so not even mcp.use
+        assert resp.status_code == 403                   # no capabilities at all, so not even mcp.use: refused up front
+        assert resp.json()["error"]["code"] == -32001

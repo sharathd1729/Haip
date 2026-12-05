@@ -120,7 +120,7 @@ def test_mcp_move_lead_stage_reopens_for_a_manager_and_refuses_others(db, tenant
     from app.mcp.tools import ToolError, _move_lead_stage
     tid = _tid(tenant_and_user)
     _, inq, st = _lost_lead(db, tid, by=tenant_and_user["user"].id)
-    with pytest.raises(ToolError, match="Only an owner or manager"):
+    with pytest.raises(ToolError, match="can.t reopen a lost lead"):
         _move_lead_stage(db, _user(db, tid, UserRole.CONCIERGE), tid, {"inquiry_id": inq.id, "new_stage_id": st["active"].id,
                                                                          "reason": "back"})
     out = _move_lead_stage(db, _user(db, tid, UserRole.MANAGER), tid,
