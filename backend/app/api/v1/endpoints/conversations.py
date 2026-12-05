@@ -96,12 +96,22 @@ def list_conversations(
     before: str | None = Query(None, description="ISO timestamp cursor (last_message_at) -- return conversations older than this, for 'load more'"),
     label: str | None = Query(None, max_length=24, description="Only conversations carrying this chat label"),
     include_outreach: bool = Query(False, description="Also list threads holding only our campaign / automated sends"),
+    folder: str | None = Query(None, pattern="^(needs_you|ai_handling|my_whatsapp|done)$",
+                               description="Inbox tab (inbox_service.state_parts): needs_you | ai_handling | my_whatsapp | done"),
+    needs_approval: bool = Query(False, description="Only chats holding an AI draft that waits for a person"),
+    stage_id: str | None = Query(None, max_length=64, description="Only chats whose lead is in this pipeline stage"),
+    heat: str | None = Query(None, pattern="^(hot|warm|cold)$", description="When the guest last wrote: hot <48h, warm <7d, cold older"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     from sqlalchemy import case, func, or_
     from sqlalchemy.orm import joinedload
     from app.services import inbox_service as _inbox
+    # MCP calls this function directly, where an omitted default is a Query() object, not None.
+    folder, stage_id, heat = (v if isinstance(v, str) else None for v in (folder, stage_id, heat))
+    needs_approval = needs_approval is True
+    if folder == "my_whatsapp":
+        source = "personal_bridge"   # the agents' own WhatsApp chats, mirrored read-only
     q = _inbox.apply_access(db, db.query(Conversation).filter_by(tenant_id=current_user.tenant_id), current_user)
     if include_outreach is not True:                 # MCP calls this function directly, where the default is a Query() object
         q = q.filter(_inbox.not_outreach_only(current_user.tenant_id))
@@ -128,6 +138,13 @@ def list_conversations(
     if view:
         from app.services import inbox_service
         q = inbox_service.apply_view(db, q, current_user.tenant_id, view, current_user.id)
+    if folder or heat or needs_approval:
+        from app.services import inbox_service
+        q = inbox_service.apply_folder(db, q, current_user.tenant_id, folder=folder, heat=heat, needs_approval=needs_approval)
+    if stage_id:
+        from app.models.inquiry import Inquiry
+        q = q.join(Inquiry, Inquiry.id == Conversation.inquiry_id).filter(
+            Inquiry.tenant_id == current_user.tenant_id, Inquiry.stage_id == stage_id)
     if before:
         # last_message_at is a String column (not DateTime) -- compare the
         # raw ISO string. Same-format ISO-8601 sorts lexicographically
@@ -317,9 +334,14 @@ def list_conversations(
     from app.models.tenant import Tenant
     from app.services import ai_mode_service
     tenant_row = db.get(Tenant, current_user.tenant_id)
+    # The row's badge (AI / Needs you / Waiting on guest / Done): the same expression the tabs filter on.
+    state_by_conv = inbox_service.row_states(db, current_user.tenant_id, conv_ids)
+    drafts_waiting = inbox_service.draft_waiting(db, current_user.tenant_id, conv_ids)
     result = []
     for c in conversations:
         out = ConversationOut.model_validate(c)
+        out.inbox_state = state_by_conv.get(c.id)
+        out.has_ai_draft = c.id in drafts_waiting
         out.ai_mode = ai_mode_service.resolve_mode(tenant_row, c)
         out.can_send = ai_mode_service.staff_can_send(c)
         out.guest_name = c.guest.name if c.guest else None
@@ -357,7 +379,8 @@ def conversation_counts(
     """Counts for the Inbox filter chips, over the whole inbox -- the list
     itself is paginated, so counting client-side undercounted."""
     from app.services import inbox_service
-    return inbox_service.view_counts(db, current_user.tenant_id, current_user.id, current_user)
+    return {**inbox_service.view_counts(db, current_user.tenant_id, current_user.id, current_user),
+            **inbox_service.folder_counts(db, current_user.tenant_id, current_user)}
 
 
 def _iso(val) -> "str | None":
@@ -1225,6 +1248,8 @@ def get_conversation_detail(
         # False = read-only thread: the Inbox shows "Read only: HAIP can't reply here" and no draft box (can_send).
         "can_send": ai_mode_service.staff_can_send(conv),
         "assigned_to": conv.assigned_to,
+        # needs_you | ai | waiting | done: "ai" = the bot is handling it, so the thread shows "Take over" (inbox_service).
+        "inbox_state": inbox_service.row_states(db, current_user.tenant_id, [conv.id]).get(conv.id),
     }
 
 

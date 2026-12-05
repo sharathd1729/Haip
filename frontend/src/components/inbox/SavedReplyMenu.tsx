@@ -42,7 +42,7 @@ interface SavedReplyMenuProps {
 export function SavedReplyMenu({ query, context, onSelect, onClose, anchorRef }: SavedReplyMenuProps) {
   const [activeIdx, setActiveIdx] = useState(0);
 
-  const { data: replies = [] } = useQuery<SavedReply[]>({
+  const { data: replies = [], isLoading, isError } = useQuery<SavedReply[]>({
     queryKey: ["saved-replies"],
     queryFn: () => api.get("/saved-replies").then(r => r.data),
     staleTime: 60_000,
@@ -78,13 +78,19 @@ export function SavedReplyMenu({ query, context, onSelect, onClose, anchorRef }:
     onClose();
   }
 
-  if (results.length === 0) return null;
-
   return (
-    <div className="absolute bottom-full left-0 mb-1 w-80 haip-card shadow-xl overflow-hidden z-50">
+    <div className="absolute bottom-full left-0 mb-1 w-[min(20rem,calc(100vw-2rem))] haip-card shadow-xl overflow-hidden z-50">
       <div className="px-3 py-2 border-b border-[var(--haip-border)]">
-        <span className="text-[11.5px] font-bold uppercase tracking-wider text-[var(--haip-fg-subtle)]">Saved replies</span>
+        <span className="text-[12.5px] font-bold text-[var(--haip-fg-2)]">Saved replies</span>
       </div>
+      {results.length === 0 && (
+        <p className="px-3 py-3 text-[12.5px] text-[var(--haip-fg-subtle)]">
+          {isLoading ? "Loading saved replies…"
+            : isError ? "Couldn't load saved replies. Close this and try again."
+            : replies.length ? "No saved reply matches what you typed."
+            : <>No saved replies yet. Add them in <a href="/dashboard/settings/saved-replies" className="font-semibold text-primary hover:underline">Settings, Saved replies</a>.</>}
+        </p>
+      )}
       <div className="max-h-56 overflow-y-auto">
         {results.map((r, i) => (
           <button

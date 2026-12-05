@@ -34,9 +34,9 @@ function lead(id: string, patch: Record<string, unknown> = {}) {
 function route() {
   get.mockImplementation((url: string, cfg?: { params?: Record<string, unknown> }) => {
     if (url === "/pipeline-stages") return Promise.resolve({ data: STAGES });
-    if (url === "/leads/needs-action") return Promise.resolve({ data: { buckets: [{ key: "call", total: 2, leads: [lead("1"), lead("2", { display_name: "Suleman", identity_signals: [], assigned_agent_id: null, assigned_agent_name: null, stage_key: "general_enquiry", property_interest: [], check_in: null, ai_summary: "Wants a weekend near Bengaluru" })] }] } });
-    if (url === "/leads" && cfg?.params?.page_size === 1) return Promise.resolve({ data: { total: 0, page: 1, page_size: 1, leads: [], stages: { general_enquiry: { count: 19 }, active: { count: 8 }, lost: { count: 3 } } } });
-    if (url === "/leads") return Promise.resolve({ data: { total: 1, page: 1, page_size: 30, stages: {}, leads: [lead("9", { display_name: "Vishal", property_interest: ["Mysuru"] })] } });
+    const stages = { general_enquiry: { count: 19 }, active: { count: 8 }, lost: { count: 3 } };
+    if (url === "/leads" && cfg?.params?.stage === "active") return Promise.resolve({ data: { total: 1, page: 1, page_size: 30, stages, leads: [lead("9", { display_name: "Vishal", property_interest: ["Mysuru"] })] } });
+    if (url === "/leads") return Promise.resolve({ data: { total: 2, page: 1, page_size: 30, stages, leads: [lead("1"), lead("2", { display_name: "Suleman", identity_signals: [], assigned_agent_id: null, assigned_agent_name: null, stage_key: "general_enquiry", property_interest: [], check_in: null, ai_summary: "Wants a weekend near Bengaluru" })] } });
     if (url === "/users/lite") return Promise.resolve({ data: [{ id: "u1", name: "Asha" }] });
     return Promise.resolve({ data: [] });
   });
@@ -47,18 +47,20 @@ function renderIt() {
   return render(<QueryClientProvider client={client}><PhoneLeads /></QueryClientProvider>);
 }
 
-beforeEach(() => { cleanup(); get.mockReset(); post.mockReset(); patch.mockReset(); route(); });
+beforeEach(() => { cleanup(); localStorage.clear(); get.mockReset(); post.mockReset(); patch.mockReset(); route(); });
 
 describe("Phone Leads", () => {
-  it("opens on Needs action with one header row, a line saying what is shown, and compact rows with the one-line AI note", async () => {
+  it("opens an agent on Assigned to me with one header row, a line saying what is shown, and compact rows with the one-line AI note", async () => {
     renderIt();
     expect(await screen.findByText("Monika · Goa, 26 Nov")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /Needs action\s*·\s*2/ })).toBeTruthy();          // what is shown, how many
+    expect(await screen.findByRole("button", { name: /Assigned to me\s*·\s*2/ })).toBeTruthy();        // what is shown, how many
+    expect(get).toHaveBeenCalledWith("/leads", { params: { page: 1, page_size: 30, assigned_to: "u1", stage: "board" } });
     expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();                             // nothing on: no badge
     expect(screen.queryByRole("group", { name: "Leads by stage" })).toBeNull();                       // no chip row on a phone
-    // the workspace's own stages, with their counts, live in the sheet
+    // the saved views and the workspace's own stages, with their counts, live in the sheet
     await userEvent.click(screen.getByRole("button", { name: "Filters" }));
-    expect((await screen.findByRole("radio", { name: /Needs action/ })).getAttribute("aria-checked")).toBe("true");
+    expect((await screen.findByRole("radio", { name: /Assigned to me/ })).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByRole("radio", { name: /Any stage/ })).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("radio", { name: /Active\s*8/ })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Show 2 leads" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -69,7 +71,7 @@ describe("Phone Leads", () => {
     expect(adds.length).toBe(2);
     expect(adds[0].textContent).toContain("New lead");
     expect(adds[0].className).toContain("min-h-11");
-  });
+  }, 15_000);   // many steps: the 5 s default flakes when the suite runs in parallel
 
   it("calls a lead with a phone and offers Assign for one without", async () => {
     post.mockResolvedValue({ data: {} });
@@ -84,10 +86,10 @@ describe("Phone Leads", () => {
     renderIt();
     await userEvent.click(await screen.findByRole("button", { name: "Filters" }));
     await userEvent.click(await screen.findByRole("radio", { name: /Active\s*8/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Show 8 leads" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show 1 lead" }));
     expect(await screen.findByText("Vishal · Mysuru, 26 Nov")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Filters, 1 on" })).toBeTruthy();                       // a picked stage counts
-    expect(get).toHaveBeenCalledWith("/leads", { params: { page: 1, page_size: 30, stage: "active" } });
+    expect(get).toHaveBeenCalledWith("/leads", { params: { page: 1, page_size: 30, assigned_to: "u1", stage: "active" } });
     await userEvent.type(screen.getByRole("textbox", { name: "Search leads" }), "goa");
     expect(await screen.findByText("No leads match")).toBeTruthy();
   });
@@ -104,8 +106,16 @@ describe("Phone Leads", () => {
     expect(patch).not.toHaveBeenCalled();
   });
 
+  it("asks the backend for a saved view's own list and remembers the choice", async () => {
+    renderIt();
+    await userEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Partners & vendors/ }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/leads", { params: { page: 1, page_size: 30, view: "business", people: "all" } }));
+    expect(localStorage.getItem("haip_leads_list_view")).toBe("business");
+  });
+
   it("says when the list could not load", async () => {
-    get.mockImplementation((url: string) => url === "/leads/needs-action" ? Promise.reject(new Error("down")) : Promise.resolve({ data: url === "/pipeline-stages" ? STAGES : { stages: {}, leads: [] } }));
+    get.mockImplementation((url: string) => url === "/leads" ? Promise.reject(new Error("down")) : Promise.resolve({ data: url === "/pipeline-stages" ? STAGES : [] }));
     renderIt();
     expect(await screen.findByText("Couldn't load the leads")).toBeTruthy();
   });

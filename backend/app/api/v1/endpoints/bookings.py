@@ -166,7 +166,7 @@ def list_bookings(
     property_id: Optional[str] = Query(None, description="one or more, comma separated"),
     payment_status: Optional[str] = Query(None, description="unpaid|partial|paid|due|overdue, comma separated (due = money still owed)"),
     when: Optional[str] = Query(None, description="upcoming|current|past, judged against today in the workspace timezone"),
-    segment: Optional[str] = Query(None, description="upcoming|staying|past|cancelled (see booking_agenda_service)"),
+    segment: Optional[str] = Query(None, description="upcoming|staying|past|cancelled|balance_due|overdue (see booking_agenda_service)"),
     counts: bool = Query(False, description="Also return meta.segment_counts for the same filters"),
     needs_property: bool = Query(False, description="Only bookings still on a placeholder 'Unassigned...' property"),
     sort: str = Query("newest"),
@@ -230,7 +230,7 @@ def list_bookings(
             "unpaid": (paid_sub <= 0) & (owed > 0),   # a booking with no price is "amount not set", not unpaid
             "paid": fully_paid,
             # Something is still owed: a priced booking that is not fully paid. Cancelled stays owe nothing.
-            "due": (owed > 0) & ~fully_paid & (Stay.status != "cancelled"),
+            "due": agenda.balance_due_clause(),
             "partial": (paid_sub > 0) & ~fully_paid,
             "overdue": agenda.overdue_clause(today),
         }

@@ -13,7 +13,7 @@ Frozen copies of the grants (a migration never imports app code). Idempotent (IF
 checks) because production also runs create_all at startup.
 
 Revision ID: 224
-Revises: 223
+Revises: 225
 """
 
 import logging
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "224"
-down_revision = "223"
+down_revision = "225"
 branch_labels = None
 depends_on = None
 

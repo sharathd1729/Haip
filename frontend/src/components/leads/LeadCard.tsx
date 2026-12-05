@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/toast";
 import { askReason, reasonNeeded, stageErrorText } from "@/lib/stageMove";
 import api from "@/lib/api";
 import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
+import { ContactProgressTag } from "@/components/leads/leadViews";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -77,6 +78,10 @@ export interface LeadCard {
   came_from?: "paid" | "organic" | "unknown" | null;
   validation?: { status: "valid" | "invalid" | null } | null;
   validity?: LeadValidity | null;
+  /** The person's contact type (guest | travel_agent | partner_collab | vendor | other), set by staff; default guest. */
+  contact_type?: string;
+  /** System-set: new | tried | in_touch | unreachable (backend contact_progress). */
+  contact_progress?: string | null;
 }
 
 export const LEAD_TYPE_LABEL: Record<string, string> = { guest: "Guest", b2b: "B2B / trade", partner: "Partner" };
@@ -406,6 +411,7 @@ export function LeadCard({ lead }: { lead: LeadCard }) {
             <Clock size={11} />
             {lead.last_touch_at ? timeAgo(lead.last_touch_at) : "—"}
           </span>
+          <ContactProgressTag progress={lead.contact_progress} />
           <AutopilotBadge move={lead.autopilot_move} />
           <ValidityBadge validity={lead.validity} />
           {lead.lead_type && lead.lead_type !== "guest" && (

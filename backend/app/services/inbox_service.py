@@ -6,13 +6,17 @@
 - counts for the Inbox filter chips (Needs reply / Unassigned / Mine),
   computed server-side over the whole inbox rather than only the page of
   conversations the client happens to have loaded.
+- folders (Inbox restructure, Dec 2026): every conversation is in exactly ONE state (state_parts): done (resolved),
+  needs_you, ai (the bot is handling it) or waiting (open, nothing for us to do). The Needs you / AI handling / Done
+  tabs, their counts and each row's badge all read that one expression.
 
 All queries are batched and tenant-scoped; nothing here is per-row.
 """
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Iterable
 
-from sqlalchemy import and_, case, exists, func, not_, or_
+from sqlalchemy import and_, case, exists, false, func, not_, or_
 from sqlalchemy.orm import Query, Session
 
 from app.models.call import Call
@@ -86,11 +90,19 @@ def _last_in_out_subquery(db: Session, tenant_id: str):
         & or_(Message.is_ai_generated.isnot(True), Message.was_approved.is_(True))
         & or_(Message.sender_kind.is_(None), Message.sender_kind != "automation_away")
     )
+    # A reply a PERSON sent (not the AI on its own, not a campaign / automation): after a handoff only this answers the guest.
+    is_human_out = is_real_out & Message.sent_autonomously.isnot(True) & or_(
+        Message.sender_kind.is_(None), Message.sender_kind.notin_(_AUTOMATED_KINDS))
+    # The AI sent on its own but said a person should follow up (concierge_draft's ai_needs_human_reason).
+    is_flagged = ((Message.direction == MessageDirection.OUTBOUND) & Message.sent_autonomously.is_(True)
+                  & Message.ai_needs_human_reason.isnot(None))
     return (
         db.query(
             Message.conversation_id.label("conv_id"),
             func.max(case((is_in, Message.created_at))).label("last_in"),
             func.max(case((is_real_out, Message.created_at))).label("last_out"),
+            func.max(case((is_human_out, Message.created_at))).label("last_human_out"),
+            func.max(case((is_flagged, Message.created_at))).label("last_flagged"),
         )
         .filter(Message.tenant_id == tenant_id)
         .group_by(Message.conversation_id)
@@ -198,3 +210,132 @@ def view_counts(db: Session, tenant_id: str, user_id: str, user=None) -> dict[st
     if user is not None:
         base = apply_access(db, base, user)
     return {view: apply_view(db, base, tenant_id, view, user_id).count() for view in VIEWS}
+
+
+# ── Folders (Inbox restructure, Dec 2026) ──────────────────────────────────────
+
+FOLDERS = ("needs_you", "ai_handling", "my_whatsapp", "done")
+HEAT = ("hot", "warm", "cold")
+HOT_WITHIN = timedelta(hours=48)   # the lead pages' heat rule (frontend leadTemperature): 48 h Hot, a week Warm, older Cold
+
+
+def pending_draft(tenant_id: str):
+    """An AI draft waits for a person (held back, or the channel is in shadow mode): ai_draft_expiry's pending rule."""
+    from app.services.ai_draft_expiry import _pending
+    return exists().where(Message.tenant_id == tenant_id, Message.conversation_id == Conversation.id, *_pending())
+
+
+def _open_consult(tenant_id: str):
+    """The AI sales agent asked the team a question for this chat and nobody has answered yet (agent_consults)."""
+    from app.models.agent_consult import AgentConsult
+    return exists().where(AgentConsult.tenant_id == tenant_id, AgentConsult.conversation_id == Conversation.id,
+                          AgentConsult.status == "open")
+
+
+def autonomous_channels(tenant) -> list:
+    """Channels where the bot replies on its own for this workspace, by ai_mode_service's own rule (kill switch included)."""
+    from app.services import ai_mode_service
+    return [ch for ch in (ChannelType.WHATSAPP, ChannelType.INSTAGRAM)
+            if ai_mode_service.resolve_mode(tenant, SimpleNamespace(channel=ch.value, source=None, ai_mode=None)) == "autonomous"]
+
+
+def state_parts(db: Session, tenant_id: str):
+    """(subquery, state expression). Outer-join the subquery on conv_id, then `state` reads one of
+    done | needs_you | ai | waiting. Every branch is NULL-safe (a conversation with no messages is "waiting")."""
+    from app.models.tenant import Tenant
+    from app.services.ai_mode_service import READ_ONLY_SOURCES
+    sq = _last_in_out_subquery(db, tenant_id)
+    now = datetime.now(timezone.utc)
+    cut = now - NEEDS_REPLY_MAX_AGE
+    recent_in = and_(sq.c.last_in.isnot(None), sq.c.last_in >= cut)
+    unanswered = or_(sq.c.last_out.is_(None), sq.c.last_in > sq.c.last_out)
+    no_person_since = or_(sq.c.last_human_out.is_(None), sq.c.last_in > sq.c.last_human_out)
+    ai_off = func.lower(func.coalesce(Conversation.ai_mode, "")) == "off"
+    flagged = and_(sq.c.last_flagged.isnot(None), sq.c.last_flagged >= sq.c.last_in,
+                   or_(sq.c.last_human_out.is_(None), sq.c.last_human_out < sq.c.last_flagged))
+    snoozed = and_(Conversation.snoozed_until.isnot(None), Conversation.snoozed_until > now)
+    needs_you = and_(
+        ~snoozed, ~_business_contact(tenant_id),
+        or_(
+            # a guest message nobody answered | the bot handed over / was paused and no person has answered since |
+            # the bot answered but said a person should follow up
+            and_(recent_in, or_(unanswered, and_(ai_off, no_person_since), flagged)),
+            pending_draft(tenant_id),          # the bot held its reply back for a person
+            _open_consult(tenant_id),          # the bot asked the team a question
+        ),
+    )
+    channels = autonomous_channels(db.get(Tenant, tenant_id))
+    ai_active = and_(
+        Conversation.channel.in_(channels) if channels else false(), ~ai_off,
+        or_(Conversation.source.is_(None), Conversation.source.notin_(READ_ONLY_SOURCES)),
+        or_(recent_in, and_(sq.c.last_out.isnot(None), sq.c.last_out >= cut)),
+    )
+    state = case(
+        (Conversation.is_open.isnot(True), "done"),
+        (needs_you, "needs_you"),
+        (ai_active, "ai"),
+        else_="waiting",
+    )
+    return sq, state
+
+
+def apply_folder(db: Session, q: Query, tenant_id: str, *, folder: str | None = None, heat: str | None = None,
+                 needs_approval: bool = False) -> Query:
+    """Narrow a Conversation query to one Inbox tab (my_whatsapp is a source filter, handled by the caller), a heat band
+    (how recently the guest wrote) and/or "an AI draft waits for approval"."""
+    if folder in ("needs_you", "ai_handling", "done") or heat:
+        sq, state = state_parts(db, tenant_id)
+        q = q.outerjoin(sq, sq.c.conv_id == Conversation.id)
+        if folder == "needs_you":
+            q = q.filter(state == "needs_you")
+        elif folder == "ai_handling":
+            q = q.filter(state == "ai")
+        elif folder == "done":
+            q = q.filter(state.in_(("done", "waiting")))
+        if heat:
+            now = datetime.now(timezone.utc)
+            hot, week = now - HOT_WITHIN, now - NEEDS_REPLY_MAX_AGE
+            q = q.filter({
+                "hot": and_(sq.c.last_in.isnot(None), sq.c.last_in >= hot),
+                "warm": and_(sq.c.last_in.isnot(None), sq.c.last_in < hot, sq.c.last_in >= week),
+                "cold": or_(sq.c.last_in.is_(None), sq.c.last_in < week),
+            }[heat])
+    if needs_approval:
+        q = q.filter(pending_draft(tenant_id))
+    return q
+
+
+def row_states(db: Session, tenant_id: str, conversation_ids: Iterable[str]) -> dict[str, str]:
+    """{conversation_id: state} for one page of rows, in ONE query, from the same expression the tabs filter on."""
+    ids = list(conversation_ids)
+    if not ids:
+        return {}
+    sq, state = state_parts(db, tenant_id)
+    return dict(
+        db.query(Conversation.id, state)
+        .outerjoin(sq, sq.c.conv_id == Conversation.id)
+        .filter(Conversation.tenant_id == tenant_id, Conversation.id.in_(ids))
+        .all()
+    )
+
+
+def draft_waiting(db: Session, tenant_id: str, conversation_ids: Iterable[str]) -> set[str]:
+    """Which of these conversations hold an AI draft waiting for a person. One query."""
+    from app.services.ai_draft_expiry import _pending
+    ids = list(conversation_ids)
+    if not ids:
+        return set()
+    return {row[0] for row in db.query(Message.conversation_id).filter(
+        Message.tenant_id == tenant_id, Message.conversation_id.in_(ids), *_pending()).distinct().all()}
+
+
+def folder_counts(db: Session, tenant_id: str, user=None) -> dict[str, int]:
+    """Badges for the Inbox tabs: Needs you, AI handling, and the AI drafts waiting inside Needs you."""
+    base = inbox_base_query(db, tenant_id)
+    if user is not None:
+        base = apply_access(db, base, user)
+    return {
+        "needs_you": apply_folder(db, base, tenant_id, folder="needs_you").count(),
+        "ai_handling": apply_folder(db, base, tenant_id, folder="ai_handling").count(),
+        "needs_approval": apply_folder(db, base, tenant_id, folder="needs_you", needs_approval=True).count(),
+    }

@@ -2162,6 +2162,12 @@
   "owner",
   "reservations"
  ],
+ "POST /api/v1/leads/{inquiry_id}/contact-type/dismiss": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
+ ],
  "POST /api/v1/leads/{inquiry_id}/contact/reveal": [
   "compliance",
   "concierge",
@@ -3306,6 +3312,12 @@
  "PUT /api/v1/lead-validity/settings": [
   "manager",
   "owner"
+ ],
+ "PUT /api/v1/leads/{inquiry_id}/contact-type": [
+  "concierge",
+  "manager",
+  "owner",
+  "reservations"
  ],
  "PUT /api/v1/leads/{inquiry_id}/heard-about": [
   "concierge",

@@ -290,7 +290,16 @@ _NOT_GUEST_WORK = ("vendor", "partner")     # lead_types: a business selling to 
 
 
 def _drop_noise(db: Session, tenant_id: str, by_kind: dict[str, list[QueueItem]]) -> None:
-    from app.services import contact_noise
+    from app.services import contact_noise, contact_types
+    # A person someone marked partner / vendor / other (contact_types) is never sales work, whatever the kind.
+    all_gids = list({i.guest_id for k in PERSON_KINDS for i in by_kind.get(k, []) if i.guest_id})
+    if all_gids:
+        not_sales = {g for (g,) in db.query(Guest.id).filter(
+            Guest.tenant_id == tenant_id, Guest.id.in_(all_gids), Guest.contact_type.in_(contact_types.NOT_SALES))}
+        if not_sales:
+            for k in PERSON_KINDS:
+                if k in by_kind:
+                    by_kind[k] = [i for i in by_kind[k] if i.guest_id not in not_sales]
     items = [i for k in _NOISE_DROPS for i in by_kind.get(k, [])]
     gids = list({i.guest_id for i in items if i.guest_id})
     if not gids:
@@ -705,6 +714,17 @@ def build(db: Session, tenant: Tenant, scope_user_id: Optional[str], kinds: Opti
         "call_checks": work_queue_signals.call_checks(db, tenant, scope_user_id, now),
         "scope": "mine" if scope_user_id else "team",
     }
+
+
+def new_lead_inquiry_ids(db: Session, tenant_id: str) -> set[str]:
+    """The Leads "New" view: the same people as My day's ``new_lead`` (no person has contacted them since their number
+    arrived, not noise, not a partner / vendor, not already booked), as their open enquiry ids. Team-wide: the list applies
+    its own visibility scope. shortcut: inherits LEAD_WINDOW (14 days), like My day; widen both together if ever needed."""
+    by_kind = {"new_lead": _new_leads(db, tenant_id, None, _now())}
+    _drop_noise(db, tenant_id, by_kind)
+    booked = work_queue_signals.booked_guests(db, tenant_id, [i.guest_id for i in by_kind["new_lead"]],
+                                              datetime.now(IST).date())
+    return {i.inquiry_id for i in by_kind["new_lead"] if i.inquiry_id and i.guest_id not in booked}
 
 
 def counts(db: Session, tenant: Tenant, scope_user_id: Optional[str]) -> dict:

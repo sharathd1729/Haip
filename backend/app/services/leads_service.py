@@ -758,6 +758,7 @@ def get_leads_pipeline(
     validity: Optional[str] = None,                                       # lead_validity (23 Oct 2026)
     people: Optional[str] = None,                                         # leads (default) | all (lead_list_extras)
     tag: Optional[str] = None,                                            # lead_tags vocabulary (AI tags, 14 Nov 2026)
+    view: Optional[str] = None,                                           # new | booked | business (lead_list_extras)
 ) -> LeadsListResponse:
     """
     Paginated pipeline query. One row per inquiry.
@@ -818,6 +819,13 @@ def get_leads_pipeline(
             )
             if stage_row:
                 q = q.filter(Inquiry.stage_id == stage_row[0])
+            elif stage == BOARD_STAGES:
+                # Every board stage at once (the phone list): the triage categories stay off, as on the desktop board.
+                q = q.filter(Inquiry.stage_id.in_(
+                    db.query(PipelineStage.id).filter(
+                        PipelineStage.tenant_id == tenant_id,
+                        or_(PipelineStage.category.is_(None),
+                            PipelineStage.category.notin_(("invalid", "marketing"))))))
             else:
                 try:
                     q = q.filter(Inquiry.stage == InquiryStage(stage))
@@ -854,7 +862,7 @@ def get_leads_pipeline(
     if autopilot == "moved":
         from app.services.lead_autopilot_view import moved_filter
         q = q.filter(moved_filter(db, tenant_id))
-    q = lead_list_extras.apply_filters(db, q, tenant_id, lead_type, came_from, validity=validity, people=people)
+    q = lead_list_extras.apply_filters(db, q, tenant_id, lead_type, came_from, validity=validity, people=people, view=view)
 
     total = q.count()
 
@@ -916,7 +924,7 @@ def get_leads_pipeline(
         occasion=occasion, date_from=date_from, date_to=date_to,
         checkin_date_from=checkin_date_from, checkin_date_to=checkin_date_to,
         booked_date_from=booked_date_from, booked_date_to=booked_date_to, lead_type=lead_type, came_from=came_from,
-        validity=validity, tag=tag, people=people,
+        validity=validity, tag=tag, people=people, view=view,
     )
 
     return LeadsListResponse(
@@ -948,6 +956,8 @@ def _ist_bounds(date_from: Any, date_to: Any) -> tuple[Any, Any]:
 
 # `assigned_to=unassigned` on the leads list means "nobody owns it yet".
 UNASSIGNED = "unassigned"
+# `stage=board` = every stage on the board (not the invalid / marketing triage stages). A real stage key "board" wins.
+BOARD_STAGES = "board"
 
 
 def _booked_inquiry_ids(
@@ -1000,6 +1010,7 @@ def _build_stage_summary(
     lead_type: Optional[str] = None, came_from: Optional[str] = None, validity: Optional[str] = None,
     people: Optional[str] = None,
     tag: Optional[str] = None,
+    view: Optional[str] = None,
 ) -> dict[str, PipelineStageMetaSchema]:
     """Compute count + potential_revenue per stage across all matching inquiries.
 
@@ -1055,7 +1066,7 @@ def _build_stage_summary(
         q = q.filter(Inq.check_in <= checkin_date_to)
     if booked_date_from or booked_date_to:
         q = q.filter(Inq.id.in_(_booked_inquiry_ids(db, tenant_id, booked_date_from, booked_date_to)))
-    q = lead_list_extras.apply_filters(db, q, tenant_id, lead_type, came_from, validity=validity, people=people)
+    q = lead_list_extras.apply_filters(db, q, tenant_id, lead_type, came_from, validity=validity, people=people, view=view)
 
     rows = q.group_by(PS.key).all()
 
@@ -1200,7 +1211,33 @@ def get_lead_detail(
         autopilot=autopilot_block,
         trip={"route": inquiry.route_mentioned, "special_requests": inquiry.special_requests,
               "pickup": (inquiry.custom_fields or {}).get("pickup") if isinstance(inquiry.custom_fields, dict) else None},
+        **_person_extras(db, tenant_id, inquiry),
     )
+
+
+def _person_extras(db: Session, tenant_id: str, inquiry: Inquiry) -> dict:
+    """The person page's contact type suggestion and the person's other open enquiries (Leads restructure). Advisory: a
+    failure never breaks the lead page."""
+    out: dict = {}
+    try:
+        from app.services import contact_types
+        if inquiry.guest is not None:
+            out["contact_type_suggestion"] = contact_types.suggestion(db, tenant_id, inquiry.guest)
+        if inquiry.guest_id:
+            from app.services.work_queue_service import _done_stage_ids
+            done = set(_done_stage_ids(db, tenant_id))
+            rows = (db.query(Inquiry).options(joinedload(Inquiry.pipeline_stage))
+                    .filter(Inquiry.tenant_id == tenant_id, Inquiry.guest_id == inquiry.guest_id, Inquiry.id != inquiry.id,
+                            Inquiry.qualification_status != "unqualified")
+                    .order_by(desc(Inquiry.created_at)).limit(10).all())
+            out["other_open_enquiries"] = [
+                {"inquiry_id": r.id, "stage_key": r.pipeline_stage.key if r.pipeline_stage else None,
+                 "stage_label": r.pipeline_stage.label if r.pipeline_stage else None, "check_in": r.check_in,
+                 "created_at": r.created_at.isoformat() if r.created_at else None}
+                for r in rows if not (r.stage_id and r.stage_id in done)]
+    except Exception as exc:
+        log.warning("lead_person_extras_failed", inquiry_id=inquiry.id, error=str(exc)[:200])
+    return out
 
 
 # ── Reporting aggregations ──────────────────────────────────────────────────

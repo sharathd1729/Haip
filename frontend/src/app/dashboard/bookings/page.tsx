@@ -21,10 +21,11 @@ import { FiltersSheet } from "@/components/bookings/agenda/FiltersSheet";
 import { BookingFullSheet, BookingSidePane, useIsPaneWide } from "@/components/bookings/agenda/BookingPane";
 import { WhatsAppSheet } from "@/components/bookings/WhatsAppSheet";
 import { CollectSheet } from "@/components/bookings/CollectSheet";
+import { BookingsViewSwitch } from "@/components/bookings/BookingsViewSwitch";
 import { useGuestCall } from "@/components/bookings/useGuestCall";
 import { PAYMENT_STYLE, STATUS_STYLE } from "@/lib/bookings";
 import {
-  NO_FILTERS, SEGMENTS, filterCount, filterParams, guestName, todayIST, useHydrated, vehicleSlot,
+  NO_FILTERS, SEGMENTS, linkedList, SEGMENT_EMPTY_HINT, SEGMENT_NOUN, filterCount, filterParams, guestName, todayIST, useHydrated, vehicleSlot,
   type AgendaList, type AgendaRow, type Filters, type Segment,
 } from "@/lib/bookingAgenda";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -34,8 +35,6 @@ import { useSegment } from "@/lib/segments";
 import { useCan } from "@/lib/access";
 
 const PER_PAGE = 50;
-// The Owner Command Center deep-links here with ?quick=..., so a figure opens the bookings it counted.
-const QUICK_SEGMENT: Record<string, Segment> = { upcoming: "upcoming", current: "staying", past: "past" };
 const outlineBtn = "inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3.5 text-[13.5px] font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] disabled:opacity-40 md:min-h-10";
 
 function csvCell(v: unknown): string {
@@ -53,10 +52,10 @@ function BookingsList() {
   const quick = params.get("quick") ?? "";
   const initialQ = params.get("q") ?? params.get("phone") ?? "";
 
-  const [segment, setSegment] = useState<Segment>(QUICK_SEGMENT[quick] ?? "upcoming");
+  const [segment, setSegment] = useState<Segment>(() => linkedList(params).segment);
   const [search, setSearch] = useState(initialQ);
   const [debounced, setDebounced] = useState(initialQ);
-  const [filters, setFilters] = useState<Filters>(quick === "due" ? { ...NO_FILTERS, pay: ["due"] } : NO_FILTERS);
+  const [filters, setFilters] = useState<Filters>(() => linkedList(params).filters);
   const [needsProperty, setNeedsProperty] = useState(quick === "needs_property");
   const [showFilters, setShowFilters] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -116,7 +115,7 @@ function BookingsList() {
 
   function clearAll() {
     setSearch(""); setDebounced(""); setFilters(NO_FILTERS); setNeedsProperty(false);
-    if (guestId || quick) router.replace("/dashboard/bookings");
+    if (guestId || quick || params.get("from") || params.get("to") || params.get("source")) router.replace("/dashboard/bookings");
   }
 
   async function exportCsv() {
@@ -143,7 +142,7 @@ function BookingsList() {
     }
   }
 
-  const segLabel = segment === "staying" ? "current stays" : `${segment} bookings`;
+  const segLabel = SEGMENT_NOUN[segment];
   const showStrip = segment === "upcoming" || segment === "staying";
 
   return (
@@ -152,6 +151,7 @@ function BookingsList() {
         <div className="mx-auto grid max-w-[1280px] gap-3.5 px-4 pb-14 pt-4 sm:px-6">
           <PageHeader title="Bookings"
             actions={<>
+              <BookingsViewSwitch current="list" />
               <button type="button" onClick={exportCsv} disabled={exporting || pending || !rows.length} className={cn(outlineBtn, "max-sm:hidden")}>
                 <Download size={14} /> {exporting ? "Exporting…" : "Export"}
               </button>
@@ -201,7 +201,7 @@ function BookingsList() {
               <div className="haip-card">
                 <EmptyState
                   title={filtered ? `No ${segLabel} match` : segment === "staying" ? seg.nobodyIn : `No ${segLabel}`}
-                  hint={filtered ? "Clear the search or a filter to see more." : segment === "upcoming" ? "Create one, or move a lead to Sold." : undefined}
+                  hint={filtered ? "Clear the search or a filter to see more." : SEGMENT_EMPTY_HINT[segment]}
                   action={filtered ? <button type="button" onClick={clearAll} className={outlineBtn}>Clear search and filters</button> : undefined} />
               </div>
             ) : (

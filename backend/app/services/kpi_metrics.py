@@ -20,12 +20,13 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Iterable, Optional, Union
 
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.models.inquiry import Inquiry
 from app.models.property import Property, Stay
 from app.models.stay_finance import StayAddOn, StayPayment
+from app.services.contact_types import not_sales_guest_ids
 from app.services.lead_types import is_guest_sql
 
 Bound = Union[datetime, str]
@@ -256,6 +257,8 @@ def lead_filters(
         Inquiry.created_at <= as_datetime(end),
         Inquiry.qualification_status != UNQUALIFIED,
         is_guest_sql(Inquiry.lead_type),          # guest enquiries only: b2b / partner are not guest leads (lead_types)
+        # nor a person someone marked partner / vendor / other (contact_types)
+        or_(Inquiry.guest_id.is_(None), Inquiry.guest_id.notin_(not_sales_guest_ids(tenant_id))),
     ]
     if scope_user_id:
         conditions.append(Inquiry.assigned_to == scope_user_id)

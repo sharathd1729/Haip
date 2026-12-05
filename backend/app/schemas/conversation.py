@@ -70,6 +70,10 @@ class ConversationOut(BaseModel):
     # False when an agent paused the AI for this one conversation
     # (ai_mode == "off"; ai_mode_service.resolve_mode honours it first).
     ai_enabled: bool = True
+    # Inbox restructure (Dec 2026): needs_you | ai | waiting | done (inbox_service.state_parts), and whether an AI draft
+    # waits for a person in this chat (the "Needs approval" filter).
+    inbox_state: Optional[str] = None
+    has_ai_draft: bool = False
 
     class Config:
         from_attributes = True

@@ -1,12 +1,11 @@
 "use client";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ValidityBadge } from "@/components/leads/ValidityBadge";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useInfiniteQuery, useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Settings2, ChevronDown, Plus, Filter } from "@/lib/icons";
-import { UserCheck } from "lucide-react";
 import api from "@/lib/api";
 import { CAME_FROM_LABEL, LEAD_TYPE_LABEL, LeadCard, type LeadCard as LeadCardType } from "@/components/leads/LeadCard";
 import { groupLeads, LEAD_GROUP_LABEL } from "@/components/leads/leadGroups";
@@ -15,9 +14,10 @@ import { cn, formatINR } from "@/lib/utils";
 import { DataTable, PageHeader, StatusPill, Tabs, type Column } from "@/components/ui/kit";
 import { usePipelineStages, type PipelineStageRow } from "@/hooks/usePipelineStages";
 import { LeadsFilterBar, activeFilterCount, type LeadsFilters } from "@/components/leads/LeadsFilterBar";
-import { NeedsActionView } from "@/components/leads/NeedsActionView";
+import { ContactProgressTag, LEAD_VIEWS, VIEW_EMPTY, isBoardView, saveView, savedView, viewParams, type LeadView } from "@/components/leads/leadViews";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneLeads } from "@/components/leads/phone/PhoneLeads";
+import { useCapabilities } from "@/lib/access";
 
 // B5: only needed once the user opens pipeline settings -- keep it out of
 // this route's initial chunk.
@@ -292,6 +292,7 @@ const LEAD_COLUMNS: Column<LeadCardType>[] = [
         ? <StatusPill tone="warning">Waiting</StatusPill>
         : <span className="text-[var(--haip-fg-subtle)]">—</span>,
   },
+  { key: "contact", header: "Contact", hideBelow: "sm", cell: l => <ContactProgressTag progress={l.contact_progress} /> },
   { key: "touch", header: "Last touch", align: "right", cell: l => <span className="text-[var(--haip-fg-subtle)]">{agoShort(l.last_touch_at)}</span> },
 ];
 
@@ -330,9 +331,61 @@ function StageTable({
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// ─── Flat list (New, Booked, All people, Partners & vendors) ─────────────────
+// One query across every stage (or the picked stage pill), with the stage as a column.
 
-type LeadsView = "action" | "pipeline";
+function FlatLeadsTable({ view, filters, stageKey, stages, onStagesMeta }: {
+  view: LeadView; filters: LeadsFilters; stageKey?: string; stages: PipelineStageRow[];
+  onStagesMeta: (meta: Record<string, StageMetaEntry>, scope?: LeadsApiPage["scope"]) => void;
+}) {
+  const router = useRouter();
+  const query = useInfiniteQuery({
+    queryKey: ["leads", "view", view, stageKey ?? "", filters],
+    queryFn: ({ pageParam }) => api.get("/leads", { params: { page: pageParam, page_size: LEADS_PAGE_SIZE, ...filters, ...(stageKey ? { stage: stageKey } : {}) } })
+      .then(r => r.data as LeadsApiPage),
+    initialPageParam: 1,
+    getNextPageParam: last => (last.page * last.page_size < last.total ? last.page + 1 : undefined),
+    refetchInterval: 30_000, refetchOnWindowFocus: true, staleTime: 10_000,
+  });
+  const rows = query.data?.pages.flatMap(p => p.leads) ?? [];
+  const first = query.data?.pages[0];
+  const total = first?.total;
+  // The stage pills' counts follow this list's filters, as they do on the board.
+  useEffect(() => { if (first) onStagesMeta(first.stages, first.scope); }, [first, onStagesMeta]);
+  const columns = useMemo<Column<LeadCardType>[]>(() => {
+    const byKey = Object.fromEntries(stages.map(s => [s.key, s]));
+    const stageCol: Column<LeadCardType> = {
+      key: "stage", header: "Stage", hideBelow: "sm",
+      cell: l => {
+        const st = byKey[l.stage_key ?? ""];
+        return st ? (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--haip-fg-2)]">
+            <span className="size-2 rounded-full" style={{ background: st.color }} aria-hidden />{st.label}
+          </span>
+        ) : <span className="text-[var(--haip-fg-subtle)]">—</span>;
+      },
+    };
+    return [LEAD_COLUMNS[0], stageCol, ...LEAD_COLUMNS.slice(1)];
+  }, [stages]);
+  return (
+    <div className="flex-1 space-y-2 overflow-y-auto p-4 sm:p-6">
+      <DataTable<LeadCardType>
+        columns={columns} rows={rows} rowKey={l => l.inquiry_id}
+        loading={query.isPending} error={query.isError ? "Could not load this list." : null} onRetry={() => query.refetch()}
+        empty={VIEW_EMPTY[view]}
+        onRowClick={l => router.push(`/dashboard/leads/${l.inquiry_id}`)}
+        maxHeightClass="max-h-[calc(100dvh-240px)]"
+      />
+      {query.hasNextPage && (
+        <button onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage} className="haip-btn-secondary !min-h-9 text-[13px]">
+          {query.isFetchingNextPage ? "Loading…" : `Load more (${rows.length} of ${total})`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
 
 /** Phones get the compact Leads list (components/leads/phone/PhoneLeads.tsx); tablets and desktops keep this page. */
 export default function Leads360Page() {
@@ -340,16 +393,20 @@ export default function Leads360Page() {
 }
 
 function DesktopLeads() {
-  // The pipeline is the default for every role ("Needs action" is one tab away). The last choice is remembered on this
-  // device; it is read after mount so the first render matches the server.
-  const [view, setViewState] = useState<LeadsView>("pipeline");
+  // Saved views (spec 3.3): whoever sees all leads starts on Leads, everyone else on Assigned to me. The last choice is
+  // remembered on this device; it is read once capabilities load so the first render matches the server.
+  const { data: session } = useSession();
+  const caps = useCapabilities();
+  const seesAll = caps === null ? null : caps.has("leads.scope.all");
+  const [view, setViewState] = useState<LeadView>("leads");
   useEffect(() => {
-    try { if (localStorage.getItem("haip_leads_view") === "action") setViewState("action"); } catch { /* storage unavailable */ }
-  }, []);
-  const setView = (v: LeadsView) => {
-    setViewState(v);
-    try { localStorage.setItem("haip_leads_view", v); } catch { /* ignore */ }
-  };
+    if (seesAll === null) return;
+    // A Reports link counts the whole team's leads, so it opens on Leads whatever was saved.
+    const fromReports = ["from", "to", "owner", "stage"].some(k => new URLSearchParams(window.location.search).has(k));
+    setViewState(fromReports ? "leads" : savedView(seesAll));
+  }, [seesAll]);
+  const setView = (v: LeadView) => { setViewState(v); saveView(v); };
+  const board = isBoardView(view);
   const [stageFilter, setStageFilter] = useState(ALL_STAGES_ID);
   // Board (columns) or Table (rows grouped by stage). Remembered on this device.
   const [layout, setLayout] = useState<"board" | "table">("board");
@@ -365,17 +422,24 @@ function DesktopLeads() {
   const [filters, setFilters] = useState<LeadsFilters>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterCount = activeFilterCount(filters);
-  // A segment link (Leads > Segments) opens the list on one AI tag: /dashboard/leads?tag=anniversary
+  // Links from elsewhere: a segment (Leads > Segments) opens one AI tag (?tag=anniversary); a Reports number opens
+  // ?from=&to=&stage=&owner= on the whole pipeline. `source` there is a first-touch channel, not an enquiry source, so
+  // it is not applied here.
   useEffect(() => {
-    const tag = new URLSearchParams(window.location.search).get("tag");
-    if (tag) setFilters(f => ({ ...f, tag }));
+    const sp = new URLSearchParams(window.location.search);
+    const tag = sp.get("tag"), from = sp.get("from"), to = sp.get("to"), owner = sp.get("owner"), stage = sp.get("stage");
+    if (tag || from || to || owner) setFilters(f => ({
+      ...f, ...(tag ? { tag } : {}), ...(owner ? { assigned_to: owner } : {}),
+      ...(from || to ? { enquiry_date_preset: "custom", date_from: from ?? undefined, date_to: to ?? undefined } : {}),
+    }));
+    if (stage) setStageFilter(stage);
   }, []);
   const [stageMeta, setStageMeta] = useState<Record<string, StageMetaEntry>>({});
   const [scope, setScope] = useState<LeadsApiPage["scope"]>(undefined);
   const queryClient = useQueryClient();
-  const { data: session } = useSession();
   const currentUserId = session?.user?.id;
-  const assignedToMe = !!currentUserId && filters.assigned_to === currentUserId;
+  // The view decides owner and people; the Filters panel adds to it.
+  const queryFilters = useMemo<LeadsFilters>(() => ({ ...filters, ...viewParams(view, currentUserId) }), [filters, view, currentUserId]);
 
   const { data: pipelineStages = [] } = usePipelineStages();
 
@@ -413,7 +477,9 @@ function DesktopLeads() {
     });
   }, []);
 
-  const total = stageFilter === ALL_STAGES_ID
+  const total = !board && stageFilter === ALL_STAGES_ID
+    ? pipelineStages.reduce((sum, st) => sum + (stageMeta[st.key]?.count ?? 0), 0)
+    : stageFilter === ALL_STAGES_ID
     ? boardStages.reduce((sum, st) => sum + (stageMeta[st.key]?.count ?? 0), 0)
     : stageMeta[stageFilter]?.count ?? 0;
 
@@ -437,17 +503,17 @@ function DesktopLeads() {
         {/* Title */}
         {/* On a phone the top bar already names the page, so the title (and its description) only show from sm up */}
         <PageHeader className="hidden sm:flex" title="Leads360"
-          subtitle={view === "action" ? "What to do next, most urgent first" : Object.keys(stageMeta).length === 0 ? "Loading…" : `${total} lead${total === 1 ? "" : "s"} on the board${stageFilter === ALL_STAGES_ID ? "" : " in this stage"}${scope ? ` · ${SCOPE_LABEL[scope]}` : ""}`} />
+          subtitle={!board ? `${Object.keys(stageMeta).length ? `${total} · ` : ""}${LEAD_VIEWS.find(v => v.value === view)?.label}${scope ? ` · ${SCOPE_LABEL[scope]}` : ""}` : Object.keys(stageMeta).length === 0 ? "Loading…" : `${total} lead${total === 1 ? "" : "s"} on the board${stageFilter === ALL_STAGES_ID ? "" : " in this stage"}${scope ? ` · ${SCOPE_LABEL[scope]}` : ""}`} />
 
         {/* Controls: wrap on narrow screens instead of running off the edge */}
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-1 sm:justify-end">
-          <Tabs label="Leads view" className="order-1 sm:order-none" value={view} onChange={v => setView(v as LeadsView)}
-            items={[{ value: "action", label: "Needs action" }, { value: "pipeline", label: "Pipeline" }]} />
+          <Tabs label="Leads view" className="order-1 sm:order-none" value={view} onChange={v => setView(v as LeadView)}
+            items={LEAD_VIEWS} />
 
-          {view === "pipeline" && (<>
-          <Tabs label="Layout" className={cn("order-5 sm:order-none", layout === "board" && "max-md:hidden")} value={layout}
+          <>
+          {board && <Tabs label="Layout" className={cn("order-5 sm:order-none", layout === "board" && "max-md:hidden")} value={layout}
             onChange={v => chooseLayout(v as "board" | "table")}
-            items={[{ value: "board", label: "Board" }, { value: "table", label: "Table" }]} />
+            items={[{ value: "board", label: "Board" }, { value: "table", label: "Table" }]} />}
           {/* Stage filter pills — scrollable on mobile */}
           <div role="group" aria-label="Stage" className="order-6 flex w-full items-center gap-2 overflow-x-auto haip-scrollbar-x pb-0.5">
             <button aria-pressed={stageFilter === ALL_STAGES_ID} onClick={() => setStageFilter(ALL_STAGES_ID)}
@@ -473,19 +539,6 @@ function DesktopLeads() {
                 </Fragment>
               );
             })}
-          {/* Assign-to-me visibility fix: one-click "mine" toggle, same
-              quick-filter-chip idiom as ConversationList.tsx's "Assigned to
-              Me" in the Inbox -- previously the only way to see your own
-              leads here was LeadsFilterBar's full assigned_to dropdown,
-              which requires finding your own name in the whole team list. */}
-          {currentUserId && (
-            <button aria-pressed={assignedToMe} title="Show only leads assigned to me"
-              onClick={() => setFilters(f => ({ ...f, assigned_to: assignedToMe ? undefined : currentUserId }))}
-              className={cn(PILL, assignedToMe ? PILL_ON : PILL_OFF)}>
-              <UserCheck size={15} />
-              Assigned to me
-            </button>
-          )}
           <button aria-pressed={filtersOpen} aria-expanded={filtersOpen} onClick={() => setFiltersOpen(v => !v)}
             className={cn(PILL, "max-md:hidden", filtersOpen || filterCount ? PILL_ON : PILL_OFF)}>
             <Filter size={15} />
@@ -493,7 +546,7 @@ function DesktopLeads() {
           </button>
           </div>
 
-          </>)}
+          </>
 
           {/* Add lead manually */}
           <button
@@ -525,20 +578,20 @@ function DesktopLeads() {
         </div>
       </div>
 
-      {view === "action" && (
-        <NeedsActionView
-          onOpenPipeline={f => { setFilters(f); setStageFilter(ALL_STAGES_ID); setView("pipeline"); }}
-        />
+      <LeadsFilterBar filters={filters} onChange={setFilters} desktopOpen={filtersOpen} />
+
+      {!board && (
+        <FlatLeadsTable view={view} filters={queryFilters} stages={pipelineStages} onStagesMeta={handleStagesMeta}
+          stageKey={stageFilter === ALL_STAGES_ID ? undefined : stageFilter} />
       )}
 
-      {view === "pipeline" && (<>
-      <LeadsFilterBar filters={filters} onChange={setFilters} desktopOpen={filtersOpen} />
+      {board && (<>
 
       {/* ── Table layout ────────────────────────────────────────────────── */}
       {layout === "table" && (
         <div className="flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
           {columnsToRender.map(stage => (
-            <StageTable key={stage.key} stage={stage} filters={filters} onStagesMeta={handleStagesMeta} />
+            <StageTable key={stage.key} stage={stage} filters={queryFilters} onStagesMeta={handleStagesMeta} />
           ))}
         </div>
       )}
@@ -550,7 +603,7 @@ function DesktopLeads() {
             <StageColumn
               key={stage.key}
               stage={stage}
-              filters={filters}
+              filters={queryFilters}
               onStagesMeta={handleStagesMeta}
             />
           ))}
@@ -573,7 +626,7 @@ function DesktopLeads() {
           >
             <MobileStageSection
               stage={stage}
-              filters={filters}
+              filters={queryFilters}
               onStagesMeta={handleStagesMeta}
             />
           </div>

@@ -1,15 +1,16 @@
 "use client";
-// Leads on a phone (mobile-first plan, approved mockup 24 Oct 2026): search, one chip row (Needs action, then the workspace's
-// own stages with their counts), Filters in a sheet, and compact rows (name · trip, the AI note on one line, stage / owner /
-// waiting). Tapping a row opens its sheet: the full AI note, Call, Move stage, Assign and the full lead page. Stage and owner
+// Leads on a phone (mobile-first plan, approved mockup 24 Oct 2026): search as the header, the saved view (Leads, New,
+// Assigned to me, ...) and the workspace's own stages in the filter sheet, and compact rows (name · trip, the AI note on one
+// line, contact progress / stage / owner / waiting). Tapping a row opens its sheet: the full AI note, Call, Move stage, Assign and the full lead page. Stage and owner
 // changes reuse the lead page's own sheets (PATCH /inquiries/{id}, the audited path; Lost asks for a reason). No board, bulk
-// actions or column settings on the phone. Data: GET /leads?stage= (one stage at a time) and GET /leads/needs-action.
-import { useMemo, useRef, useState } from "react";
+// actions or column settings on the phone. Data: GET /leads with the view's params (leadViews.viewParams) and an optional
+// stage; "Any stage" on a pipeline view asks for stage=board (every board stage, not the triage ones).
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import dynamic from "next/dynamic";
 import { useSegment } from "@/lib/segments";
 import { useSession } from "next-auth/react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { ChevronDown, MessageCircle, Phone, SlidersHorizontal, UserPlus } from "@/lib/icons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,14 +24,14 @@ import { useContactChoice } from "@/components/contact/ContactChoice";
 import { LeadFiltersSheet, LeadRowSheet } from "./LeadRowSheet";
 import { NewLeadAction } from "@/components/phone/QuickAdd";
 import { HEAT_LABEL, HEAT_ROW, leadHeat, matches, tripText, waitedText, type Heat } from "./leadRow";
-import { useCan } from "@/lib/access";
+import { useCan, useCapabilities } from "@/lib/access";
+import { ContactProgressTag, LEAD_VIEWS, VIEW_EMPTY, isBoardView, saveView, savedView, viewParams, type LeadView } from "@/components/leads/leadViews";
 
 const AddLeadModal = dynamic(() => import("@/components/leads/AddLeadModal").then(m => m.AddLeadModal), { ssr: false });
 
 const PAGE = 30;
-const NEEDS_ACTION = "__needs_action__";
+const ANY_STAGE = "";
 interface LeadsPage { total: number; page: number; page_size: number; stages: Record<string, { count: number }>; leads: LeadCard[] }
-interface NeedsAction { buckets: { key: string; total: number; leads: LeadCard[] }[] }
 
 function Row({ lead, stageLabel, heat, canReveal, onOpen }: { lead: LeadCard; stageLabel?: string; heat: Heat | null; canReveal: boolean; onOpen: () => void }) {
   const dial = useDial(lead.display_name);
@@ -54,6 +55,7 @@ function Row({ lead, stageLabel, heat, canReveal, onOpen }: { lead: LeadCard; st
       className={heat ? HEAT_ROW[heat] : undefined}
       extra={<>
         {heat && <RowTag>{HEAT_LABEL[heat]}</RowTag>}
+        <ContactProgressTag progress={lead.contact_progress} />
         {stageLabel && <RowTag tone="brand">{stageLabel}</RowTag>}
         {waiting && <RowTag tone={lead.sla_breached ? "danger" : "warning"}>waiting{waitedText(lead.response_time_seconds)}</RowTag>}
         {!lead.assigned_agent_id && <RowTag tone="warning">unassigned</RowTag>}
@@ -69,7 +71,14 @@ export function PhoneLeads() {
   const role = session?.user?.role;
   const can = useCan();
   const { data: stages = [] } = usePipelineStages();
-  const [chip, setChip] = useState(NEEDS_ACTION);
+  const userId = session?.user?.id;
+  // Saved view (whoever sees all leads starts on Leads, everyone else on Assigned to me), remembered on this device.
+  const [view, setViewState] = useState<LeadView>("leads");
+  const caps = useCapabilities();
+  const seesAll = caps === null ? null : caps.has("leads.scope.all");
+  useEffect(() => { if (seesAll !== null) setViewState(savedView(seesAll)); }, [seesAll]);
+  const setView = (v: LeadView) => { setViewState(v); saveView(v); };
+  const [stage, setStage] = useState(ANY_STAGE);
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState<LeadsFilters>({});
   const [showFilters, setShowFilters] = useState(false);
@@ -77,42 +86,29 @@ export function PhoneLeads() {
   const [adding, setAdding] = useState(false);
   const label = useMemo(() => Object.fromEntries(stages.map(s => [s.key, s.label])), [stages]);
   const nFilters = Object.values(filters).filter(Boolean).length;
-  const onStage = chip !== NEEDS_ACTION;
-  const nOn = nFilters + (onStage ? 1 : 0);          // the filter button's badge: a picked stage counts as one
+  const nOn = nFilters + (stage ? 1 : 0);            // the filter button's badge: a picked stage counts as one
+  const params = useMemo(() => ({ ...filters, ...viewParams(view, userId) }), [filters, view, userId]);
+  const stageParam = stage || (isBoardView(view) ? "board" : undefined);
+  const viewLabel = LEAD_VIEWS.find(v => v.value === view)?.label ?? "Leads";
   const scroller = useRef<HTMLDivElement>(null);
   usePhoneTopHide(scroller);
 
-  // Counts for every stage chip: any /leads answer carries the full per-stage summary for these filters.
-  const meta = useQuery<LeadsPage>({
-    queryKey: ["leads", "phone-meta", filters],
-    queryFn: () => api.get("/leads", { params: { page: 1, page_size: 1, ...filters } }).then(r => r.data),
-    staleTime: 30_000, refetchOnWindowFocus: true,
-  });
-  const needs = useQuery<NeedsAction>({
-    queryKey: ["leads", "needs-action"],
-    queryFn: () => api.get("/leads/needs-action").then(r => r.data),
-    staleTime: 10_000, refetchInterval: 60_000, refetchOnWindowFocus: true,
-  });
   const list = useInfiniteQuery<LeadsPage>({
-    queryKey: ["leads", "stage", chip, filters],
-    queryFn: ({ pageParam }) => api.get("/leads", { params: { page: pageParam, page_size: PAGE, stage: chip, ...filters } }).then(r => r.data),
+    queryKey: ["leads", "phone", view, stageParam ?? "", params],
+    queryFn: ({ pageParam }) => api.get("/leads", { params: { page: pageParam, page_size: PAGE, ...params, ...(stageParam ? { stage: stageParam } : {}) } }).then(r => r.data),
     initialPageParam: 1,
     getNextPageParam: last => (last.page * last.page_size < last.total ? last.page + 1 : undefined),
-    enabled: onStage, staleTime: 10_000, refetchInterval: 30_000, refetchOnWindowFocus: true,
+    staleTime: 10_000, refetchInterval: 30_000, refetchOnWindowFocus: true,
   });
 
-  const needsLeads = useMemo(() => {
-    const seen = new Set<string>();
-    return (needs.data?.buckets ?? []).flatMap(b => b.leads).filter(l => !seen.has(l.inquiry_id) && seen.add(l.inquiry_id));
-  }, [needs.data]);
-  const rows = (onStage ? list.data?.pages.flatMap(p => p.leads) ?? [] : needsLeads).filter(l => matches(l, q));
-  const pending = onStage ? list.isPending : needs.isPending;
-  const failed = onStage ? list.isError : needs.isError;
-  const total = onStage ? list.data?.pages[0]?.total : needsLeads.length;
-
-  const items = [
-    { value: NEEDS_ACTION, label: "Needs action", count: needs.data ? (needs.data.buckets ?? []).reduce((s, b) => s + b.total, 0) : undefined },
-    ...stages.map(s => ({ value: s.key, label: s.label, count: meta.data?.stages?.[s.key]?.count })),
+  const loaded = list.data?.pages.flatMap(p => p.leads) ?? [];
+  const rows = loaded.filter(l => matches(l, q));
+  const total = list.data?.pages[0]?.total;
+  // Stage counts for the sheet: every /leads answer carries the per-stage summary for this view and these filters.
+  const counts = list.data?.pages[0]?.stages;
+  const stageItems = [
+    { value: ANY_STAGE, label: "Any stage" },
+    ...stages.map(s => ({ value: s.key, label: s.label, count: counts?.[s.key]?.count })),
   ];
 
   return (
@@ -135,31 +131,30 @@ export function PhoneLeads() {
         {/* one thin line: what is shown and how many; tapping it opens the same sheet */}
         <button type="button" onClick={() => setShowFilters(true)}
           className="flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-lg text-left text-[13px] font-semibold text-[var(--haip-fg-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
-          <span>{onStage ? label[chip] ?? "Stage" : "Needs action"}</span>
+          <span>{viewLabel}{stage ? ` · ${label[stage] ?? "Stage"}` : ""}</span>
           {total != null && <span className="tabular-nums text-[var(--haip-fg-subtle)]">· {total}</span>}
           <ChevronDown size={14} aria-hidden className="text-[var(--haip-fg-subtle)]" />
         </button>
         </div>
-        {!onStage && nFilters > 0 && <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Filters apply to the stage lists, not to Needs action.</p>}
-        {q && <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Searching the {onStage ? (list.data?.pages.flatMap(p => p.leads).length ?? 0) : needsLeads.length} leads loaded here{onStage && list.hasNextPage ? " · load more to search further" : ""}.</p>}
+        {q && <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Searching the {loaded.length} leads loaded here{list.hasNextPage ? " · load more to search further" : ""}.</p>}
 
-        {pending ? (
+        {list.isPending ? (
           <div className="grid gap-1.5" aria-busy="true">{[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[72px] rounded-xl" />)}</div>
-        ) : failed ? (
+        ) : list.isError ? (
           <div className="haip-card"><EmptyState title="Couldn't load the leads" hint="Check your connection and try again."
-            action={<button type="button" onClick={() => (onStage ? list.refetch() : needs.refetch())} className="haip-btn-secondary min-h-11">Try again</button>} /></div>
+            action={<button type="button" onClick={() => list.refetch()} className="haip-btn-secondary min-h-11">Try again</button>} /></div>
         ) : rows.length === 0 ? (
-          <div className="haip-card"><EmptyState title={q ? "No leads match" : onStage ? `Nothing in ${label[chip] ?? "this stage"}` : "Nothing needs action"}
-            hint={q ? `Try another name or ${booking}.` : onStage ? "Leads that reach this stage appear here." : "Every lead has had its next step."} /></div>
+          <div className="haip-card"><EmptyState title={q ? "No leads match" : stage ? `Nothing in ${label[stage] ?? "this stage"}` : VIEW_EMPTY[view].title}
+            hint={q ? `Try another name or ${booking}.` : stage ? "Pick Any stage in the filters to see the whole list." : VIEW_EMPTY[view].hint} /></div>
         ) : (
           <>
-            <RowList label={onStage ? label[chip] : "Needs action"}>
-              {rows.map(l => <Row key={l.inquiry_id} lead={l} stageLabel={onStage ? undefined : label[l.stage_key ?? ""]}
+            <RowList label={viewLabel}>
+              {rows.map(l => <Row key={l.inquiry_id} lead={l} stageLabel={stage ? undefined : label[l.stage_key ?? ""]}
                 heat={leadHeat(l, stages.find(s => s.key === l.stage_key))} canReveal={can("guests.pii.reveal")} onOpen={() => setPicked(l)} />)}
             </RowList>
-            {onStage && list.hasNextPage && (
+            {list.hasNextPage && (
               <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} className="haip-btn-secondary min-h-11">
-                {list.isFetchingNextPage ? "Loading…" : `Show more (${list.data?.pages.flatMap(p => p.leads).length ?? 0} of ${total})`}
+                {list.isFetchingNextPage ? "Loading…" : `Show more (${loaded.length} of ${total})`}
               </button>
             )}
           </>
@@ -170,7 +165,8 @@ export function PhoneLeads() {
       {adding && <AddLeadModal onClose={() => setAdding(false)} onCreated={() => setAdding(false)} />}
       <LeadRowSheet lead={picked} onClose={() => setPicked(null)} stages={stages} canReverse={role === "owner" || role === "manager"} />
       <LeadFiltersSheet open={showFilters} onClose={() => setShowFilters(false)} filters={filters} onChange={setFilters}
-        views={items} view={chip} onView={setChip} />
+        views={LEAD_VIEWS} view={view} onView={v => setView(v as LeadView)}
+        stages={stageItems} stage={stage} onStage={setStage} shown={total} />
     </div>
   );
 }

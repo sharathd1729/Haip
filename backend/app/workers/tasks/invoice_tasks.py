@@ -6,6 +6,7 @@
   payments.notify_staff      push a payment alert (used by the quote-link path, which has no booking yet)
   payments.balance_reminders beat, daily 09:35 IST: balance due in 3 days -> link + ratha_balance_due_v1 (opt-in)
   payments.reconcile_razorpay beat, every 10 min: open Razorpay links whose webhook never arrived (payment_reconcile_service)
+  payments.checked_out_owing beat, daily 10:05 IST: one task per checked-out booking that still owes (checkout_balance_sweep)
 """
 from datetime import datetime
 
@@ -141,6 +142,33 @@ def reconcile_razorpay():
             except Exception as exc:  # noqa: BLE001
                 db.rollback()
                 log.error("razorpay_reconcile_tenant_failed", tenant_id=tenant_id, error=str(exc))
+        return results
+    finally:
+        db.close()
+
+
+@celery_app.task(name="payments.checked_out_owing")
+def checked_out_owing():
+    """Daily: one task per recently checked-out booking that still owes money (checkout_balance_sweep). One transaction per
+    tenant; a tenant's failure is logged and does not stop the others."""
+    from app.core.database import set_tenant_context
+    from app.models.tenant import Tenant
+    from app.services import checkout_balance_sweep
+    from app.services.booking_agenda_service import tenant_today
+
+    db = SessionLocal()
+    results = {}
+    try:
+        for (tenant_id,) in db.query(Tenant.id).filter(Tenant.is_active.is_(True)).all():
+            try:
+                set_tenant_context(db, tenant_id)
+                res = checkout_balance_sweep.sweep_tenant(db, tenant_id, tenant_today(db, tenant_id))
+                db.commit()
+                if res["created"]:
+                    results[tenant_id] = res
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()
+                log.error("checked_out_owing_tenant_failed", tenant_id=tenant_id, error=str(exc))
         return results
     finally:
         db.close()

@@ -1,7 +1,7 @@
 "use client";
 import type { RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Send, Sparkles, Loader2, BellOff, Search, X, StickyNote, Reply, ChevronDown, ChevronLeft, ChevronRight, CalendarClock, Timer, AlertTriangle, LayoutTemplate, Phone, Languages, Wand2, User, Check } from "@/lib/icons";
+import { Send, Sparkles, Loader2, BellOff, Search, X, StickyNote, Reply, ChevronDown, ChevronLeft, ChevronRight, CalendarClock, Timer, AlertTriangle, LayoutTemplate, Phone, Languages, Wand2, User, Check, BookmarkIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +12,7 @@ import { MessageBubble } from "@/components/inbox/MessageBubble";
 import { SavedReplyMenu } from "@/components/inbox/SavedReplyMenu";
 import { TypingDots } from "@/components/inbox/TypingDots";
 import { CallLogCard, type CallTimelineItem } from "@/components/inbox/CallLogCard";
-import { ConversationList, type InboxView } from "@/components/inbox/ConversationList";
+import { ConversationList } from "@/components/inbox/ConversationList";
 import {
   type Message, type ConversationDetail, type TimelineCallItem, type Mut,
   getWindowSecondsLeft, formatWindowCountdown, COMPOSER_REWRITE_LANGUAGES, COMPOSER_REWRITE_TONES,
@@ -158,10 +158,17 @@ export function Composer({
               {attachOn && attachment && <AttachmentChip attachment={attachment} onRemove={() => setAttachment!(null)} />}
               <div className="relative flex gap-2 items-end">
                 {attachOn && <AttachButton conversationId={detail!.id} onAttached={setAttachment!} disabled={sendMutation.isPending} />}
-                {/* W3: SavedReplyMenu */}
+                {!isInternalNote && (
+                  <button type="button" onClick={() => setShowSavedReplies(!showSavedReplies)} aria-label="Saved replies" title="Saved replies (or type /)"
+                    aria-expanded={showSavedReplies}
+                    className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--haip-fg-subtle)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 [@media(hover:hover)]:hover:bg-[var(--haip-surface)] [@media(hover:hover)]:hover:text-[var(--haip-fg)]">
+                    <BookmarkIcon size={17} aria-hidden />
+                  </button>
+                )}
+                {/* W3: SavedReplyMenu, from "/" in the text or the button above */}
                 {showSavedReplies && (
                   <SavedReplyMenu
-                    query={savedReplyQuery}
+                    query={replyText.startsWith("/") ? savedReplyQuery : ""}
                     context={{ guest_name: detail?.guest_name }}
                     onSelect={(resolved) => {
                       setReplyText(resolved);

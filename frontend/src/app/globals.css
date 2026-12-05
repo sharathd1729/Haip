@@ -1682,4 +1682,6 @@
   html[data-phone-top-hidden] .haip-phone-top { margin-top: calc(-3.25rem - env(safe-area-inset-top) - 1px); }
   .haip-phone-row { position: sticky; top: 0; z-index: 10; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
   html[data-phone-top-hidden] .haip-phone-row { transform: translateY(-110%); }
+  /* a page whose search row is the header (components/inbox/phone/PhoneMenuButton) replaces the app's top bar */
+  html[data-phone-own-header] .haip-phone-top { display: none; }
 }

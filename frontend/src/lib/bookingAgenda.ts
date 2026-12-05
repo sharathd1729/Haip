@@ -6,13 +6,28 @@ import type { Tone } from "@/components/ui/page";
 import { formatINR } from "@/lib/utils";
 import type { BookingRow, BookingStatus, Deposit } from "@/lib/bookings";
 
-export type Segment = "upcoming" | "staying" | "past" | "cancelled";
+// The list presets. Each is a real GET /bookings ?segment= filter (booking_agenda_service.segment_clause); the two money presets
+// overlap the date ones, so each count matches its own list, not a share of the total.
+export type Segment = "upcoming" | "staying" | "balance_due" | "overdue" | "past" | "cancelled";
 export const SEGMENTS: { value: Segment; label: string }[] = [
   { value: "upcoming", label: "Upcoming" },
   { value: "staying", label: "Staying now" },
+  { value: "balance_due", label: "Balance due" },
+  { value: "overdue", label: "Overdue" },
   { value: "past", label: "Past" },
   { value: "cancelled", label: "Cancelled" },
 ];
+/** What a preset lists, for empty states: "No {noun}", "No {noun} match". */
+export const SEGMENT_NOUN: Record<Segment, string> = {
+  upcoming: "upcoming bookings", staying: "current stays", balance_due: "bookings with a balance due", overdue: "overdue bookings",
+  past: "past bookings", cancelled: "cancelled bookings",
+};
+/** The line under an unfiltered empty money preset: why it is empty is good news, said plainly. */
+export const SEGMENT_EMPTY_HINT: Partial<Record<Segment, string>> = {
+  upcoming: "Create one, or move a lead to Sold.",
+  balance_due: "Every priced booking is paid in full.",
+  overdue: "No payment is past its due date.",
+};
 
 /** A row of GET /bookings with the fields the agenda reads. `status` there is the old RentalWise-style label; `raw_status` is the real one. */
 export interface AgendaRow extends BookingRow {
@@ -221,6 +236,28 @@ export function stripUnits(data: Occupancy): { units: Occupancy["vehicles"]; wai
 export interface Filters { status: string[]; pay: string[]; vehicle: string[]; channel: string[]; from: string; to: string }
 export const NO_FILTERS: Filters = { status: [], pay: [], vehicle: [], channel: [], from: "", to: "" };
 
+const QUICK_SEGMENT: Record<string, Segment> = {
+  upcoming: "upcoming", current: "staying", past: "past", overdue: "overdue", cancelled: "cancelled", balance_due: "balance_due",
+};
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The list a deep link asks for (Home, Reports): ?quick=upcoming|current|past|due|overdue|cancelled|balance_due, check-in
+ *  dates ?from=&to= (basis=stay or none; basis=booked has no booked-on filter here yet, so it is ignored) and ?source=channel. */
+export function linkedList(params: { get(key: string): string | null }): { segment: Segment; filters: Filters } {
+  const quick = params.get("quick") ?? "";
+  const filters: Filters = { ...NO_FILTERS, pay: quick === "due" ? ["due"] : [] };
+  if (params.get("basis") !== "booked") {
+    const from = params.get("from") ?? "", to = params.get("to") ?? "";
+    if (ISO_DAY.test(from)) filters.from = from;
+    if (ISO_DAY.test(to)) filters.to = to;
+  }
+  const source = params.get("source");
+  if (source) filters.channel = [source];
+  // A range that ended before today, with no list named, is about past stays: Upcoming would show nothing.
+  const fallback: Segment = filters.to && filters.to < todayIST() ? "past" : "upcoming";
+  return { segment: QUICK_SEGMENT[quick] ?? fallback, filters };
+}
+
 export const PAY_OPTIONS = [
   { value: "paid", label: "Paid" }, { value: "partial", label: "Part paid" }, { value: "unpaid", label: "Unpaid" },
   { value: "due", label: "Still due" }, { value: "overdue", label: "Overdue" },
@@ -256,8 +293,6 @@ export function vehicleSlot(name: string | null | undefined, order: string[]): n
   return i < 0 ? 0 : (i % 2) + 1;
 }
 
-/** Roles that may change a booking, record money and send pay links (the backend's _EDIT roles on bookings). */
-export const canEditBookings = (role: string | null | undefined) => role === "owner" || role === "manager" || role === "reservations";
 
 /** Columns of the strip with no booking or hold: a tap there starts a new booking for that vehicle and day. */
 export function freeColumns(blocks: StripBlock[], days: number): number[] {
