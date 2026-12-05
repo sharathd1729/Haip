@@ -175,6 +175,10 @@ class LeadCardSchema(BaseModel):
     # automatic rule's answer and the EFFECTIVE validity (a person's review first, B2B/partner never valid).
     validity: Optional[dict] = None
     guest_location: Optional[str] = None
+    # Leads restructure (migration 225): the PERSON's contact type (contact_types; set by a person) and contact progress
+    # new | tried | in_touch | unreachable (contact_progress; set by the system from real contact).
+    contact_type: str = "guest"
+    contact_progress: Optional[str] = None
 
 
 # ─── Lead Detail (card + timeline) ───────────────────────────────────────────
@@ -197,6 +201,10 @@ class LeadDetailSchema(LeadCardSchema):
     # {route, pickup, special_requests}: the same three the lead feed's `trip` carries, so a screen that loads only the
     # detail (the Inbox guest panel) can show and edit them. Edited with PATCH /inquiries/{id}.
     trip: Optional[dict] = None
+    # {type, label, reason} when HAIP's signals suggest another contact type (contact_types.suggestion); a person confirms.
+    contact_type_suggestion: Optional[dict] = None
+    # The same person's OTHER open enquiries, one card each: [{inquiry_id, stage_key, stage_label, check_in, created_at}].
+    other_open_enquiries: List[dict] = []
 
 
 # ─── List Response ────────────────────────────────────────────────────────────

@@ -7,7 +7,15 @@
   ?validity=      valid | invalid (effective) | not_reviewed (no person's review)
   ?people=        leads (default) = only real leads: the person shared a usable phone (guests.lead_identified_at) and is not
                   another business (lead_type vendor, unless ?lead_type asks for it); all = every enquiry incl. plain DMs.
-                  Rathaa, Dec 2026: the list held 2,336 cards, most of them Instagram DMs with no number.
+                  Rathaa, Dec 2026: the list held 2,336 cards, most of them Instagram DMs with no number. A person marked
+                  partner / vendor / other (contact_types) and partner enquiries are not sales either: Partners & vendors.
+  ?view=          the Leads page's saved views that no older filter covers (Leads restructure, spec 3.3):
+                  new       never contacted: the same people as My day's new leads (work_queue_service.new_lead_inquiry_ids)
+                  booked    booked / past guests: a closed-won stage, or the person holds a booking that was not cancelled
+                  business  partners & vendors: contact type partner / vendor / other, an enquiry typed partner or vendor, or
+                            a lead in a marketing (collaboration) stage; phone or not
+                  Leads / Assigned to me / Unassigned / All people are the default, ?assigned_to= and ?people=all.
+  decorate        also: contact_type (the person's) and contact_progress (contact_progress.for_guests, batched).
 """
 from __future__ import annotations
 
@@ -18,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 from app.models.user import User
-from app.services import lead_paid, lead_review_service, lead_types, lead_validity
+from app.services import contact_progress, contact_types, lead_paid, lead_review_service, lead_types, lead_validity
 
 
 def parse_types(value: Optional[str]) -> list[str]:
@@ -45,14 +53,44 @@ def check_people(value: Optional[str]) -> str:
     return value or "leads"
 
 
+VIEWS = ("new", "booked", "business")
+
+
+def check_view(value: Optional[str]) -> Optional[str]:
+    if value and value not in VIEWS:
+        raise ValueError("view must be new, booked or business")
+    return value or None
+
+
+def _apply_view(db: Session, q, tenant_id: str, view: str, model):
+    from sqlalchemy import or_
+    from app.models.pipeline_stage import PipelineStage
+    if view == "new":
+        from app.services.work_queue_service import new_lead_inquiry_ids
+        return q.filter(model.id.in_(list(new_lead_inquiry_ids(db, tenant_id)) or ["-"]))
+    if view == "booked":
+        from app.models.property import Stay
+        from app.services.kpi_metrics import OCCUPYING_STATUSES
+        won = db.query(PipelineStage.id).filter(PipelineStage.tenant_id == tenant_id, PipelineStage.is_closed_won.is_(True))
+        stayed = db.query(Stay.guest_id).filter(Stay.tenant_id == tenant_id, Stay.status.in_(list(OCCUPYING_STATUSES)))
+        return q.filter(or_(model.stage_id.in_(won), model.guest_id.in_(stayed)))
+    marketing = db.query(PipelineStage.id).filter(PipelineStage.tenant_id == tenant_id, PipelineStage.category == "marketing")
+    return q.filter(or_(model.guest_id.in_(contact_types.not_sales_guest_ids(tenant_id)),
+                        model.lead_type.in_([lead_types.PARTNER, lead_types.VENDOR]), model.stage_id.in_(marketing)))
+
+
 def apply_filters(db: Session, q, tenant_id: str, lead_type: Optional[str] = None, came_from: Optional[str] = None,
-                  model=Inquiry, validity: Optional[str] = None, people: Optional[str] = None):
+                  model=Inquiry, validity: Optional[str] = None, people: Optional[str] = None, view: Optional[str] = None):
     types = parse_types(lead_type)
-    if people == "leads":   # the endpoint defaults to it (check_people); direct service callers see every enquiry
+    if view:
+        q = _apply_view(db, q, tenant_id, check_view(view), model)
+    if people == "leads" and view != "business":   # the endpoint defaults to it (check_people); direct service callers see all
         q = q.filter(model.guest_id.in_(db.query(Guest.id).filter(Guest.tenant_id == tenant_id,
-                                                                  Guest.lead_identified_at.isnot(None))))
-        if lead_types.VENDOR not in types:
-            q = q.filter((model.lead_type.is_(None)) | (model.lead_type != lead_types.VENDOR))
+                                                                  Guest.lead_identified_at.isnot(None),
+                                                                  contact_types.is_sales_sql(Guest.contact_type))))
+        for not_sales in (lead_types.VENDOR, lead_types.PARTNER):
+            if not_sales not in types:
+                q = q.filter((model.lead_type.is_(None)) | (model.lead_type != not_sales))
     if types:
         q = q.filter(model.lead_type.in_(types)) if lead_types.GUEST not in types else \
             q.filter((model.lead_type.in_(types)) | (model.lead_type.is_(None)))
@@ -79,3 +117,11 @@ def decorate(db: Session, tenant_id: str, cards: list, inquiries: list) -> None:
         card.came_from = came.get(inq.id, lead_paid.UNKNOWN)
         card.validity = validity.get(inq.id)
         card.guest_location = inq.guest_location
+    guests = {i.guest_id: i.guest for i in inquiries if i.guest_id and i.guest is not None}
+    progress = contact_progress.for_guest_rows(db, tenant_id, guests.values())
+    for card in cards:
+        inq = by_id.get(card.inquiry_id)
+        g = guests.get(inq.guest_id) if inq is not None else None
+        if g is not None:
+            card.contact_type = g.contact_type or contact_types.GUEST
+            card.contact_progress = progress.get(g.id)

@@ -25,6 +25,8 @@ import { SalesActionCard } from "@/components/sales/SalesActionCard";
 import { BOOKING_READ_ROLES, canSendMessages } from "@/lib/permissions";
 import { deriveNextStep, pickLiveBooking } from "@/lib/leadNextStep";
 import { LeadThread } from "@/components/leads/lead-page/LeadThread";
+import { ContactTypeControl, ContactTypeSuggestion, OtherEnquiries, StageBar, StageSuggestion } from "@/components/leads/lead-page/PersonBits";
+import { ContactProgressTag } from "@/components/leads/leadViews";
 import { LeadComposer, type ComposerHandle } from "@/components/leads/lead-page/LeadComposer";
 import { CallPanel, useClickToCall } from "@/components/leads/lead-page/CallPanel";
 import { LogCallSheet } from "@/components/leads/lead-page/LogCallSheet";
@@ -172,6 +174,14 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
 
         <section className="haip-card grid gap-3 px-3.5 py-3">
           <LeadHero lead={lead} feed={feed} stageLabel={stageLabel} canEdit={canEdit} onStage={() => setSheet("stage")} onOwner={() => setSheet("owner")} />
+          <StageBar stages={stages} stageKey={lead.stage_key} run={run} canEdit={canEdit} />
+          {(lead.contact_progress || canEdit || (lead.contact_type && lead.contact_type !== "guest")) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ContactProgressTag progress={lead.contact_progress} />
+              <ContactTypeControl lead={lead} canEdit={canEdit} />
+            </div>
+          )}
+          <ContactTypeSuggestion lead={lead} canEdit={canEdit} />
           <SheetActions>
             {canCall && <button type="button" className={sheetActionCls(true)} onClick={() => run("call")}><Phone size={19} aria-hidden />Call</button>}
             {canSend && <button type="button" className={sheetActionCls(!canCall)} onClick={message}><MessageCircle size={19} aria-hidden />WhatsApp</button>}
@@ -191,6 +201,7 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
           {lead.ai_summary ? <OneLineSummary text={lead.ai_summary} className="text-[var(--haip-olive-fg)]" /> : <span className="text-[13px] opacity-80">No AI note yet.</span>}
           {step && <span className="flex items-start gap-1.5 text-[13px]"><Sparkles size={13} className="mt-0.5 shrink-0" aria-hidden /><span><strong>Next:</strong> {step.title}</span></span>}
         </section>
+        <StageSuggestion lead={lead} stages={stages} run={run} canEdit={canEdit} />
 
         <Tabs label="Lead sections" value={tab} onChange={v => setTab(v as Tab)} className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-2"
           items={[{ value: "activity", label: "Activity" }, { value: "trip", label: seg.booking.One }, { value: "quotes", label: "Quotes", count: lead.quote_history?.length || undefined },
@@ -213,6 +224,7 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
           <div className="grid gap-3">
             {closedKind && <OutcomeReasonCard inquiryId={inquiryId} kind={closedKind} />}
             <TripFields lead={lead} feed={feed} canEdit={canEdit} />
+            <OtherEnquiries lead={lead} />
             <LeadReviewCard inquiryId={inquiryId} leadType={lead.lead_type} validation={lead.validation} validity={lead.validity} canEdit={canEdit} />
             <WhereFromCard inquiryId={inquiryId} canEdit={canEdit} />
           </div>
