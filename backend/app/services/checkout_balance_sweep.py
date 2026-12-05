@@ -11,7 +11,7 @@ Pre-arrival collection is not this sweep's job: balance_reminder_service sends t
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import structlog
 from sqlalchemy import and_, func, or_
@@ -57,7 +57,7 @@ def sweep_tenant(db: Session, tenant_id: str, today: date) -> dict:
     owners = dict(db.query(Inquiry.id, Inquiry.assigned_to).filter(
         Inquiry.tenant_id == tenant_id, Inquiry.id.in_([s.inquiry_id for s in owing if s.inquiry_id])).all()) \
         if any(s.inquiry_id for s in owing) else {}
-    due = datetime(today.year, today.month, today.day, tzinfo=timezone.utc)
+    due = datetime(today.year, today.month, today.day, tzinfo=UTC)
     created = 0
     for s in owing:
         if titles[s.id] in have:
