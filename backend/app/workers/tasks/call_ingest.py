@@ -254,7 +254,8 @@ def ingest_call(self, payload: dict, tenant_id: str, ivr_provider: str):
                 # direction -- a miss (non-Vobiz provider, or nothing
                 # matched) still correctly resolves to None, unchanged from
                 # before for every call this new signal doesn't reach.
-                agent_id=normalized.agent_id or _lookup_click_to_call_agent(tenant_id, normalized.ivr_call_id),
+                agent_id=(normalized.agent_id or _lookup_click_to_call_agent(tenant_id, normalized.ivr_call_id)
+                          or _agent_by_phone(db, tenant_id, normalized.agent_number)),
                 ivr_provider=normalized.provider,
                 ivr_call_id=normalized.ivr_call_id,
                 direction=normalized.direction,
@@ -613,6 +614,20 @@ def _dedup_guest(db: Session, tenant_id: str, phone: str) -> Guest:
         db, tenant_id, signal_type="phone", value=e164, source="ivr_call",
     )
     return db.query(Guest).filter_by(id=guest_id).one()
+
+
+def _agent_by_phone(db: Session, tenant_id: str, phone: str) -> str | None:
+    """The team member whose phone is the IVR's agent number (the leg that was bridged), matched on the last 10
+    digits because User.phone is stored in mixed formats. None when nobody matches or two people share it."""
+    digits = "".join(ch for ch in phone or "" if ch.isdigit())[-10:]
+    if len(digits) < 10:
+        return None
+    from app.models.user import User
+    users = db.query(User.id, User.phone).filter(
+        User.tenant_id == tenant_id, User.is_active.is_(True), User.is_deleted.is_(False), User.phone.isnot(None),
+    ).all()
+    hits = [uid for uid, p in users if "".join(ch for ch in p if ch.isdigit())[-10:] == digits]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _find_or_create_voice_conversation(db: Session, tenant_id: str, guest: Guest) -> "Conversation | None":
