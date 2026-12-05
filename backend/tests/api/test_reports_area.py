@@ -42,7 +42,8 @@ def _stages(db, tid):
 
 def _prop(db, tid, name="Ratha 1"):
     p = Property(id=str(uuid.uuid4()), tenant_id=tid, name=name, slug=f"p-{uuid.uuid4().hex[:8]}", is_active=True)
-    db.add(p); db.flush()
+    db.add(p)
+    db.flush()
     return p
 
 
@@ -128,7 +129,8 @@ def test_bookings_stay_date_occupancy_adr_and_money_restriction(client, db):
     _, agent = _user(db, t.id, UserRole.RESERVATIONS)           # bookings.read, no revenue.read
     p1, _p2 = _prop(db, t.id), _prop(db, t.id, "Ratha 2")
     g = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="G", phone="")
-    db.add(g); db.flush()
+    db.add(g)
+    db.flush()
     # 4 nights inside the period (12th to 16th), 40,000 over 4 nights; occupancy = 4 / (2 units x 11 days)
     db.add(Stay(id=str(uuid.uuid4()), tenant_id=t.id, guest_id=g.id, property_id=p1.id, check_in=date(2026, 9, 12),
                 check_out=date(2026, 9, 16), status="confirmed", total_amount=40000, created_at=_ist("2026-08-01")))
@@ -151,7 +153,8 @@ def _call(db, tid, when, direction, duration, *, agent=None, recovered=None, dia
     c = Call(id=str(uuid.uuid4()), tenant_id=tid, ivr_provider="vobiz", ivr_call_id=uuid.uuid4().hex, direction=direction,
              from_number="+919800000001", to_number="+918000000000", duration_seconds=duration, created_at=_ist(*when),
              recovered_by_call_id=recovered, agent_id=agent, ivr_dial_status=dial)
-    db.add(c); db.flush()
+    db.add(c)
+    db.flush()
     return c
 
 
@@ -183,9 +186,11 @@ def test_calls_answer_rate_recovery_and_own_row(client, db):
 
 def _conv(db, tid):
     g = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="G", phone="")
-    db.add(g); db.flush()
+    db.add(g)
+    db.flush()
     c = Conversation(id=str(uuid.uuid4()), tenant_id=tid, guest_id=g.id, channel=ChannelType.WHATSAPP, is_open=True)
-    db.add(c); db.flush()
+    db.add(c)
+    db.flush()
     return c
 
 
@@ -193,7 +198,8 @@ def _msg(db, c, when, out=False, **kw):
     m = Message(id=str(uuid.uuid4()), tenant_id=c.tenant_id, conversation_id=c.id, channel=c.channel, body="x",
                 direction=MessageDirection.OUTBOUND if out else MessageDirection.INBOUND, created_at=_ist(*when),
                 **{"delivery_state": MessageDeliveryState.SENT if out else None, **kw})
-    db.add(m); db.flush()
+    db.add(m)
+    db.flush()
     return m
 
 
@@ -234,7 +240,8 @@ def test_stay_night_revenue_spreads_the_charge_and_is_tenant_scoped(db):
     t, other = _tenant(db), _tenant(db)
     p = _prop(db, t.id)
     g = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="G", phone="")
-    db.add(g); db.flush()
+    db.add(g)
+    db.flush()
     db.add(Stay(id=str(uuid.uuid4()), tenant_id=t.id, guest_id=g.id, property_id=p.id, check_in=date(2026, 9, 1),
                 check_out=date(2026, 9, 11), status="confirmed", total_amount=10000))
     db.commit()

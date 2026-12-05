@@ -6,7 +6,6 @@ Every tab needs analytics.read and the analytics module, plus the tab's own capa
 Money needs revenue.read (``restricted`` otherwise, never 0). A viewer with users.read sees the whole workspace (and may narrow
 to one agent); everyone else sees only their own work: their leads, their calls, their row and rank.
 """
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -15,7 +14,9 @@ from app.api.v1.deps import get_current_user, require_module
 from app.core.database import get_db
 from app.models.tenant import Tenant
 from app.models.user import User
-from app.services import booking_agenda_service, reports_area_service as svc, reports_area_team as team
+from app.services import booking_agenda_service
+from app.services import reports_area_service as svc
+from app.services import reports_area_team as team
 from app.services.authz_service import get_capabilities, require_capability
 from app.services.business_overview_common import Params, normalise_channel, previous_period
 from app.services.date_presets import VALID_PRESETS, ist_range_to_utc, resolve_range
@@ -44,11 +45,11 @@ def report_tabs(current_user: User = Depends(get_current_user), db: Session = De
 def report_tab(
     tab: str,
     date_preset: str = Query("this_month"),
-    date_from: Optional[str] = Query(None, description="YYYY-MM-DD (IST), with date_preset=custom"),
-    date_to: Optional[str] = Query(None, description="YYYY-MM-DD (IST), with date_preset=custom"),
-    property_id: Optional[str] = Query(None),
-    channel: Optional[str] = Query(None),
-    agent_id: Optional[str] = Query(None, description="Workspace viewers only: one agent's work"),
+    date_from: str | None = Query(None, description="YYYY-MM-DD (IST), with date_preset=custom"),
+    date_to: str | None = Query(None, description="YYYY-MM-DD (IST), with date_preset=custom"),
+    property_id: str | None = Query(None),
+    channel: str | None = Query(None),
+    agent_id: str | None = Query(None, description="Workspace viewers only: one agent's work"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     _cap=Depends(require_capability("analytics.read")),
@@ -66,7 +67,7 @@ def report_tab(
         d_from, d_to = resolve_range(date_preset, date_from, date_to)
         channel_key = normalise_channel(channel)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not d_from or not d_to:
         raise HTTPException(status_code=422, detail="date_from and date_to are required for a custom range")
     if d_from > d_to:

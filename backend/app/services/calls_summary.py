@@ -11,7 +11,6 @@ Only calls of the workspace's CURRENT IVR provider count (history from a disconn
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -23,12 +22,12 @@ def _dir(call: Call) -> str:
     return call.direction.value if hasattr(call.direction, "value") else str(call.direction)
 
 
-def _avg_score(rows) -> Optional[float]:
+def _avg_score(rows) -> float | None:
     scores = [float(c.ai_score) for c in rows if c.ai_score]
     return round(sum(scores) / len(scores), 1) if scores else None
 
 
-def base_query(db: Session, tenant, agent_id: Optional[str] = None):
+def base_query(db: Session, tenant, agent_id: str | None = None):
     q = db.query(Call).filter(Call.tenant_id == tenant.id)
     if tenant.ivr_provider:
         q = q.filter(Call.shown_for(tenant.ivr_provider))
@@ -37,8 +36,8 @@ def base_query(db: Session, tenant, agent_id: Optional[str] = None):
     return q
 
 
-def summary(db: Session, tenant, start: datetime, end: datetime, *, agent_id: Optional[str] = None,
-            prev_start: Optional[datetime] = None, prev_end: Optional[datetime] = None) -> dict:
+def summary(db: Session, tenant, start: datetime, end: datetime, *, agent_id: str | None = None,
+            prev_start: datetime | None = None, prev_end: datetime | None = None) -> dict:
     base = base_query(db, tenant, agent_id)
     calls = base.filter(Call.created_at >= start, Call.created_at <= end).all()
     inbound = [c for c in calls if _dir(c) == "inbound"]

@@ -17,8 +17,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -121,8 +120,8 @@ def reason_group(reason: str) -> list[str]:
     return out
 
 
-def _utc(dt: Optional[datetime]) -> Optional[datetime]:
-    return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+def _utc(dt: datetime | None) -> datetime | None:
+    return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _concierge_counts(db: Session, tid: str, start, end, now: datetime) -> dict:
@@ -175,13 +174,13 @@ def _concierge_counts(db: Session, tid: str, start, end, now: datetime) -> dict:
     }
 
 
-def _rate(part: int, whole: int) -> Optional[float]:
+def _rate(part: int, whole: int) -> float | None:
     return round(part / whole * 100, 1) if whole else None
 
 
-def concierge(db: Session, p: Params, now: Optional[datetime] = None) -> dict:
+def concierge(db: Session, p: Params, now: datetime | None = None) -> dict:
     from app.models.knowledge import KnowledgeEntry
-    now = _utc(now) or datetime.now(timezone.utc)
+    now = _utc(now) or datetime.now(UTC)
     cur = _concierge_counts(db, p.tid, p.start, p.end, now)
     prev = _concierge_counts(db, p.tid, p.prev_start, p.prev_end, now)
     inbox = link("/dashboard/inbox", ch="ai")

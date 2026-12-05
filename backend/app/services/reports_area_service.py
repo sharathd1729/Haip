@@ -9,7 +9,6 @@ Every metric carries the list behind it (``href``) and says what it counts (``ba
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Optional
 from urllib.parse import urlencode
 
 from sqlalchemy import func
@@ -19,8 +18,8 @@ from app.models.inquiry import Inquiry
 from app.models.inquiry_360 import InquiryStageLog
 from app.models.pipeline_stage import PipelineStage
 from app.models.property import Stay
-from app.services import dashboard_tabs, impact_metrics, kpi_metrics, lead_metrics
 from app.services import business_overview_service as bo
+from app.services import dashboard_tabs, impact_metrics, kpi_metrics, lead_metrics
 from app.services.business_overview_common import Params, _linked_stay_ids, _stay_conditions, people_filters
 from app.services.date_presets import today_ist
 
@@ -34,7 +33,7 @@ def link(path: str, **params) -> str:
     return f"{path}?{q}" if q else path
 
 
-def change(cur: Optional[float], prev: Optional[float], unit: str) -> Optional[dict]:
+def change(cur: float | None, prev: float | None, unit: str) -> dict | None:
     """Percentage points for rates, percent for everything else; None without a baseline (never -100% against nothing)."""
     if cur is None or prev is None:
         return None
@@ -135,7 +134,7 @@ def sales(db: Session, p: Params) -> dict:
 
 # ── Bookings & revenue (stay date) ───────────────────────────────────────────────────────────────────────────
 
-def _props(p: Params) -> Optional[list[str]]:
+def _props(p: Params) -> list[str] | None:
     return [p.property_id] if p.property_id else None
 
 
