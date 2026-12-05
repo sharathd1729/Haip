@@ -150,6 +150,19 @@ class IgAttachment(BaseModel):
     filename: str = Field(default="", max_length=120)
 
 
+class IgDocument(BaseModel):
+    """A PDF (brochure, menu) linked at the end of the final message. The DM carries a HAIP link (/l/<slug>/<code>) so
+    every tap is counted; the link opens a fresh short-lived download of the stored file. Uploaded through
+    POST /instagram/automations/media."""
+
+    key: str = Field(min_length=1, max_length=300)
+    label: str = Field(default="", max_length=60)  # the words before the link, e.g. "Our villas"
+    filename: str = Field(default="", max_length=120)
+
+
+MAX_DOCUMENTS = 5
+
+
 class IgSharePost(BaseModel):
     """Send one of our own posts or reels in the DM after the final message (Instagram only shares the account's own posts).
     No media_id = the post they commented on."""
@@ -191,6 +204,7 @@ class IgActionConfig(BaseModel):
     once_per_post: bool = False  # with once_per_person: once per person per post, not once per automation
     delay_seconds: int = Field(default=0, ge=0, le=DELAY_MAX_SECONDS)  # wait before replying
     attachment: IgAttachment | None = None
+    documents: list[IgDocument] = Field(default_factory=list, max_length=MAX_DOCUMENTS)
     share_post: IgSharePost = Field(default_factory=IgSharePost)
     message_variants: list[str] = Field(default_factory=list, max_length=5)  # one of message + these, at random
     quick_replies: list[IgQuickReply] = Field(default_factory=list, max_length=5)
@@ -251,6 +265,9 @@ def validate_ig_rule(
             raise ValueError("Add at least one public reply: with 'Public reply only' it is the whole answer.")
     if a.attachment and tenant_id and not a.attachment.key.startswith(f"{tenant_id}/ig_automations/"):
         raise ValueError("Upload the photo or video again.")
+    if tenant_id and any(not (d.key.startswith(f"{tenant_id}/ig_automations/") and d.key.endswith(".pdf"))
+                         for d in a.documents):
+        raise ValueError("Upload the PDF again.")
     keys = [c.image_key for c in a.cards if c.image_key]
     if tenant_id and any(not k.startswith(f"{tenant_id}/ig_automations/") for k in keys):
         raise ValueError("Upload the card images again.")

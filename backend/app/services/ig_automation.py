@@ -200,7 +200,10 @@ def _final_text(db: Session, tenant_id: str, rule: AutomationRule, guest, keep) 
     cfg = rule.action_config or {}
     from app.services.ig_automation_extras import pick_message
 
+    from app.services.ig_automation_extras import with_documents
+
     text, _changes = copy_rules.prepare_dm(_render(pick_message(cfg), guest), keep)
+    text = with_documents(db, tenant_id, rule, text)
     url = (cfg.get("button") or {}).get("url")
     return f"{text}\n{tracked_url(db, tenant_id, rule.id, url)}" if url else text
 
@@ -268,6 +271,8 @@ def start(db: Session, tenant_id: str, rule: AutomationRule, *, recipient_id: st
                      or (comment_id and extras.wants_extras(cfg)))
     text, _changes = copy_rules.prepare_dm(_render(cfg.get("opener") if needs_tap else extras.pick_message(cfg), guest),
                                            keep)
+    if not needs_tap:  # this DM is the final message
+        text = extras.with_documents(db, tenant_id, rule, text)
     quick = _quick(cfg.get("opener_button"), rule.id, "open") if needs_tap else extras.quick_replies(cfg, rule.id)
     delivered_final = False
     try:
@@ -457,6 +462,7 @@ def _send_final(
     from app.services import ig_automation_extras as extras
 
     text, _changes = copy_rules.prepare_dm(_render(extras.pick_message(cfg), guest), _keep_words(db, tenant_id))
+    text = extras.with_documents(db, tenant_id, rule, text)
     button = cfg.get("button") or {}
     quick = extras.quick_replies(cfg, rule.id)
     try:

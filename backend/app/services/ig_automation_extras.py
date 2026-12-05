@@ -14,6 +14,24 @@ from app.models.ig_automation import IgAutomationEvent
 logger = logging.getLogger(__name__)
 
 
+FILE_TARGET = "file:"  # ig_tracked_links.target_url for a stored PDF: "file:<key>|<label>" (endpoint follow_link)
+
+
+def with_documents(db: Session, tenant_id: str, rule: AutomationRule, text: str) -> str:
+    """The final message plus one line per PDF: "<label>: <tracked HAIP link>", so every tap is counted."""
+    from app.services.ig_automation import tracked_url
+
+    lines = []
+    for doc in (rule.action_config or {}).get("documents") or []:
+        label = (doc.get("label") or "").strip()
+        url = tracked_url(db, tenant_id, rule.id, f"{FILE_TARGET}{doc['key']}|{label.replace('|', ' ')}")
+        if url.startswith(FILE_TARGET):  # no API_BASE_URL: never put the storage key in a guest's DM
+            logger.error("ig_automation_pdf_link_unavailable rule=%s: API_BASE_URL is not set", rule.id)
+            continue
+        lines.append(f"{label}: {url}" if label else url)
+    return "\n\n".join([text, *lines]) if lines else text
+
+
 def wants_extras(cfg: dict) -> bool:
     return bool(cfg.get("attachment") or (cfg.get("share_post") or {}).get("enabled") or cfg.get("cards"))
 
