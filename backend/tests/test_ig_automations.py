@@ -369,3 +369,31 @@ def test_already_answered_comment_is_a_skip_not_a_failure(db, ig, monkeypatch):
     assert len(calls) == 1                                 # no plain-text retry: the comment's one reply is used up
     kinds = _kinds(db, r)
     assert "skipped" in kinds and "dm_failed" not in kinds
+
+
+def test_a_dm_automation_stays_out_of_a_chat_someone_already_answered(db, ig, monkeypatch):
+    """Jade, Dec 2026: guests who sent their dates or number after an agent's reply got the intro again."""
+    from app.core import cache
+    from app.models.conversation import MessageDirection
+    seen = set()
+    monkeypatch.setattr(cache, "idem_check_and_set", lambda key, ttl=0: not (key in seen or seen.add(key)))
+    t = _tenant(db)
+    g, c = _guest(db, t.id)
+    r = _rule(db, t.id, trigger="ig_global", tc={"reply_all": True, "surfaces": ["dm"]})
+    db.add(Message(tenant_id=t.id, conversation_id=c.id, direction=MessageDirection.OUTBOUND,
+                   channel=ChannelType.INSTAGRAM, body="Noted: 19 Dec for 10"))
+    db.commit()
+    assert dispatch_quick_reply(db, t.id, r, recipient_id="igsid", guest_id=g.id, conversation_id=c.id) is False
+    assert ig.calls == []
+    assert db.query(IgAutomationEvent).filter_by(rule_id=r.id, kind="skipped").one().detail == "already_in_conversation"
+
+    # a fresh chat: answered once; a second message in the same burst (another rule) is not
+    g2, c2 = _guest(db, t.id, name="@new.guest")
+    other = _rule(db, t.id, trigger="ig_dm_received", tc={"keywords": ["team"]})
+    assert dispatch_quick_reply(db, t.id, r, recipient_id="igsid2", guest_id=g2.id, conversation_id=None) is True
+    assert dispatch_quick_reply(db, t.id, other, recipient_id="igsid2", guest_id=g2.id, conversation_id=None) is False
+    assert db.query(IgAutomationEvent).filter_by(rule_id=other.id, kind="skipped").one().detail == "dm_burst"
+    # comments are not affected: the private reply still goes out in an ongoing chat
+    cr = _rule(db, t.id, ac={"once_per_person": False})
+    assert dispatch_quick_reply(db, t.id, cr, recipient_id="igsid", guest_id=g.id, conversation_id=c.id,
+                                comment_id="cm-x", media_id="m1") is True

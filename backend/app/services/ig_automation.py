@@ -57,6 +57,29 @@ def log_event(db: Session, tenant_id: str, rule_id: str, kind: str, guest_id: st
     )
 
 
+IN_CHAT_DAYS = 7  # a DM automation opens a chat; it stays out of one we (a person, an automation) answered this recently
+
+
+def _dm_opening_skip(db: Session, tenant_id: str, guest_id: str | None, conversation_id: str | None) -> str | None:
+    """Why a DM-started automation (keyword, global, story, ad chat) must not answer now, or None. Seen live at Jade:
+    a guest sends their dates or number after an agent's reply and the "please share your dates" message went out again;
+    a different automation's keyword in the reply sent a second intro; two messages in one second each got one."""
+    if conversation_id:
+        from app.models.conversation import Message, MessageDirection
+
+        since = datetime.now(UTC) - timedelta(days=IN_CHAT_DAYS)
+        if (db.query(Message.id).filter(Message.tenant_id == tenant_id, Message.conversation_id == conversation_id,
+                                        Message.direction == MessageDirection.OUTBOUND, Message.is_internal.is_(False),
+                                        Message.created_at >= since).first()):
+            return "already_in_conversation"
+    if guest_id:
+        from app.core import cache
+
+        if not cache.idem_check_and_set(f"igauto:dm-open:{tenant_id}:{guest_id}", ttl=60):
+            return "dm_burst"
+    return None
+
+
 def _log_run(db: Session, tenant_id: str, rule: AutomationRule, status: str, detail: str, context: dict) -> None:
     db.add(
         AutomationRun(
@@ -224,6 +247,8 @@ def start(db: Session, tenant_id: str, rule: AutomationRule, *, recipient_id: st
 
         if not cache.idem_check_and_set(f"igauto:comment:{tenant_id}:{comment_id}", ttl=8 * 86400):
             reason = "comment_already_answered"
+    if not reason and not comment_id:
+        reason = _dm_opening_skip(db, tenant_id, guest_id, conversation_id)
     adapter = None if reason else _adapter(db, tenant_id)
     if not reason and adapter is None:
         reason = "instagram_not_connected"
