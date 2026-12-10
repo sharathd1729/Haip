@@ -177,13 +177,13 @@ def _ok_response(mid="mid.1"):
     return resp
 
 
-def _run(db, tenant_id, msg_id):
+def _run(db, tenant_id, msg_id, with_seen=False):
     with patch("app.workers.tasks.send_instagram_dm.SessionLocal", return_value=db), \
          patch("app.workers.tasks.send_instagram_dm.instagram_mark_seen") as seen, \
          patch("httpx.post", return_value=_ok_response()) as post:
         seen.delay = MagicMock()
         result = send_instagram_dm.run(message_id=msg_id, tenant_id=tenant_id)
-    return result, post
+    return (result, post, seen.delay) if with_seen else (result, post)
 
 
 class TestCommentPrivateReply:
@@ -194,11 +194,12 @@ class TestCommentPrivateReply:
         _add_inbound(db, conv, comment_id="c-777")
         msg_id = msg.id
 
-        result, post = _run(db, tenant_id, msg_id)
+        result, post, seen = _run(db, tenant_id, msg_id, with_seen=True)
 
         assert result["status"] == "sent"
         body = post.call_args.kwargs.get("json") or post.call_args.args[1]
         assert body["recipient"] == {"comment_id": "c-777"}
+        seen.assert_not_called()          # a comment reply never marks their DMs "Seen"
         meta = db.execute(text("SELECT channel_metadata FROM messages WHERE id = :id"), {"id": msg_id}).scalar()
         assert "c-777" in str(meta)
 
@@ -207,10 +208,11 @@ class TestCommentPrivateReply:
         _make_integration(db, tenant_id)
         guest, conv, msg = _make_conversation_with_pending_message(db, tenant_id, igsid="ig-dm-9")
         _add_inbound(db, conv)
-        result, post = _run(db, tenant_id, msg.id)
+        result, post, seen = _run(db, tenant_id, msg.id, with_seen=True)
         assert result["status"] == "sent"
         body = post.call_args.kwargs.get("json") or post.call_args.args[1]
         assert body["recipient"] == {"id": "ig-dm-9"}
+        seen.assert_called_once()         # the DM we just answered is marked seen
 
     def test_second_reply_to_same_comment_is_blocked_clearly(self, db, tenant_and_user):
         tenant_id = _tenant_id(tenant_and_user)

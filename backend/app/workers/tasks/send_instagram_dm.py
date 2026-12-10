@@ -238,9 +238,12 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
         except Exception as _sse_exc:
             logger.warning("sse_publish_failed: %s", _sse_exc)
 
-        instagram_mark_seen.delay(
-            access_token=access_token, ig_account_id=ig_account_id, sender_id=sender_id,
-        )
+        # "Seen" only for a DM we just answered. A private reply to a COMMENT is not an answer to their DMs: marking the chat
+        # seen there left unanswered DMs (a collab ask, a post with no automation) on "Seen" with no reply (Jade, Dec 2026).
+        if not comment_id:
+            instagram_mark_seen.delay(
+                access_token=access_token, ig_account_id=ig_account_id, sender_id=sender_id,
+            )
 
         logger.info("Sent Instagram DM: ig_mid=%s to=%s guest=%s", ig_message_id, sender_id, guest.id)
         return {"status": "sent", "ig_message_id": ig_message_id}
