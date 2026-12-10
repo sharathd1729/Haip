@@ -80,6 +80,25 @@ def test_balanced_picks_the_agent_with_fewest_uncontacted_leads(db):
     assert _chat_lead(db, t.id).assigned_to == b.id
 
 
+def test_workspace_role_that_may_edit_leads_joins_the_rotation(db):
+    """An owner-made role (Jade's "Instagram sales") takes leads when its matrix grants leads.write; a custom role
+    without it, or with it only in another workspace, never does."""
+    from app.models.capability import RoleCapability
+    t, other = _tenant(db, mode="round_robin"), _tenant(db)
+    db.add_all([
+        RoleCapability(tenant_id=t.id, role="sales_instagram", capability_key="leads.write", allowed=True),
+        RoleCapability(tenant_id=t.id, role="viewer_custom", capability_key="leads.write", allowed=False),
+        RoleCapability(tenant_id=other.id, role="elsewhere_sales", capability_key="leads.write", allowed=True),
+    ])
+    a = _agent(db, t.id, "a@t.com")
+    s = _agent(db, t.id, "s@t.com", role="sales_instagram")
+    _agent(db, t.id, "v@t.com", role="viewer_custom")
+    _agent(db, t.id, "e@t.com", role="elsewhere_sales")
+    owners = {_chat_lead(db, t.id).assigned_to for _ in range(4)}
+    assert owners == {a.id, s.id}
+    assert s.id in {u.id for u in svc.assignable_team(db, t.id)}
+
+
 def test_other_tenants_agents_are_never_picked(db):
     t, other = _tenant(db, mode="round_robin"), _tenant(db)
     _agent(db, other.id, "x@o.com")
