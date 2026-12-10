@@ -24,6 +24,7 @@ from app.services.date_presets import ist_range_to_utc
 from app.services import call_status_service
 from app.models.user import User
 from app.models.tenant import Tenant
+from app.services.contact_types import real_lead_sql
 
 log = structlog.get_logger()
 
@@ -122,6 +123,7 @@ def get_agent_scorecard_rows(
         db.query(Inquiry.assigned_to, func.count(Inquiry.id))
         .filter(
             Inquiry.tenant_id == tenant_id,
+            *real_lead_sql(tenant_id),
             Inquiry.assigned_to.isnot(None),
             Inquiry.created_at >= range_start,
             Inquiry.created_at <= range_end_dt,

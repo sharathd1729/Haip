@@ -3,7 +3,8 @@
 Pinned: a person sets the contact type through an audited endpoint (leads.write; read_only 403; another workspace 404); HAIP
 only suggests a type from signals it already has and never writes it; partner / vendor / other people leave the lead metrics,
 the work queue and the default Leads list (a travel agent stays); contact progress follows the one contact rule (the AI's own
-replies are not contact); the New / Booked / Partners & vendors views pick the right cards.
+replies are not contact); the New / Booked / Partners views pick the right cards; vendors / other leave every Leads view,
+report and dashboard count; a shop's welcome auto-reply is suggested as a vendor (a placeholder like "[template]" is not).
 """
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -194,6 +195,8 @@ def test_the_leads_views(client, db):
                 check_in=date(2026, 10, 1), check_out=date(2026, 10, 3)))
     _person(db, t.id, "Creator", contact_type="partner_collab")
     _person(db, t.id, "Pitch", lead_type="vendor")
+    _person(db, t.id, "Shop", contact_type="vendor")
+    _person(db, t.id, "Wrong number", contact_type="other")
     _person(db, other.id, "Elsewhere", contact_type="vendor")
     db.commit()
     h = _headers(owner)
@@ -205,7 +208,10 @@ def test_the_leads_views(client, db):
 
     default = names("")
     assert "Creator" not in default and "Pitch" not in default and {"Fresh", "Called"} <= default
-    assert names("view=business") == {"Creator", "Pitch"}
+    assert names("view=business") == {"Creator"}                     # partners only
+    hidden = {"Pitch", "Shop", "Wrong number"}                          # vendors / other: in no Leads view at all
+    for qs in ("", "people=all", "view=business", "view=new", "view=booked&people=all", "stage=board", "lead_type=vendor"):
+        assert not hidden & names(qs), qs
     assert names("view=booked&people=all") == {"Sold one", "Stayed"}
     assert "Fresh" in names("view=new") and "Called" not in names("view=new")
     cards = {c["display_name"]: c for c in client.get("/api/v1/leads", headers=h).json()["leads"]}
@@ -213,3 +219,67 @@ def test_the_leads_views(client, db):
     assert client.get("/api/v1/leads?view=hot", headers=h).status_code == 422
     board = names("stage=board")                                       # the phone's "every board stage" list
     assert "Sold one" in board and "Junk" not in board
+
+
+# ── a shop's auto-reply is a vendor; reports and dashboards never count one ──────────────────────────────────
+
+RAJBANNI = ("Hello! \U0001f44b Welcome to Rajbanni Textile Hub.\n\nWomen's wear sabhi variety available hai:\n- Sarees\n- Kurtis & Sets\n\n"
+            "All India Delivery | Wholesale Prices\n\nWhatsApp for enquiry: +91-99748 05558\n\n1000+ resellers trust us.\n\n"
+            "Reply karein ya \"Hi\" likhein - Team will contact you soon!")
+
+
+def test_a_shop_welcome_text_is_suggested_as_vendor_even_with_trade_words(db):
+    from app.models.conversation import MessageDirection
+    from app.services import lead_auto_create
+
+    t = _tenant(db)
+    shop, _ = _person(db, t.id, "Rajbanni", lead_type="b2b")            # "resellers" once made it B2B -> travel agent
+    conv = _conv(db, t.id, shop)
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=t.id, conversation_id=conv.id, direction=MessageDirection.INBOUND,
+                   channel=conv.channel, body=RAJBANNI, created_at=NOW - timedelta(minutes=9)))
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=t.id, conversation_id=conv.id, direction=MessageDirection.INBOUND,
+                   channel=conv.channel, body="[template]", created_at=NOW - timedelta(minutes=8)))
+    db.commit()
+    assert contact_types.suggestion(db, t.id, shop)["type"] == "vendor"   # the "[template]" after it is skipped
+    assert lead_auto_create.lead_type_for_message(RAJBANNI) == "vendor"   # a new chat like this starts as a vendor
+
+
+def test_an_instagram_template_placeholder_alone_never_makes_a_guest_a_vendor(db):
+    from app.models.conversation import MessageDirection
+
+    t = _tenant(db)
+    g, _ = _person(db, t.id, "Real guest")
+    conv = _conv(db, t.id, g)
+    _msg(db, t.id, conv, MessageDirection.INBOUND, 10)                  # "Is it free on Saturday?"
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=t.id, conversation_id=conv.id, direction=MessageDirection.INBOUND,
+                   channel=conv.channel, body="[template]", created_at=NOW - timedelta(minutes=5)))
+    db.commit()
+    assert contact_types.suggestion(db, t.id, g) is None
+
+
+def test_reports_and_dashboards_never_count_a_vendor(db):
+    from app.services import lead_report_service, leads_service
+
+    t = _tenant(db)
+    valid = PipelineStage(id=str(uuid.uuid4()), tenant_id=t.id, key="active", label="Active", order=1, category="valid")
+    db.add(valid); db.flush()
+    _person(db, t.id, "Guest", stage_id=valid.id)
+    _person(db, t.id, "Shop", contact_type="vendor", stage_id=valid.id)
+    _person(db, t.id, "Pitch", lead_type="vendor", stage_id=valid.id)
+    db.commit()
+    lo, hi = NOW - timedelta(days=1), NOW + timedelta(minutes=1)
+    assert kpi_metrics.count_leads(db, t.id, lo, hi) == 1
+    assert sum(r["total_leads"] for r in leads_service.get_source_breakdown(db, t.id)) == 1
+    assert sum(r["total_leads"] for r in leads_service.get_daily_lead_funnel(db, t.id, lo, hi)) == 1
+    report = lead_report_service.build_lead_report(db, t.id, lead_report_service.LeadFilters(lead_types=["guest", "vendor"]),
+                                                   ["name"])
+    assert report.total == 1
+
+
+def test_real_lead_sql_is_per_workspace(db):
+    t, other = _tenant(db), _tenant(db)
+    _person(db, other.id, "Their vendor", contact_type="vendor")
+    mine, _ = _person(db, t.id, "Mine")
+    db.commit()
+    rows = db.query(Inquiry.guest_id).filter(Inquiry.tenant_id == t.id, *contact_types.real_lead_sql(t.id)).all()
+    assert [r[0] for r in rows] == [mine.id]

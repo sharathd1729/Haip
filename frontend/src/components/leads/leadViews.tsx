@@ -12,7 +12,7 @@ export const LEAD_VIEWS: { value: LeadView; label: string }[] = [
   { value: "unassigned", label: "Unassigned" },
   { value: "booked", label: "Booked / past guests" },
   { value: "all", label: "All people" },
-  { value: "business", label: "Partners & vendors" },
+  { value: "business", label: "Partners" },
 ];
 
 const STORAGE_KEY = "haip_leads_list_view";
@@ -56,7 +56,7 @@ export const VIEW_EMPTY: Record<LeadView, { title: string; hint: string }> = {
   unassigned: { title: "Every lead has an owner", hint: "New leads without an owner show here." },
   booked: { title: "No bookings yet", hint: "Guests with a booking or a Sold enquiry show here." },
   all: { title: "Nobody here yet", hint: "Everyone who has contacted you shows here, with or without a phone number." },
-  business: { title: "No partners or vendors", hint: "Mark a person as Partner or Vendor on their page and they move here." },
+  business: { title: "No partners yet", hint: "Mark a person as Partner on their page and they move here. Vendors leave Leads completely." },
 };
 
 export type ContactProgress = "new" | "tried" | "in_touch" | "unreachable";

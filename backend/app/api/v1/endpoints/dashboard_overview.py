@@ -34,6 +34,7 @@ from app.services.message_metrics import chat_response_avg_seconds
 from app.services import call_status_service, dashboard_service, kpi_metrics
 from app.services.agent_analytics_service import get_agent_scorecard_rows
 from app.api.v1.endpoints.analytics import _delta
+from app.services.contact_types import real_lead_sql
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -216,6 +217,7 @@ def dashboard_overview(
         Inquiry.created_at >= range_start,
         Inquiry.created_at <= range_end,
         Inquiry.qualification_status != "unqualified",
+        *real_lead_sql(tid),
         # Real leads only -- triage (invalid) and marketing stages aren't
         # part of the sales funnel.
         PipelineStage.category == "valid",

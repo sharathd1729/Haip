@@ -31,6 +31,7 @@ from app.models.user import User, UserRole
 from app.services import agent_analytics_service, call_status_service, kpi_metrics, lead_activity_service, worklist_service
 from app.services import phone_decline_detector
 from app.services.date_presets import IST, ist_range_to_utc
+from app.services.contact_types import real_lead_sql
 
 log = structlog.get_logger()
 
@@ -254,6 +255,7 @@ def build_daily_report(
             Inquiry.created_at >= start_iso,
             Inquiry.created_at <= end_iso,
             PipelineStage.category == "valid",
+            *real_lead_sql(tenant_id),
         )
         .scalar()
     ) or 0

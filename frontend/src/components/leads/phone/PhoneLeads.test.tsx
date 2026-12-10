@@ -109,7 +109,7 @@ describe("Phone Leads", () => {
   it("asks the backend for a saved view's own list and remembers the choice", async () => {
     renderIt();
     await userEvent.click(await screen.findByRole("button", { name: "Filters" }));
-    await userEvent.click(await screen.findByRole("radio", { name: /Partners & vendors/ }));
+    await userEvent.click(await screen.findByRole("radio", { name: /^Partners$/ }));
     await waitFor(() => expect(get).toHaveBeenCalledWith("/leads", { params: { page: 1, page_size: 30, view: "business", people: "all" } }));
     expect(localStorage.getItem("haip_leads_list_view")).toBe("business");
   });

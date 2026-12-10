@@ -206,7 +206,7 @@ export function FilterControls({
       <Select
         value={filters.lead_type}
         onChange={v => set({ lead_type: v || undefined })}
-        options={[{ value: "guest", label: "Guests" }, { value: "b2b", label: "B2B / trade" }, { value: "partner", label: "Partners" }, { value: "vendor", label: "Businesses" }]}
+        options={[{ value: "guest", label: "Guests" }, { value: "b2b", label: "B2B / trade" }, { value: "partner", label: "Partners" }]}
         placeholder="Type"
         className={fieldCls}
       />

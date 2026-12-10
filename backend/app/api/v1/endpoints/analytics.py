@@ -39,6 +39,7 @@ from app.models.insight import Insight
 from app.models.property import Stay, Property
 from app.models.conversation import Message, MessageDirection
 from app.core.cache import cache_key, get_cached, set_cached
+from app.services.contact_types import real_lead_sql
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -161,6 +162,7 @@ def owner_daily(
     )
     today_queue = db.query(func.count(Inquiry.id)).filter(
         Inquiry.tenant_id == tid,
+        *real_lead_sql(tid),
         Inquiry.stage_id.in_(_open_stage_ids) if _open_stage_ids else sa_true(),
     ).scalar() or 0
 
@@ -200,6 +202,7 @@ def owner_daily(
     _won_ids = get_stage_ids_by_flag(db, tid, is_closed_won=True)
     booked = db.query(func.count(Inquiry.id)).filter(
         Inquiry.tenant_id == tid,
+        *real_lead_sql(tid),
         Inquiry.stage_id.in_(_won_ids) if _won_ids else sa_false(),
         Inquiry.created_at >= start,
     ).scalar() or 0
