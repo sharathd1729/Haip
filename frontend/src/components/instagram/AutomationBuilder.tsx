@@ -18,6 +18,7 @@ const area = cn(field, "min-h-[88px] py-2.5 leading-relaxed");
 const COMMENT_TRIGGERS: string[] = ["ig_comment_received", "ig_live_comment_received"];
 // "Public reply only" sends no DM, so the default replies must not say "check your DMs".
 const PUBLIC_ONLY_ACKS = ["Thank you!", "Thanks for the love!", "So glad you like it!"];
+const RESEND_DAYS = [1, 2, 3, 5, 7, 14, 30];
 
 // ReplyRush-style layout (Nov 2026): three numbered steps (Trigger, Message, Options), options as on/off cards that show
 // their settings only when on, and "Add to the message" chips instead of a long list of toggles.
@@ -182,6 +183,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
   const [sendDm, setSendDm] = useState(ac0.send_dm ?? true);
   const [openerAlways, setOpenerAlways] = useState(!!ac0.opener_always);
   const [oncePerPost, setOncePerPost] = useState(!!ac0.once_per_post);
+  const [resendDays, setResendDays] = useState<number | null>(ac0.resend_after_days ?? null);
   const [delay, setDelay] = useState(ac0.delay_seconds ?? 0);
   const [attachment, setAttachment] = useState<IgAttachment | null>(ac0.attachment ?? null);
   const [attachOpen, setAttachOpen] = useState(!!ac0.attachment);
@@ -236,6 +238,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
         cards: cards.map(c => ({ ...c, title: c.title.trim(), buttons: c.buttons.filter(b => b.url.trim()).map(b => ({ title: b.title.trim() || "Open", url: b.url.trim() })) })),
         share_post: sharePost.enabled ? { enabled: true, media_id: sharePost.media_id || null, media_thumb: sharePost.media_thumb || null } : { enabled: false },
         public_ack_pool: isComment ? acks.filter(a => a.trim()) : [], follow_gate: gate, once_per_person: once,
+        resend_after_days: once ? resendDays : null,
         form: { enabled: form.enabled, questions: form.questions.map(q => ({ ...q, text: q.text.trim(), options: (q.options ?? []).filter(Boolean) })) },
         suggest_more: { ...suggest, prompt: suggest.prompt.trim() || DEFAULT_SUGGEST.prompt, button_title: suggest.button_title.trim() || DEFAULT_SUGGEST.button_title },
         sequence: sequence.map(s => ({ ...s, text: s.text.trim(), button: s.button?.url.trim() ? { title: s.button.title, url: s.button.url.trim() } : null })),
@@ -424,6 +427,15 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
               {trigger === "ig_comment_received" && <OptionCard checked={sendExisting} onChange={setSendExisting} title="Answer past comments" hint="Reply to matching comments from the last 7 days when you save." />}
             </div>
 
+            {once && (
+              <Panel title="Send again" hint="If the same person writes again after this long, they get this message again.">
+                <select className={field} value={resendDays ?? ""} aria-label="Send again after"
+                  onChange={e => setResendDays(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">Never, once per person</option>
+                  {RESEND_DAYS.map(n => <option key={n} value={n}>After {n} {n === 1 ? "day" : "days"}</option>)}
+                </select>
+              </Panel>
+            )}
             {delay > 0 && <Panel title="Reply time"><DelayField value={delay} onChange={setDelay} className={field} /></Panel>}
             {dm && gate.enabled && (
               <Panel title="Ask to follow first" hint="HAIP checks with Instagram whether they follow you.">

@@ -118,6 +118,7 @@ export interface IgActionConfig {
   public_ack_pool?: string[];
   follow_gate?: { enabled: boolean; ask_text?: string; button_title?: string; max_asks?: number; send_anyway?: boolean };
   once_per_person?: boolean;
+  resend_after_days?: number | null;  // with once_per_person: send again if they write after N days
   form?: IgForm;
   sequence?: IgSequenceStep[];
   suggest_more?: IgSuggestMore;
