@@ -397,3 +397,34 @@ def test_a_dm_automation_stays_out_of_a_chat_someone_already_answered(db, ig, mo
     cr = _rule(db, t.id, ac={"once_per_person": False})
     assert dispatch_quick_reply(db, t.id, cr, recipient_id="igsid", guest_id=g.id, conversation_id=c.id,
                                 comment_id="cm-x", media_id="m1") is True
+
+
+def test_send_again_after_n_days_is_the_workspaces_choice_and_off_by_default(db, ig, monkeypatch):
+    from app.core import cache
+    from app.models.conversation import MessageDirection
+    monkeypatch.setattr(cache, "idem_check_and_set", lambda key, ttl=0: True)
+    t = _tenant(db)
+    old = datetime.now(timezone.utc) - timedelta(days=4)
+
+    def age_everything(c):
+        db.query(IgAutomationEvent).update({"created_at": old})
+        db.query(Message).filter_by(conversation_id=c.id, direction=MessageDirection.OUTBOUND).update({"created_at": old})
+        db.commit()
+
+    for days, again in ((3, True), (None, False), (5, False)):
+        g, c = _guest(db, t.id, name=f"@g{days}")
+        r = _rule(db, t.id, trigger="ig_global", tc={"reply_all": True, "surfaces": ["dm"]},
+                  ac={"resend_after_days": days} if days else None)
+        assert dispatch_quick_reply(db, t.id, r, recipient_id=f"s{days}", guest_id=g.id, conversation_id=c.id) is True
+        assert dispatch_quick_reply(db, t.id, r, recipient_id=f"s{days}", guest_id=g.id, conversation_id=c.id) is False
+        age_everything(c)  # they write again 4 days later
+        assert dispatch_quick_reply(db, t.id, r, recipient_id=f"s{days}", guest_id=g.id, conversation_id=c.id) is again
+
+
+def test_resend_after_days_is_validated(client, tenant_and_user):
+    rule = {"name": "x", "trigger": "ig_dm_received", "action": "send_instagram_quick_reply",
+            "trigger_config": {"keywords": ["hi"]}}
+    for days, code in ((0, 422), (91, 422), (7, 201)):
+        res = client.post("/api/v1/automations", headers=_auth(tenant_and_user),
+                          json={**rule, "action_config": {"message": "Hi", "resend_after_days": days}})
+        assert res.status_code == code, res.text

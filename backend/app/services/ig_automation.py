@@ -60,14 +60,21 @@ def log_event(db: Session, tenant_id: str, rule_id: str, kind: str, guest_id: st
 IN_CHAT_DAYS = 7  # a DM automation opens a chat; it stays out of one we (a person, an automation) answered this recently
 
 
-def _dm_opening_skip(db: Session, tenant_id: str, guest_id: str | None, conversation_id: str | None) -> str | None:
+def resend_since(cfg: dict) -> datetime | None:
+    """The workspace's "send again if they write after N days" (action_config.resend_after_days); None = once, ever."""
+    days = cfg.get("resend_after_days")
+    return datetime.now(UTC) - timedelta(days=int(days)) if days else None
+
+
+def _dm_opening_skip(db: Session, tenant_id: str, guest_id: str | None, conversation_id: str | None,
+                     cfg: dict) -> str | None:
     """Why a DM-started automation (keyword, global, story, ad chat) must not answer now, or None. Seen live at Jade:
     a guest sends their dates or number after an agent's reply and the "please share your dates" message went out again;
     a different automation's keyword in the reply sent a second intro; two messages in one second each got one."""
     if conversation_id:
         from app.models.conversation import Message, MessageDirection
 
-        since = datetime.now(UTC) - timedelta(days=IN_CHAT_DAYS)
+        since = resend_since(cfg) or datetime.now(UTC) - timedelta(days=IN_CHAT_DAYS)  # quiet that long = a new chat
         if (db.query(Message.id).filter(Message.tenant_id == tenant_id, Message.conversation_id == conversation_id,
                                         Message.direction == MessageDirection.OUTBOUND, Message.is_internal.is_(False),
                                         Message.created_at >= since).first()):
@@ -169,7 +176,8 @@ def skip_reason(
         starting
         and cfg.get("once_per_person", True)
         and guest_id
-        and _count(db, tenant_id, rule_id=rule.id, guest_id=guest_id, kinds=done, media_id=per_post)
+        and _count(db, tenant_id, rule_id=rule.id, guest_id=guest_id, kinds=done, media_id=per_post,
+                  since=resend_since(cfg))
     ):
         return "already_sent_to_this_person"
     return None
@@ -248,7 +256,7 @@ def start(db: Session, tenant_id: str, rule: AutomationRule, *, recipient_id: st
         if not cache.idem_check_and_set(f"igauto:comment:{tenant_id}:{comment_id}", ttl=8 * 86400):
             reason = "comment_already_answered"
     if not reason and not comment_id:
-        reason = _dm_opening_skip(db, tenant_id, guest_id, conversation_id)
+        reason = _dm_opening_skip(db, tenant_id, guest_id, conversation_id, cfg)
     adapter = None if reason else _adapter(db, tenant_id)
     if not reason and adapter is None:
         reason = "instagram_not_connected"

@@ -202,6 +202,7 @@ class IgActionConfig(BaseModel):
     follow_gate: IgFollowGate = Field(default_factory=IgFollowGate)
     once_per_person: bool = True
     once_per_post: bool = False  # with once_per_person: once per person per post, not once per automation
+    resend_after_days: int | None = Field(default=None, ge=1, le=90)  # with once_per_person: again if they write after N days
     delay_seconds: int = Field(default=0, ge=0, le=DELAY_MAX_SECONDS)  # wait before replying
     attachment: IgAttachment | None = None
     documents: list[IgDocument] = Field(default_factory=list, max_length=MAX_DOCUMENTS)
