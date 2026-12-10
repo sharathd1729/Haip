@@ -408,7 +408,9 @@ def test_send_again_after_n_days_is_the_workspaces_choice_and_off_by_default(db,
 
     def age_everything(c):
         db.query(IgAutomationEvent).update({"created_at": old})
-        db.query(Message).filter_by(conversation_id=c.id, direction=MessageDirection.OUTBOUND).update({"created_at": old})
+        db.query(Message).filter_by(conversation_id=c.id).update({"created_at": old})
+        db.add(Message(tenant_id=t.id, conversation_id=c.id, direction=MessageDirection.INBOUND,
+                       channel=ChannelType.INSTAGRAM, body="Hi again"))   # ingest saves it before automations run
         db.commit()
 
     for days, again in ((3, True), (None, False), (5, False)):
@@ -419,6 +421,35 @@ def test_send_again_after_n_days_is_the_workspaces_choice_and_off_by_default(db,
         assert dispatch_quick_reply(db, t.id, r, recipient_id=f"s{days}", guest_id=g.id, conversation_id=c.id) is False
         age_everything(c)  # they write again 4 days later
         assert dispatch_quick_reply(db, t.id, r, recipient_id=f"s{days}", guest_id=g.id, conversation_id=c.id) is again
+
+
+def test_send_again_counts_from_the_last_message_not_from_the_last_send(db, ig, monkeypatch):
+    """Owner, Jade Dec 2026: "after 3 days" means 3 quiet days since the LAST message, from either side. Someone who got the
+    intro 5 days ago and has been chatting since never gets it again; after 3 silent days they do."""
+    from app.core import cache
+    from app.models.conversation import MessageDirection
+    monkeypatch.setattr(cache, "idem_check_and_set", lambda key, ttl=0: True)
+    t = _tenant(db)
+    g, c = _guest(db, t.id, name="@chatty")
+    r = _rule(db, t.id, trigger="ig_global", tc={"reply_all": True, "surfaces": ["dm"]}, ac={"resend_after_days": 3})
+    assert dispatch_quick_reply(db, t.id, r, recipient_id="sx", guest_id=g.id, conversation_id=c.id) is True
+    now = datetime.now(timezone.utc)
+    db.query(IgAutomationEvent).update({"created_at": now - timedelta(days=5)})
+    db.query(Message).filter_by(conversation_id=c.id).update({"created_at": now - timedelta(days=5)})
+
+    def guest_writes(days_ago):
+        db.add(Message(tenant_id=t.id, conversation_id=c.id, direction=MessageDirection.INBOUND,
+                       channel=ChannelType.INSTAGRAM, body="Any update?", created_at=now - timedelta(days=days_ago)))
+        db.commit()
+
+    guest_writes(1)                       # still chatting yesterday ...
+    guest_writes(0)                       # ... and today: last message was 1 day ago, so no intro
+    assert dispatch_quick_reply(db, t.id, r, recipient_id="sx", guest_id=g.id, conversation_id=c.id) is False
+    assert ig_automation.quiet_for(db, t.id, g.id, 3) is False
+    db.query(Message).filter_by(conversation_id=c.id).update({"created_at": now - timedelta(days=4)})
+    guest_writes(0)                       # 4 silent days, then they write: the intro goes again
+    assert ig_automation.quiet_for(db, t.id, g.id, 3) is True
+    assert dispatch_quick_reply(db, t.id, r, recipient_id="sx", guest_id=g.id, conversation_id=c.id) is True
 
 
 def test_resend_after_days_is_validated(client, tenant_and_user):
