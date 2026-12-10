@@ -34,8 +34,10 @@ def _agent(db, tid, email, role=UserRole.CONCIERGE, available=True):
     db.add(u); db.flush(); return u
 
 
-def _guest(db, tid):
-    g = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="Guest", phone=f"+9198{uuid.uuid4().int % 10**8:08d}")
+def _guest(db, tid, phone=True):
+    g = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="Guest",
+              phone=f"+9198{uuid.uuid4().int % 10**8:08d}" if phone else None,
+              lead_identified_at=NOW if phone else None)   # a lead = a person with a usable phone number
     db.add(g); db.flush(); return g
 
 
@@ -60,6 +62,44 @@ def test_round_robin_rotates_through_available_agents(db):
     a, b = _agent(db, t.id, "a@t.com"), _agent(db, t.id, "b@t.com")
     owners = [_chat_lead(db, t.id).assigned_to for _ in range(4)]
     assert owners == [a.id, b.id, a.id, b.id]
+
+
+def test_a_chat_with_no_phone_number_is_not_handed_out_until_the_number_arrives(db, monkeypatch):
+    """Jade, Dec 2026: every Instagram DM got an "Owner" by rotation, so the team read "Owner: Rajat" as Rajat chatting with
+    the guest. Only a person with a phone number is a lead; a plain DM stays unassigned (Inbox) until they share one."""
+    monkeypatch.setattr(svc, "within_working_hours", lambda *a, **k: True)
+    t = _tenant(db, mode="round_robin")
+    a = _agent(db, t.id, "a@t.com")
+    g = _guest(db, t.id, phone=False)
+    inq = _chat_lead(db, t.id, guest=g)
+    assert inq.assigned_to is None
+    assert svc.run_tick(db, t)["assigned"] == 0
+    assert inq.assigned_to is None
+    g.phone, g.lead_identified_at = "+919812345678", NOW     # they share their number
+    db.flush()
+    svc.run_tick(db, t)
+    assert inq.assigned_to == a.id
+
+
+def test_a_chat_older_than_the_lookback_is_assigned_when_its_number_arrives_now(db, monkeypatch):
+    monkeypatch.setattr(svc, "within_working_hours", lambda *a, **k: True)
+    t = _tenant(db, mode="round_robin")
+    a = _agent(db, t.id, "a@t.com")
+    g = _guest(db, t.id, phone=False)
+    inq = _chat_lead(db, t.id, guest=g)
+    inq.created_at = NOW - timedelta(days=10)
+    g.lead_identified_at = NOW
+    db.flush()
+    svc.run_tick(db, t)
+    assert inq.assigned_to == a.id
+
+
+def test_an_ai_handover_or_a_lead_typed_in_by_staff_is_assigned_even_without_a_number(db):
+    t = _tenant(db, mode="round_robin")
+    a = _agent(db, t.id, "a@t.com")
+    inq = _chat_lead(db, t.id, guest=_guest(db, t.id, phone=False))
+    assert inq.assigned_to is None
+    assert svc.assign_new_lead(db, inq, force=True) == a.id
 
 
 def test_unavailable_and_non_sales_roles_never_get_leads(db):
@@ -255,3 +295,31 @@ def test_bad_hours_are_rejected(client, tenant_and_user):
     r = client.patch("/api/v1/tenants/me/lead-assignment", headers=h,
                      json={"config": {"mode": "round_robin", "working_hours_only": True, "hours_start": "25:00"}})
     assert r.status_code == 422
+
+
+def test_cleanup_script_clears_only_untouched_rule_assigned_chats_with_no_number(db):
+    import importlib.util
+    import pathlib
+
+    path = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "unassign_no_phone_leads.py"
+    spec = importlib.util.spec_from_file_location("unassign_no_phone_leads", path)
+    script = importlib.util.module_from_spec(spec); spec.loader.exec_module(script)
+
+    t, other = _tenant(db), _tenant(db)
+    a = _agent(db, t.id, "a@t.com")
+    no_phone = _chat_lead(db, t.id, guest=_guest(db, t.id, phone=False))
+    with_phone = _chat_lead(db, t.id)
+    by_hand = _chat_lead(db, t.id, guest=_guest(db, t.id, phone=False))
+    theirs = _chat_lead(db, other.id, guest=_guest(db, other.id, phone=False))
+    for inq, method in ((no_phone, "round_robin"), (with_phone, "round_robin"), (by_hand, "manual"), (theirs, "round_robin")):
+        svc._set_owner(db, inq, a.id, method, notify=False)
+    conv = Conversation(id=str(uuid.uuid4()), tenant_id=t.id, guest_id=no_phone.guest_id, channel=ChannelType.INSTAGRAM,
+                        is_open=True, assigned_to=a.id)
+    db.add(conv); db.flush()
+
+    rows = script.candidates(db, t.id)
+    assert [i.id for i in rows] == [no_phone.id]          # not the lead with a number, not a person's pick, not another workspace
+    script.unassign(db, t.id, rows); db.flush()
+    db.refresh(conv)
+    assert no_phone.assigned_to is None and conv.assigned_to is None
+    assert with_phone.assigned_to == a.id and by_hand.assigned_to == a.id and theirs.assigned_to == a.id

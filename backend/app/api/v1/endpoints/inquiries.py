@@ -73,7 +73,7 @@ def create_inquiry(
     db.flush()
     if not assigned_to:
         from app.services.lead_assignment_service import assign_new_lead
-        assign_new_lead(db, inquiry)
+        assign_new_lead(db, inquiry, force=True)   # staff added this lead by hand
     db.commit()
     db.refresh(inquiry)
 

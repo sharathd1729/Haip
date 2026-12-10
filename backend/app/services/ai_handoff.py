@@ -137,7 +137,7 @@ def _callback(db: Session, tenant, conversation: Conversation, guest) -> None:
     )
     owner = getattr(inquiry, "assigned_to", None) or conversation.assigned_to
     if inquiry is not None and not owner:
-        owner = lead_assignment_service.assign_new_lead(db, inquiry, tenant)
+        owner = lead_assignment_service.assign_new_lead(db, inquiry, tenant, force=True)  # the AI handed over: a person must act
 
     guest = guest or db.query(Guest).filter_by(id=conversation.guest_id, tenant_id=tenant.id).first()
     name = (getattr(guest, "name", None) or "A guest").strip()
