@@ -428,7 +428,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
             </div>
 
             {once && (
-              <Panel title="Send again" hint="If the same person writes again after this long, they get this message again.">
+              <Panel title="Send again" hint="If the chat has been quiet this long (no message from either side) and they write again, they get this message again.">
                 <select className={field} value={resendDays ?? ""} aria-label="Send again after"
                   onChange={e => setResendDays(e.target.value ? Number(e.target.value) : null)}>
                   <option value="">Never, once per person</option>

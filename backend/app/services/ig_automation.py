@@ -66,6 +66,26 @@ def resend_since(cfg: dict) -> datetime | None:
     return datetime.now(UTC) - timedelta(days=int(days)) if days else None
 
 
+def quiet_for(db: Session, tenant_id: str, guest_id: str, days: int) -> bool:
+    """True when the person's newest message (the one being handled: ingest saves it first) came N+ days after the message
+    before it, from either side, in any of their chats. "Send again after 3 days" counts from the LAST message, not from
+    when the automation last went out (owner, Jade Dec 2026): someone chatting every day never gets the intro again."""
+    from app.models.conversation import Conversation, Message
+
+    rows = (
+        db.query(Message.created_at)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .filter(Message.tenant_id == tenant_id, Conversation.guest_id == guest_id, Message.is_internal.is_(False))
+        .order_by(Message.created_at.desc())
+        .limit(2)
+        .all()
+    )
+    if len(rows) < 2:
+        return True
+    newest, before = (r[0].replace(tzinfo=None) for r in rows)
+    return newest - before >= timedelta(days=days)
+
+
 def _dm_opening_skip(db: Session, tenant_id: str, guest_id: str | None, conversation_id: str | None,
                      cfg: dict) -> str | None:
     """Why a DM-started automation (keyword, global, story, ad chat) must not answer now, or None. Seen live at Jade:
@@ -176,8 +196,8 @@ def skip_reason(
         starting
         and cfg.get("once_per_person", True)
         and guest_id
-        and _count(db, tenant_id, rule_id=rule.id, guest_id=guest_id, kinds=done, media_id=per_post,
-                  since=resend_since(cfg))
+        and _count(db, tenant_id, rule_id=rule.id, guest_id=guest_id, kinds=done, media_id=per_post)
+        and not (cfg.get("resend_after_days") and quiet_for(db, tenant_id, guest_id, int(cfg["resend_after_days"])))
     ):
         return "already_sent_to_this_person"
     return None
