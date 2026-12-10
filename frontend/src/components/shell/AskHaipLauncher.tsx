@@ -29,11 +29,14 @@ export function AskHaipLauncher({ user }: { user?: { role?: string } }) {
   if (!role || !can("settings.manage") || !included || nav.personal || nav.pathname.startsWith("/dashboard/analyst")) return null;
   const area = nav.activeArea;
   // The inbox composer sits bottom-right: keep the button above it there.
-  const lift = nav.pathname.startsWith("/dashboard/inbox") ? "bottom-[calc(9.5rem+env(safe-area-inset-bottom))] md:bottom-28" : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6";
+  const lift = nav.pathname.startsWith("/dashboard/inbox") ? "bottom-[calc(9.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]";
   return (
     <>
+      {/* Phones only: from 768px the command bar's search box is Ask HAIP, and a floating button there covered page
+          controls in the bottom-right corner (Calls' Previous/Next, owner 6 Dec 2026). On phones it steps aside while
+          scrolling down (globals.css, with the top bar), so the last row of a list stays tappable. */}
       <button type="button" onClick={() => setOpen(true)} aria-label="Ask HAIP"
-        className={`haip-ask-fab fixed right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-primary pl-4 pr-5 text-[15px] font-semibold text-primary-foreground shadow-[0_8px_24px_color-mix(in_srgb,var(--primary)_35%,transparent)] transition-transform active:scale-[0.97] md:right-6 ${lift}`}>
+        className={`haip-ask-fab fixed right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-primary pl-4 pr-5 text-[15px] font-semibold text-primary-foreground shadow-[0_8px_24px_color-mix(in_srgb,var(--primary)_35%,transparent)] active:scale-[0.97] md:hidden ${lift}`}>
         <AskBubble size={20} aria-hidden />
         <span className="hidden sm:inline">Ask HAIP</span>
       </button>
