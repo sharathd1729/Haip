@@ -8,12 +8,12 @@
   ?people=        leads (default) = only real leads: the person shared a usable phone (guests.lead_identified_at) and is not
                   another business (lead_type vendor, unless ?lead_type asks for it); all = every enquiry incl. plain DMs.
                   Rathaa, Dec 2026: the list held 2,336 cards, most of them Instagram DMs with no number. A person marked
-                  partner / vendor / other (contact_types) and partner enquiries are not sales either: Partners & vendors.
+                  partner (contact_types) and partner enquiries are not sales either: the Partners view.
   ?view=          the Leads page's saved views that no older filter covers (Leads restructure, spec 3.3):
                   new       never contacted: the same people as My day's new leads (work_queue_service.new_lead_inquiry_ids)
                   booked    booked / past guests: a closed-won stage, or the person holds a booking that was not cancelled
-                  business  partners & vendors: contact type partner / vendor / other, an enquiry typed partner or vendor, or
-                            a lead in a marketing (collaboration) stage; phone or not
+                  business  partners: contact type partner, an enquiry typed partner, or a lead in a marketing
+                            (collaboration) stage; phone or not. Vendors / other are in no view at all (apply_filters).
                   Leads / Assigned to me / Unassigned / All people are the default, ?assigned_to= and ?people=all.
   decorate        also: contact_type (the person's) and contact_progress (contact_progress.for_guests, batched).
 """
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.guest import Guest
@@ -63,7 +64,6 @@ def check_view(value: Optional[str]) -> Optional[str]:
 
 
 def _apply_view(db: Session, q, tenant_id: str, view: str, model):
-    from sqlalchemy import or_
     from app.models.pipeline_stage import PipelineStage
     if view == "new":
         from app.services.work_queue_service import new_lead_inquiry_ids
@@ -75,13 +75,16 @@ def _apply_view(db: Session, q, tenant_id: str, view: str, model):
         stayed = db.query(Stay.guest_id).filter(Stay.tenant_id == tenant_id, Stay.status.in_(list(OCCUPYING_STATUSES)))
         return q.filter(or_(model.stage_id.in_(won), model.guest_id.in_(stayed)))
     marketing = db.query(PipelineStage.id).filter(PipelineStage.tenant_id == tenant_id, PipelineStage.category == "marketing")
-    return q.filter(or_(model.guest_id.in_(contact_types.not_sales_guest_ids(tenant_id)),
-                        model.lead_type.in_([lead_types.PARTNER, lead_types.VENDOR]), model.stage_id.in_(marketing)))
+    partners = select(Guest.id).where(Guest.tenant_id == tenant_id, Guest.contact_type == contact_types.PARTNER)
+    return q.filter(or_(model.guest_id.in_(partners), model.lead_type == lead_types.PARTNER, model.stage_id.in_(marketing)))
 
 
 def apply_filters(db: Session, q, tenant_id: str, lead_type: Optional[str] = None, came_from: Optional[str] = None,
                   model=Inquiry, validity: Optional[str] = None, people: Optional[str] = None, view: Optional[str] = None):
     types = parse_types(lead_type)
+    # Vendors and "other" (another business's auto-reply, a wrong number) are not leads: no Leads view, count or chip lists
+    # them (owner, Rathaa Dec 2026). They stay in the Inbox, and a person can set the contact back to Guest.
+    q = q.filter(*contact_types.real_lead_sql(tenant_id, model))
     if view:
         q = _apply_view(db, q, tenant_id, check_view(view), model)
     if people == "leads" and view != "business":   # the endpoint defaults to it (check_people); direct service callers see all

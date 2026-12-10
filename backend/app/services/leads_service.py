@@ -35,6 +35,7 @@ from app.schemas.leads import (
     NeedsActionKpis, NeedsActionResponse, PendingDraftSchema,
     PipelineStageMetaSchema, QuoteHistorySchema, TimelineEntrySchema,
 )
+from app.services.contact_types import real_lead_sql
 
 # structlog, not stdlib logging: the log calls in this module pass structured
 # kwargs (inquiry_id=..., source=...). stdlib's Logger.info() rejects those with
@@ -1259,7 +1260,7 @@ def get_source_breakdown(
             func.coalesce(func.sum(case((PipelineStage.is_closed_won.is_(True), 1), else_=0)), 0).label("won"),
         )
         .outerjoin(PipelineStage, PipelineStage.id == Inquiry.stage_id)
-        .filter(Inquiry.tenant_id == tenant_id)
+        .filter(Inquiry.tenant_id == tenant_id, *real_lead_sql(tenant_id))
     )
     if date_from:
         q = q.filter(Inquiry.created_at >= date_from)
@@ -1306,6 +1307,7 @@ def get_daily_lead_funnel(
         .outerjoin(PipelineStage, PipelineStage.id == Inquiry.stage_id)
         .filter(
             Inquiry.tenant_id == tenant_id,
+            *real_lead_sql(tenant_id),
             Inquiry.created_at >= date_from,
             Inquiry.created_at <= date_to,
         )

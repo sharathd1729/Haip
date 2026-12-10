@@ -157,6 +157,10 @@ _BROADCAST_MARKS = [re.compile(p, re.IGNORECASE) for p in (
     # A company's welcome bot: "Welcome to X - India's trusted caravan rental platform! Please select ..."
     r"\b(?:india'?s|no\.?\s*1|leading|trusted)\b[^.!?\n]{0,40}\b(?:platform|company|agency|brand|service)\b",
     r"\bplease\s+(?:select|choose)\s+(?:an?\s+|one\s+)?(?:option|from|below)\b",
+    # A shop's welcome text (Rajbanni Textile Hub, Dec 2026): "Wholesale Prices ... WhatsApp for enquiry ... Team will contact you"
+    r"\b(?:wholesale|resellers?|all\s+india\s+delivery)\b",
+    r"\b(?:whatsapp|call|dm)\s+(?:us\s+)?(?:for|on)\s+(?:enquir|inquir|orders?|bookings?|details)",
+    r"\b(?:our\s+)?team\s+will\s+(?:contact|call|reach)\s+(?:you|out)\b",
 )]
 
 

@@ -31,6 +31,7 @@ from app.models.pipeline_stage import PipelineStage
 from app.models.user import User
 from app.services import lead_paid, lead_types
 from app.services.date_presets import IST, clean_date_str, ist_range_to_utc
+from app.services.contact_types import real_lead_sql
 
 # One download never holds more than this. The report says so when it hits it.
 MAX_ROWS = 50_000
@@ -269,6 +270,7 @@ def _query(db: Session, tenant_id: str, f: LeadFilters, scope_user_id: Optional[
             Inquiry.tenant_id == tenant_id,
             Guest.is_sample.is_(False),
             Guest.deletion_state != "deleted",
+            *real_lead_sql(tenant_id),
         )
     )
 

@@ -36,6 +36,7 @@ from app.services import kpi_metrics
 from app.services.date_presets import IST
 from app.services import vehicle_pool
 from app.services.work_queue_service import SLA_MINUTES
+from app.services.contact_types import real_lead_sql
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -133,6 +134,7 @@ def executive_dashboard(
             PipelineStage, PipelineStage.id == Inquiry.stage_id,
         ).filter(
             Inquiry.tenant_id == tid,
+            *real_lead_sql(tid),
             PipelineStage.category == "valid",
             PipelineStage.is_closed_won.is_(False),
             PipelineStage.is_closed_lost.is_(False),
@@ -254,6 +256,7 @@ def executive_dashboard(
         Inquiry, Inquiry.stage_id == PipelineStage.id,
     ).filter(
         Inquiry.tenant_id == tid,
+        *real_lead_sql(tid),
         Inquiry.created_at >= period_start.isoformat(),
     ).group_by(PipelineStage.id, PipelineStage.label, PipelineStage.order).order_by(PipelineStage.order).all()
 
@@ -272,6 +275,7 @@ def executive_dashboard(
         Inquiry.source, func.count(Inquiry.id).label("cnt"),
     ).filter(
         Inquiry.tenant_id == tid,
+        *real_lead_sql(tid),
         Inquiry.created_at >= period_start.isoformat(),
         Inquiry.source.isnot(None),
     ).group_by(Inquiry.source).order_by(func.count(Inquiry.id).desc()).limit(8).all()

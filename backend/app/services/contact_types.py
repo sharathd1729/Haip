@@ -18,6 +18,8 @@ the column; ``dismiss`` remembers the waved-away value so the same chip does not
 
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -42,6 +44,26 @@ def is_sales_sql(column):
     return func.coalesce(column, GUEST).in_(SALES)
 
 
+HIDDEN = (VENDOR, OTHER)  # never shown anywhere in Leads (owner, Dec 2026); partners keep their own tab
+
+
+def hidden_guest_ids(tenant_id: str):
+    """SELECT of the people marked vendor / other: not leads, so no Leads view lists them."""
+    return select(Guest.id).where(Guest.tenant_id == tenant_id, Guest.contact_type.in_(HIDDEN))
+
+
+def real_lead_sql(tenant_id: str, model=None) -> list:
+    """Filter conditions that leave out vendor / other people and enquiries typed vendor (another business's auto-reply):
+    not leads in any list, count, report or dashboard. ``model`` defaults to Inquiry (pass an alias when needed)."""
+    from sqlalchemy import or_
+
+    from app.models.inquiry import Inquiry
+
+    m = model or Inquiry
+    return [or_(m.guest_id.is_(None), m.guest_id.notin_(hidden_guest_ids(tenant_id))),
+            or_(m.lead_type.is_(None), m.lead_type != VENDOR)]
+
+
 def not_sales_guest_ids(tenant_id: str):
     """SELECT of the people a person marked as not a sale: ``X.guest_id.notin_(not_sales_guest_ids(t))``."""
     return select(Guest.id).where(Guest.tenant_id == tenant_id, Guest.contact_type.in_(NOT_SALES))
@@ -64,19 +86,36 @@ def suggestion(db: Session, tenant_id: str, guest: Guest) -> dict | None:
     pick = None
     if lead_types.VENDOR in types:
         pick = (VENDOR, "An enquiry is marked as another business")
+    elif contact_noise.is_business(_last_text(db, tenant_id, guest.id)):
+        # before B2B: a shop's welcome text says "resellers" too (Rajbanni was suggested as a travel agent)
+        pick = (VENDOR, "Their last message reads like a business auto-reply")
     elif lead_types.PARTNER in types or marketing:
         pick = (PARTNER, "An enquiry is in a collaboration stage" if marketing else "An enquiry is marked Partner")
     elif lead_types.B2B in types:
         pick = (TRAVEL_AGENT, "An enquiry is marked B2B / trade")
-    else:
-        from app.services.work_queue_service import _latest_inbound_previews
-
-        last = _latest_inbound_previews(db, tenant_id, [guest.id], full=True).get(guest.id)
-        if contact_noise.is_business(last):
-            pick = (VENDOR, "Their last message reads like a business broadcast")
     if pick is None or pick[0] == (guest.contact_type or GUEST) or pick[0] == guest.contact_type_dismissed:
         return None
     return {"type": pick[0], "label": LABELS[pick[0]], "reason": pick[1]}
+
+
+_PLACEHOLDER = re.compile(r"^\[[^\]]+\]$")
+
+
+def _last_text(db: Session, tenant_id: str, guest_id: str) -> str | None:
+    """The guest's latest inbound message with real words. A placeholder ("[template]", "[ig_post]") is skipped: on Instagram a
+    guest's ad tap or shared post arrives as "[template]", which once made 78 Rathaa guests look like vendors."""
+    from app.models.conversation import Conversation, Message, MessageDirection
+
+    bodies = (
+        db.query(Message.body)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .filter(Conversation.tenant_id == tenant_id, Conversation.guest_id == guest_id,
+                Message.direction == MessageDirection.INBOUND, Message.body.isnot(None))
+        .order_by(Message.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    return next((b.strip() for (b,) in bodies if b.strip() and not _PLACEHOLDER.match(b.strip())), None)
 
 
 def view(db: Session, tenant_id: str, guest: Guest) -> dict:

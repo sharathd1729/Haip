@@ -331,7 +331,7 @@ function StageTable({
   );
 }
 
-// ─── Flat list (New, Booked, All people, Partners & vendors) ─────────────────
+// ─── Flat list (New, Booked, All people, Partners) ─────────────────
 // One query across every stage (or the picked stage pill), with the stage as a column.
 
 function FlatLeadsTable({ view, filters, stageKey, stages, onStagesMeta }: {
