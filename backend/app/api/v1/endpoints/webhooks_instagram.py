@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services import webhook_verify_service
 from fastapi.responses import PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 from app.core.config import settings
 from app.core.webhook_security import verify_meta_signature_any
 import structlog
@@ -64,7 +65,10 @@ async def receive_instagram_webhook(request: Request):
     entries = payload.get("entry", [])
     ig_account_id = entries[0].get("id") if entries else None
 
-    if ig_account_id:
+    def _lookup_secrets() -> None:
+        # Blocking DB work: runs in the thread pool. On the event loop a wait for a pooled connection froze the whole
+        # worker, so finished requests could not hand theirs back and the API locked up (11 Dec 2026).
+        nonlocal app_secret
         try:
             from app.core.database import SessionLocal
             from app.models.integration import INSTAGRAM_INBOUND_STATUSES, Integration
@@ -109,6 +113,9 @@ async def receive_instagram_webhook(request: Request):
                 _db.close()
         except Exception as _e:
             log.warning("instagram_webhook_secret_lookup_failed", error=str(_e))
+
+    if ig_account_id:
+        await run_in_threadpool(_lookup_secrets)
 
     # Raises 401 when no held secret matches; in dev with none configured it
     # logs a warning and continues.
