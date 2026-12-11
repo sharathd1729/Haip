@@ -290,6 +290,18 @@ def _notify(db: Session, inquiry: Inquiry, user_id: str, method: str) -> None:
         log.warning("lead_assign_push_failed", inquiry_id=inquiry.id, error=str(exc))
 
 
+def _is_lead(db: Session, inquiry: Inquiry) -> bool:
+    """A LEAD is a person with a usable phone number (guests.lead_identified_at). A DM alone is a conversation: the rotation
+    never hands one out (Jade, Dec 2026: every Instagram chat got an "Owner" who had not seen it). The person becomes
+    assignable the moment they share a number; run_tick picks them up."""
+    from app.models.guest import Guest
+
+    if not inquiry.guest_id:
+        return False
+    guest = db.get(Guest, inquiry.guest_id)   # the session's copy: the number may have been attached in this same transaction
+    return guest is not None and guest.tenant_id == inquiry.tenant_id and guest.lead_identified_at is not None
+
+
 def _is_marketing(db: Session, inquiry: Inquiry) -> bool:
     if not inquiry.stage_id:
         return False
@@ -299,8 +311,9 @@ def _is_marketing(db: Session, inquiry: Inquiry) -> bool:
 
 # ── Entry points ────────────────────────────────────────────────────────────
 
-def assign_new_lead(db: Session, inquiry: Inquiry, tenant: Optional[Tenant] = None) -> Optional[str]:
-    """Give a just-created lead an owner if the tenant's rules say so.
+def assign_new_lead(db: Session, inquiry: Inquiry, tenant: Optional[Tenant] = None, *, force: bool = False) -> Optional[str]:
+    """Give a just-created lead an owner if the tenant's rules say so. Only a person with a phone number is a lead
+    (``_is_lead``); ``force`` is for a person who must act now whatever the number (an AI handover, a lead staff typed in).
     Never raises: a failure here must not lose the inbound message or call."""
     try:
         if inquiry.assigned_to:
@@ -310,6 +323,8 @@ def assign_new_lead(db: Session, inquiry: Inquiry, tenant: Optional[Tenant] = No
             return None
         cfg = get_config(tenant)
         if _is_marketing(db, inquiry):  # collab/influencer DMs are not sales leads
+            return None
+        if not force and not _is_lead(db, inquiry):  # no phone yet: a conversation, not a lead
             return None
 
         if cfg.returning_guest_same_agent:
@@ -452,9 +467,15 @@ def run_tick(db: Session, tenant: Tenant, now: Optional[datetime] = None) -> dic
     cfg = get_config(tenant)
     assigned = reassigned = 0
     if cfg.mode != "manual" and within_working_hours(tenant, cfg, now):
+        from app.models.guest import Guest
+
+        since = now - PENDING_LOOKBACK
         waiting = (
             _open_leads_query(db, tenant.id)
-            .filter(Inquiry.assigned_to.is_(None), Inquiry.created_at >= now - PENDING_LOOKBACK)
+            .join(Guest, and_(Guest.id == Inquiry.guest_id, Guest.tenant_id == Inquiry.tenant_id))
+            # leads only (a phone number), and recent: created lately, or the number arrived lately on an older chat
+            .filter(Inquiry.assigned_to.is_(None), Guest.lead_identified_at.isnot(None),
+                    or_(Inquiry.created_at >= since, Guest.lead_identified_at >= since))
             .order_by(Inquiry.created_at.asc())
             .limit(200)
             .all()
