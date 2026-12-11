@@ -1,5 +1,6 @@
 """Meta WhatsApp Cloud API webhook."""
 import json
+from starlette.concurrency import run_in_threadpool
 from secrets import compare_digest
 from fastapi import APIRouter, Depends, Request, HTTPException, Query
 from fastapi.responses import PlainTextResponse
@@ -62,51 +63,56 @@ async def whatsapp_webhook(request: Request):
         if phone_number_id:
             break
 
-    db: Session = SessionLocal()
-    try:
-        tenant = resolve_wa_tenant(db, phone_number_id)
-        if not tenant and not phone_number_id:
-            # Template status / quality events are per WhatsApp Business Account: no phone number, the WABA id is entry.id.
-            from app.services.wa_template_events import tenant_for_waba
-            tenant = tenant_for_waba(db, str((payload_peek.get("entry") or [{}])[0].get("id") or ""))
-        if not tenant:
-            log.warning("whatsapp_webhook_tenant_not_found", phone_number_id=phone_number_id)
-            raise HTTPException(status_code=404, detail="Tenant not found for this WhatsApp number")
-
-        app_secret = ""
-        from app.models.integration import Integration
-        integration = db.query(Integration).filter(
-            Integration.tenant_id == tenant.id,
-            Integration.kind.in_(["whatsapp_meta", "whatsapp"]),
-            Integration.status == "active",
-        ).first()
-        if integration and integration.credentials_kms_blob:
-            try:
-                creds = decrypt_credentials(integration.credentials_kms_blob)
-                app_secret = creds.get("app_secret", "")
-            except Exception as exc:
-                log.warning("whatsapp_webhook_secret_decrypt_failed", tenant_id=tenant.id, error=str(exc))
-
-        from app.services import wa_health_service
-        if not app_secret:
-            log.warning("whatsapp_webhook_secret_missing", tenant_id=tenant.id)
-            if integration:
-                wa_health_service.note_webhook(db, integration, ok=False, reason="no_app_secret")
-            raise HTTPException(status_code=401, detail="WhatsApp webhook secret not configured for this tenant")
-
+    def _verify():
+        # Blocking DB work: runs in the thread pool, never on the event loop (see webhooks_instagram, 11 Dec 2026).
+        db: Session = SessionLocal()
         try:
-            verify_meta_signature(
-                body=body,
-                signature_header=sig,
-                env=settings.ENVIRONMENT,
-                secret=app_secret,
-            )
-        except HTTPException:
-            wa_health_service.note_webhook(db, integration, ok=False, reason="bad_signature")
-            raise
-        wa_health_service.note_webhook(db, integration, ok=True)
-    finally:
-        db.close()
+            tenant = resolve_wa_tenant(db, phone_number_id)
+            if not tenant and not phone_number_id:
+                # Template status / quality events are per WhatsApp Business Account: no phone number, the WABA id is entry.id.
+                from app.services.wa_template_events import tenant_for_waba
+                tenant = tenant_for_waba(db, str((payload_peek.get("entry") or [{}])[0].get("id") or ""))
+            if not tenant:
+                log.warning("whatsapp_webhook_tenant_not_found", phone_number_id=phone_number_id)
+                raise HTTPException(status_code=404, detail="Tenant not found for this WhatsApp number")
+
+            app_secret = ""
+            from app.models.integration import Integration
+            integration = db.query(Integration).filter(
+                Integration.tenant_id == tenant.id,
+                Integration.kind.in_(["whatsapp_meta", "whatsapp"]),
+                Integration.status == "active",
+            ).first()
+            if integration and integration.credentials_kms_blob:
+                try:
+                    creds = decrypt_credentials(integration.credentials_kms_blob)
+                    app_secret = creds.get("app_secret", "")
+                except Exception as exc:
+                    log.warning("whatsapp_webhook_secret_decrypt_failed", tenant_id=tenant.id, error=str(exc))
+
+            from app.services import wa_health_service
+            if not app_secret:
+                log.warning("whatsapp_webhook_secret_missing", tenant_id=tenant.id)
+                if integration:
+                    wa_health_service.note_webhook(db, integration, ok=False, reason="no_app_secret")
+                raise HTTPException(status_code=401, detail="WhatsApp webhook secret not configured for this tenant")
+
+            try:
+                verify_meta_signature(
+                    body=body,
+                    signature_header=sig,
+                    env=settings.ENVIRONMENT,
+                    secret=app_secret,
+                )
+            except HTTPException:
+                wa_health_service.note_webhook(db, integration, ok=False, reason="bad_signature")
+                raise
+            wa_health_service.note_webhook(db, integration, ok=True)
+        finally:
+            db.close()
+        return tenant
+
+    tenant = await run_in_threadpool(_verify)
 
     log.info("whatsapp_webhook_received", tenant_id=tenant.id)
     process_whatsapp_message.delay(payload=payload_peek)
