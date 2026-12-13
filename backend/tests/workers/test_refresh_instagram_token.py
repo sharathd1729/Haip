@@ -55,7 +55,22 @@ class _Resp:
 
 
 @pytest.fixture()
-def use_db(db, monkeypatch):
+def subscribes(monkeypatch):
+    """The webhook re-subscribe the job does first (meta_graph._subscribe), recorded; Meta accepts unless told not to."""
+    from app.adapters.instagram import meta_graph
+    calls: list[str] = []
+    refuse: set[str] = set()
+
+    def fake(token, fields):
+        calls.append(fields)
+        bad = [f for f in fields.split(",") if f in refuse]
+        return (False, f"Invalid field {bad[0]}") if bad else (True, "")
+    monkeypatch.setattr(meta_graph, "_subscribe", fake)
+    return calls, refuse
+
+
+@pytest.fixture()
+def use_db(db, monkeypatch, subscribes):
     monkeypatch.setattr(rt, "SessionLocal", lambda: db)
     monkeypatch.setattr(db, "close", lambda: None)
     return db
@@ -165,3 +180,68 @@ def test_tenant_without_instagram_is_a_noop(use_db, monkeypatch):
 
     monkeypatch.setattr(rt.httpx, "get", explode)
     assert rt.refresh_tenant_token(t.id)["status"] == "not_configured"
+
+
+# ── Webhook fields added after an account was connected (message_echoes, 13 Dec 2026) ─────────────────────────────────
+# Ratha's account was subscribed without `message_echoes`, so no reply typed in the Instagram app ever reached HAIP and
+# answered chats stayed in "Needs you". The daily job subscribes an existing account again; no reconnect needed.
+
+def test_daily_job_subscribes_an_existing_account_to_echoes_even_when_the_token_is_too_young(use_db, subscribes):
+    from app.adapters.instagram import meta_graph
+    db = use_db
+    calls, _refuse = subscribes
+    t = _tenant(db)
+    row = _integration(db, t, refreshed_days_ago=0)  # connected before echoes were asked for: no webhook_fields stored
+
+    assert rt.refresh_tenant_token(t.id)["status"] == "too_young"
+    assert calls == [meta_graph.WEBHOOK_FIELDS] and "message_echoes" in calls[0]
+    db.refresh(row)
+    assert row.config["webhook_fields"] == meta_graph.WEBHOOK_FIELDS and row.config["webhook_subscribed"] is True
+    assert row.config["instagram_business_account_id"] == "17841400000000000"  # the rest of the config is kept
+
+    calls.clear()
+    rt.refresh_tenant_token(t.id)
+    assert calls == []  # already on every field: no call the next day
+
+
+def test_a_refused_echo_field_keeps_the_others_and_is_asked_again_tomorrow(use_db, subscribes):
+    from app.adapters.instagram import meta_graph
+    db = use_db
+    calls, refuse = subscribes
+    refuse.add("message_echoes")
+    t = _tenant(db)
+    row = _integration(db, t, refreshed_days_ago=0)
+
+    rt.refresh_tenant_token(t.id)
+    db.refresh(row)
+    assert "message_echoes" not in row.config["webhook_fields"]
+    assert "live_comments" in row.config["webhook_fields"]  # one refusal never costs the other optional fields
+    calls.clear()
+    rt.refresh_tenant_token(t.id)
+    assert calls and calls[0] == meta_graph.WEBHOOK_FIELDS  # tried again
+
+
+def test_a_failed_resubscribe_never_marks_a_working_account_unsubscribed(use_db, subscribes):
+    db = use_db
+    _calls, refuse = subscribes
+    refuse.add("messages")  # Meta refuses everything
+    t = _tenant(db)
+    row = _integration(db, t, refreshed_days_ago=0)
+    row.config = {**row.config, "webhook_subscribed": True}
+    db.commit()
+
+    rt.refresh_tenant_token(t.id)
+    db.refresh(row)
+    assert row.config["webhook_subscribed"] is True and "webhook_fields" not in row.config
+
+
+def test_resubscribe_touches_only_the_tenant_being_refreshed(use_db, subscribes):
+    db = use_db
+    calls, _refuse = subscribes
+    t1, t2 = _tenant(db), _tenant(db)
+    r1, r2 = _integration(db, t1, refreshed_days_ago=0), _integration(db, t2, refreshed_days_ago=0)
+
+    rt.refresh_tenant_token(t1.id)
+    db.refresh(r1)
+    db.refresh(r2)
+    assert len(calls) == 1 and r1.config.get("webhook_fields") and not r2.config.get("webhook_fields")

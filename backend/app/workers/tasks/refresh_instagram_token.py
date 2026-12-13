@@ -57,6 +57,24 @@ def _parse_iso(value) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def _resubscribe_if_needed(integ: Integration, access_token: str, config: dict) -> bool:
+    """Subscribe the account to webhook fields added since it was connected (message_echoes, 13 Dec 2026: an account
+    keeps its connect-day fields until this runs, so replies typed in the Instagram app never reached HAIP). Runs with the
+    daily refresh; a refusal leaves the stored state alone and is tried again the next day. True = config changed."""
+    from app.adapters.instagram.meta_graph import WEBHOOK_FIELDS, webhook_subscription_state
+
+    if config.get("webhook_fields") == WEBHOOK_FIELDS:
+        return False
+    state = webhook_subscription_state(access_token)
+    if not state["webhook_subscribed"]:
+        log.warning("instagram_webhook_resubscribe_failed", integration_id=integ.id,
+                    error=state["webhook_subscribe_error"])
+        return False
+    integ.config = {**config, **state}
+    log.info("instagram_webhook_resubscribed", integration_id=integ.id, fields=state["webhook_fields"])
+    return True
+
+
 @shared_task(name="instagram_token.refresh_tenant")
 def refresh_tenant_token(tenant_id: str) -> dict:
     from app.core.encryption import decrypt_credentials, encrypt_credentials
@@ -79,6 +97,9 @@ def refresh_tenant_token(tenant_id: str) -> dict:
             return {"tenant_id": tenant_id, "status": "not_applicable"}
 
         config = dict(integ.config or {})
+        if _resubscribe_if_needed(integ, access_token, config):
+            db.commit()
+            config = dict(integ.config or {})
 
         # Too young to refresh -- Meta rejects these, so don't spend the call.
         issued_at = _parse_iso(config.get("token_refreshed_at")) or (

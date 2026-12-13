@@ -108,10 +108,14 @@ def send_follow_up(db: Session, tenant_id: str, rule_id: str, recipient_id: str,
                                     ig_account_id=(integration.config or {}).get("instagram_business_account_id", ""))
     text, _changes = copy_rules.prepare_dm(text, keep_words(db.query(Tenant).filter_by(id=tenant_id).first()))
     try:
-        adapter.send_text(recipient_id=recipient_id, text=text)
+        result = adapter.send_text(recipient_id=recipient_id, text=text)
     except Exception as exc:
         _log_run(db, tenant_id, rule, conversation_id, guest_id, None, status="failed", detail=f"Follow-up send failed: {exc}")
         return "failed: send"
+    # Stored like every other automation DM (it never was): it shows in the thread, and its echo webhook finds the message id
+    # instead of filing it as a reply someone typed in the Instagram app. _log_run commits it.
+    from app.services.ig_automation import _record
+    _record(db, tenant_id, conversation_id, text, result if isinstance(result, dict) else {}, rule.id)
     _log_run(db, tenant_id, rule, conversation_id, guest_id, None, status="success", detail=f"Follow-up sent: {text[:100]}")
     return "sent"
 

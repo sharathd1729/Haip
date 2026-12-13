@@ -395,12 +395,11 @@ _IG_SUBSCRIBE_HELP = ("Connected, but Instagram did not confirm the message webh
 
 def _instagram_subscribe_result(access_token: str) -> dict:
     """Subscribe the account to DM/comment webhooks; the outcome is kept in Integration.config."""
-    from app.adapters.instagram.meta_graph import subscribe_webhooks
-    ok, err = subscribe_webhooks(access_token)
-    if not ok:
-        log.warning("instagram_webhook_subscribe_failed", error=err)
-    return {"webhook_subscribed": ok, "webhook_subscribe_error": err or None,
-            "webhook_subscribed_at": datetime.now(timezone.utc).isoformat() if ok else None}
+    from app.adapters.instagram.meta_graph import webhook_subscription_state
+    state = webhook_subscription_state(access_token)
+    if not state["webhook_subscribed"]:
+        log.warning("instagram_webhook_subscribe_failed", error=state["webhook_subscribe_error"])
+    return state
 
 
 # ─── Instagram Graph API — manual credentials ─────────────────────────────────

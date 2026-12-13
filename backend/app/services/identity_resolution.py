@@ -98,6 +98,16 @@ def _lookup_signal(
     )
 
 
+def find_existing(db: Session, tenant_id: str, identity_type: str, identity_value: str) -> Optional[str]:
+    """The guest who already holds this exact signal, or None. Never creates, attaches or merges anything."""
+    region = phone_identity.region_for_tenant(db, tenant_id) if identity_type in _PHONE_TYPES else None
+    value = _normalise(identity_type, identity_value, region)
+    if not value:
+        return None
+    row = _lookup_signal(db, tenant_id, identity_type, value)
+    return row.guest_id if row else None
+
+
 def _signals_for_guest(db: Session, tenant_id: str, guest_id: str) -> list[GuestIdentity]:
     return (
         db.query(GuestIdentity)

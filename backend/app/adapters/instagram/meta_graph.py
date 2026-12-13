@@ -57,10 +57,12 @@ _ALLOWED_MEDIA_HOST_SUFFIXES = (
 )
 
 
-# Webhook fields HAIP handles (webhooks_instagram.py): DMs incl. echoes, button taps, ad referrals, comments, Live
-# comments, and "seen" (automation DMs opened, Automations v2 dashboard).
-WEBHOOK_FIELDS = "messages,messaging_postbacks,messaging_referral,comments,live_comments,messaging_seen"
-OPTIONAL_FIELDS = ("live_comments", "messaging_seen")  # dropped one at a time if Meta refuses them
+# Webhook fields HAIP handles (webhooks_instagram.py): DMs, echoes (Meta's docs list `message_echoes` apart from
+# `messages`; optional: Ratha's Meta app offers no such field and app replies never arrived, so
+# services/instagram_app_replies reads waiting chats back instead, 13 Dec 2026), button taps, ad referrals, comments,
+# Live comments, "seen" (automation DMs opened).
+WEBHOOK_FIELDS = "messages,message_echoes,messaging_postbacks,messaging_referral,comments,live_comments,messaging_seen"
+OPTIONAL_FIELDS = ("message_echoes", "live_comments", "messaging_seen")  # left out if Meta refuses them
 
 
 def subscribe_webhooks(access_token: str) -> tuple[bool, str]:
@@ -69,15 +71,35 @@ def subscribe_webhooks(access_token: str) -> tuple[bool, str]:
     Without this call Meta sends no DMs for the account even though the token works. Returns (ok, error text);
     never raises, so a failed subscribe never undoes a successful connect.
     """
+    ok, err, _fields = subscribe_webhook_fields(access_token)
+    return ok, err
+
+
+def subscribe_webhook_fields(access_token: str) -> tuple[bool, str, str]:
+    """subscribe_webhooks, also returning the fields Meta accepted ("" when none). A refused optional field is left out
+    on its own first, so one refusal never costs the others (echoes above all); then all optional fields go."""
     fields = WEBHOOK_FIELDS.split(",")
     ok, err = _subscribe(access_token, ",".join(fields))
+    if ok:
+        return True, "", ",".join(fields)
     for optional in OPTIONAL_FIELDS:
-        if ok:
-            break
-        # Optional fields: if Meta refuses one, still subscribe to the ones DMs need.
-        fields = [f for f in fields if f != optional]
-        ok, err = _subscribe(access_token, ",".join(fields))
-    return ok, err
+        trial = [f for f in fields if f != optional]
+        if _subscribe(access_token, ",".join(trial))[0]:
+            return True, "", ",".join(trial)
+    core = [f for f in fields if f not in OPTIONAL_FIELDS]
+    ok, err = _subscribe(access_token, ",".join(core))
+    return (True, "", ",".join(core)) if ok else (False, err, "")
+
+
+def webhook_subscription_state(access_token: str) -> dict:
+    """Subscribe the account and return what to keep in Integration.config. `webhook_fields` = the fields Meta accepted;
+    anything other than WEBHOOK_FIELDS is subscribed again by the daily Instagram token job (refresh_instagram_token)."""
+    from datetime import datetime, timezone
+
+    ok, err, fields = subscribe_webhook_fields(access_token)
+    return {"webhook_subscribed": ok, "webhook_subscribe_error": err or None,
+            "webhook_subscribed_at": datetime.now(timezone.utc).isoformat() if ok else None,
+            "webhook_fields": fields or None}
 
 
 def _subscribe(access_token: str, fields: str) -> tuple[bool, str]:
