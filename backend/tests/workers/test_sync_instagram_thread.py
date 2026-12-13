@@ -1,6 +1,7 @@
 """sync_instagram_thread: a reply another tool sent to a commenter (no echo webhook) is read back from Meta and filed."""
 import os
 import uuid
+from datetime import timezone
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
@@ -44,7 +45,16 @@ THREAD = [
 
 
 def test_files_only_the_business_messages_haip_lacks(db):
+    from app.models.guest import Guest
+    from app.models.guest_identity import GuestIdentity
     t = _setup(db)
+    # The commenter is already a guest (the comment made them one); an echo never invents a person.
+    g = Guest(id=str(uuid.uuid4()), tenant_id=t.id, name="Commenter")
+    db.add(g)
+    db.flush()
+    db.add(GuestIdentity(id=str(uuid.uuid4()), tenant_id=t.id, guest_id=g.id, identity_type="instagram_user_id",
+                         identity_value="user-1", source="instagram", confidence=0.70))
+    db.flush()
     queued = []
     with patch.object(mod, "SessionLocal", return_value=_NoClose(db)), \
          patch("app.adapters.instagram.meta_graph.InstagramGraphAdapter.get_thread_with", return_value=THREAD), \
@@ -60,7 +70,8 @@ def test_files_only_the_business_messages_haip_lacks(db):
     assert res["status"] == "ok"
     msg = db.query(Message).filter_by(channel_message_id="mid-reply").one()
     assert msg.tenant_id == t.id and msg.direction.value.lower() == "outbound"
-    assert msg.created_at.replace(tzinfo=None).isoformat().startswith("2026-12-04T10:43:18")
+    sent = msg.created_at if msg.created_at.tzinfo else msg.created_at.replace(tzinfo=timezone.utc)
+    assert sent.astimezone(timezone.utc).isoformat().startswith("2026-12-04T10:43:18")  # whatever the server's own zone
     queued.clear()
     with patch.object(mod, "SessionLocal", return_value=_NoClose(db)), \
          patch("app.adapters.instagram.meta_graph.InstagramGraphAdapter.get_thread_with", return_value=THREAD), \

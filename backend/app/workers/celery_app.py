@@ -117,6 +117,8 @@ celery_app = Celery(
         "app.workers.tasks.sync_meta_lead_forms",
         # Keeps the Instagram long-lived token from ever reaching expiry
         "app.workers.tasks.refresh_instagram_token",
+        # Reads waiting Instagram chats back from Meta: replies typed in the Instagram app (no webhook for them)
+        "app.workers.tasks.instagram_app_replies",
         # Lead assignment: waiting leads + pass on uncontacted ones
         "app.workers.tasks.lead_assignment",
         # Organic Instagram account insights -- daily snapshot
@@ -297,6 +299,8 @@ celery_app.conf.update(
         "meta_credentials.check_instagram_dm_access_tenant": {"queue": "whatsapp"},
         "instagram_token.refresh_all_tenants":       {"queue": "whatsapp"},
         "instagram_token.refresh_tenant":            {"queue": "whatsapp"},
+        "instagram_app_replies.sync_all_tenants":    {"queue": "whatsapp"},
+        "instagram_app_replies.sync_tenant":         {"queue": "whatsapp"},
         "instagram_insights.poll_all_tenants":       {"queue": "whatsapp"},
         "marketing_studio.generate_audit":           {"queue": "default"},
         "marketing_studio.generate_plan":            {"queue": "default"},
@@ -731,6 +735,11 @@ celery_app.conf.beat_schedule = {
     "instagram-token-refresh-daily": {
         "task": "instagram_token.refresh_all_tenants",
         "schedule": crontab(hour=5, minute=30),
+    },
+    # Replies typed in the Instagram app never arrive by webhook: read the chats in "Needs you" back from Meta.
+    "instagram-app-replies-10min": {
+        "task": "instagram_app_replies.sync_all_tenants",
+        "schedule": crontab(minute="1,11,21,31,41,51"),
     },
     "instagram-insights-daily": {
         "task": "instagram_insights.poll_all_tenants",

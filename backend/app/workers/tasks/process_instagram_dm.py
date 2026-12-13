@@ -23,7 +23,7 @@ from app.services import ai_mode_service
 from app.core.database import SessionLocal
 from app.models.integration import INSTAGRAM_INBOUND_STATUSES, Integration
 from app.models.guest import Guest
-from app.models.conversation import Conversation, Message, ChannelType, MessageDirection
+from app.models.conversation import Conversation, Message, ChannelType, MessageDeliveryState, MessageDirection
 from app.core.encryption import decrypt_credentials
 from app.adapters.instagram.meta_graph import validate_media_url
 from app.workers.celery_app import celery_app
@@ -471,15 +471,25 @@ def process_instagram_dm(self, payload: dict) -> dict:
         db.close()
 
 
+# A webhook echo waits this long before it is filed: HAIP's own sends echo back too, and by then the sending task has stored
+# the message id, so the echo is skipped as a duplicate instead of showing HAIP's message twice.
+ECHO_DELAY_SECONDS = 45
+
+
 @celery_app.task(bind=True, max_retries=3, default_retry_delay=60, name="process_instagram_echo")
 def process_instagram_echo(self, payload: dict) -> dict:
     """
     Store a message the business account sent to a guest via a client other
     than HAIP (e.g. an agent replying directly in the native Instagram app).
-    Meta calls this an "echo" webhook event. Mirrors process_instagram_dm's
-    identity/conversation lookup but writes an OUTBOUND message and never
-    triggers AI drafts or keyword auto-replies (this is our own reply, not
-    something to respond to).
+    Meta calls this an "echo" webhook event (`is_echo`). Instagram does not send
+    replies typed in its own app this way (13 Dec 2026), so services/
+    instagram_app_replies reads waiting chats back and files them here too.
+    It is filed in the guest's existing Instagram thread as a PERSON's reply
+    (sender_kind "human", sender "Instagram app"), so the chat counts as
+    answered and pending AI drafts written before it expire; it never
+    triggers AI drafts, keyword auto-replies or automations (this is our own
+    reply, not something to respond to). A recipient HAIP has never seen is
+    skipped: an outbound message is no new person.
 
     payload keys:
       ig_account_id  — the business Instagram account ID
@@ -518,7 +528,7 @@ def process_instagram_echo(self, payload: dict) -> dict:
         set_tenant_context(db, tenant_id)
 
         if mid:
-            existing = db.query(Message).filter_by(channel_message_id=mid).first()
+            existing = db.query(Message.id).filter_by(tenant_id=tenant_id, channel_message_id=mid).first()
             if existing:
                 return {"status": "duplicate", "message_id": mid}
 
@@ -526,22 +536,20 @@ def process_instagram_echo(self, payload: dict) -> dict:
         # guest HAIP has never seen (e.g. a cold outbound DM sent manually)
         # has nowhere to file the message, so skip rather than fabricate a
         # guest record with no other identity signal.
-        from app.services.identity_service import resolve_gid
-        guest_id, created = resolve_gid(
-            db=db,
-            tenant_id=tenant_id,
-            signal_type="instagram_user_id",
-            value=recipient_id,
-            source="instagram",
-            guest_fields={"name": f"IG User {recipient_id[-6:]}"},
-        )
+        from app.services.identity_service import find_gid
+        guest_id = find_gid(db, tenant_id, "instagram_user_id", recipient_id)
+        if not guest_id:
+            logger.info("Instagram echo skipped: nobody in this workspace has that Instagram id (tenant=%s)", tenant_id)
+            return {"status": "skipped", "reason": "unknown recipient"}
         guest = db.query(Guest).filter_by(id=guest_id, tenant_id=tenant_id).first()
 
         channel_val = ChannelType.INSTAGRAM if hasattr(ChannelType, "INSTAGRAM") else "instagram"
+        # The guest's existing thread: the open one, else their latest (a closed thread is not reopened by our own reply).
         conversation = (
             db.query(Conversation)
-            .filter_by(tenant_id=tenant_id, guest_id=guest_id, is_open=True)
+            .filter_by(tenant_id=tenant_id, guest_id=guest_id)
             .filter(Conversation.channel == channel_val)
+            .order_by(Conversation.is_open.desc(), Conversation.created_at.desc())
             .first()
         )
         if not conversation:
@@ -580,16 +588,26 @@ def process_instagram_echo(self, payload: dict) -> dict:
             media_url=media_url,
             media_type=media_type,
             channel_status="sent",
+            delivery_state=MessageDeliveryState.SENT,
+            # A person typed it in the Instagram app: it answers the guest (Inbox "Needs you", work queue, contact rule).
+            sender_kind="human",
             sender_name="Instagram app",
+            channel_metadata={"sent_from": "instagram_app"},
         )
         ts = payload.get("timestamp")
         sent_at = datetime.fromtimestamp(ts / 1000, tz=timezone.utc) if isinstance(ts, (int, float)) else None
         if sent_at:  # a reply read back later (sync_instagram_thread) keeps its real time
             message.created_at = sent_at
         db.add(message)
-        conversation.last_message_at = (sent_at or datetime.now(timezone.utc)).isoformat()
+        when = (sent_at or datetime.now(timezone.utc)).isoformat()
+        if not conversation.last_message_at or str(conversation.last_message_at) < when:  # an old reply read back never moves it back
+            conversation.last_message_at = when
         db.flush()
         db.commit()
+
+        # AI drafts written before this reply are out of date (ai_draft_expiry rule b); never raises.
+        from app.services import ai_draft_expiry
+        ai_draft_expiry.after_send(db, message)
 
         logger.info(
             "Stored Instagram echo (sent outside HAIP): message=%s guest=%s conversation=%s",
@@ -736,7 +754,7 @@ def sync_instagram_thread(self, ig_account_id: str, user_id: str) -> dict:
         for m in msgs:
             if (m.get("from") or {}).get("id") != ig_account_id or not m.get("id"):
                 continue  # the guest's own messages arrive by webhook
-            if db.query(Message.id).filter_by(channel_message_id=m["id"]).first():
+            if db.query(Message.id).filter_by(tenant_id=integration.tenant_id, channel_message_id=m["id"]).first():
                 continue
             sent = m.get("created_time")
             ts = int(datetime.strptime(sent, "%Y-%m-%dT%H:%M:%S%z").timestamp() * 1000) if sent else None

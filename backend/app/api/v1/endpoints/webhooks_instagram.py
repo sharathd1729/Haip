@@ -263,9 +263,11 @@ def _handle_outbound_echo(ig_account_id: str, event: dict):
     }
 
     try:
-        from app.workers.tasks.process_instagram_dm import process_instagram_echo
-        process_instagram_echo.delay(payload_data)
-        log.info("instagram_echo_queued", mid=mid, recipient=recipient_id)
+        from app.workers.tasks.process_instagram_dm import ECHO_DELAY_SECONDS, process_instagram_echo
+        # HAIP's own sends echo back too: wait until the sending task has stored the message id, so the echo task finds it
+        # and skips it instead of filing HAIP's message again as an Instagram app reply.
+        process_instagram_echo.apply_async(args=[payload_data], countdown=ECHO_DELAY_SECONDS)
+        log.info("instagram_echo_queued", mid=mid)
     except Exception as exc:
         log.error("instagram_echo_queue_failed", error=str(exc))
 

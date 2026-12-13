@@ -128,6 +128,12 @@ def resolve_gid(
     )
 
 
+def find_gid(db: Session, tenant_id: str, signal_type: str, value: str) -> Optional[str]:
+    """The guest who already has this signal, or None. Lookup only: a message WE sent (an Instagram app reply read back
+    by its echo) is no new person, so nothing is created or merged."""
+    return identity_resolution.find_existing(db, tenant_id, signal_type, value)
+
+
 def find_person_by_phone(db: Session, tenant_id: str, phone: str) -> Optional[str]:
     """The guest who already has this number, or None. Read-only. Exact normalised (E.164) match on a phone or WhatsApp
     signal first, then on a guest's own phone column -- a mirrored personal-WhatsApp chat or an Instagram guest whose number
