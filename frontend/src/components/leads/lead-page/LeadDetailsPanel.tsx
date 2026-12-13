@@ -16,7 +16,7 @@ import { AiRepliesToggle, TasksCard, useReveal } from "./PanelSections";
 import { LeadSection } from "./PanelSection";
 import { channelName, istDate, sourceName, when } from "./format";
 import type { LeadDetail, LeadFeed, PipelineStage, RunAction } from "./types";
-import { ContactTypeControl, ContactTypeSuggestion, OtherEnquiries } from "./PersonBits";
+import { ContactTypeAiNote, ContactTypeControl, ContactTypeSuggestion, OtherEnquiries } from "./PersonBits";
 import { ContactProgressTag } from "@/components/leads/leadViews";
 
 export interface LeadPerms { canCall: boolean; canSend: boolean; canQuote: boolean; canBook: boolean; canEdit: boolean; canReveal: boolean; canOpenBookings: boolean }
@@ -106,6 +106,7 @@ export function PersonSourceSection({ lead, feed, perms, run, reveal, onAddSigna
         <span className={label}>Who it is</span>
         <span className="min-w-0 flex-1"><ContactTypeControl lead={lead} canEdit={perms.canEdit} /></span>
       </div>
+      <ContactTypeAiNote lead={lead} canEdit={perms.canEdit} />
       <ContactTypeSuggestion lead={lead} canEdit={perms.canEdit} />
       <div className={row}>
         <span className={label}>Valid enquiry?</span>

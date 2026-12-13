@@ -48,7 +48,8 @@ respond with ONLY a JSON object (no markdown fences, no other text):
     "requirements": ["<each amenity/need the guest stated (pets, kitchen, wheelchair access ...), as a short phrase; [] if none>"],
     "inferences": ["<anything you CONCLUDED but the guest did NOT say, e.g. 'likely price-sensitive'; [] if none. Never put an inference anywhere else>"],
     "follow_up": "<when/how to follow up if a follow-up is due (e.g. 'call back tomorrow morning'), else null>",
-    __TAGS__,__ACTIONABLE__
+    __TAGS__,__ACTIONABLE__,
+    "contact_kind": {"kind": "<guest | travel_agent | vendor | collaboration | colleague | personal | wrong_number | unclear>", "reason": "<one short sentence, no names or numbers>", "quote": "<their own words that show it, copied exactly from a [guest] line or call note, else null>"}
   },
   "extracted": {
     "check_in": "<ISO date YYYY-MM-DD ONLY if the guest explicitly stated a check-in/travel date, else null. If the guest gave a date with no year (e.g. 'sept 16-18', 'the 20th'), resolve the year using the 'Reference date' given in the lead context below -- pick the nearest occurrence of that month/day ON OR AFTER the reference date, never a year already in the past relative to it, and never guess a year with no anchor.>",
@@ -80,6 +81,7 @@ Rules for using the lead context:
   "unanswered_questions" / "requirements" come ONLY from [guest] lines and call notes, never from anything we sent: a
   campaign's dates, group sizes, places or offers are not the guest's request. quoted_amount and upsell_offered are the only
   fields read from our messages, and never from a campaign broadcast.
+- __CONTACT_KIND__ Read it from [guest] lines and call notes only: what we sent never says who they are.
 - The Adults / Children lines in the lead context are what HAIP currently shows, not something the guest said: never copy
   them into "extracted", and never put 1 in "adults" for the person writing when they gave a group total.
 
@@ -98,9 +100,12 @@ from app.services import ai_actionable as _actionable  # noqa: E402
 
 from app.services import lead_tags as _lead_tags  # noqa: E402
 
+from app.services import contact_kind as _contact_kind  # noqa: E402
+
 SYSTEM_PROMPT = (SYSTEM_PROMPT.replace("__TAGS__", _lead_tags.PROMPT_LINE.rstrip(","))
                  .replace("__ACTIONABLE__", _actionable.PROMPT_SPEC.rstrip())
-                 .replace("__ACTIONABLE_RULES__", _actionable.PROMPT_RULES))
+                 .replace("__ACTIONABLE_RULES__", _actionable.PROMPT_RULES)
+                 .replace("__CONTACT_KIND__", _contact_kind.RULES))
 
 
 _ANALYSIS_KEYS = ("intent", "sentiment", "objection", "reply_urgency", "next_action",
@@ -130,6 +135,8 @@ def _clean_analysis(raw: dict) -> dict:
         else:
             out[key] = val.strip()[:300] if isinstance(val, str) and val.strip() else None
     out["tags"] = _lead_tags.clean(raw.get("tags"))  # fixed vocabulary only (services/lead_tags.py)
+    if isinstance(raw.get("contact_kind"), dict):
+        out["contact_kind"] = raw["contact_kind"]       # checked against the guest's own lines when stored (contact_kind.clean)
     # v8 actionable block (added keys; nothing renamed). next_action stays the one-line text older readers use.
     out.update(_actionable.clean_actionable(raw))
     if not out.get("next_action"):
@@ -750,6 +757,10 @@ def generate_ai_summary(self, inquiry_id: str, tenant_id: str, force: bool = Fal
             new_tags = analysis.pop("tags", []) or []
             inquiry.tags = _lead_tags.merge(inquiry.tags, previous_ai, new_tags)
             analysis["ai_tags"] = new_tags
+            # Who this person is (the AI guest check, contact_kind.py): only the guest's own lines and call notes count.
+            contact_verdict = _contact_kind.clean(analysis.pop("contact_kind", None), "\n".join(guest_texts))
+            if contact_verdict:
+                analysis["contact_kind"] = contact_verdict
             inquiry.ai_analysis = analysis
         if lead_analysis is not None:
             inquiry.ai_lead_analysis = lead_analysis
@@ -766,6 +777,16 @@ def generate_ai_summary(self, inquiry_id: str, tenant_id: str, force: bool = Fal
         inquiry.ai_analysis = {**(inquiry.ai_analysis if isinstance(inquiry.ai_analysis, dict) else {}),
                                "input_hash": input_fingerprint(_fact_lines(db, tenant_id, inquiry), evidence)}
         db.add(inquiry)
+        contact_verdict = (inquiry.ai_analysis or {}).get("contact_kind") if analysis is not None else None
+        if contact_verdict and inquiry.guest_id:
+            try:
+                with db.begin_nested():   # a failure here never loses the summary
+                    outcome = _contact_kind.record(db, tenant_id, guest_id=inquiry.guest_id, inquiry_id=inquiry.id,
+                                                   verdict=contact_verdict, source="chat", ref_id=inquiry.id)
+                if outcome and outcome != "kept":
+                    log.info("contact_kind_recorded", inquiry_id=inquiry_id, kind=contact_verdict["kind"], outcome=outcome)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("contact_kind_record_failed", inquiry_id=inquiry_id, error=str(exc)[:200])
         db.commit()
 
         log.info(

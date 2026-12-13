@@ -175,6 +175,8 @@ from app.api.v1.endpoints import team_numbers as team_numbers_ep  # noqa: E402 -
 api_router.include_router(team_numbers_ep.router)       # /calls-app/team-numbers, /calls-app/calls/{id}/not-a-lead
 from app.api.v1.endpoints import call_leads as call_leads_ep  # noqa: E402 -- which phone lines make leads
 api_router.include_router(call_leads_ep.router)         # GET/PUT /call-leads/settings
+from app.api.v1.endpoints import ai_guest_check as ai_guest_check_ep  # noqa: E402 -- AI guest check (contact_kind)
+api_router.include_router(ai_guest_check_ep.router)     # GET/PUT /ai-guest-check/settings
 api_router.include_router(personal_calls.router)        # Personal workspaces: /me/calls, /me/reminders
 api_router.include_router(personal_folders.router)      # Yaad folders: /me/folders
 api_router.include_router(personal_calendar.router)     # Yaad calendar: /me/calendar

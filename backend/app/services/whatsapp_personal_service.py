@@ -15,7 +15,7 @@ import secrets
 import uuid
 import base64
 import binascii
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import httpx
@@ -250,6 +250,17 @@ def _store_media(session: WhatsAppPersonalSession, message_id: str, kind: str, m
         return None, None
 
 
+LIVE_WINDOW = timedelta(minutes=30)
+
+
+def arrived_late(occurred_at: Optional[datetime], now: Optional[datetime] = None) -> bool:
+    """Was this message sent more than LIVE_WINDOW before now? No timestamp = not late."""
+    if occurred_at is None:
+        return False
+    when = occurred_at if occurred_at.tzinfo else occurred_at.replace(tzinfo=timezone.utc)
+    return when < (now or datetime.now(timezone.utc)) - LIVE_WINDOW
+
+
 def ingest_chat_message(
     db: Session, session: WhatsAppPersonalSession, *,
     bridge_message_id: str, from_phone: str = "", from_name: Optional[str] = None, body: str = "",
@@ -268,8 +279,12 @@ def ingest_chat_message(
 
     outbound = direction == "outbound"
     is_group = chat_type == "group"
+    # Late = sent more than LIVE_WINDOW before it reached HAIP. When the phone has been offline (Rathaa: 7-13 Dec 2026) WhatsApp
+    # hands over the whole backlog as ordinary messages the moment it reconnects; each one used to become a "new" lead with an
+    # alert, days late. A late message is mirrored like history: the person becomes a lead when they write again.
+    late = (not history) and (not outbound) and arrived_late(occurred_at)
     # A lead needs a usable phone number: WhatsApp sometimes shows only an internal @lid id, and that chat is mirrored, not a lead.
-    live_guest_message = (not outbound) and (not history) and (not is_group) and bool(from_phone)
+    live_guest_message = (not outbound) and (not history) and (not late) and (not is_group) and bool(from_phone)
     if live_guest_message:
         # Staff are not guests (docs/ops/OPS_MODULE_PLAN.md §0.1): a staff member's chat is still mirrored, but never becomes a lead.
         from app.services.staff_service import find_active_staff_by_phone
@@ -359,6 +374,8 @@ def ingest_chat_message(
         meta["media_skipped"] = media_skipped
     if history:
         meta["history"] = True
+    if late:
+        meta["late"] = True
     message = Message(
         id=str(uuid.uuid4()), tenant_id=session.tenant_id, conversation_id=conversation.id,
         direction=MessageDirection.OUTBOUND if outbound else MessageDirection.INBOUND, channel=ChannelType.WHATSAPP,
@@ -383,7 +400,7 @@ def ingest_chat_message(
         return None
 
     log.info("wa_personal_message_stored", guest_token=_phone_token(from_phone or chat_jid or ""), conversation=conversation.id,
-             session_id=session.id, direction=direction, group=is_group, history=history, media=bool(media_key))
+             session_id=session.id, direction=direction, group=is_group, history=history, late=late, media=bool(media_key))
 
     # -- a Lost lead comes back when the guest writes live (lead_reopen; the agent's own reply does not reopen it) ------
     if live_guest_message:
@@ -403,8 +420,13 @@ def ingest_chat_message(
             log.warning("wa_personal_lead_auto_create_failed", tenant_id=session.tenant_id, error=str(exc))
 
     # A paid lead summary on every live personal-WhatsApp message: its own switch, default off (services/ai_features.py).
-    from app.services import ai_features
-    if live_guest_message and conversation.inquiry_id and ai_features.enabled(db, session.tenant_id, "personal_whatsapp_summaries"):
+    # With the AI guest check on (contact_kind.py) a NEW lead from this phone gets one summary anyway, so the check can tell a
+    # vendor, colleague or friend from a guest (one paid read per new person, after the 10-minute message debounce).
+    from app.services import ai_features, contact_kind
+    wants_check = (live_guest_message and conversation.inquiry_id and (is_new_conversation or promoted)
+                   and contact_kind.enabled(db, session.tenant_id))
+    if live_guest_message and conversation.inquiry_id and (
+            wants_check or ai_features.enabled(db, session.tenant_id, "personal_whatsapp_summaries")):
         try:
             trigger_summary_refresh(db, conversation.inquiry_id, session.tenant_id, source="message")
         except Exception as exc:

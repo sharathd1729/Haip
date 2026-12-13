@@ -13,6 +13,7 @@ vi.mock("@/lib/api", () => ({
 }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/components/settings/DailyLeadEmailCard", () => ({ DailyLeadEmailCard: () => null }));
+vi.mock("@/components/settings/AiGuestCheckCard", () => ({ AiGuestCheckCard: () => null }));
 
 import LeadRulesPage from "./page";
 

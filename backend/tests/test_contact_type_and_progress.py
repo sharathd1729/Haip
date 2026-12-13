@@ -79,7 +79,7 @@ def test_staff_set_the_contact_type_audited_and_the_suggestion_is_never_applied(
 
     r = client.put(f"/api/v1/leads/{inq.id}/contact-type", headers=h, json={"contact_type": "partner_collab"})
     assert r.status_code == 200, r.text
-    assert r.json() == {"contact_type": "partner_collab", "contact_type_suggestion": None}
+    assert r.json() == {"contact_type": "partner_collab", "contact_type_suggestion": None, "contact_type_ai": None}
     ev = db.query(AuditEvent).filter_by(tenant_id=t.id, target_id=g.id, action="guest.contact_type_changed").one()
     assert ev.payload == {"before": "guest", "after": "partner_collab"}
     assert client.put(f"/api/v1/leads/{inq.id}/contact-type", headers=h, json={"contact_type": "vip"}).status_code == 422

@@ -203,6 +203,8 @@ class LeadDetailSchema(LeadCardSchema):
     trip: Optional[dict] = None
     # {type, label, reason} when HAIP's signals suggest another contact type (contact_types.suggestion); a person confirms.
     contact_type_suggestion: Optional[dict] = None
+    # {kind, label, reason, at} when HAIP's AI guest check set the current contact type (contact_kind.note); a person undoes it.
+    contact_type_ai: Optional[dict] = None
     # The same person's OTHER open enquiries, one card each: [{inquiry_id, stage_key, stage_label, check_in, created_at}].
     other_open_enquiries: List[dict] = []
 

@@ -26,7 +26,7 @@ from app.adapters.llm import get_llm
 from app.core import cache
 from app.core.prompt_versions import get_version
 from app.models.call import CallDisposition
-from app.services import ai_actionable
+from app.services import ai_actionable, contact_kind
 from app.services.transcription_service import redact_pii
 
 log = structlog.get_logger()
@@ -127,6 +127,8 @@ CALL_ANALYSIS_TOOL = {
                 "type": "array",
                 "items": {"type": "object", "properties": {"field": _STR, "value": _STR, "said_at": _NUM}},
             },
+            # Part 5: who the other person is to the business (contact_kind.py, the AI guest check)
+            "contact_kind": contact_kind.SCHEMA,
         },
         "required": [
             "criterion_scores",
@@ -198,6 +200,7 @@ def build_prompts(
         vertical="luxury",
         actionable_spec=ai_actionable.PROMPT_SPEC.rstrip(),
         actionable_rules=ai_actionable.PROMPT_RULES,
+        contact_kind_rules=contact_kind.RULES,
     )
     direction = call.direction.value if hasattr(call.direction, "value") else call.direction
     user = "\n".join(
@@ -418,7 +421,21 @@ def apply_result(db, *, call, tenant_id: str, rubric, result: dict, turns: list 
     from_call = clean_from_call(result.get("from_call"), turns or [])
     if from_call or guest_name:
         insights = {**(insights or {}), "from_call": from_call, "heard_name": guest_name[:120] or None}
+    # Who the other person is (the AI guest check, contact_kind.py): kept on the call, and with the workspace's switch on a
+    # vendor / colleague / personal / collaboration / wrong-number caller is taken off the leads.
+    verdict = contact_kind.clean(result.get("contact_kind"), transcript_text(turns or []))
+    if verdict:
+        insights = {**(insights or {}), "contact_kind": verdict}
     call.ai_insights = insights
+    if verdict and call.guest_id:
+        try:
+            with db.begin_nested():   # a failure here never loses the call's read
+                outcome = contact_kind.record(db, tenant_id, guest_id=call.guest_id, inquiry_id=call.inquiry_id,
+                                              verdict=verdict, source="call", ref_id=call.id)
+            if outcome and outcome != "kept":
+                log.info("contact_kind_recorded", call_id=call.id, kind=verdict["kind"], outcome=outcome)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("contact_kind_record_failed", call_id=call.id, error=str(exc)[:200])
     call.ai_next_action = result.get("next_action") or ai_actionable.next_action_text(
         (insights or {}).get("next_best_action")
     )

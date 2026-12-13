@@ -67,6 +67,22 @@ export function ContactTypeControl({ lead, canEdit }: { lead: LeadDetail; canEdi
   );
 }
 
+/** HAIP's AI guest check took this person off the leads (Settings > Lead rules). Says why; one tap puts them back. */
+export function ContactTypeAiNote({ lead, canEdit }: { lead: LeadDetail; canEdit: boolean }) {
+  const n = lead.contact_type_ai;
+  const { set } = useContactType(lead.inquiry_id);
+  if (!n) return null;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-status-neutral-bg)] px-3 py-2 text-[13.5px] text-[var(--haip-status-neutral-fg)]">
+      <p className="min-w-0 flex-1 basis-56"><span className="font-semibold">Off the leads: HAIP&apos;s AI read this as {n.label.toLowerCase()}.</span>{n.reason ? ` ${n.reason}` : ""}</p>
+      {canEdit && (
+        <button type="button" disabled={set.isPending} onClick={() => set.mutate("guest")}
+          className="min-h-11 rounded-lg bg-[var(--haip-card)] px-3 font-semibold text-[var(--haip-fg)] disabled:opacity-60 sm:min-h-8">This is a guest</button>
+      )}
+    </div>
+  );
+}
+
 /** HAIP's guess from signals it already has. Never applied until a person confirms it. */
 export function ContactTypeSuggestion({ lead, canEdit }: { lead: LeadDetail; canEdit: boolean }) {
   const s = lead.contact_type_suggestion;

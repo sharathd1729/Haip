@@ -66,7 +66,7 @@ def test_one_model_call_writes_every_field_the_three_steps_wrote(db):
     # was judge
     assert c.ai_score_status == "done" and float(c.ai_score) == 100.0
     [row] = _scores(db, c.id)
-    assert row.analysis_version == get_version("call_analysis") == "call-analysis-v7"
+    assert row.analysis_version == get_version("call_analysis") == "call-analysis-v8"
     assert float(row.ai_confidence) == 0.9 and row.model_used == "fake-call_analysis"
     # was wrap-up
     assert c.ai_summary == "Guest wants to book for 4 next weekend." and c.ai_next_action == "Send the quote"
