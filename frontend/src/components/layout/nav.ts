@@ -12,7 +12,7 @@ import { useAppPathname } from "@/lib/useAppPathname";
 import type { ComponentType } from "react";
 import api from "@/lib/api";
 import {
-  AtSign, BadgeCheck, BarChart2, BellRing, Bot, BookOpen, BookmarkIcon, Building, Building2, Calculator, Calendar, CalendarClock, Clock,
+  AtSign, BadgeCheck, IndianRupee, BarChart2, BellRing, Bot, BookOpen, BookmarkIcon, Building, Building2, Calculator, Calendar, CalendarClock, Clock,
   ClipboardList, CreditCard, FileText, Mail, FlaskConical, Globe, HelpCircle, Home, Key, KeyRound, Link2, ListChecks, MapPin, Megaphone,
   AskBubble, MessageCircle, Palette, Phone, Send, Settings, Shield, ShieldCheck, Shuffle, Sparkles, Target, TrendingUp, UserCircle,
   UsersRound, Wallet, Workflow, Zap,
@@ -170,6 +170,7 @@ export const NAV_SECTIONS: NavSection[] = [
     { label: "Business overview", href: "/dashboard/overview", icon: TrendingUp, resource: "dashboard", cap: "analytics.read" },
     { label: "Team, calls and response times", href: "/dashboard/operations", icon: UsersRound, resource: "dashboard", cap: "analytics.read" },
     { label: "Targets", href: "/dashboard/targets", icon: Target, resource: "guests", onlyRoles: REVENUE_READ_ROLES, cap: "revenue.read" },
+    { label: "Accounts", href: "/dashboard/accounts", icon: IndianRupee, resource: "guests", onlyRoles: REVENUE_READ_ROLES, cap: "revenue.read" },
     { label: "Lead activity report", href: "/dashboard/leads-activity", icon: ClipboardList, resource: "reports", cap: "reports.read" },
     // No capability key for the HAIP Executive yet (GET /analyst is owner + manager by role).
     { label: "HAIP Executive", href: "/dashboard/analyst", icon: Target, resource: "analytics", onlyRoles: MANAGERS },

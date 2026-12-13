@@ -14,6 +14,7 @@ from app.api.v1.endpoints import (
     oauth_consent,
     grievance, incidents, health, changelog, sample_data, admin_dlq,
     calculator, calendar, bookings,
+    accounts,
     leads,
     lead_autopilot,
     workflows,
@@ -143,6 +144,7 @@ api_router.include_router(booking_compose.router)   # /bookings/compose/* before
 api_router.include_router(booking_detail.router)
 api_router.include_router(booking_extras.router)
 api_router.include_router(invoices.router)
+api_router.include_router(accounts.router)  # /accounts/* (P&L per booking and per month, overheads, GST, Excel)
 api_router.include_router(calls.router)
 
 # Leads360 — unified sales pipeline

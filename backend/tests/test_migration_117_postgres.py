@@ -85,7 +85,8 @@ def test_alembic_head_is_117_and_118_is_not_auto_applied():
     migration; 119 follows 117 directly because number 118 is reserved for the proposed RLS migration.
     """
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert script.get_heads() == ["229"]   # 229 access cleanup (capability keys for the last inline role checks)
+    assert script.get_heads() == ["230"]   # 230 Accounts: account_expenses (overheads for the P&L)
+    assert script.get_revision("230").down_revision == "229"   # 229 access cleanup (capability keys for the last inline role checks)
     assert script.get_revision("229").down_revision == "228"   # 228 capability checks (226-227 taken by other branches)
     assert script.get_revision("228").down_revision == "224"
     assert script.get_revision("224").down_revision == "225"   # 224 re-parented on 225 when master's leads PR landed first

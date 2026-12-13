@@ -37,6 +37,7 @@ from app.models.google_surfaces import GbpDailyMetric, GscDailyTotal, GscSearchR
 from app.models.ical_feed import ICalEventBooking, ICalEventDetail, ICalFeed, ICalFeedVehicle
 from app.models.api_key import ApiKey
 from app.models.api_usage_log import ApiUsageLog
+from app.models.account_expense import AccountExpense
 from app.models.mobile_device import MobileCallPending, MobileDevice
 from app.models.ig_automation import IgAutomationEvent, IgFormSession, IgTrackedLink
 from app.models.wa_pricing_event import WaPricingEvent
@@ -78,6 +79,7 @@ from app.models.sop import SopInstance, SopStepProgress, SopVersion
 __all__ = [
     "SopInstance", "SopVersion", "SopStepProgress",
     "ChiefDetectorTuning",
+    "AccountExpense",
     "ChiefProposal",
     "GpsDevice", "GpsPosition", "GpsAlertEpisode",
     "BusinessRecord",
