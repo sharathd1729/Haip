@@ -70,7 +70,9 @@ class ExpenseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str = Field(min_length=1, max_length=200)
-    category: Literal["salaries", "rent", "maintenance", "insurance", "utilities", "software_phone", "marketing", "other"]
+    category: Literal[
+        "salaries", "rent", "maintenance", "insurance", "utilities", "software_phone", "marketing", "other"
+    ]
     amount: Decimal = Field(gt=0, le=Decimal("100000000"))
     gst_amount: Decimal | None = Field(default=None, ge=0)
     spent_on: date
@@ -86,7 +88,7 @@ class ExpenseIn(BaseModel):
         return " ".join(v.split()) if isinstance(v, str) else v
 
     @model_validator(mode="after")
-    def _check(self) -> "ExpenseIn":
+    def _check(self) -> ExpenseIn:
         if self.gst_amount is not None and self.gst_amount >= self.amount:
             raise ValueError("The GST on the bill must be less than the amount")
         if self.ends_on is not None:
@@ -103,7 +105,10 @@ class ExpensePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str | None = Field(default=None, min_length=1, max_length=200)
-    category: Literal["salaries", "rent", "maintenance", "insurance", "utilities", "software_phone", "marketing", "other"] | None = None
+    category: (
+        Literal["salaries", "rent", "maintenance", "insurance", "utilities", "software_phone", "marketing", "other"]
+        | None
+    ) = None
     amount: Decimal | None = Field(default=None, gt=0, le=Decimal("100000000"))
     gst_amount: Decimal | None = Field(default=None, ge=0)
     spent_on: date | None = None

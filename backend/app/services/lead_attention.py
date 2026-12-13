@@ -5,9 +5,8 @@ person should act now), ``due_today`` (on time, later today), or on track (not i
 of their leads are late. Everything is read from ``work_queue_service.build``, the ONE "what to do now" source behind My
 day: this file only joins its items to the enquiries' stages (one query). No writes, no AI.
 """
-from __future__ import annotations
 
-from typing import Optional
+from __future__ import annotations
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -28,7 +27,7 @@ def band_for(item: dict) -> str:
     return "due_now" if item.get("lane") == "now" else "due_today"
 
 
-def summary(db: Session, tenant: Tenant, scope_user_id: Optional[str]) -> dict:
+def summary(db: Session, tenant: Tenant, scope_user_id: str | None) -> dict:
     res = work_queue_service.build(db, tenant, scope_user_id, with_touch=False)
     items = [i for i in res["items"] if i.get("inquiry_id") and i.get("kind") != "clash"]
     leads: dict[str, dict] = {}
@@ -40,11 +39,13 @@ def summary(db: Session, tenant: Tenant, scope_user_id: Optional[str]) -> dict:
             continue
         leads[i["inquiry_id"]] = {"band": band, "kind": i.get("kind"), "since": i.get("since")}
 
-    stage_of: dict[str, Optional[str]] = {}
+    stage_of: dict[str, str | None] = {}
     if leads:
-        q = (db.query(Inquiry.id, PipelineStage.key)
-             .outerjoin(PipelineStage, PipelineStage.id == Inquiry.stage_id)
-             .filter(Inquiry.tenant_id == tenant.id, Inquiry.id.in_(list(leads))))
+        q = (
+            db.query(Inquiry.id, PipelineStage.key)
+            .outerjoin(PipelineStage, PipelineStage.id == Inquiry.stage_id)
+            .filter(Inquiry.tenant_id == tenant.id, Inquiry.id.in_(list(leads)))
+        )
         if scope_user_id:
             # The Leads list's one visibility rule (leads_service): own leads plus unclaimed ones. The queue judges a
             # chat by its conversation's assignee, so a colleague's lead could otherwise show through an unassigned chat.
@@ -54,7 +55,7 @@ def summary(db: Session, tenant: Tenant, scope_user_id: Optional[str]) -> dict:
     by_stage: dict[str, dict[str, int]] = {}
     totals = {b: 0 for b in BANDS}
     for inquiry_id, info in leads.items():
-        if inquiry_id not in stage_of:          # another person's lead, or not this workspace's (never trust the join)
+        if inquiry_id not in stage_of:  # another person's lead, or not this workspace's (never trust the join)
             continue
         info["stage_key"] = stage_of[inquiry_id]
         totals[info["band"]] += 1

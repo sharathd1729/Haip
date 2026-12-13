@@ -61,8 +61,14 @@ _WORDS = (
     ("stay_changes", re.compile(r"\b(early check|late check|extra night|check-?in early|check-?out late)", re.I)),
     ("food", re.compile(r"\b(breakfast|lunch|dinner|meal|food|bbq|barbe?cue|snack|chef|cook|buffet|drinks?)\b", re.I)),
     ("transfers", re.compile(r"\b(pick-?up|drop|transfer|cab|taxi|airport|station)\b", re.I)),
-    ("experiences", re.compile(r"\b(decor|decoration|cake|bonfire|trek|tour|guide|activity|experience|celebration|"
-                               r"photo|safari|spa|massage|kayak|campfire|stargaz)", re.I)),
+    (
+        "experiences",
+        re.compile(
+            r"\b(decor|decoration|cake|bonfire|trek|tour|guide|activity|experience|celebration|"
+            r"photo|safari|spa|massage|kayak|campfire|stargaz)",
+            re.I,
+        ),
+    ),
 )
 BILL_LABELS = {
     "fuel": "Fuel",
@@ -92,6 +98,7 @@ def _pct(part: Decimal, whole: Decimal) -> float | None:
 
 # ── Settings ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+
 def settings(tenant: Tenant) -> AccountsSettings:
     raw = (tenant.brand_config or {}).get(KEY) or {}
     try:
@@ -107,8 +114,15 @@ def save_settings(db: Session, tenant: Tenant, actor_id: str | None, new: Accoun
         cfg = dict(tenant.brand_config or {})
         cfg[KEY] = after
         tenant.brand_config = cfg
-        append_audit(db, tenant_id=tenant.id, actor_user_id=actor_id, action="accounts.settings_changed",
-                     target_type="tenant", target_id=tenant.id, payload={"changes": changes})
+        append_audit(
+            db,
+            tenant_id=tenant.id,
+            actor_user_id=actor_id,
+            action="accounts.settings_changed",
+            target_type="tenant",
+            target_id=tenant.id,
+            payload={"changes": changes},
+        )
     return changes
 
 
@@ -128,7 +142,7 @@ def stream_label(tenant: Tenant, key: str) -> str:
     if key == "core":
         return core_label(tenant)
     if key == "stay_changes" and core_label(tenant) == "Trips":
-        return "Extra hours and early pickup"   # a trip has no check-in/out: its extra time is hours on the vehicle
+        return "Extra hours and early pickup"  # a trip has no check-in/out: its extra time is hours on the vehicle
     return STREAM_LABELS.get(key, key)
 
 
@@ -148,6 +162,7 @@ def stream_of(name: str, catalog_category: str | None, extra_kind: str | None) -
 
 
 # ── Months ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 def month_bounds(month: str | None, today: date) -> tuple[date, date]:
     try:
@@ -183,6 +198,7 @@ def _bill_between(lo: date, hi: date):
 
 
 # ── Loading (a few grouped queries for a whole window of months) ────────────────────────────────────────────────────
+
 
 @dataclass
 class _Line:
@@ -236,23 +252,44 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
     if stay_ids is not None:
         q = q.filter(Stay.id.in_(stay_ids or [""]))
     else:
-        paid_in = db.query(StayPayment.stay_id).filter(StayPayment.tenant_id == tid, StayPayment.paid_on.between(ws, we))
-        q = q.filter(or_(Stay.check_in.between(ws, we), (Stay.check_in <= we) & (Stay.check_out > ws),
-                         Stay.id.in_(paid_in)))
+        paid_in = db.query(StayPayment.stay_id).filter(
+            StayPayment.tenant_id == tid, StayPayment.paid_on.between(ws, we)
+        )
+        q = q.filter(
+            or_(Stay.check_in.between(ws, we), (Stay.check_in <= we) & (Stay.check_out > ws), Stay.id.in_(paid_in))
+        )
     stays = q.all()
     ids = [s.id for s in stays] or [""]
-    guests = dict(db.query(Guest.id, Guest.name).filter(Guest.tenant_id == tid, Guest.id.in_({s.guest_id for s in stays} or {""})))
+    guests = dict(
+        db.query(Guest.id, Guest.name).filter(Guest.tenant_id == tid, Guest.id.in_({s.guest_id for s in stays} or {""}))
+    )
     units = unit_names(db, tid)
     rates = invoice_service.booking_gst_rates(db, tenant, stays) if stays else {}
     invoices: dict[str, Invoice] = {}
-    for inv in (db.query(Invoice).filter(Invoice.tenant_id == tid, Invoice.stay_id.in_(ids), Invoice.kind == "invoice",
-                                         Invoice.status == "issued").order_by(Invoice.issued_at.asc())):
+    for inv in (
+        db.query(Invoice)
+        .filter(
+            Invoice.tenant_id == tid, Invoice.stay_id.in_(ids), Invoice.kind == "invoice", Invoice.status == "issued"
+        )
+        .order_by(Invoice.issued_at.asc())
+    ):
         invoices[inv.stay_id] = inv  # the newest issued one wins
-    addons = db.query(StayAddOn).filter(StayAddOn.tenant_id == tid, StayAddOn.stay_id.in_(ids)).order_by(StayAddOn.created_at).all()
-    cats = dict(db.query(PropertyAddOn.id, PropertyAddOn.category).filter(
-        PropertyAddOn.tenant_id == tid, PropertyAddOn.id.in_({a.addon_id for a in addons if a.addon_id} or {""})))
-    kinds = dict(db.query(OpsExtra.stay_addon_id, OpsExtra.kind).filter(
-        OpsExtra.tenant_id == tid, OpsExtra.stay_addon_id.in_({a.id for a in addons} or {""})))
+    addons = (
+        db.query(StayAddOn)
+        .filter(StayAddOn.tenant_id == tid, StayAddOn.stay_id.in_(ids))
+        .order_by(StayAddOn.created_at)
+        .all()
+    )
+    cats = dict(
+        db.query(PropertyAddOn.id, PropertyAddOn.category).filter(
+            PropertyAddOn.tenant_id == tid, PropertyAddOn.id.in_({a.addon_id for a in addons if a.addon_id} or {""})
+        )
+    )
+    kinds = dict(
+        db.query(OpsExtra.stay_addon_id, OpsExtra.kind).filter(
+            OpsExtra.tenant_id == tid, OpsExtra.stay_addon_id.in_({a.id for a in addons} or {""})
+        )
+    )
     files = dict(db.query(OpsFile.id, OpsFile.stay_id).filter(OpsFile.tenant_id == tid, OpsFile.stay_id.in_(ids)))
     bills: dict[str, list[OpsExpense]] = defaultdict(list)
     for e in db.query(OpsExpense).filter(OpsExpense.tenant_id == tid, OpsExpense.file_id.in_(list(files) or [""])):
@@ -260,7 +297,9 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
     pays: dict[str, list[StayPayment]] = defaultdict(list)
     for p in db.query(StayPayment).filter(StayPayment.tenant_id == tid, StayPayment.stay_id.in_(ids)):
         pays[p.stay_id].append(p)
-    deposits = {d.stay_id: d for d in db.query(StayDeposit).filter(StayDeposit.tenant_id == tid, StayDeposit.stay_id.in_(ids))}
+    deposits = {
+        d.stay_id: d for d in db.query(StayDeposit).filter(StayDeposit.tenant_id == tid, StayDeposit.stay_id.in_(ids))
+    }
     file_of = {stay_id: fid for fid, stay_id in files.items()}
     by_stay: dict[str, list[StayAddOn]] = defaultdict(list)
     for a in addons:
@@ -275,29 +314,69 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
         for a in by_stay[s.id]:
             gross = _d(a.unit_price) * (a.quantity or 1)
             if gross:
-                lines.append(_Line(stream_of(a.name, cats.get(a.addon_id), kinds.get(a.id)),
-                                   a.name + (f" × {a.quantity}" if (a.quantity or 1) > 1 else ""), gross))
+                lines.append(
+                    _Line(
+                        stream_of(a.name, cats.get(a.addon_id), kinds.get(a.id)),
+                        a.name + (f" × {a.quantity}" if (a.quantity or 1) > 1 else ""),
+                        gross,
+                    )
+                )
         out[s.id] = _Booking(
-            stay=s, guest=guests.get(s.guest_id) or "Guest", unit=units.get(s.property_id) or "", rate=rate,
-            invoice=inv.number if inv is not None else None, lines=lines, bills=bills.get(s.id, []),
-            payments=pays.get(s.id, []), file_id=file_of.get(s.id), deposit=deposits.get(s.id))
+            stay=s,
+            guest=guests.get(s.guest_id) or "Guest",
+            unit=units.get(s.property_id) or "",
+            rate=rate,
+            invoice=inv.number if inv is not None else None,
+            lines=lines,
+            bills=bills.get(s.id, []),
+            payments=pays.get(s.id, []),
+            file_id=file_of.get(s.id),
+            deposit=deposits.get(s.id),
+        )
 
-    unit_bills = [] if stay_ids is not None else [
-        e for e in db.query(OpsExpense).filter(OpsExpense.tenant_id == tid, OpsExpense.file_id.is_(None), _bill_between(ws, we))
-        if ws <= _bill_day(e) <= we]
-    overheads = [] if stay_ids is not None else db.query(AccountExpense).filter(
-        AccountExpense.tenant_id == tid, AccountExpense.spent_on <= we,
-        or_(AccountExpense.repeats == "monthly", AccountExpense.spent_on >= ws)).all()
+    unit_bills = (
+        []
+        if stay_ids is not None
+        else [
+            e
+            for e in db.query(OpsExpense).filter(
+                OpsExpense.tenant_id == tid, OpsExpense.file_id.is_(None), _bill_between(ws, we)
+            )
+            if ws <= _bill_day(e) <= we
+        ]
+    )
+    overheads = (
+        []
+        if stay_ids is not None
+        else db.query(AccountExpense)
+        .filter(
+            AccountExpense.tenant_id == tid,
+            AccountExpense.spent_on <= we,
+            or_(AccountExpense.repeats == "monthly", AccountExpense.spent_on >= ws),
+        )
+        .all()
+    )
     ad_spend: dict[date, Decimal] = defaultdict(lambda: D0)
     if stay_ids is None:
-        for day, spend in (db.query(AdMetric.date, func.coalesce(func.sum(AdMetric.spend), 0))
-                           .filter(AdMetric.tenant_id == tid, AdMetric.date.between(ws, we)).group_by(AdMetric.date)):
+        for day, spend in (
+            db.query(AdMetric.date, func.coalesce(func.sum(AdMetric.spend), 0))
+            .filter(AdMetric.tenant_id == tid, AdMetric.date.between(ws, we))
+            .group_by(AdMetric.date)
+        ):
             ad_spend[day.replace(day=1)] += _d(spend)
-    return _Data(tenant=tenant, cfg=cfg, bookings=out, unit_bills=unit_bills, overheads=overheads, ad_spend=ad_spend,
-                 unit_names=units)
+    return _Data(
+        tenant=tenant,
+        cfg=cfg,
+        bookings=out,
+        unit_bills=unit_bills,
+        overheads=overheads,
+        ad_spend=ad_spend,
+        unit_names=units,
+    )
 
 
 # ── One booking in one month ───────────────────────────────────────────────────────────────────────────────────────
+
 
 def share(b: _Booking, basis: str, ms: date | None, me: date | None) -> Decimal:
     """How much of a booking counts in [ms, me]; None bounds = the whole booking (1)."""
@@ -372,17 +451,29 @@ def booking_result(data: _Data, b: _Booking, ms: date | None = None, me: date | 
             st["costs"] += fees * st["net"] / net
     profit = net - bill_total - fees
     return {
-        "share": k, "revenue": revenue, "gst": revenue - net, "net": net, "lines": lines, "streams": dict(streams),
-        "bills_by_category": dict(by_cat), "bills": bill_total, "bill_gst": bill_gst, "bill_count": len(bills) if bk else 0,
-        "commission": commission, "gateway": gateway, "fees": fees, "profit": profit,
+        "share": k,
+        "revenue": revenue,
+        "gst": revenue - net,
+        "net": net,
+        "lines": lines,
+        "streams": dict(streams),
+        "bills_by_category": dict(by_cat),
+        "bills": bill_total,
+        "bill_gst": bill_gst,
+        "bill_count": len(bills) if bk else 0,
+        "commission": commission,
+        "gateway": gateway,
+        "fees": fees,
+        "profit": profit,
     }
 
 
 # ── One month ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+
 def _month(data: _Data, ms: date, me: date) -> dict:
     cfg = data.cfg
-    rows, results = [], {}
+    results: dict[str, dict] = {}
     streams: dict[str, dict] = {}
     bills_by_cat: dict[str, Decimal] = defaultdict(lambda: D0)
     bill_gst = D0
@@ -432,11 +523,26 @@ def _month(data: _Data, ms: date, me: date) -> dict:
     gross_profit = net - direct - fees
     operating = gross_profit - overheads
     return {
-        "from": ms, "to": me, "results": results, "streams": streams, "revenue": revenue, "gst": revenue - net,
-        "net": net, "bills_by_category": dict(bills_by_cat), "direct": direct, "bill_gst": bill_gst,
-        "commission": commission, "gateway": gateway, "fees": fees, "gross_profit": gross_profit,
-        "overheads_by_category": dict(over_by_cat), "overheads": overheads, "overhead_gst": over_gst,
-        "overhead_rows": over_rows, "ads": ads, "operating_profit": operating,
+        "from": ms,
+        "to": me,
+        "results": results,
+        "streams": streams,
+        "revenue": revenue,
+        "gst": revenue - net,
+        "net": net,
+        "bills_by_category": dict(bills_by_cat),
+        "direct": direct,
+        "bill_gst": bill_gst,
+        "commission": commission,
+        "gateway": gateway,
+        "fees": fees,
+        "gross_profit": gross_profit,
+        "overheads_by_category": dict(over_by_cat),
+        "overheads": overheads,
+        "overhead_gst": over_gst,
+        "overhead_rows": over_rows,
+        "ads": ads,
+        "operating_profit": operating,
     }
 
 
@@ -446,8 +552,14 @@ def _statement(tenant: Tenant, m: dict) -> list[dict]:
     rows: list[dict] = [{"kind": "group", "label": "Revenue (with GST)"}]
     for key in STREAM_ORDER:
         if key in m["streams"] and m["streams"][key]["revenue"]:
-            rows.append({"kind": "line", "key": f"stream:{key}", "label": stream_label(tenant, key),
-                         "amount": _r(m["streams"][key]["revenue"])})
+            rows.append(
+                {
+                    "kind": "line",
+                    "key": f"stream:{key}",
+                    "label": stream_label(tenant, key),
+                    "amount": _r(m["streams"][key]["revenue"]),
+                }
+            )
     rows += [
         {"kind": "total", "key": "revenue", "label": "Total revenue", "amount": _r(m["revenue"])},
         {"kind": "line", "key": "gst", "label": "Less GST collected", "amount": -_r(m["gst"])},
@@ -455,29 +567,68 @@ def _statement(tenant: Tenant, m: dict) -> list[dict]:
         {"kind": "group", "label": "Direct costs (bills on bookings)"},
     ]
     for cat, v in sorted(m["bills_by_category"].items(), key=lambda kv: -kv[1]):
-        rows.append({"kind": "line", "key": f"bill:{cat}", "label": BILL_LABELS.get(cat, cat.title()), "amount": _r(v),
-                     "pct": _pct(v, net)})
+        rows.append(
+            {
+                "kind": "line",
+                "key": f"bill:{cat}",
+                "label": BILL_LABELS.get(cat, cat.title()),
+                "amount": _r(v),
+                "pct": _pct(v, net),
+            }
+        )
     if m["commission"]:
-        rows.append({"kind": "line", "key": "fee:commission", "label": "Channel commission (estimated)",
-                     "amount": _r(m["commission"]), "pct": _pct(m["commission"], net), "estimate": True})
+        rows.append(
+            {
+                "kind": "line",
+                "key": "fee:commission",
+                "label": "Channel commission (estimated)",
+                "amount": _r(m["commission"]),
+                "pct": _pct(m["commission"], net),
+                "estimate": True,
+            }
+        )
     if m["gateway"]:
-        rows.append({"kind": "line", "key": "fee:gateway", "label": "Payment gateway fees (estimated)",
-                     "amount": _r(m["gateway"]), "pct": _pct(m["gateway"], net), "estimate": True})
+        rows.append(
+            {
+                "kind": "line",
+                "key": "fee:gateway",
+                "label": "Payment gateway fees (estimated)",
+                "amount": _r(m["gateway"]),
+                "pct": _pct(m["gateway"], net),
+                "estimate": True,
+            }
+        )
     costs = m["direct"] + m["fees"]
     rows += [
         {"kind": "total", "key": "direct", "label": "Total direct costs", "amount": _r(costs), "pct": _pct(costs, net)},
-        {"kind": "result", "key": "gross_profit", "label": "Gross profit", "amount": _r(m["gross_profit"]),
-         "pct": _pct(m["gross_profit"], net)},
+        {
+            "kind": "result",
+            "key": "gross_profit",
+            "label": "Gross profit",
+            "amount": _r(m["gross_profit"]),
+            "pct": _pct(m["gross_profit"], net),
+        },
         {"kind": "group", "label": "Overheads"},
     ]
     for cat, v in sorted(m["overheads_by_category"].items(), key=lambda kv: -kv[1]):
         label = "Meta ads (read from Meta)" if cat == META_ADS else OVERHEAD_CATEGORIES.get(cat, cat.title())
         rows.append({"kind": "line", "key": f"overhead:{cat}", "label": label, "amount": _r(v), "pct": _pct(v, net)})
     rows += [
-        {"kind": "total", "key": "overheads", "label": "Total overheads", "amount": _r(m["overheads"]),
-         "pct": _pct(m["overheads"], net)},
-        {"kind": "result", "key": "operating_profit", "label": "Operating profit", "amount": _r(m["operating_profit"]),
-         "pct": _pct(m["operating_profit"], net), "final": True},
+        {
+            "kind": "total",
+            "key": "overheads",
+            "label": "Total overheads",
+            "amount": _r(m["overheads"]),
+            "pct": _pct(m["overheads"], net),
+        },
+        {
+            "kind": "result",
+            "key": "operating_profit",
+            "label": "Operating profit",
+            "amount": _r(m["operating_profit"]),
+            "pct": _pct(m["operating_profit"], net),
+            "final": True,
+        },
     ]
     return rows
 
@@ -486,14 +637,29 @@ def _row(data: _Data, b: _Booking, res: dict, overhead_rate: Decimal | None) -> 
     s, net = b.stay, res["net"]
     share_out = None if data.cfg.basis == "check_in" else round(float(res["share"]), 4)
     return {
-        "booking_id": s.id, "guest": b.guest, "unit": b.unit, "check_in": s.check_in.isoformat(),
-        "check_out": s.check_out.isoformat(), "nights": max(0, (s.check_out - s.check_in).days), "status": s.status,
-        "channel": s.channel_source or "direct", "invoice": b.invoice, "gst_percent": float(b.rate), "share": share_out,
-        "revenue": _r(res["revenue"]), "gst": _r(res["gst"]), "net": _r(net), "bills": _r(res["bills"]),
-        "fees": _r(res["fees"]), "profit": _r(res["profit"]), "margin_pct": _pct(res["profit"], net),
+        "booking_id": s.id,
+        "guest": b.guest,
+        "unit": b.unit,
+        "check_in": s.check_in.isoformat(),
+        "check_out": s.check_out.isoformat(),
+        "nights": max(0, (s.check_out - s.check_in).days),
+        "status": s.status,
+        "channel": s.channel_source or "direct",
+        "invoice": b.invoice,
+        "gst_percent": float(b.rate),
+        "share": share_out,
+        "revenue": _r(res["revenue"]),
+        "gst": _r(res["gst"]),
+        "net": _r(net),
+        "bills": _r(res["bills"]),
+        "fees": _r(res["fees"]),
+        "profit": _r(res["profit"]),
+        "margin_pct": _pct(res["profit"], net),
         "overhead_share": _r(net * overhead_rate) if overhead_rate is not None else None,
         "after_overheads": _r(res["profit"] - net * overhead_rate) if overhead_rate is not None else None,
-        "no_bills": not b.bills, "has_file": b.file_id is not None, "file_id": b.file_id,
+        "no_bills": not b.bills,
+        "has_file": b.file_id is not None,
+        "file_id": b.file_id,
         "streams": sorted({ln["stream"] for ln in res["lines"] if ln["gross"]}, key=STREAM_ORDER.index),
     }
 
@@ -516,30 +682,60 @@ def period(db: Session, tenant: Tenant, month: str | None, today: date) -> dict:
     trend, cursor = [], first
     while cursor <= ms:
         t = m if cursor == ms else _month(data, cursor, _month_end(cursor))
-        trend.append({"month": cursor.strftime("%Y-%m"), "revenue": _r(t["revenue"]), "net": _r(t["net"]),
-                      "costs": _r(t["direct"] + t["fees"] + t["overheads"]), "profit": _r(t["operating_profit"]),
-                      "bookings": sum(1 for r in t["results"].values() if r["share"] > 0)})
+        trend.append(
+            {
+                "month": cursor.strftime("%Y-%m"),
+                "revenue": _r(t["revenue"]),
+                "net": _r(t["net"]),
+                "costs": _r(t["direct"] + t["fees"] + t["overheads"]),
+                "profit": _r(t["operating_profit"]),
+                "bookings": sum(1 for r in t["results"].values() if r["share"] > 0),
+            }
+        )
         cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
     prev = trend[-2] if len(trend) > 1 else None
     counted = [data.bookings[sid] for sid, r in m["results"].items() if r["share"] > 0]
     held = [b.deposit for b in counted if b.deposit is not None and b.deposit.status == "held"]
     owed = sum((max(D0, b.total - b.paid) for b in counted), D0)
     streams = [
-        {"key": key, "label": stream_label(tenant, key), "bookings": st["bookings"], "revenue": _r(st["revenue"]),
-         "gst": _r(st["revenue"] - st["net"]), "net": _r(st["net"]), "costs": _r(st["costs"]),
-         "margin": _r(st["net"] - st["costs"]), "margin_pct": _pct(st["net"] - st["costs"], st["net"])}
-        for key in STREAM_ORDER if (st := m["streams"].get(key)) and (st["revenue"] or st["costs"])
+        {
+            "key": key,
+            "label": stream_label(tenant, key),
+            "bookings": st["bookings"],
+            "revenue": _r(st["revenue"]),
+            "gst": _r(st["revenue"] - st["net"]),
+            "net": _r(st["net"]),
+            "costs": _r(st["costs"]),
+            "margin": _r(st["net"] - st["costs"]),
+            "margin_pct": _pct(st["net"] - st["costs"], st["net"]),
+        }
+        for key in STREAM_ORDER
+        if (st := m["streams"].get(key)) and (st["revenue"] or st["costs"])
     ]
     return {
-        "month": ms.strftime("%Y-%m"), "from": ms.isoformat(), "to": me.isoformat(), "today": today.isoformat(),
-        "settings": data.cfg.model_dump(mode="json"), "core_label": core_label(tenant),
+        "month": ms.strftime("%Y-%m"),
+        "from": ms.isoformat(),
+        "to": me.isoformat(),
+        "today": today.isoformat(),
+        "settings": data.cfg.model_dump(mode="json"),
+        "core_label": core_label(tenant),
         "totals": {
-            "bookings": len(counted), "revenue": _r(m["revenue"]), "gst": _r(m["gst"]), "net": _r(m["net"]),
-            "direct_costs": _r(m["direct"]), "fees": _r(m["fees"]), "overheads": _r(m["overheads"]),
-            "costs": _r(m["direct"] + m["fees"] + m["overheads"]), "gross_profit": _r(m["gross_profit"]),
-            "profit": _r(m["operating_profit"]), "margin_pct": _pct(m["operating_profit"], m["net"]),
-            "profit_change_pct": (round((m["operating_profit"] - _d(prev["profit"])) / abs(_d(prev["profit"])) * 100, 1)
-                                  if prev and prev["profit"] else None),
+            "bookings": len(counted),
+            "revenue": _r(m["revenue"]),
+            "gst": _r(m["gst"]),
+            "net": _r(m["net"]),
+            "direct_costs": _r(m["direct"]),
+            "fees": _r(m["fees"]),
+            "overheads": _r(m["overheads"]),
+            "costs": _r(m["direct"] + m["fees"] + m["overheads"]),
+            "gross_profit": _r(m["gross_profit"]),
+            "profit": _r(m["operating_profit"]),
+            "margin_pct": _pct(m["operating_profit"], m["net"]),
+            "profit_change_pct": (
+                round((m["operating_profit"] - _d(prev["profit"])) / abs(_d(prev["profit"])) * 100, 1)
+                if prev and prev["profit"]
+                else None
+            ),
             "meta_ads": _r(m["ads"]),
         },
         "statement": _statement(tenant, m),
@@ -547,8 +743,10 @@ def period(db: Session, tenant: Tenant, month: str | None, today: date) -> dict:
         "bookings": rows,
         "trend": trend,
         "not_counted": {
-            "deposits_held": _r(sum((_d(d.amount) for d in held), D0)), "deposits_held_count": len(held),
-            "owed": _r(owed), "no_bills": sum(1 for b in counted if not b.bills),
+            "deposits_held": _r(sum((_d(d.amount) for d in held), D0)),
+            "deposits_held_count": len(held),
+            "owed": _r(owed),
+            "no_bills": sum(1 for b in counted if not b.bills),
         },
     }
 
@@ -565,31 +763,61 @@ def booking_pnl(db: Session, tenant: Tenant, stay_id: str, today: date) -> dict 
     m = _month(month_data, ms, me)
     rate = _overhead_rate(month_data, m)
     out = _row(data, b, res, rate)
-    out.update({
-        "share": None, "month": ms.strftime("%Y-%m"),
-        "lines": [{"stream": ln["stream"], "stream_label": stream_label(tenant, ln["stream"]), "label": ln["label"],
-                   "gross": _r(ln["gross"]), "net": _r(ln["net"]), "gst": _r(ln["gst"])} for ln in res["lines"]],
-        "bills_list": [{"category": e.category, "label": BILL_LABELS.get(e.category, e.category.title()),
-                        "amount": _r(_d(e.amount)), "gst_amount": _r(_d(e.gst_amount)) if e.gst_amount is not None else None,
-                        "cost": _r(_bill_cost(e, data.cfg.claims_itc)), "vendor": e.vendor,
-                        "on": _bill_day(e).isoformat() if e.bill_date or e.created_at else None}
-                       for e in sorted(b.bills, key=_bill_day)],
-        "commission": _r(res["commission"]), "gateway": _r(res["gateway"]),
-        "paid": _r(b.paid), "owed": _r(max(D0, b.total - b.paid)),
-        "deposit": {"amount": _r(_d(b.deposit.amount)), "status": b.deposit.status} if b.deposit else None,
-    })
+    out.update(
+        {
+            "share": None,
+            "month": ms.strftime("%Y-%m"),
+            "lines": [
+                {
+                    "stream": ln["stream"],
+                    "stream_label": stream_label(tenant, ln["stream"]),
+                    "label": ln["label"],
+                    "gross": _r(ln["gross"]),
+                    "net": _r(ln["net"]),
+                    "gst": _r(ln["gst"]),
+                }
+                for ln in res["lines"]
+            ],
+            "bills_list": [
+                {
+                    "category": e.category,
+                    "label": BILL_LABELS.get(e.category, e.category.title()),
+                    "amount": _r(_d(e.amount)),
+                    "gst_amount": _r(_d(e.gst_amount)) if e.gst_amount is not None else None,
+                    "cost": _r(_bill_cost(e, data.cfg.claims_itc)),
+                    "vendor": e.vendor,
+                    "on": _bill_day(e).isoformat() if e.bill_date or e.created_at else None,
+                }
+                for e in sorted(b.bills, key=_bill_day)
+            ],
+            "commission": _r(res["commission"]),
+            "gateway": _r(res["gateway"]),
+            "paid": _r(b.paid),
+            "owed": _r(max(D0, b.total - b.paid)),
+            "deposit": {"amount": _r(_d(b.deposit.amount)), "status": b.deposit.status} if b.deposit else None,
+        }
+    )
     return out
 
 
 # ── Overheads (typed) ──────────────────────────────────────────────────────────────────────────────────────────────
 
+
 def expense_out(e: AccountExpense, units: dict[str, str]) -> dict:
     return {
-        "id": e.id, "label": e.label, "category": e.category, "category_label": OVERHEAD_CATEGORIES.get(e.category, e.category),
-        "amount": _r(_d(e.amount)), "gst_amount": _r(_d(e.gst_amount)) if e.gst_amount is not None else None,
-        "spent_on": e.spent_on.isoformat(), "repeats": e.repeats, "ends_on": e.ends_on.isoformat() if e.ends_on else None,
-        "property_id": e.property_id, "unit": units.get(e.property_id) if e.property_id else None,
-        "vendor": e.vendor, "note": e.note,
+        "id": e.id,
+        "label": e.label,
+        "category": e.category,
+        "category_label": OVERHEAD_CATEGORIES.get(e.category, e.category),
+        "amount": _r(_d(e.amount)),
+        "gst_amount": _r(_d(e.gst_amount)) if e.gst_amount is not None else None,
+        "spent_on": e.spent_on.isoformat(),
+        "repeats": e.repeats,
+        "ends_on": e.ends_on.isoformat() if e.ends_on else None,
+        "property_id": e.property_id,
+        "unit": units.get(e.property_id) if e.property_id else None,
+        "vendor": e.vendor,
+        "note": e.note,
     }
 
 
@@ -602,20 +830,34 @@ def expenses(db: Session, tenant: Tenant, month: str | None, today: date) -> dic
     units = data.unit_names
     rows = [expense_out(e, units) for e in sorted(m["overhead_rows"], key=lambda e: (-_d(e.amount), e.label))]
     other_monthly = [
-        expense_out(e, units) for e in db.query(AccountExpense).filter(
-            AccountExpense.tenant_id == tenant.id, AccountExpense.repeats == "monthly").order_by(AccountExpense.label)
-        if not overhead_counts(e, ms, me)]
+        expense_out(e, units)
+        for e in db.query(AccountExpense)
+        .filter(AccountExpense.tenant_id == tenant.id, AccountExpense.repeats == "monthly")
+        .order_by(AccountExpense.label)
+        if not overhead_counts(e, ms, me)
+    ]
     bill_count = sum(r["bill_count"] for r in m["results"].values()) + sum(
-        1 for e in data.unit_bills if ms <= _bill_day(e) <= me)
+        1 for e in data.unit_bills if ms <= _bill_day(e) <= me
+    )
     return {
-        "month": ms.strftime("%Y-%m"), "settings": data.cfg.model_dump(mode="json"),
+        "month": ms.strftime("%Y-%m"),
+        "settings": data.cfg.model_dump(mode="json"),
         "categories": [{"key": k, "label": v} for k, v in OVERHEAD_CATEGORIES.items()],
         "units": [{"id": k, "name": v} for k, v in sorted(units.items(), key=lambda kv: kv[1])],
-        "overheads": rows, "meta_ads": _r(m["ads"]), "overheads_total": _r(m["overheads"]),
-        "overheads_gst": _r(m["overhead_gst"]), "other_monthly": other_monthly,
-        "bills": {"total": _r(m["direct"]), "count": bill_count, "gst": _r(m["bill_gst"]),
-                  "by_category": [{"key": c, "label": BILL_LABELS.get(c, c.title()), "amount": _r(v)}
-                                  for c, v in sorted(m["bills_by_category"].items(), key=lambda kv: -kv[1])]},
+        "overheads": rows,
+        "meta_ads": _r(m["ads"]),
+        "overheads_total": _r(m["overheads"]),
+        "overheads_gst": _r(m["overhead_gst"]),
+        "other_monthly": other_monthly,
+        "bills": {
+            "total": _r(m["direct"]),
+            "count": bill_count,
+            "gst": _r(m["bill_gst"]),
+            "by_category": [
+                {"key": c, "label": BILL_LABELS.get(c, c.title()), "amount": _r(v)}
+                for c, v in sorted(m["bills_by_category"].items(), key=lambda kv: -kv[1])
+            ],
+        },
     }
 
 
@@ -629,7 +871,10 @@ def _apply(e: AccountExpense, values: dict) -> None:
 def _check_unit(db: Session, tenant_id: str, property_id: str | None) -> None:
     from fastapi import HTTPException
 
-    if property_id and not db.query(Property.id).filter(Property.id == property_id, Property.tenant_id == tenant_id).first():
+    if (
+        property_id
+        and not db.query(Property.id).filter(Property.id == property_id, Property.tenant_id == tenant_id).first()
+    ):
         raise HTTPException(status_code=422, detail="That unit is not part of this business.")
 
 
@@ -640,14 +885,22 @@ def add_expense(db: Session, tenant: Tenant, actor_id: str | None, body) -> Acco
     _apply(e, values)
     db.add(e)
     db.flush()
-    append_audit(db, tenant_id=tenant.id, actor_user_id=actor_id, action="accounts.expense_added",
-                 target_type="account_expense", target_id=e.id,
-                 payload={"category": e.category, "amount": str(e.amount), "repeats": e.repeats})
+    append_audit(
+        db,
+        tenant_id=tenant.id,
+        actor_user_id=actor_id,
+        action="accounts.expense_added",
+        target_type="account_expense",
+        target_id=e.id,
+        payload={"category": e.category, "amount": str(e.amount), "repeats": e.repeats},
+    )
     return e
 
 
 def get_expense(db: Session, tenant_id: str, expense_id: str) -> AccountExpense | None:
-    return db.query(AccountExpense).filter(AccountExpense.id == expense_id, AccountExpense.tenant_id == tenant_id).first()
+    return (
+        db.query(AccountExpense).filter(AccountExpense.id == expense_id, AccountExpense.tenant_id == tenant_id).first()
+    )
 
 
 def change_expense(db: Session, tenant: Tenant, actor_id: str | None, e: AccountExpense, body) -> dict:
@@ -662,23 +915,42 @@ def change_expense(db: Session, tenant: Tenant, actor_id: str | None, e: Account
         raise HTTPException(status_code=422, detail="The GST on the bill must be less than the amount.")
     if e.ends_on is not None and e.ends_on < e.spent_on:
         raise HTTPException(status_code=422, detail="A repeating expense cannot stop before it starts.")
-    changed = {k: {"from": str(before[k]) if before[k] is not None else None,
-                   "to": str(getattr(e, k)) if getattr(e, k) is not None else None}
-               for k in values if before[k] != getattr(e, k)}
+    changed = {
+        k: {
+            "from": str(before[k]) if before[k] is not None else None,
+            "to": str(getattr(e, k)) if getattr(e, k) is not None else None,
+        }
+        for k in values
+        if before[k] != getattr(e, k)
+    }
     if changed:
-        append_audit(db, tenant_id=tenant.id, actor_user_id=actor_id, action="accounts.expense_changed",
-                     target_type="account_expense", target_id=e.id, payload={"changes": changed})
+        append_audit(
+            db,
+            tenant_id=tenant.id,
+            actor_user_id=actor_id,
+            action="accounts.expense_changed",
+            target_type="account_expense",
+            target_id=e.id,
+            payload={"changes": changed},
+        )
     return changed
 
 
 def remove_expense(db: Session, tenant: Tenant, actor_id: str | None, e: AccountExpense) -> None:
-    append_audit(db, tenant_id=tenant.id, actor_user_id=actor_id, action="accounts.expense_removed",
-                 target_type="account_expense", target_id=e.id,
-                 payload={"label": e.label, "category": e.category, "amount": str(e.amount), "repeats": e.repeats})
+    append_audit(
+        db,
+        tenant_id=tenant.id,
+        actor_user_id=actor_id,
+        action="accounts.expense_removed",
+        target_type="account_expense",
+        target_id=e.id,
+        payload={"label": e.label, "category": e.category, "amount": str(e.amount), "repeats": e.repeats},
+    )
     db.delete(e)
 
 
 # ── GST ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
 
 def gst(db: Session, tenant: Tenant, month: str | None, today: date) -> dict:
     """Accounts › GST for one month: GST on the tax invoices ISSUED in the month (what gets filed), GST typed on bills and
@@ -689,9 +961,14 @@ def gst(db: Session, tenant: Tenant, month: str | None, today: date) -> dict:
     tz = get_tz(tenant)
     lo = datetime.combine(ms, time.min, tzinfo=tz).astimezone(UTC)
     hi = datetime.combine(me + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
-    invs = (db.query(Invoice).filter(Invoice.tenant_id == tenant.id, Invoice.kind == "invoice",
-                                      Invoice.issued_at >= lo, Invoice.issued_at < hi)
-            .order_by(Invoice.issued_at.asc(), Invoice.number.asc()).all())
+    invs = (
+        db.query(Invoice)
+        .filter(
+            Invoice.tenant_id == tenant.id, Invoice.kind == "invoice", Invoice.issued_at >= lo, Invoice.issued_at < hi
+        )
+        .order_by(Invoice.issued_at.asc(), Invoice.number.asc())
+        .all()
+    )
     live = [i for i in invs if i.status == "issued"]
     tot = {k: sum((_d(getattr(i, k)) for i in live), D0) for k in ("taxable_value", "cgst", "sgst", "igst", "total")}
     output = tot["cgst"] + tot["sgst"] + tot["igst"]
@@ -702,37 +979,90 @@ def gst(db: Session, tenant: Tenant, month: str | None, today: date) -> dict:
         r["tax"] += _d(i.cgst) + _d(i.sgst) + _d(i.igst)
         r["count"] += 1
 
-    bills = [e for e in db.query(OpsExpense).filter(OpsExpense.tenant_id == tenant.id, _bill_between(ms, me))
-             if ms <= _bill_day(e) <= me]
-    overs = [e for e in db.query(AccountExpense).filter(AccountExpense.tenant_id == tenant.id, AccountExpense.spent_on <= me)
-             if overhead_counts(e, ms, me)]
+    bills = [
+        e
+        for e in db.query(OpsExpense).filter(OpsExpense.tenant_id == tenant.id, _bill_between(ms, me))
+        if ms <= _bill_day(e) <= me
+    ]
+    overs = [
+        e
+        for e in db.query(AccountExpense).filter(AccountExpense.tenant_id == tenant.id, AccountExpense.spent_on <= me)
+        if overhead_counts(e, ms, me)
+    ]
     bill_in = sum((_d(e.gst_amount) for e in bills), D0)
     over_in = sum((_d(e.gst_amount) for e in overs), D0)
     missing = sum(1 for e in bills if e.gst_amount is None) + sum(1 for e in overs if e.gst_amount is None)
     inp = bill_in + over_in
 
-    paid_ids = {sid for (sid,) in db.query(StayPayment.stay_id).filter(
-        StayPayment.tenant_id == tenant.id, StayPayment.kind == "payment", StayPayment.paid_on.between(ms, me))}
-    invoiced = {sid for (sid,) in db.query(Invoice.stay_id).filter(
-        Invoice.tenant_id == tenant.id, Invoice.kind == "invoice", Invoice.status == "issued",
-        Invoice.stay_id.in_(paid_ids or {""}))}
-    uninvoiced = db.query(Stay).filter(Stay.tenant_id == tenant.id, Stay.id.in_((paid_ids - invoiced) or {""}),
-                                       Stay.status != "cancelled").all()
-    names = dict(db.query(Guest.id, Guest.name).filter(Guest.tenant_id == tenant.id,
-                                                       Guest.id.in_({s.guest_id for s in uninvoiced} or {""})))
+    paid_ids = {
+        sid
+        for (sid,) in db.query(StayPayment.stay_id).filter(
+            StayPayment.tenant_id == tenant.id, StayPayment.kind == "payment", StayPayment.paid_on.between(ms, me)
+        )
+    }
+    invoiced = {
+        sid
+        for (sid,) in db.query(Invoice.stay_id).filter(
+            Invoice.tenant_id == tenant.id,
+            Invoice.kind == "invoice",
+            Invoice.status == "issued",
+            Invoice.stay_id.in_(paid_ids or {""}),
+        )
+    }
+    uninvoiced = (
+        db.query(Stay)
+        .filter(Stay.tenant_id == tenant.id, Stay.id.in_((paid_ids - invoiced) or {""}), Stay.status != "cancelled")
+        .all()
+    )
+    names = dict(
+        db.query(Guest.id, Guest.name).filter(
+            Guest.tenant_id == tenant.id, Guest.id.in_({s.guest_id for s in uninvoiced} or {""})
+        )
+    )
     return {
-        "month": ms.strftime("%Y-%m"), "settings": settings(tenant).model_dump(mode="json"),
-        "output": {"invoices": len(live), "taxable": _r(tot["taxable_value"]), "cgst": _r(tot["cgst"]),
-                   "sgst": _r(tot["sgst"]), "igst": _r(tot["igst"]), "tax": _r(output), "total": _r(tot["total"]),
-                   "superseded": sum(1 for i in invs if i.status == "superseded"),
-                   "by_rate": [{"rate": k, "count": v["count"], "taxable": _r(v["taxable"]), "tax": _r(v["tax"])}
-                               for k, v in sorted(by_rate.items())]},
+        "month": ms.strftime("%Y-%m"),
+        "settings": settings(tenant).model_dump(mode="json"),
+        "output": {
+            "invoices": len(live),
+            "taxable": _r(tot["taxable_value"]),
+            "cgst": _r(tot["cgst"]),
+            "sgst": _r(tot["sgst"]),
+            "igst": _r(tot["igst"]),
+            "tax": _r(output),
+            "total": _r(tot["total"]),
+            "superseded": sum(1 for i in invs if i.status == "superseded"),
+            "by_rate": [
+                {"rate": k, "count": v["count"], "taxable": _r(v["taxable"]), "tax": _r(v["tax"])}
+                for k, v in sorted(by_rate.items())
+            ],
+        },
         "input": {"tax": _r(inp), "bills": _r(bill_in), "overheads": _r(over_in), "without_gst_typed": missing},
-        "payable_with_credit": _r(output - inp), "payable_without_credit": _r(output),
-        "invoices": [{"id": i.id, "number": i.number, "status": i.status, "stay_id": i.stay_id,
-                      "issued_on": i.issued_at.astimezone(tz).date().isoformat(), "guest": (i.buyer or {}).get("name") or "Guest",
-                      "rate": float(i.gst_rate), "taxable": _r(_d(i.taxable_value)), "cgst": _r(_d(i.cgst)),
-                      "sgst": _r(_d(i.sgst)), "igst": _r(_d(i.igst)), "total": _r(_d(i.total))} for i in invs],
-        "not_invoiced": [{"booking_id": s.id, "guest": names.get(s.guest_id) or "Guest", "check_in": s.check_in.isoformat(),
-                          "total": _r(_d(s.total_amount))} for s in sorted(uninvoiced, key=lambda s: s.check_in)],
+        "payable_with_credit": _r(output - inp),
+        "payable_without_credit": _r(output),
+        "invoices": [
+            {
+                "id": i.id,
+                "number": i.number,
+                "status": i.status,
+                "stay_id": i.stay_id,
+                "issued_on": i.issued_at.astimezone(tz).date().isoformat(),
+                "guest": (i.buyer or {}).get("name") or "Guest",
+                "rate": float(i.gst_rate),
+                "taxable": _r(_d(i.taxable_value)),
+                "cgst": _r(_d(i.cgst)),
+                "sgst": _r(_d(i.sgst)),
+                "igst": _r(_d(i.igst)),
+                "total": _r(_d(i.total)),
+            }
+            for i in invs
+        ],
+        "not_invoiced": [
+            {
+                "booking_id": s.id,
+                "guest": names.get(s.guest_id) or "Guest",
+                "check_in": s.check_in.isoformat(),
+                "total": _r(_d(s.total_amount)),
+            }
+            for s in sorted(uninvoiced, key=lambda s: s.check_in)
+        ],
     }

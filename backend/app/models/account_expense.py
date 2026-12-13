@@ -22,7 +22,9 @@ class AccountExpense(Base, TimestampMixin, TenantMixin):
     spent_on = Column(Date, nullable=False)  # the bill's date; a monthly cost's first month
     repeats = Column(String(10), nullable=False, default="none")  # none | monthly
     ends_on = Column(Date, nullable=True)  # monthly only: last day it still counts
-    property_id = Column(String, ForeignKey("properties.id", ondelete="SET NULL"), nullable=True)  # NULL = whole business
+    property_id = Column(
+        String, ForeignKey("properties.id", ondelete="SET NULL"), nullable=True
+    )  # NULL = whole business
     vendor = Column(String(120), nullable=True)
     note = Column(Text, nullable=True)
     created_by = Column(String, nullable=True)

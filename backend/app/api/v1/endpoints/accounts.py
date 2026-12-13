@@ -104,13 +104,25 @@ def gst(month: str | None = _MONTH, user: User = Depends(_read), db: Session = D
 
 
 def _settings_out(db: Session, tenant: Tenant, today: date) -> dict:
-    seen = {channel_key(c) for (c,) in db.query(Stay.channel_source).filter(
-        Stay.tenant_id == tenant.id, Stay.check_in >= today - timedelta(days=400)).distinct()}
-    counts = dict(db.query(Stay.channel_source, func.count(Stay.id)).filter(Stay.tenant_id == tenant.id).group_by(Stay.channel_source))
+    seen = {
+        channel_key(c)
+        for (c,) in db.query(Stay.channel_source)
+        .filter(Stay.tenant_id == tenant.id, Stay.check_in >= today - timedelta(days=400))
+        .distinct()
+    }
+    counts = dict(
+        db.query(Stay.channel_source, func.count(Stay.id))
+        .filter(Stay.tenant_id == tenant.id)
+        .group_by(Stay.channel_source)
+    )
     cfg = accounts_pnl.settings(tenant)
     channels = list(dict.fromkeys([*sorted(seen), *COMMON_CHANNELS, *cfg.channel_fees]))
-    return {"settings": cfg.model_dump(mode="json"), "channels": channels,
-            "channels_in_bookings": sorted(seen), "bookings_per_channel": {channel_key(k): v for k, v in counts.items()}}
+    return {
+        "settings": cfg.model_dump(mode="json"),
+        "channels": channels,
+        "channels_in_bookings": sorted(seen),
+        "bookings_per_channel": {channel_key(k): v for k, v in counts.items()},
+    }
 
 
 @router.get("/settings")
@@ -128,9 +140,16 @@ def put_settings(body: AccountsSettings, user: User = Depends(_manage), db: Sess
 
 
 @router.get("/export.xlsx")
-def export(month: str | None = _MONTH, user: User = Depends(require_capability("reports.export")),
-           _r: User = Depends(_read), db: Session = Depends(get_db)):
+def export(
+    month: str | None = _MONTH,
+    user: User = Depends(require_capability("reports.export")),
+    _r: User = Depends(_read),
+    db: Session = Depends(get_db),
+):
     tenant, today = _tenant(db, user)
     filename, data = accounts_export.build(db, tenant, month, today)
-    return Response(content=data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
