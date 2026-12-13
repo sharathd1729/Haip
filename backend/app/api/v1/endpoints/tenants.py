@@ -79,6 +79,8 @@ def update_my_tenant(
             raise HTTPException(status_code=422, detail="Change accounting choices on Accounts (PUT /accounts/settings)")
         if "call_leads" in incoming:
             raise HTTPException(status_code=422, detail="Change which calls count as leads in Settings > Lead rules (PUT /call-leads/settings)")
+        if "ai_guest_check" in incoming:
+            raise HTTPException(status_code=422, detail="Change the AI guest check in Settings > Lead rules (PUT /ai-guest-check/settings)")
         merged.update(incoming)
         tenant.brand_config = merged
 
@@ -100,6 +102,8 @@ def update_my_tenant(
             raise HTTPException(status_code=422, detail="Change accounting choices on Accounts (PUT /accounts/settings)")
         if "call_leads" in incoming:
             raise HTTPException(status_code=422, detail="Change which calls count as leads in Settings > Lead rules (PUT /call-leads/settings)")
+        if "ai_guest_check" in incoming:
+            raise HTTPException(status_code=422, detail="Change the AI guest check in Settings > Lead rules (PUT /ai-guest-check/settings)")
         merged.update(incoming)
         tenant.brand_config = merged
 

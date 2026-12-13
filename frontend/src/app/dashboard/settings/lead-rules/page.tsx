@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { Card, CardBody, CardHeader, EmptyState, PageHeader } from "@/components/ui/kit";
 import { DailyLeadEmailCard } from "@/components/settings/DailyLeadEmailCard";
 import { CallLeadsCard } from "@/components/settings/CallLeadsCard";
+import { AiGuestCheckCard } from "@/components/settings/AiGuestCheckCard";
 
 interface Rule {
   enabled: boolean; chosen: boolean; require_name: boolean; require_phone: boolean; require_check_in: boolean; require_location: boolean;
@@ -94,6 +95,7 @@ export default function LeadRulesPage() {
         </CardBody>
       </Card>
       <CallLeadsCard />
+      <AiGuestCheckCard />
       <DailyLeadEmailCard />
     </div>
   );

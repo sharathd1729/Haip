@@ -93,6 +93,10 @@ def suggestion(db: Session, tenant_id: str, guest: Guest) -> dict | None:
         pick = (PARTNER, "An enquiry is in a collaboration stage" if marketing else "An enquiry is marked Partner")
     elif lead_types.B2B in types:
         pick = (TRAVEL_AGENT, "An enquiry is marked B2B / trade")
+    if pick is None:
+        from app.services import contact_kind   # the AI guest check's answer (no extra AI call; contact_kind.py)
+
+        pick = contact_kind.suggestion(db, tenant_id, guest)
     if pick is None or pick[0] == (guest.contact_type or GUEST) or pick[0] == guest.contact_type_dismissed:
         return None
     return {"type": pick[0], "label": LABELS[pick[0]], "reason": pick[1]}
@@ -119,7 +123,10 @@ def _last_text(db: Session, tenant_id: str, guest_id: str) -> str | None:
 
 
 def view(db: Session, tenant_id: str, guest: Guest) -> dict:
-    return {"contact_type": guest.contact_type or GUEST, "contact_type_suggestion": suggestion(db, tenant_id, guest)}
+    from app.services import contact_kind
+
+    return {"contact_type": guest.contact_type or GUEST, "contact_type_suggestion": suggestion(db, tenant_id, guest),
+            "contact_type_ai": contact_kind.note(db, tenant_id, guest)}
 
 
 def set_type(db: Session, user: User, guest: Guest, contact_type: str) -> Guest:

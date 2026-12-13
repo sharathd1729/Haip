@@ -27,7 +27,7 @@ def test_merge_replaces_only_what_the_ai_wrote_last_time():
 
 def test_prompt_lists_the_vocabulary_and_is_versioned():
     assert '"tags"' in gas.SYSTEM_PROMPT and "price sensitive" in gas.SYSTEM_PROMPT and "__TAGS__" not in gas.SYSTEM_PROMPT
-    assert get_version("leads360_summary") == "leads360-summary-v11"
+    assert get_version("leads360_summary") == "leads360-summary-v12"
 
 
 def _lead(db, tags=None):
