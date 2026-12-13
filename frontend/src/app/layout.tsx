@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Onest } from "next/font/google";
+import { Fraunces, Inter, Onest } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { PWARegister } from "@/components/PWARegister";
@@ -7,18 +7,26 @@ import { UpdateBanner } from "@/components/UpdateBanner";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import { ResumeRevalidator } from "@/components/ResumeRevalidator";
 
-// Sea green + coral type system (docs/DESIGN.md): Onest everywhere, one family. Titles and headline figures use its
-// heavier weights through --font-display. Self-hosted by next/font; --font-sans and --font-display in
-// globals.css point at these variables, with a system fallback if either fails to load.
-const uiFont = Onest({
+// Resort evergreen type system (owner, 13 Dec 2026): Inter for everything people read and type, Fraunces (a soft serif)
+// for page titles, section headings and headline figures through --font-display. Self-hosted by next/font; --font-sans
+// and --font-display in globals.css point at these variables, with a system fallback if either fails to load. Onest stays
+// loaded only for the marketing site, which reads --font-onest.
+const uiFont = Inter({
   subsets: ["latin"],
-  variable: "--font-onest",
+  variable: "--font-ui",
   display: "swap",
 });
 
-const displayFont = Onest({
+const displayFont = Fraunces({
   subsets: ["latin"],
   variable: "--font-display",
+  axes: ["opsz"],
+  display: "swap",
+});
+
+const siteFont = Onest({
+  subsets: ["latin"],
+  variable: "--font-onest",
   display: "swap",
 });
 
@@ -28,7 +36,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: light)", color: "#FFFEFB" },
     { media: "(prefers-color-scheme: dark)", color: "#0B1F1B" },
   ],
   viewportFit: "cover",
@@ -72,7 +80,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${uiFont.variable} ${displayFont.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${uiFont.variable} ${displayFont.variable} ${siteFont.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: `
           try {

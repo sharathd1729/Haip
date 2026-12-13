@@ -33,6 +33,24 @@ The demo business is *Wanderwheel Caravans*: two vans, ~50 leads across every st
 Instagram chats (some waiting for a reply), calls with transcripts, bookings with payments, ads and Instagram numbers,
 and a photo library. All names and numbers are made up (+91 90000 000xx).
 
+## On a Mac (no Docker)
+
+`scripts/local/mac.sh` runs the same stack without Docker. The tools live in `~/.haip-tools` (micromamba env:
+Python 3.12, Node 22, Postgres 16 + pgvector, Redis; no admin password). The database files are in
+`~/.haip-tools/data`, kept off the Desktop so iCloud never syncs a live database. The backend's packages are in
+`backend/.venv`. Same ports, same `backend/.env.local`, same fake outbox.
+
+| To | Run |
+|---|---|
+| Start (database, Redis, migrations, demo data on first run, API, worker, website) | `bash scripts/local/mac.sh start` |
+| Also run the scheduler (beat) | `bash scripts/local/mac.sh start --beat` |
+| Reset the demo business (prints a new password) | `bash scripts/local/mac.sh start --reseed` |
+| Stop everything (data is kept) | `bash scripts/local/mac.sh stop` |
+| What is running | `bash scripts/local/mac.sh status` |
+
+Logs go to `.local-data/logs/<part>.log`. The demo password from the first seed is saved in `.local-data/demo-login.txt`.
+No ffmpeg is installed, so the demo has no video clips. To remove everything, delete `~/.haip-tools` and `backend/.venv`.
+
 ## Every day
 
 | To | Run |

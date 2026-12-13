@@ -1,25 +1,29 @@
 "use client";
+import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
+import { Receipt } from "lucide-react";
+import { ChevronDown, Loader2, Phone, X } from "@/lib/icons";
 import { TalkedOn, toGuestChannel } from "./ChannelBadges";
 import type { GuestChannel } from "@/store/inbox";
-import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
-import { useSession } from "next-auth/react";
-import { Star, Sparkles, Phone, Mail, Loader2 } from "@/lib/icons";
-import { Bed, UserCheck } from "lucide-react";
-import { ChannelIcon } from "./ChannelIcon";
+import { useCanQuote } from "@/components/quotes/SendQuoteButton";
+import { useQuoteSheet } from "@/components/quotes/QuoteSheetProvider";
+import { useContactChoice } from "@/components/contact/ContactChoice";
 import { TripFields } from "@/components/leads/lead-page/TripFields";
 import { EditableName } from "@/components/leads/lead-page/EditableName";
 import type { LeadDetail } from "@/components/leads/lead-page/types";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ProfileCompletenessWidget } from "./ProfileCompletenessWidget";
 import { FollowUpTasksPanel } from "./FollowUpTasksPanel";
+import { LabelEditor } from "./LabelEditor";
 import { useToast } from "@/components/ui/toast";
 import { askReason, reasonNeeded, stageErrorText } from "@/lib/stageMove";
 import api from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { avatarInitials, avatarTintClass } from "@/lib/avatarTint";
 import { useSegment } from "@/lib/segments";
-import { GuestAvatar } from "@/components/crm/GuestAvatar";
 import { StayCard } from "./StayCard";
 import { useCan } from "@/lib/access";
+import { channelWords, eyebrow, sbtn, secfull, sicon } from "./inboxUi";
 
 interface ConversationDetail {
   id: string;
@@ -30,6 +34,8 @@ interface ConversationDetail {
   channel: string;
   status: "open" | "resolved" | "snoozed";
   guest_channels?: GuestChannel[];
+  source?: string | null;
+  labels?: string[] | null;
 }
 
 // HAIP Inbox UI-fidelity/full-parity passes: same GET /leads/{inquiry_id}
@@ -50,6 +56,7 @@ interface LeadOwnerStage {
     objection?: string | null;
     reply_urgency?: string;
     next_action?: string;
+    written_at?: string | null;
   } | null;
   check_in?: string | null;
   check_out?: string | null;
@@ -68,6 +75,8 @@ interface LeadOwnerStage {
   // but it judged the outcome needs a human's personal follow-up.
   needs_agent_followup?: boolean;
   needs_agent_followup_reason?: string | null;
+  source?: string | null;
+  profile_completeness_pct?: number;
 }
 
 interface PipelineStage {
@@ -98,7 +107,21 @@ interface TeamMember {
   name: string;
 }
 
-export function GuestPanel({ detail, mobileVariant }: { detail: ConversationDetail; mobileVariant?: boolean }) {
+type SectionKey = "stay" | "lead" | "chat" | "sum" | "todo" | "prof" | "past";
+const OPEN_FIRST: Record<SectionKey, boolean> = { stay: true, lead: true, chat: false, sum: true, todo: true, prof: false, past: false };
+
+/** Guest details beside the chat (mockup claude.ai/artifact/QWAms1yEpabvrc65PMGSZZ): a header, then collapsible sections
+ * Stay/Trip, Lead, This chat, HAIP summary, To do, Profile, Past. The page decides where it sits: beside the chat, as a drawer
+ * when the inbox is 1080px or narrower (onClose shows the bar with a close button), or in a bottom sheet on phones. */
+export function GuestPanel({ detail, className, onClose, canSend = true }: {
+  detail: ConversationDetail; className?: string; onClose?: () => void;
+  /** Labels can be changed only by people who can reply (conversations.send). */
+  canSend?: boolean;
+}) {
+  const [open, setOpen] = useState(OPEN_FIRST);
+  const toggle = (k: SectionKey) => setOpen(o => ({ ...o, [k]: !o[k] }));
+  const canQuote = useCanQuote();
+  const quoteSheet = useQuoteSheet();
   const { toast } = useToast();
   const qc = useQueryClient();
   const seg = useSegment();
@@ -195,6 +218,17 @@ export function GuestPanel({ detail, mobileVariant }: { detail: ConversationDeta
     },
   });
 
+  // Call = My phone | Office line (components/contact/ContactChoice). The panel already shows this person the number.
+  const callChoice = useContactChoice({ kind: "call", inquiryId: inquiryId ?? "", name: detail.guest_name || "the guest", canReveal: false,
+    phone: detail.guest_phone, onOffice: () => { const p = detail.guest_phone; if (p) clickToCall.mutate(p); } });
+
+  // Same endpoint as the lead page's Refresh (POST /leads/{id}/refresh-summary, at most once per 2 min per lead server-side).
+  const refreshSummary = useMutation({
+    mutationFn: () => api.post(`/leads/${inquiryId}/refresh-summary`),
+    onSuccess: (r) => toast({ title: r?.data?.queued === false ? "HAIP refreshed this a moment ago" : "HAIP is rewriting the summary" }),
+    onError: () => toast({ variant: "error", title: "Couldn’t refresh the summary", description: "Please try again." }),
+  });
+
   const { data: guest, isLoading } = useQuery<GuestSummary>({
     queryKey: ["guest-by-phone", detail.guest_phone],
     queryFn: () =>
@@ -204,316 +238,221 @@ export function GuestPanel({ detail, mobileVariant }: { detail: ConversationDeta
     staleTime: 60_000,
   });
 
+  const profilePct = leadOwnerStage?.profile_completeness_pct;
   const isVip = guest?.is_vip;
+  const phone = guest?.phone || detail.guest_phone;
+  const own = toGuestChannel(detail.channel);
+  const channels = detail.guest_channels?.length ? detail.guest_channels : own ? [own] : [];
+  const name = detail.guest_name || "Unknown";
+  const currentStage = stages?.find(s => s.key === leadOwnerStage?.stage_key);
+  const pickStage = (id: string) => {
+    const target = stages?.find(s => s.id === id);
+    if (!target) return;
+    const need = reasonNeeded(currentStage, target);
+    const reason = need ? askReason(need, target.label) : null;
+    if (need && !reason) return;
+    moveStage.mutate({ id: target.id, reason: reason ?? undefined });
+  };
+  const a = leadOwnerStage?.ai_analysis;
+  const sumRows = [
+    ["What they want", a?.intent], ["Mood", a?.sentiment], ["Holding them back", a?.objection], ["Next step", a?.next_action ?? null],
+  ].filter((r): r is [string, string] => !!r[1]);
+  const writtenAt = (a as { written_at?: string | null } | null | undefined)?.written_at;
+  const selCls = "h-[42px] w-full rounded-[10px] border border-[var(--haip-border)] bg-card px-2.5 text-[16px] text-[var(--haip-fg)] outline-none focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60 md:text-[13.5px]";
 
   return (
-    <div
-      className={
-        mobileVariant
-          ? "flex flex-col w-full h-full overflow-y-auto haip-scrollbar bg-card"
-          : "hidden md:flex md:flex-col w-[300px] flex-shrink-0 overflow-y-auto haip-scrollbar bg-card"
-      }
-      style={mobileVariant ? undefined : { borderLeft: "1px solid var(--haip-border)" }}
-    >
-      {/* Header */}
-      <div className="px-4 py-4 flex-shrink-0" style={{ borderBottom: "1px solid var(--haip-border)" }}>
-        <div className="flex items-center gap-3">
-          <GuestAvatar name={detail.guest_name} phone={detail.guest_phone} size="lg" className={isVip ? "size-11 ring-2 ring-[var(--haip-accent)] ring-offset-2 ring-offset-[var(--haip-card)]" : "size-11"} />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              {/* The name can be corrected here (unknown callers, wrong auto-fill): saved on the guest, through the lead. */}
-              {inquiryId && canEditLead ? (
-                <EditableName inquiryId={inquiryId} name={detail.guest_name} canEdit
-                  className="min-w-0 font-[family-name:var(--font-display)] text-[16px] font-semibold text-[var(--haip-fg)]" />
-              ) : (
-                <p className="truncate font-[family-name:var(--font-display)] text-[16px] font-semibold text-[var(--haip-fg)]">
-                  {detail.guest_name || "Unknown"}
-                </p>
-              )}
-              {isVip && <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--haip-accent-light)] px-1.5 text-[11px] font-bold text-[var(--haip-accent-ink)]"><Star size={10} />VIP</span>}
-            </div>
-            <p className="num truncate text-[12.5px] text-[var(--haip-fg-subtle)]">
-              ···{detail.guest_phone.slice(-4)}
-            </p>
+    <aside aria-label="Guest details" className={cn("flex min-w-0 flex-col overflow-y-auto bg-card", className)}>
+      {onClose && (
+        <div className="flex items-center pl-4 pr-2 pt-2">
+          <p className={cn(eyebrow, "flex-1 tracking-[0.06em]")}>Guest details</p>
+          <button type="button" aria-label="Close guest details" onClick={onClose} className={cn(sicon, "size-10")}><X size={17} aria-hidden /></button>
+        </div>
+      )}
+      {/* Header: name (editable through the lead), VIP, number, the channels they used. */}
+      <div className="flex items-start gap-3 border-b border-[var(--haip-border)] px-4 pb-3.5 pt-4">
+        <span aria-hidden className={cn("flex size-[46px] shrink-0 items-center justify-center rounded-full text-[15px] font-bold", avatarTintClass(name))}>{avatarInitials(name)}</span>
+        <div className="min-w-0 flex-1">
+          {inquiryId && canEditLead ? (
+            <EditableName inquiryId={inquiryId} name={detail.guest_name} canEdit className="min-w-0 font-display text-[19px] font-semibold text-[var(--haip-fg)]" />
+          ) : (
+            <p className="truncate font-display text-[19px] font-semibold text-[var(--haip-fg)]">{name}</p>
+          )}
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--haip-fg-subtle)]">
+            {isVip && <span className="inline-flex h-5 items-center rounded-full bg-[var(--haip-status-warning-bg)] px-[7px] text-[11.5px] font-bold text-[var(--haip-status-warning-fg)]">VIP</span>}
+            <span className="num">···{detail.guest_phone.slice(-4)}</span>
+            {channels.length > 0 && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="inline-flex items-center gap-[5px]">Talked on <TalkedOn channels={channels} size={14} /></span>
+              </>
+            )}
           </div>
         </div>
-        {/* Every channel this guest has talked to us on */}
-        {(() => {
-          const own = toGuestChannel(detail.channel);
-          const channels = detail.guest_channels?.length ? detail.guest_channels : own ? [own] : [];
-          return channels.length > 0 ? (
-            <div className="mt-3">
-              <p className="text-[11.5px] font-medium uppercase tracking-widest mb-1.5" style={{ color: "var(--haip-fg-subtle)" }}>
-                Talked on
-              </p>
-              <TalkedOn channels={channels} size={16} />
-            </div>
-          ) : null;
-        })()}
       </div>
 
-      {/* Body */}
-      <div className="flex-1 px-4 py-4 space-y-4">
-        {isLoading ? (
-          <div className="space-y-2.5">
-            <Skeleton className="h-3 w-3/4 rounded" />
-            <Skeleton className="h-3 w-1/2 rounded" />
-            <Skeleton className="h-3 w-2/3 rounded" />
-          </div>
-        ) : (
-          <>
+      {isLoading ? (
+        <div role="status" aria-label="Loading guest details" className="flex flex-col gap-2.5 p-4">
+          <span className="h-3 w-3/4 animate-pulse rounded bg-muted" />
+          <span className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+          <span className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+        </div>
+      ) : (
+        <>
+          <Section title={seg.booking.One} open={open.stay} onToggle={() => toggle("stay")}>
             {/* The stay that matters now (in progress, else next), when the viewer may see bookings. */}
             <StayCard guestId={detail.guest_id ?? guest?.id} role={session?.user?.role} />
-            <SendQuoteButton className="w-full" args={{ conversationId: detail.id, inquiryId, from: "inbox", name: detail.guest_name || null }} />
+            {canQuote && (
+              <button type="button" className={secfull} onClick={() => quoteSheet.open({ conversationId: detail.id, inquiryId, from: "inbox", name: detail.guest_name || null })}>
+                <Receipt size={16} aria-hidden /> Send quote
+              </button>
+            )}
             {/* Trip details: the lead page's own editable card (lead-page/TripFields), so an agent can correct what the AI or a
-                form filled in without leaving the chat (owner, 28 Nov 2026: agents must be able to override what was captured). */}
-            {inquiryId && leadOwnerStage && (
-              <TripFields lead={{ ...leadOwnerStage, inquiry_id: inquiryId } as unknown as LeadDetail} canEdit={canEditLead} />
-            )}
+                form filled in without leaving the chat (owner, 28 Nov 2026). */}
+            {inquiryId && leadOwnerStage
+              ? <TripFields lead={{ ...leadOwnerStage, inquiry_id: inquiryId } as unknown as LeadDetail} canEdit={canEditLead} />
+              : !inquiryId && <p className="text-[13px] text-[var(--haip-fg-subtle)]">No enquiry yet for this chat.</p>}
+          </Section>
 
-            {/* Tags */}
-            {(guest?.tags ?? []).length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {guest!.tags!.slice(0, 4).map(tag => (
-                  <span
-                    key={tag}
-                    className="px-2 py-0.5 rounded-full text-[11.5px] font-medium capitalize"
-                    style={{
-                      background: "color-mix(in srgb, var(--primary) 10%, transparent)",
-                      color: "var(--primary)",
-                    }}
-                  >
-                    {tag}
+          {inquiryId && (
+            <Section title="Lead" open={open.lead} onToggle={() => toggle("lead")}>
+              <label className="flex flex-col gap-1 text-[12.5px] text-[var(--haip-fg-subtle)]">
+                Owner
+                {canAssignAnyone ? (
+                  <select value={leadOwnerStage?.assigned_agent_id ?? ""} onChange={e => e.target.value && assignLead.mutate(e.target.value)} disabled={assignLead.isPending} className={selCls}>
+                    <option value="" disabled>Nobody</option>
+                    {(teamMembers ?? []).map(m => <option key={m.id} value={m.id}>{m.id === currentUserId ? `${m.name} (you)` : m.name}</option>)}
+                  </select>
+                ) : (
+                  <span className="flex min-h-[42px] items-center gap-2 text-[13.5px] font-semibold text-[var(--haip-fg)]">
+                    <span className="flex-1">{leadOwnerStage?.assigned_agent_id === currentUserId ? "You" : leadOwnerStage?.assigned_agent_name || "Nobody"}</span>
+                    {leadOwnerStage?.assigned_agent_id !== currentUserId && currentUserId && (
+                      <button type="button" onClick={() => assignLead.mutate(currentUserId)} disabled={assignLead.isPending} className={sbtn}>Assign to me</button>
+                    )}
                   </span>
-                ))}
-              </div>
-            )}
+                )}
+              </label>
+              <label className="flex flex-col gap-1 text-[12.5px] text-[var(--haip-fg-subtle)]">
+                Stage
+                <select value={currentStage?.id ?? ""} onChange={e => pickStage(e.target.value)} disabled={moveStage.isPending || !stages?.length} className={selCls}>
+                  {!currentStage && <option value="" disabled>{leadOwnerStage?.stage_key ?? "Not set"}</option>}
+                  {(stages ?? []).map(st => <option key={st.id} value={st.id}>{st.label}</option>)}
+                </select>
+              </label>
+              <Row k="Phone" className="min-h-11 items-center">
+                <span className="num min-w-0 flex-1 truncate font-semibold">{phone || <span className="text-[var(--haip-accent-ink)]">Not shared</span>}</span>
+                {phone && (
+                  <button type="button" onClick={callChoice.start} disabled={clickToCall.isPending} aria-label={`Call ${name}`}
+                    className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] border border-[var(--haip-border)] bg-card px-3 text-[13px] font-semibold text-[var(--haip-status-info-fg)] hover:bg-muted disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:h-11">
+                    {clickToCall.isPending ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Phone size={15} aria-hidden />} Call
+                  </button>
+                )}
+              </Row>
+              <Row k="Email"><span className={cn("min-w-0 flex-1 truncate font-semibold", !guest?.email && "font-normal text-[var(--haip-fg-subtle)]")}>{guest?.email || "Not shared"}</span></Row>
+              <Row k="Came from"><span className="min-w-0 flex-1 font-semibold leading-[1.4]">{sourceWords(leadOwnerStage?.source)}</span></Row>
+            </Section>
+          )}
 
-            {/* Channel + status */}
-            <div className="flex items-center justify-between">
-              {/* WhatsApp, Instagram and Call show their icon only (ChannelIcon decides) */}
-              <ChannelIcon channel={detail.channel} showLabel />
-              <span
-                className="px-2 py-0.5 rounded-full text-[11.5px] font-medium capitalize"
-                style={{
-                  background: detail.status === "open"
-                    ? "color-mix(in srgb, var(--primary) 10%, transparent)"
-                    : "var(--muted)",
-                  color: detail.status === "open" ? "var(--primary)" : "var(--haip-fg-subtle)",
-                }}
-              >
-                {detail.status}
-              </span>
-            </div>
+          <Section title="This chat" open={open.chat} onToggle={() => toggle("chat")}>
+            {canSend && <LabelEditor key={detail.id} conversationId={detail.id} labels={detail.labels ?? []} />}
+            {!canSend && (detail.labels ?? []).length > 0 && <p className="text-[13px] text-[var(--haip-fg-2)]">{detail.labels!.join(", ")}</p>}
+            <Row k="Channel"><span className="flex-1 font-semibold">{channelWords(detail.channel, detail.source)}</span></Row>
+            <Row k="Status"><span className="flex-1 font-semibold">{STATUS_WORDS[detail.status] ?? detail.status}</span></Row>
+            {guest?.consent_status && <Row k="Consent"><span className="flex-1 font-semibold">{CONSENT_WORDS[guest.consent_status] ?? guest.consent_status}</span></Row>}
+            {(guest?.tags ?? []).length > 0 && <Row k="Tags"><span className="flex-1 font-semibold capitalize">{guest!.tags!.slice(0, 4).join(", ")}</span></Row>}
+          </Section>
 
-            {/* HAIP Inbox UI-fidelity pass, ticket 5: Guest Overview --
-                Assigned Owner (read-only) + Lead Stage (dropdown, wired to
-                the existing move_stage one-click action). Both were
-                confirmed gaps: assigned_to lives on Conversation, stage on
-                Inquiry, neither was shown anywhere in this panel before. */}
-            {inquiryId && (
-              <div
-                className="haip-card p-3 space-y-2 text-[11px]"
-                style={{ background: "var(--muted)" }}
-              >
-                <p className="text-[11.5px] font-bold uppercase tracking-wider" style={{ color: "var(--haip-fg-subtle)" }}>
-                  Guest Overview
+          {inquiryId && (
+            <Section title="HAIP summary" open={open.sum} onToggle={() => toggle("sum")}>
+              {leadOwnerStage?.needs_agent_followup && (
+                <p className="rounded-[10px] bg-[var(--haip-accent-light)] px-2.5 py-2 text-[12.5px] font-bold text-[var(--haip-accent-ink)]">
+                  Needs a person to follow up{leadOwnerStage.needs_agent_followup_reason ? `: ${leadOwnerStage.needs_agent_followup_reason}` : ""}
                 </p>
-                <div className="flex items-center justify-between">
-                  <span style={{ color: "var(--haip-fg-subtle)" }}>Phone</span>
-                  {(() => {
-                    // guest?.phone comes from a separate /guests?phone= lookup that
-                    // can miss (e.g. Guest.phone unbackfilled) even though the
-                    // conversation itself already carries the number -- fall back
-                    // to detail.guest_phone (proven present, it's what the masked
-                    // header renders) instead of showing "Not on file" wrongly.
-                    const phone = guest?.phone || detail.guest_phone;
-                    return phone ? (
-                      <button
-                        type="button"
-                        onClick={() => clickToCall.mutate(phone)}
-                        disabled={clickToCall.isPending}
-                        title="Call via IVR"
-                        className="font-semibold flex items-center gap-1 hover:underline disabled:opacity-50"
-                        style={{ color: "var(--haip-fg)" }}
-                      >
-                        {clickToCall.isPending
-                          ? <Loader2 size={11} className="animate-spin" style={{ color: "var(--primary)" }} />
-                          : <Phone size={11} style={{ color: "var(--primary)" }} />}
-                        {phone}
-                      </button>
-                    ) : (
-                      <span className="font-semibold flex items-center gap-1" style={{ color: "var(--haip-amber, var(--haip-accent-ink))" }}>
-                        <Phone size={11} style={{ color: "var(--haip-amber, var(--haip-accent-ink))" }} />
-                        Not on file
-                      </span>
-                    );
-                  })()}
-                </div>
-                <div className="flex items-center justify-between">
-                  <span style={{ color: "var(--haip-fg-subtle)" }}>Email</span>
-                  <span className="font-semibold flex items-center gap-1 truncate" style={{ color: guest?.email ? "var(--haip-fg)" : "var(--haip-fg-subtle)" }}>
-                    <Mail size={11} style={{ color: "var(--primary)" }} />
-                    {guest?.email || "N/A"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: "var(--haip-fg-subtle)" }}>Assigned Owner</span>
-                  {canAssignAnyone ? (
-                    <select
-                      value={leadOwnerStage?.assigned_agent_id ?? ""}
-                      onChange={e => e.target.value && assignLead.mutate(e.target.value)}
-                      disabled={assignLead.isPending}
-                      className="font-semibold text-[11px] rounded-md px-1.5 py-0.5 border outline-none disabled:opacity-60"
-                      style={{ borderColor: "var(--haip-border)", background: "var(--card)", color: "var(--primary)" }}
-                    >
-                      <option value="" disabled>Unassigned</option>
-                      {(teamMembers ?? []).map(m => (
-                        <option key={m.id} value={m.id}>{m.id === currentUserId ? `${m.name} (you)` : m.name}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span className="font-semibold flex items-center gap-1.5" style={{ color: "var(--haip-fg)" }}>
-                      <UserCheck size={11} style={{ color: "var(--primary)" }} />
-                      {leadOwnerStage?.assigned_agent_id === currentUserId
-                        ? "You"
-                        : leadOwnerStage?.assigned_agent_name || "Unassigned"}
-                      {leadOwnerStage?.assigned_agent_id !== currentUserId && currentUserId && (
-                        <button
-                          onClick={() => assignLead.mutate(currentUserId)}
-                          disabled={assignLead.isPending}
-                          className="text-[11.5px] font-medium rounded-md px-1.5 py-0.5 border disabled:opacity-60"
-                          style={{ borderColor: "var(--haip-border)", color: "var(--primary)" }}
-                        >
-                          Assign to me
-                        </button>
-                      )}
-                    </span>
+              )}
+              {leadOwnerStage?.ai_summary ? (
+                <>
+                  <p className="text-[13.5px] leading-[1.45] text-[var(--haip-fg)]">{leadOwnerStage.ai_summary}</p>
+                  {sumRows.map(([k, v]) => (
+                    <p key={k} className="text-[13.5px] leading-[1.45] text-[var(--haip-fg)]">
+                      <span className="block text-[12px] font-semibold text-[var(--haip-fg-subtle)]">{k}</span>{v}
+                    </p>
+                  ))}
+                </>
+              ) : (
+                <p className="text-[13px] text-[var(--haip-fg-subtle)]">No summary yet. HAIP writes one once there is a conversation.</p>
+              )}
+              {(writtenAt || canEditLead) && (
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--haip-fg-subtle)]">
+                  <span>{writtenAt ? `Written ${new Date(writtenAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}` : ""}</span>
+                  {canEditLead && (
+                    <button type="button" onClick={() => refreshSummary.mutate()} disabled={refreshSummary.isPending}
+                      className="h-8 cursor-pointer px-1 text-[12.5px] font-semibold text-[var(--haip-status-info-fg)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:h-11">
+                      {refreshSummary.isPending ? "Asking…" : "Refresh"}
+                    </button>
                   )}
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: "var(--haip-fg-subtle)" }}>Lead Stage</span>
-                  <select
-                    value={stages?.find(s => s.key === leadOwnerStage?.stage_key)?.id ?? ""}
-                    onChange={e => {
-                      const target = stages?.find(s => s.id === e.target.value);
-                      if (!target) return;
-                      const need = reasonNeeded(stages?.find(s => s.key === leadOwnerStage?.stage_key), target);
-                      const reason = need ? askReason(need, target.label) : null;
-                      if (need && !reason) return;
-                      moveStage.mutate({ id: target.id, reason: reason ?? undefined });
-                    }}
-                    disabled={moveStage.isPending || !stages?.length}
-                    className="font-semibold text-[11px] rounded-md px-1.5 py-0.5 border outline-none disabled:opacity-60"
-                    style={{ borderColor: "var(--haip-border)", background: "var(--card)", color: "var(--primary)" }}
-                  >
-                    {!stages?.some(s => s.key === leadOwnerStage?.stage_key) && (
-                      <option value="" disabled>
-                        {leadOwnerStage?.stage_key ?? "Not set"}
-                      </option>
-                    )}
-                    {(stages ?? []).map(s => (
-                      <option key={s.id} value={s.id}>{s.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
+              )}
+            </Section>
+          )}
 
-            {/* HAIP Inbox full-parity pass, ticket 3: AI Conversation Summary
-                -- reuses Inquiry.ai_summary/ai_analysis, already generated
-                by generate_ai_summary.py and already present on the
-                lead-detail response above. Zero new backend work. */}
-            {leadOwnerStage?.ai_summary && (
-              <div
-                className="haip-card p-3.5 space-y-2"
-                style={{ background: "color-mix(in srgb, var(--primary) 5%, transparent)" }}
-              >
-                <p className="text-[11.5px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--haip-fg-subtle)" }}>
-                  <Sparkles size={12} style={{ color: "var(--primary)" }} />
-                  AI Conversation Summary
-                </p>
-                {leadOwnerStage.needs_agent_followup && (
-                  <div
-                    className="flex items-start gap-1.5 rounded-lg px-2 py-1.5 text-[11px] leading-snug"
-                    style={{ background: "color-mix(in srgb, var(--haip-amber) 15%, transparent)", color: "var(--haip-amber)" }}
-                  >
-                    <UserCheck size={12} className="flex-shrink-0 mt-0.5" />
-                    <span>
-                      <strong>AI replied automatically — needs your follow-up.</strong>
-                      {leadOwnerStage.needs_agent_followup_reason ? ` ${leadOwnerStage.needs_agent_followup_reason}` : ""}
-                    </span>
-                  </div>
-                )}
-                <p className="text-xs leading-relaxed" style={{ color: "var(--haip-fg)" }}>
-                  {leadOwnerStage.ai_summary}
-                </p>
-                {leadOwnerStage.ai_analysis && (
-                  <div className="pt-2 space-y-1 text-[11px]" style={{ borderTop: "1px solid var(--haip-border)" }}>
-                    {leadOwnerStage.ai_analysis.intent && (
-                      <div className="flex justify-between"><span style={{ color: "var(--haip-fg-subtle)" }}>Intent</span><span className="font-medium" style={{ color: "var(--haip-fg)" }}>{leadOwnerStage.ai_analysis.intent}</span></div>
-                    )}
-                    {leadOwnerStage.ai_analysis.sentiment && (
-                      <div className="flex justify-between"><span style={{ color: "var(--haip-fg-subtle)" }}>Sentiment</span><span className="font-medium capitalize" style={{ color: "var(--haip-fg)" }}>{leadOwnerStage.ai_analysis.sentiment}</span></div>
-                    )}
-                    {leadOwnerStage.ai_analysis.objection && (
-                      <div className="flex justify-between"><span style={{ color: "var(--haip-fg-subtle)" }}>Objection</span><span className="font-medium" style={{ color: "var(--haip-fg)" }}>{leadOwnerStage.ai_analysis.objection}</span></div>
-                    )}
-                    {leadOwnerStage.ai_analysis.next_action && (
-                      <div className="flex justify-between"><span style={{ color: "var(--haip-fg-subtle)" }}>Next action</span><span className="font-medium" style={{ color: "var(--haip-fg)" }}>{leadOwnerStage.ai_analysis.next_action}</span></div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Recent stays */}
-            {(guest?.recent_stays ?? []).length > 0 && (
-              <div>
-                <p className="text-[11.5px] font-medium uppercase tracking-wider mb-2" style={{ color: "var(--haip-fg-subtle)" }}>
-                  Recent stays
-                </p>
-                <div className="space-y-2">
-                  {guest!.recent_stays!.slice(0, 3).map((s, i) => (
-                    <div key={i} className="flex items-start gap-2">
-                      <Bed size={10} className="mt-0.5 flex-shrink-0" style={{ color: "var(--primary)" }} />
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium truncate" style={{ color: "var(--haip-fg)" }}>
-                          {s.property_name || "Property"}
-                        </p>
-                        {s.check_in && (
-                          <p className="text-[11.5px]" style={{ color: "var(--haip-fg-subtle)" }}>
-                            {new Date(s.check_in).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
-                            {s.check_out && ` → ${new Date(s.check_out).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Consent */}
-            {guest?.consent_status && (
-              <div className="flex items-center gap-1.5">
-                <div
-                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                  style={{ background: guest.consent_status === "granted" ? "var(--haip-green)" : "var(--haip-amber)" }}
-                />
-                <span className="text-[11.5px] capitalize" style={{ color: "var(--haip-fg-subtle)" }}>
-                  Consent {guest.consent_status}
-                </span>
-              </div>
-            )}
-
-            {/* HAIP Inbox prototype-wiring plan, ticket 5 */}
-            <ProfileCompletenessWidget inquiryId={detail.inquiry_id ?? null} />
+          <Section title="To do" open={open.todo} onToggle={() => toggle("todo")}>
             <FollowUpTasksPanel conversationId={detail.id} />
-          </>
-        )}
-      </div>
+          </Section>
 
+          {inquiryId && (
+            <Section title={profilePct != null ? `Profile · ${profilePct}%` : "Profile"} open={open.prof} onToggle={() => toggle("prof")}>
+              <ProfileCompletenessWidget inquiryId={inquiryId} />
+            </Section>
+          )}
+
+          <Section title={`Past ${seg.booking.many}`} open={open.past} onToggle={() => toggle("past")} last>
+            {(guest?.recent_stays ?? []).length > 0 ? guest!.recent_stays!.slice(0, 3).map((st, i) => (
+              <p key={i} className="text-[13px] text-[var(--haip-fg)]">
+                <b className="font-semibold">{st.property_name || seg.unit.One}</b>
+                {st.check_in && <> · {new Date(st.check_in).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}</>}
+              </p>
+            )) : <p className="text-[13px] text-[var(--haip-fg-subtle)]">None yet.</p>}
+          </Section>
+        </>
+      )}
+      {callChoice.sheet}
+    </aside>
+  );
+}
+
+const STATUS_WORDS: Record<string, string> = { open: "Open", resolved: "Resolved", snoozed: "Snoozed" };
+const CONSENT_WORDS: Record<string, string> = { granted: "Can get offers", withdrawn: "Said no to offers", opt_out: "Said no to offers", pending: "Not asked yet" };
+const SOURCE_WORDS: Record<string, string> = {
+  website: "Website", google: "Google", meta_ig: "Instagram", meta_fb: "Facebook", click_to_wa: "WhatsApp ad", wa_direct: "WhatsApp",
+  email: "Email", phone: "Phone call", walk_in: "Walk-in", referral: "Referral", travel_agent: "Travel agent", ota_airbnb: "Airbnb",
+  ota_booking: "Booking.com", ota_vrbo: "Vrbo", channel_manager: "Channel manager", organic_call: "Organic call",
+};
+function sourceWords(src?: string | null): string {
+  if (!src) return "Not recorded";
+  const k = src.toLowerCase();
+  return SOURCE_WORDS[k] ?? k.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+}
+
+/** One collapsible block of the panel. */
+function Section({ title, open, onToggle, children, last }: { title: string; open: boolean; onToggle: () => void; children: ReactNode; last?: boolean }) {
+  return (
+    <section className={cn(!last && "border-b border-[var(--haip-border)]")}>
+      <h3>
+        <button type="button" onClick={onToggle} aria-expanded={open}
+          className="flex min-h-11 w-full cursor-pointer items-center px-4 text-left text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--haip-fg-subtle)] hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+          <span className="flex-1">{title}</span>
+          <ChevronDown size={16} aria-hidden className={cn("transition-transform duration-150", open && "rotate-180")} />
+        </button>
+      </h3>
+      {open && <div className="flex flex-col gap-3 px-4 pb-4">{children}</div>}
+    </section>
+  );
+}
+
+function Row({ k, children, className }: { k: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("flex gap-2.5 text-[13px] text-[var(--haip-fg)]", className)}>
+      <span className="w-[76px] shrink-0 text-[var(--haip-fg-subtle)]">{k}</span>
+      {children}
     </div>
   );
 }

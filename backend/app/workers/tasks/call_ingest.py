@@ -216,6 +216,30 @@ def ingest_call(self, payload: dict, tenant_id: str, ivr_provider: str):
             # number on the Calls page (calls.py's serializers had the same
             # bug, fixed alongside this).
             guest_number = normalized.to_number if normalized.direction == "outbound" else normalized.from_number
+
+            # Team & office numbers (team_numbers.match: the client's own list, their staff phones and their office DID)
+            # are not leads. Like the Calls app upload (which filters before it queues, so
+            # mobile_app calls skip this), NOTHING is stored: no guest, enquiry, voice conversation, Call row, recording,
+            # transcript, AI read, work-queue item or playbook. Why not keep the Call row for QA: a supplier call is not
+            # guest data, its transcription + AI read are paid for nothing, and a guest-less Call would still show on the
+            # Calls page and in missed-call counts. Only the customer leg is checked; the agent leg (_agent_by_phone) is
+            # the staff member's own phone and is matched below as before.
+            if ivr_provider != "mobile_app":
+                from app.services import team_numbers
+                team_kind = team_numbers.match(db, tenant_id, guest_number)
+                if team_kind:
+                    log.info("ivr_call_team_number_skipped", tenant_id=tenant_id, provider=ivr_provider,
+                             direction=normalized.direction, kind=team_kind, number_token=_phone_token(guest_number or ""))
+                    return {"call_id": None, "status": "skipped_team", "kind": team_kind}
+                # The client's switch (call_lead_lines, Settings > Lead rules): office-line calls may not count as leads.
+                # Off = only a caller who is already a lead gets the call on their record; anyone else, nothing stored.
+                from app.services import call_lead_lines
+                if (not call_lead_lines.counts(db, tenant_id, "office_line")
+                        and not call_lead_lines.existing_lead(db, tenant_id, guest_number)):
+                    log.info("ivr_call_line_off_skipped", tenant_id=tenant_id, provider=ivr_provider,
+                             direction=normalized.direction, number_token=_phone_token(guest_number or ""))
+                    return {"call_id": None, "status": "skipped_line_off"}
+
             guest = _dedup_guest(db, tenant_id, guest_number)
 
             # HAIP Inbox UI-fidelity pass, ticket 1: a guest whose only

@@ -65,8 +65,9 @@ CANONICAL_METRICS: dict[str, dict[str, str]] = {
         "function": "lead_metrics.count_active_leads",
     },
     "leads.qualified_new": {
-        "name": "Qualified leads",
-        "definition": "Of the new leads, those with a non-spam enquiry sitting in a pipeline stage of category valid, as of now.",
+        "name": "Valid leads",
+        "definition": "Of the new leads, those with a valid enquiry by the workspace's own valid-lead rule (Settings > Lead rules: "
+                      "a phone, plus what the client picks; default a check-in date), not spam, as of now (D-46).",
         "date_basis": "Guest.lead_identified_at (cohort)",
         "function": "lead_metrics.count_qualified_new",
     },
@@ -120,10 +121,10 @@ CANONICAL_METRICS: dict[str, dict[str, str]] = {
         "function": "booking_filters / booked_totals",
     },
     "leads.qualified_dated": {
-        "name": "Qualified leads (phone + check-in date)",
-        "definition": "Of the new leads (leads.identified_new), the people with a non-spam enquiry that carries a check-in date, as "
-                      "of now. The owner dashboard's 'Qualified leads' (19 Oct 2026); leads.qualified_new (valid stage) is kept for "
-                      "the journey band.",
+        "name": "Valid leads (the workspace's rule)",
+        "definition": "Since D-46 (13 Dec 2026) the same number as leads.qualified_new: of the new leads, those with a valid "
+                      "enquiry by the workspace's own valid-lead rule. The default rule (a phone + a check-in date) is the D-22 "
+                      "meaning this key had; the client can change it in Settings > Lead rules.",
         "date_basis": "Guest.lead_identified_at (cohort), IST days as UTC instants",
         "function": "lead_metrics.count_qualified_dated",
     },

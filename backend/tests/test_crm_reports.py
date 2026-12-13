@@ -90,6 +90,7 @@ def test_coverage_counts_valid_enquiries_per_date_and_weekend(client, db):
     _lead(db, t.id, name="Reviewed", phone="+919800000201", stage=general, check_in=sat.isoformat(), validation_status="valid")
     _lead(db, t.id, name="Said no", phone="+919800000202", stage=active, check_in=sat.isoformat(), validation_status="invalid")
     _lead(db, t.id, name="Sold", phone="+919800000203", stage=sold, check_in=sat.isoformat())
+    # valid by the default lead rules (a phone + a check-in date, D-46) whatever its stage says
     _lead(db, t.id, name="Not a stage lead", phone="+919800000204", stage=general, check_in=sat.isoformat())
     _lead(db, t.id, name="Trade", phone="+919800000205", stage=active, check_in=sat.isoformat(), lead_type="b2b")
     _lead(db, t.id, name="Odd date", phone="+919800000206", stage=active, check_in="2026-10-3x")
@@ -107,11 +108,11 @@ def test_coverage_counts_valid_enquiries_per_date_and_weekend(client, db):
     body = res.json()
     days = {d["date"]: d for d in body["days"]}
     assert days["2026-10-30"]["valid"] == 5 and days["2026-10-30"]["stage_valid"] == 5 and not days["2026-10-30"]["below_target"]
-    assert days["2026-10-31"] == {**days["2026-10-31"], "valid": 1, "reviewed_valid": 1, "stage_valid": 0, "below_target": True,
+    assert days["2026-10-31"] == {**days["2026-10-31"], "valid": 2, "reviewed_valid": 1, "stage_valid": 1, "below_target": True,
                                   "booked_vehicles": ["Ratha 1"]}
     assert days["2026-11-02"]["booked_vehicles"] == []                     # checked out that morning
     weekend = body["weekends"][0]
-    assert weekend["friday"] == "2026-10-30" and weekend["valid"] == 6 and weekend["below_target"] is False
+    assert weekend["friday"] == "2026-10-30" and weekend["valid"] == 7 and weekend["below_target"] is False
     assert weekend["booked_vehicles"] == ["Ratha 1"] and body["vehicles"] == ["Ratha 1"]
     assert body["unparsed"] == 1 and body["target"] == 5
 

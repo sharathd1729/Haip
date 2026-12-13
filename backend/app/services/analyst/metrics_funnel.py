@@ -111,7 +111,9 @@ def enquiries(db: Session, tenant_id: str, lo: datetime, hi: datetime) -> dict:
     lost = [i for i, _w, lo_, _c in rows if lo_]
     reviewed = [i for i, *_ in rows if i.validation_status in ("valid", "invalid")]
     reasons = Counter(_lost_reason(i) for i in lost)
-    return {"created": len(rows), "stage_valid": sum(1 for *_x, c in rows if c == "valid"),
+    from app.services import lead_validity
+    views = lead_validity.classify_many(db, tenant_id, [i for i, *_ in rows])     # the workspace's lead rules (D-46)
+    return {"created": len(rows), "valid": sum(1 for i, *_ in rows if views[i.id]["status"] == "valid"),
             "reviewed": len(reviewed), "reviewed_valid": sum(1 for i in reviewed if i.validation_status == "valid"),
             "won": len(won), "lost": len(lost),
             "lost_reasons": [{"reason": k, "count": n} for k, n in reasons.most_common(8)],

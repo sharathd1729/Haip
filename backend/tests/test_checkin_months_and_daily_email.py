@@ -50,7 +50,8 @@ def test_checkin_month_rows(client, db):
     assert res.status_code == 200, res.text
     body = res.json()
     nov, dec = body["rows"]
-    assert (nov["label"], nov["enquiries"], nov["won"], nov["lost"], nov["open"], nov["valid"]) == ("Nov 2026", 3, 1, 2, 0, 1)
+    # valid: A by the person's review; B and C by the default lead rules (a phone + a check-in date, D-46)
+    assert (nov["label"], nov["enquiries"], nov["won"], nov["lost"], nov["open"], nov["valid"]) == ("Nov 2026", 3, 1, 2, 0, 3)
     assert {r["reason"]: r["count"] for r in nov["top_lost_reasons"]} == {"price": 1, "dates_unavailable": 1}
     assert nov["booked_revenue"] == 60000 and dec["enquiries"] == 1 and dec["booked_revenue"] == 0
     assert body["skipped"] == 1 and body["no_date"]["label"] == "Date not given yet" and body["no_date"]["enquiries"] == 1
@@ -131,6 +132,6 @@ def test_seed_script_is_a_dry_run_until_apply(db):
     db.expire_all()
     t = db.query(Tenant).filter_by(id=t.id).one()
     assert mod.plan(t) == {}
-    assert t.brand_config["lead_validity"]["require_check_in"] is False
+    assert t.brand_config["lead_validity"]["require_check_in"] is True     # Ratha's sales meeting, 13 Dec 2026
     assert t.brand_config["lead_validity"]["allowed_locations"] == ["Bengaluru", "Bangalore"]
     assert t.brand_config["reports"]["daily_lead_email"]["enabled"] is True

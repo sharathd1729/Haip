@@ -3,15 +3,16 @@
 // Shown in the inbox thread (by conversation) and on the lead page (by lead). Renders nothing when there is nothing pending,
 // or when the caller may not read leads. Approve sends THAT quote + its payment link (the same path as the quote builder's
 // "Send quote"); the server re-checks everything and answers 409 if someone already decided.
+// Look = the Inbox mockup's "Quote waits for your OK" card (claude.ai/artifact/QWAms1yEpabvrc65PMGSZZ, Resort evergreen,
+// 13 Dec 2026). `className` replaces the outer wrapper: the Inbox puts it in its banner strip, the lead page keeps the default.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "@/lib/icons";
+import { Loader2, Send } from "@/lib/icons";
 import api from "@/lib/api";
-import { formatINR } from "@/lib/utils";
+import { cn, formatINR } from "@/lib/utils";
 import { useSegment } from "@/lib/segments";
-import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
-import { BTN, BTN_PRIMARY } from "@/components/quotes/ui";
+import { eyebrow, gbtn, Pill, pbtn, sbtn } from "@/components/inbox/inboxUi";
 
 type QuoteOption = {
   quote_id: string; package_name: string | null; destination: string | null; check_in: string | null; check_out: string | null;
@@ -33,20 +34,29 @@ function errorText(e: unknown): string {
   return typeof d === "string" ? d : d?.message ?? "Something went wrong. Try again.";
 }
 
-function Option({ title, o }: { title: string; o: QuoteOption }) {
+function nights(a: string | null, b: string | null): number | null {
+  if (!a || !b) return null;
+  const n = Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function Option({ title, o }: { title?: string; o: QuoteOption }) {
   const booking = useSegment().booking.One;
+  const n = nights(o.check_in, o.check_out);
+  const when = [`${day(o.check_in)} → ${day(o.check_out)}`, n && `${n} night${n === 1 ? "" : "s"}`, `${o.guests ?? "?"} guests`].filter(Boolean).join(" · ");
+  const small = [o.at_actuals.length > 0 && `At actuals, outside the total: ${o.at_actuals.join(", ")}`, o.valid_until && `Valid until ${day(o.valid_until)}`]
+    .filter(Boolean).join(" · ");
   return (
-    <div className="min-w-0 rounded-lg border border-[var(--haip-border)] p-3">
-      <p className="text-[12px] font-semibold text-[var(--haip-fg-subtle)]">{title}</p>
-      <p className="mt-0.5 break-words text-[14px] font-semibold text-[var(--haip-fg)]">
+    <div className="min-w-0">
+      {title && <p className={eyebrow}>{title}</p>}
+      <p className="mt-0.5 break-words text-[15px] font-bold text-[var(--haip-fg)]">
         {o.destination ? `${o.destination} · ` : ""}{o.package_name ?? booking}
+        <span className="text-[13.5px] font-normal text-[var(--haip-fg-2)]"> · {when}</span>
       </p>
-      <p className="text-[13px] text-[var(--haip-fg-2)]">{day(o.check_in)} → {day(o.check_out)} · {o.guests ?? "?"} guests</p>
-      <p className="mt-1 text-[13px] text-[var(--haip-fg)]">
-        Total <span className="num font-semibold">{money(o.total)}</span> incl. GST · advance <span className="num font-semibold">{money(o.advance)}</span>
+      <p className="mt-1 text-[13.5px] text-[var(--haip-fg-2)]">
+        <b className="num text-[16px] text-[var(--haip-fg)]">{money(o.total)}</b> incl. GST · advance <span className="num font-semibold">{money(o.advance)}</span> by payment link
       </p>
-      {o.at_actuals.length > 0 && <p className="text-[12px] text-[var(--haip-fg-subtle)]">At actuals, outside the total: {o.at_actuals.join(", ")}</p>}
-      {o.valid_until && <p className="text-[12px] text-[var(--haip-fg-subtle)]">Valid until {day(o.valid_until)}</p>}
+      {small && <p className="mt-0.5 text-[12.5px] text-[var(--haip-fg-subtle)]">{small}</p>}
     </div>
   );
 }
@@ -63,20 +73,20 @@ function ConfirmStay({ actionId }: { actionId: string }) {
     onError: e => toast({ variant: "error", title: "Couldn't confirm", description: errorText(e) }),
   });
   return (
-    <div className="flex flex-wrap items-end gap-2 rounded-lg bg-[var(--haip-primary-tint)] p-3">
-      <label className="min-w-0 flex-1 text-[13px] text-[var(--haip-fg-2)]">
+    <div className="mt-2.5 flex flex-wrap items-end gap-2 rounded-[10px] bg-[var(--haip-status-warning-bg)] p-3">
+      <label className="min-w-0 flex-1 text-[13px] font-semibold text-[var(--haip-fg-2)]">
         Where do they stay overnight? (optional)
         <input value={name} onChange={e => setName(e.target.value)} maxLength={120} placeholder="e.g. Riverside camp, Kabini"
-          className="mt-1 block min-h-11 w-full rounded-lg border border-[var(--haip-border)] bg-white px-3 text-base sm:min-h-9 sm:text-sm" />
+          className="mt-1 block h-11 w-full rounded-[10px] border border-[var(--haip-border)] bg-card px-3 text-[16px] font-normal text-[var(--haip-fg)] focus-visible:outline-2 focus-visible:outline-primary md:h-9 md:text-[14px]" />
       </label>
-      <button type="button" className={BTN} disabled={confirm.isPending} onClick={() => confirm.mutate()}>
+      <button type="button" className={cn(sbtn, "max-md:h-11")} disabled={confirm.isPending} onClick={() => confirm.mutate()}>
         {confirm.isPending ? <Loader2 size={14} className="animate-spin" /> : "I've confirmed the stay"}
       </button>
     </div>
   );
 }
 
-export function SalesActionCard({ conversationId, inquiryId }: { conversationId?: string | null; inquiryId?: string | null }) {
+export function SalesActionCard({ conversationId, inquiryId, className }: { conversationId?: string | null; inquiryId?: string | null; className?: string }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const params = inquiryId ? { inquiry_id: inquiryId, status: "pending" } : { conversation_id: conversationId, status: "pending" };
@@ -102,47 +112,48 @@ export function SalesActionCard({ conversationId, inquiryId }: { conversationId?
 
   if (isPending || isError || !data?.length) return null;          // only shown when something waits for a person
 
+  const big = "max-md:h-11 max-md:flex-1";        // phones: the two main buttons share the row, 44px high
   return (
-    <div className="space-y-2 px-3 pt-2 sm:px-4">
+    <div className={className ?? "space-y-2 px-3 pt-2 sm:px-4"}>
       {data.map(a => {
         const blockers = a.readiness?.blockers ?? [];
         const busy = decide.isPending && decide.variables?.id === a.id;
+        const holds = a.hold_reasons.filter(r => !blockers.some(b => b.message === r));
+        const meta = ["Prepared by HAIP", a.summary.quote_number, "nothing sent yet"].filter(Boolean).join(" · ");
         return (
-          <Card key={a.id} aria-label="Quote prepared by the AI">
-            <CardHeader
-              title={`Quote ready to send${a.summary.quote_number ? ` · ${a.summary.quote_number}` : ""}`}
-              description="Prepared by the AI from your published plans and the booking calendar. Nothing has been sent yet."
-              actions={<StatusPill tone={blockers.length ? "warning" : "info"}>{blockers.length ? "Needs a fix" : "Waiting for you"}</StatusPill>}
-            />
-            <CardBody className="space-y-3">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Option title={a.summary.fallback ? "Option 1" : "The quote"} o={a.summary} />
-                {a.summary.fallback && <Option title="Option 2" o={a.summary.fallback} />}
+          <section key={a.id} aria-label="Quote prepared by HAIP"
+            className="@container min-w-0 rounded-xl border border-[var(--haip-status-warning-fg)] bg-card px-3.5 py-3 text-[var(--haip-fg)]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Pill tone={blockers.length ? "late" : "soon"}>{blockers.length ? "Needs a fix before it can go" : "Quote waits for your OK"}</Pill>
+              <span className="text-[12.5px] text-[var(--haip-fg-subtle)]">{meta}</span>
+            </div>
+            <div className={cn("mt-2 grid gap-3", a.summary.fallback && "@[540px]:grid-cols-2")}>
+              <Option title={a.summary.fallback ? "Option 1" : undefined} o={a.summary} />
+              {a.summary.fallback && <Option title="Option 2" o={a.summary.fallback} />}
+            </div>
+            {(blockers.length > 0 || holds.length > 0 || a.last_error) && (
+              <ul className="mt-2 space-y-0.5 text-[13px]">
+                {a.last_error && <li className="text-[var(--haip-accent-ink)]">Last try: {a.last_error}</li>}
+                {blockers.map(b => <li key={b.code} className="text-[var(--haip-accent-ink)]">{b.message}</li>)}
+                {holds.map(r => <li key={r} className="text-[var(--haip-fg-2)]">{r}</li>)}
+              </ul>
+            )}
+            {a.can_decide && blockers.some(b => b.code === "stay_not_confirmed") && <ConfirmStay actionId={a.id} />}
+            {a.can_decide ? (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button type="button" className={cn(pbtn, big)} disabled={busy || blockers.length > 0}
+                  onClick={() => decide.mutate({ id: a.id, verb: "approve" })}>
+                  {busy && decide.variables?.verb === "approve" ? <Loader2 size={14} className="animate-spin" /> : <><Send size={14} aria-hidden /> Send quote</>}
+                </button>
+                <button type="button" className={cn(sbtn, big)} disabled={busy} onClick={() => decide.mutate({ id: a.id, verb: "reject" })}>
+                  Don’t send
+                </button>
+                <a className={gbtn} href="/dashboard/quotes">Open the quote builder</a>
               </div>
-              {(blockers.length > 0 || a.hold_reasons.length > 0 || a.last_error) && (
-                <ul className="space-y-1 text-[13px] text-[var(--haip-fg-2)]">
-                  {a.last_error && <li>Last try: {a.last_error}</li>}
-                  {blockers.map(b => <li key={b.code}>{b.message}</li>)}
-                  {a.hold_reasons.filter(r => !blockers.some(b => b.message === r)).map(r => <li key={r}>{r}</li>)}
-                </ul>
-              )}
-              {a.can_decide && blockers.some(b => b.code === "stay_not_confirmed") && <ConfirmStay actionId={a.id} />}
-              {a.can_decide ? (
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={BTN_PRIMARY} disabled={busy || blockers.length > 0}
-                    onClick={() => decide.mutate({ id: a.id, verb: "approve" })}>
-                    {busy && decide.variables?.verb === "approve" ? <Loader2 size={14} className="animate-spin" /> : "Send quote + payment link"}
-                  </button>
-                  <button type="button" className={BTN} disabled={busy} onClick={() => decide.mutate({ id: a.id, verb: "reject" })}>
-                    Dismiss
-                  </button>
-                  <a className={BTN} href="/dashboard/quotes">Open the quote builder</a>
-                </div>
-              ) : (
-                <p className="text-[13px] text-[var(--haip-fg-subtle)]">A teammate who can send quotes will review this.</p>
-              )}
-            </CardBody>
-          </Card>
+            ) : (
+              <p className="mt-2 text-[13px] text-[var(--haip-fg-subtle)]">A teammate who can send quotes will review this.</p>
+            )}
+          </section>
         );
       })}
     </div>

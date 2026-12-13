@@ -38,23 +38,28 @@ identity match.** The moment that first became true is stored once on the guest 
 | Contact without a number | a person first heard from, no usable phone yet (an Instagram DM with no number) | people, **not leads** | `contacts.unidentified` |
 | New lead | a person whose phone number was captured in the period | people, once each, across every channel | `leads.identified_new` |
 | Lead active in the period | a lead who messaged, called or enquired in the period | people | `leads.identified_active` |
-| Qualified lead | a new lead with a non-spam enquiry in a `valid` pipeline stage, as of now | people | `leads.qualified_new` |
-| Qualified lead (owner dashboard) | a new lead with a non-spam enquiry that carries a **check-in date** (phone + date) | people | `leads.qualified_dated` |
+| Qualified (valid) lead | a new lead with a VALID enquiry by the workspace's own lead rules (D-46: a phone always, the rest the client picks; default a check-in date), as of now | people | `leads.qualified_new` |
+| Qualified lead (owner dashboard) | the same number since D-46 (key kept) | people | `leads.qualified_dated` |
 | Enquiry | an enquiry record (`inquiries` row); repeat enquiries from one person count each time | records | `enquiries.created` |
 | Booking | a stay record (`stays`), by its own status | records | `stays.booked` |
 | Payment | money on a stay (`stay_payments`) | amounts | `payments.collected` |
 | Lead to booking | of the people who became leads in the period, the share with a live booking so far | people / people (cohort) | `leads.conversion_cohort` |
 
-**Valid lead (23 Oct 2026, D-28) -- THE valid-lead definition when a workspace switches the rule on.** A *valid* enquiry is
-decided by `lead_validity.effective`: a PERSON's review (`inquiries.validation_status`, the lead page's "Valid enquiry?") wins;
-otherwise the workspace's automatic rule (`brand_config.lead_validity`, owner/manager, audited) decides from the record: a real
-name, a usable phone number and, when `allowed_locations` is set, a guest location in that list (Rathaa: Bengaluru / Bangalore,
-case- and space-insensitive; field `inquiries.guest_location`). A known other city is invalid ("Location: Hyderabad (not
-Bengaluru)"). A **missing check-in date never makes a lead invalid** (many genuine leads, e.g. organic calls, give no date yet):
-it is a note, "No check-in date yet", a follow-up hint; an unknown location is likewise a note unless `require_location`. B2B /
-partner enquiries are never valid guest leads. Rule off = valid only by a person's review (and the older stage-based counts stay
-as they were). Used by: Leads list (badge + filter Valid / Invalid / Not reviewed), daily lead report (`valid_now`), check-in
-coverage (valid leads with no date in their own total, `no_date_valid`), check-in month report ("Date not given yet" row).
+**Valid lead (23 Oct 2026, D-28; THE definition everywhere since 13 Dec 2026, D-46).** A *valid* enquiry is decided by
+`lead_validity.effective`: spam (`qualification_status` unqualified) and B2B / partner enquiries are never valid; a PERSON's review
+(`inquiries.validation_status`, the lead page's "Valid enquiry?") wins; otherwise the workspace's rule (`brand_config.lead_validity`,
+Settings > Lead rules, owner/manager, audited) decides from the record. **A usable phone number is always required** (it is what
+makes someone a lead); everything else is the CLIENT's choice, never fixed in code: a check-in / travel date (`require_check_in`),
+a real name, and, when `allowed_locations` is set, a guest location in that list (case- and space-insensitive; field
+`inquiries.guest_location` by default) with `require_location` for an unknown one. A known other city is not valid. A criterion
+switched off is a note ("No check-in date yet", "Location not known yet"), never a reason. Until the client saves (`enabled`
+stored true = `chosen`), the DEFAULTS apply: a phone + a check-in date (the meaning Home's "Qualified" has had since D-22).
+Counted with it (`lead_validity.valid_inquiry_ids` / `valid_guest_ids`): `leads.qualified_new` / `qualified_dated` and the
+cohort (Home, business overview funnel, per-agent table, owner email, Ask HAIP, reports area), the daily report's
+`qualified_leads`, the daily lead funnel (`GET /reports/daily-lead-funnel`), the analyst's funnel + conversion block, the
+marketing money funnel, the Meta `QualifiedLead` event, the Leads list (badge + filter Valid / Invalid / Not reviewed), the daily
+lead report (`valid_now`; `in_valid_stage` stays the pipeline-stage count, labelled so), check-in coverage (`no_date_valid` apart)
+and the check-in month report. The pipeline stage's `valid` category no longer decides any "valid" number.
 
 These are never added together and the dashboard never divides one by another unless the row says so. `leads.new` below is the
 older **enquiry** count and is kept for the pages that still read it; it is *not* a count of leads.
@@ -142,9 +147,10 @@ taken from the guest's earliest identity record; with nothing to go on it is lef
   IST days (D-24). "Holding next month" there stays the stay charge by check-in month.
 - **Tests:** `tests/services/test_owner_metrics.py`, `tests/api/test_owner_dashboard.py`, `tests/services/test_sales_performance_service.py`.
 
-### `leads.qualified_dated` — Qualified leads (phone + check-in date)  *(shared; evidence T; added 19 Oct 2026)*
-- **Definition:** of the people who became leads in the period (`leads.identified_new`), those with a non-spam enquiry that
-  carries a check-in date, as of now. A cohort, like `leads.qualified_new` (valid stage), which the journey band keeps.
+### `leads.qualified_dated` — Qualified leads  *(shared; evidence T; added 19 Oct 2026, D-46 13 Dec 2026)*
+- **Definition:** since D-46 the same number as `leads.qualified_new`: of the people who became leads in the period
+  (`leads.identified_new`), those with at least one valid enquiry by the workspace's lead rules, as of now. The default rule
+  (a phone + a check-in date) is the D-22 meaning this key had; the client can change it in Settings > Lead rules.
 - **Function:** `lead_metrics.count_qualified_dated`. **Tests:** `tests/services/test_owner_metrics.py`.
 
 ### `payments.collected` — Payment received (was "Cash collected")  *(shared; evidence T)*
@@ -385,7 +391,8 @@ the older blocks stay in the payload for other readers.
 | D-23 | **Not replying** = a lead (phone) whose last message is OURS (a staff send, or an AI reply that was approved or sent on its own) and the guest has been silent 24 h or more; the lead is still open (not Sold, Lost, Unsuitable, Unqualified/spam); our message is inside the 14-day look-back. A call with them after our message clears it. Work-queue kind `no_reply`, also in My day; severity thresholds 48 h / 72 h / 5 d / 7 d (stale). |
 | D-24 | The monthly target is measured on **booked value** = rental (stay charge) + add-ons of bookings made in the month (IST days), against the tenant monthly target (`sales_targets`, scope tenant). Pace = days elapsed / days in month; "where you should be today" = target x pace. |
 | D-27 | (22 Oct 2026, sales meeting) **Guest lead KPIs count guests.** `inquiries.lead_type` guest / b2b / partner (migration 169). Every lead metric (`lead_metrics.people`: a person is left out only when EVERY enquiry they have is b2b / partner; `enquiry_counts`; `leads.new` = `kpi_metrics.lead_filters`), the work queue's `new_lead`, the dashboard funnel and the lead report (default) leave b2b / partner out. Human-reviewed validity (`validation_status`) is reported apart from the automatic stage numbers (daily lead report), and check-in coverage counts reviewed-valid else stage-valid open enquiries. Paid / organic is derived per lead (`lead_paid`), never stored. |
-| D-28 | (23 Oct 2026, sales meetings) **Valid lead = a person's review, else the automatic rule** (`lead_validity`, see "Valid lead" under the Lead definition). Criteria: name, phone, location in the allowed list (each configurable). A missing check-in date is a note, never a reason to call a lead invalid; undated valid leads are counted in their own row/total, never dropped and never placed on a date. B2B / partner never valid. Default OFF for every workspace; Rathaa ON (`scripts/seed_ratha_lead_settings.py`). |
+| D-28 | (23 Oct 2026, sales meetings) **Valid lead = a person's review, else the automatic rule** (`lead_validity`, see "Valid lead" under the Lead definition). Criteria: name, phone, location in the allowed list (each configurable). A missing check-in date is a note, never a reason to call a lead invalid; undated valid leads are counted in their own row/total, never dropped and never placed on a date. B2B / partner never valid. Default OFF for every workspace; Rathaa ON (`scripts/seed_ratha_lead_settings.py`). **Superseded by D-46** (always on, a phone always required, the date is the client's choice). |
+| D-46 | (13 Dec 2026, owner + Rathaa sales meeting) **One valid-lead rule, chosen by the client.** Every "valid" / "qualified" count uses `lead_validity` (see "Valid lead"): a phone is always required, the client picks the rest in Settings > Lead rules; defaults until they save = a phone + a check-in date. Replaces the pipeline-stage rule (a lead reached the "valid" General Enquiry stage the moment it shared a number, so "valid" counted almost every lead) and the rule's on/off switch (D-28's default OFF). Rathaa: phone + name + check-in date + Bengaluru (`scripts/seed_ratha_lead_settings.py`); the team must save it in Settings > Lead rules (or run the seed) for production. Which phone CALLS count as leads at all (office line / staff phones) is a separate client setting. |
 | D-29 | (23 Oct 2026, sales meetings) **Why a lead was won / lost is read from the evidence and confirmed by a person.** Reason catalogue in `lead_outcome.CATALOGUE`; a person closing a lead must pick one (staff typing is optional); the AI proposes one from the lead's own call transcripts and chats with verbatim quotes; rule moves record their own (dates passed = dates_unavailable). "Why we win / lose" counts CONFIRMED reasons (person, person confirming the AI, rule) apart from AI-only PROPOSED ones and from not recorded; they are never added into one figure. Period = date the lead entered its closed stage (IST) or its check-in date. |
 | D-30 | (23 Oct 2026) **By check-in month**: guest enquiries grouped by the month of `inquiries.check_in` (string; unreadable = skipped and counted, never guessed); valid = D-28; won / lost = the closed stage they are in NOW (a lead lost in October for a December trip counts in December); lost reasons = confirmed `outcome_reason`, else the older `lost_reason` mapped, never an unconfirmed AI proposal; booked revenue = booked value (D-24: rental + add-ons) of live bookings by CHECK-IN month, `revenue.read` only. Enquiries with no check-in date are one row, "Date not given yet" (created in the last 90 days or since the window's first month). |
 | D-31 | (4 Nov 2026, Shrii health check: Home said 9 follow-ups, My day's Follow-ups chip 72) **Follow-ups are counted as PEOPLE, from one place**: `work_queue_service.build()["followup_people"]`, deduped like `people_waiting` (guest, else the task itself). `all` = My day's Follow-ups chip and list (everyone with an open follow-up task, any lead, including gone-cold ones); `open_lead_due` = Home's "Follow-ups overdue" card (follow-up on an open valid-stage lead, not gone cold). `counts["followup"]` stays task rows for scripts. **OWNER TO CONFIRM**: should Home's card count the same people as My day (all follow-ups), or keep the narrower "active leads, not cold" scope it says on the card? Until answered the two scopes stay, each labelled. |

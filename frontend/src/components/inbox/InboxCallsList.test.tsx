@@ -40,7 +40,6 @@ describe("Inbox Calls tab", () => {
     expect(get).toHaveBeenCalledWith("/calls", { params: { date_preset: "last_7d", limit: 50, view: "to_call_back", callback_state: "not_yet" } });
     expect(screen.getByText("Missed")).toBeTruthy();
     expect(screen.getByText("Asked for a call back")).toBeTruthy();
-    expect(screen.getAllByText("Not yet")).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: "Arjun, open call" }));
     expect(p.onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "k2" }));
   });
@@ -55,12 +54,11 @@ describe("Inbox Calls tab", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/calls/click-to-call", { guest_number: "+919900000001" }));
   });
 
-  it("switches list from the thin line, with empty and error states", async () => {
+  it("switches list from the tab strip, with empty and error states", async () => {
     get.mockResolvedValue({ data: { total: 0, items: [] } });
     const p = renderIt("needs_wrap_up");
     expect(await screen.findByText("Every answered call is wrapped up")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /Needs wrap-up/ }));
-    await userEvent.click(await screen.findByRole("radio", { name: /Called back/ }));
+    await userEvent.click(screen.getByRole("tab", { name: /Called back/ }));
     expect(p.onViewChange).toHaveBeenCalledWith("called_back");
     cleanup();
     get.mockRejectedValue(new Error("down"));
@@ -70,7 +68,7 @@ describe("Inbox Calls tab", () => {
 });
 
 describe("Call card in the thread", () => {
-  it("is one compact line: direction, connected or not, outcome, wrap-up, one-line summary, link to the call", () => {
+  it("shows direction, connected or not, outcome, wrap-up, HAIP's summary and a link to the call", () => {
     expect(callHeadline({ direction: "inbound", connected: false, duration_seconds: 0 })).toBe("Missed call");
     expect(callHeadline({ direction: "outbound", connected: false, duration_seconds: 20 })).toBe("Outgoing call, not picked up");
     // CallLogCard's quote button reads capabilities (useCan), so it needs a QueryClient.
@@ -79,7 +77,8 @@ describe("Call card in the thread", () => {
     expect(screen.getByText("Incoming call · 2m 30s")).toBeTruthy();
     expect(screen.getByText("Quoted")).toBeTruthy();
     expect(screen.getByText("Wrap-up")).toBeTruthy();
-    expect(screen.getByText("Wants the Coorg trip for 4.").className).toContain("line-clamp-1");
+    expect(screen.getByText("HAIP call summary")).toBeTruthy();
+    expect(screen.getByText("Wants the Coorg trip for 4.").className).toContain("line-clamp-3");
     expect(screen.getByRole("link", { name: "Open call" }).getAttribute("href")).toBe("/dashboard/calls/k9");
   });
 });

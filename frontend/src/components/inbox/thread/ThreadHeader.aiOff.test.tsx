@@ -19,7 +19,7 @@ const base: ConversationDetail = {
 
 function renderHeader(detail: ConversationDetail, aiToggle: Mut) {
   const mut = { mutate: vi.fn(), isPending: false } as unknown as Mut;
-  // jsdom applies no media queries, so the phone and the desktop variants are both in the tree (two switches, two reasons).
+  // One strip on every width: one reason, one switch (the phone only moves the reason to its own line).
   render(<QueryClientProvider client={new QueryClient()}><ThreadHeader detail={detail} setMobileView={vi.fn()} isOfficialWhatsApp windowOpen aiToggleMutation={aiToggle} assignMutation={mut}
     teamMembers={[]} currentUserId="u1" clickToCallMutation={mut} resolveMutation={mut} setShowGuestSheet={vi.fn()} setShowSearch={vi.fn()}
     snoozeMutation={mut} /></QueryClientProvider>);
@@ -29,11 +29,11 @@ describe("Inbox header when the guest asked for a person", () => {
   it("says why the AI is off, shows the switch off, and a person can turn it back on", async () => {
     const toggle = { mutate: vi.fn(), isPending: false } as unknown as Mut;
     renderHeader({ ...base, ai_enabled: false, ai_off_reason: "guest asked for a person" }, toggle);
-    expect(screen.getAllByText("AI turned off: guest asked for a person").length).toBe(2);       // phone line + desktop pill
-    const switches = screen.getAllByRole("switch");
-    expect(switches.map(sw => sw.getAttribute("aria-checked"))).toEqual(["false", "false"]);
-    for (const sw of switches) await userEvent.click(sw);
-    expect(toggle.mutate).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("AI turned off: guest asked for a person").length).toBe(1);
+    const sw = screen.getByRole("switch");
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    await userEvent.click(sw);
+    expect(toggle.mutate).toHaveBeenCalledTimes(1);
     expect(toggle.mutate).toHaveBeenCalledWith(true);
   });
 
@@ -50,6 +50,6 @@ describe("Inbox header on a read-only thread", () => {
     const toggle = { mutate: vi.fn(), isPending: false } as unknown as Mut;
     renderHeader({ ...base, source: "personal_bridge", can_send: false, ai_enabled: true }, toggle);
     expect(screen.queryByRole("switch")).toBeNull();
-    expect(screen.queryByText("AI on")).toBeNull();
+    expect(screen.queryByText("AI replies")).toBeNull();
   });
 });

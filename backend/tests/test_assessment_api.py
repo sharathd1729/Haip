@@ -240,5 +240,5 @@ def test_number_guard_unit():
 
 def test_narrative_route_is_the_internal_tier():
     from app.adapters.llm import _GEMINI_FALLBACK_TASKS, _TASK_ROUTES
-    assert _TASK_ROUTES["assessment_narrative"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["assessment_narrative"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert "assessment_narrative" in _GEMINI_FALLBACK_TASKS

@@ -170,7 +170,8 @@ def _get(client, headers, **params):
 # ── the owner's numbers ──────────────────────────────────────────────────────────────────────────────────────
 
 def _date_the_qualified(db, world):
-    """Qualified = phone + a check-in date (D-22): l1, l2, l4 name their dates; l3 never did, l5 is spam."""
+    """Qualified = valid by the default lead rules, a phone + a check-in date (D-22, D-46): l1, l2, l4 name their dates;
+    l3 never did, l5 is spam."""
     for i in (0, 1, 3):
         world["leads"][i].check_in = f"2026-10-0{i + 1}"
     db.commit()
@@ -241,7 +242,8 @@ def test_a_monthly_target_is_reported_when_one_is_set_and_the_period_is_one_mont
     assert spans["available"] is False and "one calendar month" in spans["reason"]
 
 
-def test_sources_follow_the_first_touch_and_agents_the_owner_of_the_person(client, world):
+def test_sources_follow_the_first_touch_and_agents_the_owner_of_the_person(client, db, world):
+    _date_the_qualified(db, world)                    # qualified = the workspace's lead rules (default phone + date, D-46)
     j = _get(client, world["h_owner"]).json()
     src = {s["key"]: s for s in j["sources"]}
     assert src["whatsapp"]["leads"] == 2 and src["whatsapp"]["bookings"] == 1 and src["whatsapp"]["booking_value"] == 30000.0   # l1 (booked), l5
@@ -549,6 +551,7 @@ def test_meta_ads_reports_delivery_numbers_and_top_campaigns(client, db, world):
 
 
 def test_the_agent_table_merges_leads_bookings_messages_and_the_scorecard(client, db, world, monkeypatch):
+    _date_the_qualified(db, world)
     tid, a1 = world["tid"], world["a1"]
     conv = Conversation(id=str(uuid.uuid4()), tenant_id=tid, guest_id=world["leads"][0].guest_id, inquiry_id=world["leads"][0].id,
                         channel=ChannelType.WHATSAPP)

@@ -1,10 +1,15 @@
-"""Team & office numbers (Calls app): colleagues, the office line, drivers, suppliers. Calls with them are not leads, so
-the Calls app upload drops them: nothing is stored (owner decision, 4 Dec 2026).
+"""Team & office numbers: colleagues, the office line, drivers, suppliers. Calls with them are not leads, so nothing is
+stored: the Calls app upload drops them (owner decision, 4 Dec 2026) and so does IVR ingest (call_ingest, 13 Dec 2026:
+Ratha's lead reports counted office and supplier calls as leads).
 
-The list = every active staff member's own phone (users.phone, shown read-only) + the IVR's own office line(s) (shown
-read-only, see office_lines) + numbers an owner/manager adds (tenants.brand_config["team_numbers"] = [{"number": E.164,
-"label": colleague|office|supplier}]). A short list per workspace, so it lives in brand_config, not a table. Matching is
-on the E.164 form (phone_identity.normalize).
+The list = every active staff member's own phone (users.phone and active Ops staff profiles, shown read-only) + the IVR's own
+office line(s) (shown read-only, see office_lines) + numbers an owner/manager adds (tenants.brand_config["team_numbers"] =
+[{"number": E.164, "label": colleague|office|supplier}]). A short list per workspace, so it lives in brand_config, not a
+table. Matching is on the E.164 form (phone_identity.normalize).
+
+Two readers: ``numbers`` (the Calls app upload, the whole list) and ``match`` (IVR ingest, one number). ``match`` leaves out
+the office lines read from call history: on an IVR call the customer is never the office line, and that history holds guest
+numbers wherever an IVR once stored the guest on the office side (Jade's Mcube calls before 7 Nov), which would drop real guests.
 """
 
 from __future__ import annotations
@@ -33,23 +38,50 @@ def office_lines(db: Session, tenant_id: str) -> set[str]:
     without this, every forwarded call became a fake lead (Ratha, 5 Dec 2026). Sources: the Vobiz DID in the integration's
     credentials, and the line every recent IVR call used (inbound to_number, outbound from_number), which covers Acefone,
     whose DID only arrives in its webhook."""
-    from app.core.encryption import get_credential
-
     region = phone_identity.region_for_tenant(db, tenant_id)
     raw: set[str] = set()
-    for (blob,) in db.query(Integration.credentials_kms_blob).filter(
-        Integration.tenant_id == tenant_id, Integration.kind == "vobiz", Integration.credentials_kms_blob.isnot(None)
-    ).all():
-        try:
-            raw.add(get_credential(blob, "did_number") or "")
-        except Exception:  # an unreadable blob must not block call uploads; the call history below still applies
-            pass
     since = datetime.now(UTC) - timedelta(days=OFFICE_LINE_LOOKBACK_DAYS)
     ivr = db.query(Call).filter(Call.tenant_id == tenant_id, Call.ivr_provider.notin_(Call.OWN_PROVIDERS),
                                 Call.created_at >= since)
     raw |= {n for (n,) in ivr.filter(Call.direction == CallDirection.INBOUND).with_entities(Call.to_number).distinct()}
     raw |= {n for (n,) in ivr.filter(Call.direction == CallDirection.OUTBOUND).with_entities(Call.from_number).distinct()}
-    return {e for e in (phone_identity.normalize(n, region) for n in raw if n) if e}
+    return _vobiz_dids(db, tenant_id, region) | {e for e in (phone_identity.normalize(n, region) for n in raw if n) if e}
+
+
+def _vobiz_dids(db: Session, tenant_id: str, region: str | None) -> set[str]:
+    """The Vobiz DID(s) in the integration's credentials (E.164)."""
+    from app.core.encryption import get_credential
+
+    out: set[str] = set()
+    for (blob,) in db.query(Integration.credentials_kms_blob).filter(
+        Integration.tenant_id == tenant_id, Integration.kind == "vobiz", Integration.credentials_kms_blob.isnot(None)
+    ).all():
+        try:
+            e164 = phone_identity.normalize(get_credential(blob, "did_number") or "", region)
+        except Exception:  # an unreadable blob must not block call uploads or IVR ingest; the other sources still apply
+            continue
+        if e164:
+            out.add(e164)
+    return out
+
+
+def _staff(db: Session, tenant_id: str, region: str | None) -> list[tuple[str, str | None, bool]]:
+    """(E.164, name, is_ops_profile) for every active staff phone: HAIP accounts (users.phone, mixed formats) first, then
+    active Ops staff profiles (drivers, caretakers, cooks: staff_service, "staff are not guests")."""
+    from app.models.ops import StaffProfile
+
+    out = []
+    for name, phone in db.query(User.name, User.phone).filter(User.tenant_id == tenant_id, User.is_active.is_(True),
+                                                              User.phone.isnot(None)).all():
+        e164 = phone_identity.normalize(phone, region)
+        if e164:
+            out.append((e164, name, False))
+    for name, phone in db.query(StaffProfile.name, StaffProfile.phone_e164).filter(
+            StaffProfile.tenant_id == tenant_id, StaffProfile.active.is_(True)).all():
+        e164 = phone_identity.normalize(phone, region)
+        if e164:
+            out.append((e164, name, True))
+    return out
 
 
 def _added(tenant: Tenant) -> list[dict]:
@@ -57,16 +89,13 @@ def _added(tenant: Tenant) -> list[dict]:
 
 
 def listing(db: Session, tenant: Tenant) -> list[dict]:
-    """Staff phones first (from their HAIP accounts), then the IVR's office lines, then the added numbers."""
+    """Staff phones first (their HAIP accounts, then Ops staff profiles), then the IVR's office lines, then the added numbers."""
     region = phone_identity.region_for_tenant(db, tenant.id)
     out, seen = [], set()
-    staff = db.query(User.name, User.phone).filter(User.tenant_id == tenant.id, User.is_active.is_(True),
-                                                   User.phone.isnot(None)).all()
-    for name, phone in staff:
-        e164 = phone_identity.normalize(phone, region)
-        if e164 and e164 not in seen:
+    for e164, name, ops in _staff(db, tenant.id, region):
+        if e164 not in seen:
             seen.add(e164)
-            out.append({"number": e164, "label": "colleague", "name": name, "staff": True})
+            out.append({"number": e164, "label": "colleague", "name": name, "staff": True, **({"ops": True} if ops else {})})
     for e164 in sorted(office_lines(db, tenant.id) - seen):
         seen.add(e164)
         out.append({"number": e164, "label": "office", "name": None, "staff": False, "ivr": True})
@@ -79,6 +108,24 @@ def listing(db: Session, tenant: Tenant) -> list[dict]:
 
 def numbers(db: Session, tenant: Tenant) -> set[str]:
     return {r["number"] for r in listing(db, tenant)}
+
+
+def match(db: Session, tenant_id: str, raw: str | None) -> str | None:
+    """For an IVR call's customer number: "staff" (a HAIP account or an Ops staff profile), "added" (on the list), "office"
+    (the Vobiz DID), else None. Never the office lines read from call history (module docstring). The agent leg
+    (call_ingest._agent_by_phone) is a different number and is not checked here."""
+    region = phone_identity.region_for_tenant(db, tenant_id)
+    e164 = phone_identity.normalize(raw, region)
+    if not e164:
+        return None
+    config = db.query(Tenant.brand_config).filter(Tenant.id == tenant_id).scalar() or {}
+    if any(isinstance(r, dict) and r.get("number") == e164 for r in config.get(KEY) or []):
+        return "added"
+    if any(n == e164 for n, _, _ in _staff(db, tenant_id, region)):
+        return "staff"
+    if e164 in _vobiz_dids(db, tenant_id, region):
+        return "office"
+    return None
 
 
 def add(db: Session, tenant: Tenant, raw: str, label: str, actor_id: str | None) -> str:

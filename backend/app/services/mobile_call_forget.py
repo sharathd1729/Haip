@@ -39,19 +39,44 @@ def _only_known_from(db: Session, tenant_id: str, guest_id: str, call_ids: set[s
     return chat is None and stay is None
 
 
-def delete_calls(db: Session, tenant_id: str, ivr_ids: list[str]) -> dict:
-    """Delete the Calls-app calls with these ivr_call_ids (and recordings waiting for them); a person known only from
-    them is erased whole. Returns {"calls", "people", "files"}; idempotent. Flushes; the caller audits and commits."""
+def _targets(db: Session, tenant_id: str, ivr_ids: list[str], call_ids: list[str] | None) -> list[tuple[str, str | None]]:
+    """(call id, guest id) of the Calls-app calls with these ivr_call_ids + this workspace's calls with these ids."""
+    return db.query(Call.id, Call.guest_id).filter(
+        Call.tenant_id == tenant_id,
+        ((Call.ivr_provider == PROVIDER) & Call.ivr_call_id.in_(ivr_ids or ["-"])) | Call.id.in_(call_ids or ["-"]),
+    ).all()
+
+
+def preview(db: Session, tenant_id: str, ivr_ids: list[str], call_ids: list[str] | None = None) -> dict:
+    """What delete_calls would do, read-only (dry runs): {"calls", "people" (would be erased), "kept_guests"}."""
+    calls = _targets(db, tenant_id, ivr_ids, call_ids)
+    ids = {c for c, _ in calls}
+    erase, kept = 0, []
+    for gid in sorted({g for _, g in calls if g}):
+        if _only_known_from(db, tenant_id, gid, ids):
+            erase += 1
+        else:
+            kept.append(gid)
+    return {"calls": len(ids), "people": erase, "kept_guests": kept}
+
+
+def delete_calls(db: Session, tenant_id: str, ivr_ids: list[str], call_ids: list[str] | None = None) -> dict:
+    """Delete the Calls-app calls with these ivr_call_ids (and recordings waiting for them), plus any call of this
+    workspace whose id is in ``call_ids`` (IVR calls with a team number, "Not a lead"); a person known only from them is
+    erased whole. Returns {"calls", "people", "files", "kept_guests"} (kept_guests = people who lost calls but stay,
+    known from elsewhere); idempotent. Flushes; the caller audits and commits."""
     tid = tenant_id
-    calls = db.query(Call.id, Call.guest_id).filter(Call.tenant_id == tid, Call.ivr_provider == PROVIDER,
-                                                    Call.ivr_call_id.in_(ivr_ids or ["-"])).all()
-    call_ids = {c for c, _ in calls}
+    calls = _targets(db, tid, ivr_ids, call_ids)
+    call_ids = {c for c, _ in calls}   # from here: every call being deleted
     files: list[str] = []
     people = 0
+    kept: set[str] = set()
     for gid in {g for _, g in calls if g}:
         if _only_known_from(db, tid, gid, call_ids):
             files += dpdp_erasure_service.erase_guest(db, tid, gid)["files"]   # takes their calls with them
             people += 1
+        else:
+            kept.add(gid)
     left = [c for (c,) in db.query(Call.id).filter(Call.tenant_id == tid, Call.id.in_(call_ids or ["-"])).all()]
     if left:
         files += [k for (k,) in db.query(Call.recording_s3_key).filter(Call.id.in_(left),
@@ -67,7 +92,7 @@ def delete_calls(db: Session, tenant_id: str, ivr_ids: list[str]) -> dict:
     files += [k for (k,) in pending.with_entities(MobileCallPending.recording_key).all() if k]
     pending.delete(synchronize_session=False)
     db.flush()
-    return {"calls": len(call_ids), "people": people, "files": files}
+    return {"calls": len(call_ids), "people": people, "files": files, "kept_guests": sorted(kept)}
 
 
 def _same_phone(db: Session, device: MobileDevice) -> list[MobileDevice]:
@@ -96,3 +121,23 @@ def calls_with_number(db: Session, tenant_id: str, e164: str) -> list[str]:
     return [i for (i,) in db.query(Call.ivr_call_id).filter(
         Call.tenant_id == tenant_id, Call.ivr_provider == PROVIDER,
         (Call.from_number == e164) | (Call.to_number == e164)).all()]
+
+
+def phone_system_calls_with_number(db: Session, tenant_id: str, e164: str) -> list[str]:
+    """Ids of every IVR call (Vobiz, Mcube...) whose CUSTOMER number is this one: the caller of an inbound call, the number
+    dialled on an outbound one. Never the office side (an inbound call's to_number is the office line). IVRs store numbers
+    in their own formats, so rows are narrowed on the last 10 digits and confirmed on the E.164 form."""
+    from app.models.call import CallDirection
+    from app.services import phone_identity
+
+    digits = "".join(ch for ch in e164 if ch.isdigit())[-10:]
+    if len(digits) < 10:
+        return []
+    region = phone_identity.region_for_tenant(db, tenant_id)
+    rows = db.query(Call.id, Call.direction, Call.from_number, Call.to_number).filter(
+        Call.tenant_id == tenant_id, Call.ivr_provider.notin_(Call.OWN_PROVIDERS),
+        ((Call.direction == CallDirection.INBOUND) & Call.from_number.like(f"%{digits}"))
+        | ((Call.direction == CallDirection.OUTBOUND) & Call.to_number.like(f"%{digits}")),
+    ).all()
+    return [cid for cid, direction, frm, to in rows
+            if phone_identity.normalize(to if direction == CallDirection.OUTBOUND else frm, region) == e164]

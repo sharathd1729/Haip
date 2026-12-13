@@ -7,12 +7,12 @@ import { activeFilterCount, folderFromParams, folderParams, stateBadge, NO_FILTE
 beforeEach(() => cleanup());
 
 describe("Inbox folder tabs", () => {
-  it("names every folder, shows icon-only channels with an accessible name, and counts in the corner", async () => {
+  it("names every folder with its count and, for Needs you, how many are late", async () => {
     const onChange = vi.fn();
-    render(<InboxFolderTabs value="needs_you" onChange={onChange} counts={{ needs_you: 4, ai_handling: 0, to_call_back: 2 }} />);
-    expect(screen.getByRole("tab", { name: "Needs you, 4" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tab", { name: "AI handling" })).toBeTruthy();                    // zero: no badge
-    expect(screen.getByRole("tab", { name: "My WhatsApp" }).textContent).toBe("");            // a channel is its icon
+    render(<InboxFolderTabs value="needs_you" onChange={onChange} counts={{ needs_you: 4, ai_handling: 0, to_call_back: 2 }} late={1} />);
+    expect(screen.getByRole("tab", { name: "Needs you, 4, 1 late" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "AI handling" })).toBeTruthy();                    // zero: no count
+    expect(screen.getByRole("tab", { name: "Personal WhatsApp" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Other" })).toBeTruthy();
     await userEvent.click(screen.getByRole("tab", { name: "Calls, 2" }));
     expect(onChange).toHaveBeenCalledWith("calls");
@@ -29,15 +29,15 @@ describe("Inbox folder tabs", () => {
 });
 
 describe("phone folder picker and thin line", () => {
-  it("lists every folder as a radio with counts; channel folders show the mark, not the channel word", async () => {
+  it("lists every folder as a radio with counts", async () => {
     const onChange = vi.fn();
     render(<InboxFolderPicker value="done" onChange={onChange} counts={{ needs_you: 14, ai_handling: 3, other: 6, to_call_back: 2 }} />);
     expect(screen.getAllByRole("radio")).toHaveLength(7);
     expect(screen.getByRole("radio", { name: "All" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Other, 6" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Done" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("radio", { name: "My WhatsApp" }).textContent).not.toMatch(/WhatsApp/);
-    expect(screen.getByRole("radio", { name: "Calls, 2" }).textContent).not.toMatch(/Call/);
+    expect(screen.getByRole("radio", { name: "Personal WhatsApp" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Calls, 2" })).toBeTruthy();
     await userEvent.click(screen.getByRole("radio", { name: "Needs you, 14" }));
     expect(onChange).toHaveBeenCalledWith("needs_you");
   });
@@ -46,7 +46,7 @@ describe("phone folder picker and thin line", () => {
     const onOpen = vi.fn();
     render(<FolderLine folder="needs_you" count={14} onOpen={onOpen} />);
     expect(screen.getByText("Needs you")).toBeTruthy();
-    expect(screen.getByText("· 14")).toBeTruthy();
+    expect(screen.getByText("14")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Folder: Needs you, 14. Change" }));
     expect(onOpen).toHaveBeenCalled();
     cleanup();

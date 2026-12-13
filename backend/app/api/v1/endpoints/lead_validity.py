@@ -1,6 +1,8 @@
-"""The automatic valid-lead rule's settings (lead_validity; KPI catalogue D-28). Owner / manager; audited.
+"""The valid-lead rule's settings (lead_validity; KPI catalogue D-28, D-46). Owner / manager; audited. Every report's
+"valid" / "qualified" count follows this rule; a phone is always required, the rest is the client's choice.
 
-GET /lead-validity/settings   the workspace's rule ({enabled, require_name, require_phone, require_check_in, require_location,
+GET /lead-validity/settings   the workspace's rule ({enabled (always true), chosen (the client saved their own choice; else
+                              the defaults), require_name, require_phone (always true), require_check_in, require_location,
                               allowed_locations, location_field}) + the location fields to choose from
 PUT /lead-validity/settings   change it (any subset of the keys); audited lead_validity.settings_changed with before/after.
                               PATCH /tenants/me refuses brand_config.lead_validity, so this is the only way to change it.

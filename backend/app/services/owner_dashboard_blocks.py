@@ -66,7 +66,7 @@ def kpis(db: Session, p: Params) -> dict:
         "new_leads": {"count": new, "previous": new_prev, "change": _change(new, new_prev),
                       "basis": "people whose phone number was captured in the period (leads.identified_new)"},
         "qualified": {"count": q, "previous": q_prev, "change": _change(q, q_prev), "rate_of_new": round(q / new * 100, 1) if new else None,
-                      "basis": "of the new leads, those with a check-in date on a non-spam enquiry (leads.qualified_dated)"},
+                      "basis": "of the new leads, those valid by your lead rules (Settings > Lead rules)"},
     }
     if not (p.can_bookings or p.can_revenue):
         return {**out, "bookings": {"restricted": True}, "booked_value": {"restricted": True}, "payment_received": {"restricted": True}}

@@ -28,18 +28,18 @@ function show(c: Consult) {
 }
 
 describe("ConsultCard", () => {
-  it("shows the question, why the AI asked and the held answer; Approve sends it", async () => {
+  it("shows the question, why HAIP asked and the held answer; Send HAIP’s reply sends it", async () => {
     show(consult());
     expect(screen.getByText("“Any discount for 2 days?”")).toBeTruthy();
     expect(screen.getByText("The guest asked for a discount or a better price")).toBeTruthy();
     expect(screen.getByText("We can add the Culinary kit.")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send HAIP’s reply" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/consults/k1/answer", { mode: "approve_proposed", save_to_kb: false }));
   });
 
-  it("Edit & send posts the edited text", async () => {
+  it("Write my own posts the edited text", async () => {
     show(consult());
-    await userEvent.click(screen.getByRole("button", { name: "Edit & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Write my own" }));
     const box = screen.getByLabelText("Your answer to the guest");
     await userEvent.clear(box);
     await userEvent.type(box, "No discount, but a free kit");
@@ -50,7 +50,7 @@ describe("ConsultCard", () => {
   it("warns when the 24-hour window is closed and offers no approve without a proposed answer", () => {
     show(consult({ window_open: false, proposed_answer: null }));
     expect(screen.getByText(/24-hour window is closed/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve & send" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send HAIP’s reply" })).toBeNull();
   });
 });
 
@@ -63,24 +63,16 @@ describe("ConsultBanner", () => {
     expect(container.textContent).toBe("");
   });
 
-  it("starts as a one-line bar so the chat stays visible, and opens the full card on tap", async () => {
+  it("shows the question open in its strip and folds to a one-line bar", async () => {
     get.mockResolvedValue({ data: [consult()] });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={qc}><ConsultBanner conversationId="c1" /></QueryClientProvider>);
-    const bar = await screen.findByRole("button", { name: /Priya asked/ });
+    expect(await screen.findByRole("button", { name: "Send HAIP’s reply" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Hide HAIP's question" }));
+    const bar = screen.getByRole("button", { name: /Priya asked/ });
     expect(bar.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("button", { name: "Approve & send" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send HAIP’s reply" })).toBeNull();
     await userEvent.click(bar);
-    expect(bar.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("button", { name: "Approve & send" })).toBeTruthy();
-  });
-
-  it("opens straight away when a ?consult= link points at it", async () => {
-    window.history.replaceState(null, "", "/dashboard/inbox?consult=k1");
-    get.mockResolvedValue({ data: [consult()] });
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={qc}><ConsultBanner conversationId="c1" /></QueryClientProvider>);
-    expect(await screen.findByRole("button", { name: "Approve & send" })).toBeTruthy();
-    window.history.replaceState(null, "", "/");
+    expect(screen.getByRole("button", { name: "Send HAIP’s reply" })).toBeTruthy();
   });
 });

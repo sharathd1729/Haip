@@ -1,7 +1,7 @@
 "use client";
 // Paperclip + chip for the inbox composer: uploads one file to POST /conversations/{id}/attachments, then the composer
 // sends its key as media_url (the typed text becomes the caption).
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { FileText, Film, Image as ImageIcon, Loader2, Paperclip, Volume2, X } from "@/lib/icons";
 import api from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
@@ -9,8 +9,10 @@ import { ATTACH_ACCEPT, attachmentProblem, formatBytes, type Attachment } from "
 
 const KIND_ICON = { image: ImageIcon, video: Film, audio: Volume2, document: FileText } as const;
 
-export function AttachButton({ conversationId, onAttached, disabled }: {
+export function AttachButton({ conversationId, onAttached, disabled, className, children }: {
   conversationId: string; onAttached: (a: Attachment) => void; disabled?: boolean;
+  /** The composer's own button look; children = words beside the clip (the phone's "Photo or file" row). */
+  className?: string; children?: ReactNode;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -38,8 +40,9 @@ export function AttachButton({ conversationId, onAttached, disabled }: {
     <>
       <button type="button" onClick={() => inputRef.current?.click()} disabled={busy || disabled}
         aria-label="Attach a photo, video, audio or PDF" title="Attach a photo, video, audio or PDF"
-        className="h-10 w-10 flex-shrink-0 rounded-full flex items-center justify-center text-[var(--haip-fg-subtle)] hover:bg-[var(--haip-surface)] hover:text-[var(--haip-fg-2)] disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:w-11">
-        {busy ? <Loader2 size={16} className="animate-spin" /> : <Paperclip size={18} />}
+        className={className ?? "h-10 w-10 flex-shrink-0 rounded-full flex items-center justify-center text-[var(--haip-fg-subtle)] hover:bg-[var(--haip-surface)] hover:text-[var(--haip-fg-2)] disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:w-11"}>
+        {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Paperclip size={children ? 18 : 16} aria-hidden />}
+        {children}
       </button>
       <input ref={inputRef} type="file" accept={ATTACH_ACCEPT} className="hidden"
         onChange={e => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
@@ -50,7 +53,7 @@ export function AttachButton({ conversationId, onAttached, disabled }: {
 export function AttachmentChip({ attachment, onRemove }: { attachment: Attachment; onRemove: () => void }) {
   const Icon = KIND_ICON[attachment.kind] ?? FileText;
   return (
-    <div className="mb-2 flex items-center gap-2 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] pl-2 pr-1">
+    <div className="flex items-center gap-2 rounded-[10px] border border-[var(--haip-border)] bg-[var(--haip-app-bg)] pl-2 pr-1">
       {attachment.kind === "image" && attachment.preview_url
         // eslint-disable-next-line @next/next/no-img-element -- short-lived presigned link, not a static asset
         ? <img src={attachment.preview_url} alt="" className="h-9 w-9 rounded-lg object-cover" />

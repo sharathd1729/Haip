@@ -1,5 +1,6 @@
 """The daily lead report (CRM reporting, 22 Oct 2026): what each agent did with enquiries on one IST day, and what a PERSON
-said about them. GET /reports/daily-validation (endpoints/reports_crm.py). Guest enquiries only (lead_types).
+said about them. GET /reports/daily-validation (endpoints/reports_crm.py). Guest enquiries only (lead_types), and only of
+people who are sales (contact_types: not partner / vendor / other).
 
 Automatic numbers (computed from records; nobody typed them):
   received      enquiries created that day, by their owner (``assigned_to``; none = Unassigned)
@@ -21,6 +22,7 @@ from collections import defaultdict
 from datetime import date
 from typing import Optional
 
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.models.call import Call
@@ -30,6 +32,7 @@ from app.models.pipeline_stage import PipelineStage
 from app.models.property import Stay
 from app.models.user import User
 from app.services import kpi_metrics
+from app.services.contact_types import not_sales_guest_ids
 from app.services.date_presets import ist_range_to_utc
 from app.services.lead_types import is_guest_sql
 
@@ -59,7 +62,10 @@ def build(db: Session, tenant_id: str, day: date) -> dict:
         per[agent][block][key].add(inquiry_id)
         total[block][key].add(inquiry_id)
 
-    guest = is_guest_sql(Inquiry.lead_type)
+    # Guest enquiries of people who are sales: not of a person marked partner / vendor / other (contact_types), whose
+    # enquiries are typed guest by default (a supplier ringing the office line used to make one "received" per call).
+    guest = and_(is_guest_sql(Inquiry.lead_type),
+                 or_(Inquiry.guest_id.is_(None), Inquiry.guest_id.notin_(not_sales_guest_ids(tenant_id))))
     valid_stages = {s.id for s in db.query(PipelineStage.id).filter(PipelineStage.tenant_id == tenant_id, PipelineStage.category == "valid")}
     from app.models.tenant import Tenant
     from app.services import lead_validity

@@ -29,21 +29,21 @@ export interface BrandTheme {
   tagline?: string;
 }
 
-// Sea green + coral (10 Nov 2026): sea green brand and buttons, white shell, coral for what needs attention, Onest. The shell
-// colours come from globals.css (--haip-nav-*), so "sidebarColor" stays white for older readers.
+// Resort evergreen (13 Dec 2026): deep evergreen brand and buttons on a cream canvas, terracotta for what needs attention,
+// Inter + Fraunces. The shell colours come from globals.css (--haip-nav-*), so "sidebarColor" stays white for older readers.
 export const DEFAULT_THEME: BrandTheme = {
-  primaryColor: "#1E7A5A",
+  primaryColor: "#145441",
   sidebarColor: "#FFFFFF",
   logoUrl: "/logo-wordmark.png",
   logoDarkUrl: "/logo-wordmark.png",
-  fontFamily: "Onest",
+  fontFamily: "Inter",
   radiusScale: "rounded",
   companyName: "HAIP",
   tagline: "Hospitality AI",
 };
 
 export const PRESET_THEMES: { name: string; primaryColor: string; sidebarColor: string }[] = [
-  { name: "Sea green & Coral (HAIP)", primaryColor: "#1E7A5A", sidebarColor: "#FFFFFF" },
+  { name: "Resort evergreen (HAIP)", primaryColor: "#145441", sidebarColor: "#FFFFFF" },
   { name: "Teal",           primaryColor: "#0F766E", sidebarColor: "#0B1F3A" },
   { name: "Ocean Blue",     primaryColor: "#3b82f6", sidebarColor: "#1e3a5f" },
   { name: "Indigo",         primaryColor: "#6366f1", sidebarColor: "#1e1b4b" },
@@ -125,9 +125,10 @@ const RADIUS_BTN_MAP = { sharp: "4px", rounded: "10px", pill: "9999px" };
 // customised by the tenant, so it follows the current house style instead of freezing the old one.
 // Earlier house defaults, as [primary, sidebar] pairs. A workspace still on one never customised its colours, so it follows
 // the current default: teal + navy (until Oct 2026), plum + white (Hybrid launch, 17-18 Oct 2026) and sea green + white
-// (18-22 Oct 2026, the default again from 10 Nov) and forest green + white (22 Oct-10 Nov 2026).
-const LEGACY_DEFAULTS: [string, string][] = [["#14b8a6", "#0b1f3a"], ["#0f766e", "#0b1f3a"], ["#5a2d6b", "#ffffff"], ["#235347", "#ffffff"]];
-// "Figtree" was the app font until 10 Nov 2026: a theme saved with it follows the app font, it is not fetched.
+// (18-22 Oct 2026 and 10 Nov-13 Dec 2026) and forest green + white (22 Oct-10 Nov 2026).
+const LEGACY_DEFAULTS: [string, string][] = [["#14b8a6", "#0b1f3a"], ["#0f766e", "#0b1f3a"], ["#5a2d6b", "#ffffff"], ["#235347", "#ffffff"], ["#1e7a5a", "#ffffff"]];
+// "Figtree" (until 10 Nov 2026) and "Onest" (until 13 Dec 2026) were the app font: a theme saved with either follows the
+// app font, it is not fetched.
 const APP_FONTS = ["Onest", "Figtree", "Inter"];
 
 /** Primary as seen in dark mode: the house sea green lifts to sage; any other brand colour is lifted towards white
@@ -190,7 +191,7 @@ export function buildCSSVars(theme: BrandTheme): Record<string, string> {
     "--brand-action-on-dark":    house ? "" : onDark,
     "--brand-on-action-dark":    house ? "" : onPrimaryDark,
     "--brand-radius":            RADIUS_MAP[theme.radiusScale],
-    // NOTE: --font-sans is deliberately NOT set here. It is owned by next/font (app/layout.tsx, Onest); applyTheme()
+    // NOTE: --font-sans is deliberately NOT set here. It is owned by next/font (app/layout.tsx, Inter); applyTheme()
     // only overrides it when a tenant picks a different font, see below.
   };
 }
@@ -242,7 +243,7 @@ export function withCurrentDefaultLogo(t: BrandTheme): BrandTheme {
     logoDarkUrl: fix(t.logoDarkUrl),
     // Never customised: follow the current house style (see LEGACY_DEFAULTS).
     ...(legacyColours ? { primaryColor: DEFAULT_THEME.primaryColor, sidebarColor: DEFAULT_THEME.sidebarColor } : {}),
-    ...(t.fontFamily === "Inter" || t.fontFamily === "Figtree" ? { fontFamily: DEFAULT_THEME.fontFamily } : {}),
+    ...(t.fontFamily === "Onest" || t.fontFamily === "Figtree" ? { fontFamily: DEFAULT_THEME.fontFamily } : {}),
   };
 }
 

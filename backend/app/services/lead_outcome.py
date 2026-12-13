@@ -13,7 +13,7 @@ Stored on the inquiry (migration 171): outcome_reason, outcome_reason_note, outc
 ``lost_reason`` column (reports that read it keep working). Audited ``lead.outcome_recorded``.
 
 AI proposal (``propose``; ONLY in Celery ``lead_outcome.propose`` / the nightly sweep, never in a request handler): router
-task ``outcome_reason`` (NVIDIA openai/gpt-oss-20b, Gemini fallback), prompt ``lead-outcome-reason-v1``. It reads the lead's
+task ``outcome_reason`` (NVIDIA thinkingmachines/inkling-2-mini, Gemini fallback), prompt ``lead-outcome-reason-v1``. It reads the lead's
 own evidence -- call transcripts (uploaded recordings too), WhatsApp / Instagram messages (imported chats too), quotes --
 and returns {reason, confidence, quotes: [{source call|message, id, text <= 200}]}. Every quote must be a VERBATIM
 substring of the evidence it names (checked in code; anything else is dropped). Stored in ``outcome_proposal`` with status

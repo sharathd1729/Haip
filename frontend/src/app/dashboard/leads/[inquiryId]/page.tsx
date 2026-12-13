@@ -1,8 +1,10 @@
 "use client";
-// Lead page, layout "C · Chat" (approved Oct 2026, mock-up variation C). The conversation reads like WhatsApp, with
-// calls, quotes, bookings, stage changes, tasks and merges inline (GET /leads/{id}/feed). A pinned "Next step" bar
-// (lib/leadNextStep.ts, the ONE place the next step is worked out), a one-line trip summary that opens the details,
-// and a composer at the bottom. Details: side panel from 1200px (hideable), full-screen sheet below that.
+// Lead page, as approved on the design canvas (Dec 2026; UI only, same endpoints, permissions, sheets and rules). Header:
+// who, temperature, how long in the stage, owner (Change), and the actions (stage, Call, WhatsApp, Send quote, Add
+// booking, Mark lost, ⋯). The stage track with the time spent in each stage. Then two columns: "Do this now" (the ONE
+// next step, lib/leadNextStep.ts) and ONE timeline card from "Lead received" to now with the reply box at its foot
+// (LeadTimeline); beside it Stay / Trip (the segment's word), To do, Person and source, Automatic help. On a narrower
+// page the blocks stack: Do this now, Stay, To do, Timeline, Person, help. Phones get PhoneLeadPage.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -12,46 +14,42 @@ import { useSession } from "next-auth/react";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useSegment } from "@/lib/segments";
-import { Calculator, Calendar, CheckSquare, ChevronDown, ChevronLeft, Eye, Flag, LayoutGrid, Phone, Send, Sparkles, User } from "@/lib/icons";
+import { Calculator, Calendar, CheckSquare, ChevronDown, ChevronLeft, Eye, Flag, MessageSquare, MoreHorizontal, Phone, Send, User } from "@/lib/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { useQuoteSheet } from "@/components/quotes/QuoteSheetProvider";
 import { useCanQuote } from "@/components/quotes/SendQuoteButton";
 import { deriveNextStep, leadTemperature, pickLiveBooking } from "@/lib/leadNextStep";
-import { LeadThread } from "@/components/leads/lead-page/LeadThread";
+import { LeadTimeline } from "@/components/leads/lead-page/LeadTimeline";
+import { EditableName } from "@/components/leads/lead-page/EditableName";
+import { DoThisNow, StageTrack, inStageFor } from "@/components/leads/lead-page/LeadPageParts";
+import { AutomaticHelpSection, PersonSourceSection, type LeadPerms } from "@/components/leads/lead-page/LeadDetailsPanel";
+import { StatusPill } from "@/components/ui/kit";
+import { UserAvatar } from "@/components/crm/UserAvatar";
+import { ContactProgressTag } from "@/components/leads/leadViews";
 import { LeadComposer, type ComposerHandle } from "@/components/leads/lead-page/LeadComposer";
 import { CallPanel, useClickToCall } from "@/components/leads/lead-page/CallPanel";
 import { LogCallSheet } from "@/components/leads/lead-page/LogCallSheet";
-import { LeadDetailsPanel, StepButton, stepButtons, type LeadPerms } from "@/components/leads/lead-page/LeadDetailsPanel";
 import { LostSheet, MoreSheet, OwnerSheet, StageSheet, TaskSheet, type SheetKey } from "@/components/leads/lead-page/LeadSheets";
 import { SoldSheet } from "@/components/leads/lead-page/SoldSheet";
 import { SendPackageSheet } from "@/components/leads/lead-page/SendPackageSheet";
-import { useReveal } from "@/components/leads/lead-page/PanelSections";
+import { TasksCard, useReveal } from "@/components/leads/lead-page/PanelSections";
 import { forgetChoices, hasRememberedChoice, useContactChoice } from "@/components/contact/ContactChoice";
 import { SalesActionCard } from "@/components/sales/SalesActionCard";
 import { SignalDrawer } from "@/components/leads/SignalDrawer";
-import { firstName, inr, istDate, nights } from "@/components/leads/lead-page/format";
+import { firstName } from "@/components/leads/lead-page/format";
+import { StaySection } from "@/components/leads/lead-page/StaySection";
+import { OtherEnquiries } from "@/components/leads/lead-page/PersonBits";
 import type { LeadActionKey, LeadDetail, LeadFeed, PipelineStage } from "@/components/leads/lead-page/types";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneLeadPage } from "@/components/leads/phone/PhoneLeadPage";
 import { BookingThread } from "@/components/bookings/BookingThread";
+import { LeadPosition } from "@/components/leads/lead-page/LeadPosition";
 import { useCan } from "@/lib/access";
 
-const WIDE = "(min-width: 1200px)";
 const LIVE_QUOTE = new Set(["issued", "pending_approval", "accepted"]);
 
-function useWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    const m = window.matchMedia(WIDE);
-    setWide(m.matches);
-    const on = () => setWide(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return wide;
-}
 
 function status(e: unknown): number | undefined {
   return (e as { response?: { status?: number } })?.response?.status;
@@ -75,18 +73,14 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
   const can = useCan();
   const quoteSheet = useQuoteSheet();
   const canQuote = useCanQuote();
-  const wide = useWide();
-  const [panelOpen, setPanelOpen] = useState(false);
   const [sheet, setSheet] = useState<SheetKey>(null);
   const [wonStage, setWonStage] = useState<PipelineStage | null>(null);
   const [signalOpen, setSignalOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [packageOpen, setPackageOpen] = useState(false);
   const composer = useRef<ComposerHandle>(null);
-  const threadEnd = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  useEffect(() => { setPanelOpen(wide); }, [wide]);
 
   const leadQ = useQuery<LeadDetail>({
     queryKey: ["lead", inquiryId], queryFn: () => api.get(`/leads/${inquiryId}`).then(r => r.data),
@@ -153,22 +147,14 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
   const temp = leadTemperature(facts);
 
   // Open on the newest message, like a chat; follow new items as they arrive.
-  useEffect(() => { threadEnd.current?.scrollIntoView({ block: "end" }); }, [items.length]);
-  useEffect(() => {
-    if (!panelOpen || wide) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !sheet) setPanelOpen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [panelOpen, wide, sheet]);
 
   const run = (key: LeadActionKey) => {
-    const closeSheetOnPhone = () => { if (!wide) setPanelOpen(false); };
     switch (key) {
       case "call":
         if (!hasPhone) { toast({ variant: "error", title: `${name} hasn't shared a phone number yet` }); return; }
-        closeSheetOnPhone(); setSheet(null); callChoice.start(); return;      // My phone | Office line
+        setSheet(null); callChoice.start(); return;      // My phone | Office line
       case "message":
-        closeSheetOnPhone(); setSheet(null);
+        setSheet(null);
         if (hasPhone) waChoice.start(); else openComposer();                 // My WhatsApp | HAIP WhatsApp
         return;
       case "quote": setSheet(null); quoteSheet.open({ inquiryId, from: "lead", name: lead?.display_name }); return;
@@ -181,7 +167,6 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
         return;
       }
       case "review_draft":
-        closeSheetOnPhone();
         setTimeout(() => document.querySelector("[data-testid='thread-draft']")?.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
         return;
       default: setSheet(key as SheetKey);
@@ -212,86 +197,110 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
   }
 
   const stageLabel = stage?.label ?? (lead.stage_key || "").replace(/_/g, " ");
-  const n = nights(lead.check_in, lead.check_out);
-  const guests = (lead.adults ?? 0) + (lead.children ?? 0);
-  const trip = [feed?.trip.route?.split(",")[0], lead.check_in && `${istDate(lead.check_in)}${n != null ? ` · ${n} night${n === 1 ? "" : "s"}` : ""}`,
-    guests ? `${guests} guests` : null].filter(Boolean).join(" · ");
-  const buttons = step ? stepButtons(step, perms).slice(0, 2) : [];
-
-  const panel = (
-    <>
-      {/* The booking this lead became, across modules (money, guest form, ops file, review): Phase 4 linked records. */}
-      {booking && perms.canOpenBookings && <div className="pt-3"><BookingThread bookingId={booking.booking_id} /></div>}
-      <LeadDetailsPanel lead={lead} feed={feed} stages={stages} step={step} temp={temp} perms={perms} run={run} meRole={role}
-        onClose={() => setPanelOpen(false)} onRefresh={() => refresh.mutate()} refreshing={refresh.isPending}
-        onAddSignal={can("guests.identity") ? () => setSignalOpen(true) : undefined} />
-    </>
-  );
+  const owner = lead.assigned_agent_name;
+  const closedStage = !!stage?.is_closed_lost || !!stage?.is_closed_won;
+  const btn = "inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[var(--haip-border)] bg-[var(--haip-card)] px-2.5 text-[13.5px] font-semibold text-[var(--haip-fg)] hover:bg-[var(--haip-surface)] sm:min-h-10";
+  // Below a 1010px-wide page the two columns stack in the canvas's order: Do this now, Stay, To do, Timeline, Person, help
+  // (the columns become `contents`, each block takes a row; classes written out so Tailwind sees them).
 
   return (
-    // Phones: the chat column is exactly the screen between the 52px app header and the 60px bottom bar (plus the notch and
-    // home-indicator insets), so the thread scrolls inside it and the composer sits just above the bottom bar.
-    <div className="flex h-[calc(100dvh_-_7rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] min-h-0 overflow-hidden md:h-full">
-      <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-[860px] flex-1 flex-col overflow-x-hidden px-4">
-        <header className="flex shrink-0 items-center gap-2 py-2">
-          <Link href="/dashboard/leads" aria-label="Back to Leads" className="-ml-2 grid size-11 shrink-0 place-items-center rounded-xl text-primary hover:bg-[var(--haip-surface)]"><ChevronLeft size={20} aria-hidden /></Link>
-          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--haip-primary-tint)] font-[family-name:var(--font-display)] text-[17px] font-bold text-primary">{(lead.display_name || "?").charAt(0).toUpperCase()}</span>
-          <div className="grid min-w-0 flex-1">
-            <strong className="truncate font-[family-name:var(--font-display)] text-[16px] text-[var(--haip-fg)]">{lead.display_name}</strong>
-            <span className="truncate text-[12.5px] text-[var(--haip-fg-subtle)]">{stageLabel} · {lead.assigned_agent_name || "No owner"}{feed?.contact.phone_masked ? ` · ${reveal.shown?.phone || feed.contact.phone_masked}` : ""}</span>
-          </div>
-          {perms.canCall && <button type="button" onClick={() => run("call")} className="hidden min-h-11 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-[14px] font-semibold text-primary-foreground md:inline-flex"><Phone size={15} aria-hidden /> Call</button>}
-          {perms.canQuote && <button type="button" onClick={() => run("quote")} className="hidden min-h-11 items-center gap-1.5 rounded-xl border border-[var(--haip-border-strong)] bg-[var(--haip-card)] px-3.5 text-[14px] font-semibold text-[var(--haip-fg-2)] md:inline-flex"><Calculator size={15} aria-hidden /> Quote</button>}
-          <button type="button" onClick={() => setPanelOpen(v => !v)} aria-expanded={panelOpen} aria-label={`${panelOpen ? "Hide" : "Show"} lead details`}
-            className="grid size-11 shrink-0 place-items-center rounded-xl text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)]"><LayoutGrid size={19} aria-hidden /></button>
-        </header>
-
-        <button type="button" onClick={() => setPanelOpen(true)} className="flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 py-2 text-left text-[13.5px] text-[var(--haip-fg-2)] min-[1200px]:hidden">
-          <span className="min-w-0 truncate">{trip || `No ${seg.booking.one} details yet`}{quote ? <> · <strong className="tabular-nums">{inr(quote.amount)}</strong> quoted</> : null}</span>
-          <ChevronDown size={14} className="shrink-0" aria-hidden />
-        </button>
-
-        {step ? (
-          <div data-testid="next-step-bar" className={cn("mt-2 flex shrink-0 items-start gap-2.5 rounded-xl px-3 py-2.5 text-[14px]",
-            step.tone === "urgent" ? "bg-[var(--haip-accent-light)]" : "border border-[var(--haip-border)] bg-[var(--haip-surface)]")}>
-            <Sparkles size={15} className="mt-0.5 shrink-0 text-[var(--haip-accent-ink)]" aria-hidden />
-            <div className="grid min-w-0 flex-1 gap-1.5">
-              <span><strong className="text-[var(--haip-accent-ink)]">Next:</strong> <span className="text-[var(--haip-fg)]">{step.title}</span></span>
-              {buttons.length > 0 && <div className="flex flex-wrap gap-2">{buttons.map((a, i) => <StepButton key={a} action={a} primary={i === 0} run={run} small />)}</div>}
-            </div>
-          </div>
-        ) : feedQ.isError ? null : <Skeleton className="mt-2 h-12 w-full shrink-0 rounded-xl" />}
-
-        <div className="mt-2 min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain" data-testid="thread-scroll">
-          {feedQ.isPending ? (
-            <div className="grid gap-2 py-2"><Skeleton className="h-12 w-2/3 rounded-2xl" /><Skeleton className="ml-auto h-12 w-1/2 rounded-2xl" /><Skeleton className="h-24 w-full rounded-2xl" /></div>
-          ) : feedQ.isError ? (
-            <EmptyState title="Couldn't load the conversation" hint="Check your connection and try again."
-              action={<button type="button" onClick={() => feedQ.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground">Try again</button>} />
-          ) : (
-            <LeadThread items={items} inquiryId={inquiryId} canSend={perms.canSend} canOpenBookings={perms.canOpenBookings}
-              capped={!!feed?.capped} messagesRestricted={!!feed?.messages_restricted} />
-          )}
-          {/* A quote the AI sales agent prepared, waiting for a person: the last thing in the conversation. */}
-          <SalesActionCard inquiryId={inquiryId} />
-          <div ref={threadEnd} />
+    <div className="h-full overflow-y-auto overscroll-contain">
+      <div className="@container mx-auto w-full max-w-[1400px] px-4 pb-10 md:px-7">
+        <div className="flex items-center py-2">
+          <Link href="/dashboard/leads" className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-[13.5px] font-semibold text-primary hover:bg-[var(--haip-surface)]">
+            <ChevronLeft size={18} aria-hidden /> Back to leads
+          </Link>
+          <LeadPosition inquiryId={inquiryId} stageKey={lead.stage_key} stageLabel={stageLabel} />
         </div>
 
-        <LeadComposer ref={composer} channels={feed?.channels ?? []} name={name} canSend={perms.canSend} canQuote={perms.canQuote}
-          canBook={perms.canBook} hasPhone={perms.canCall} run={run}
-          startWhatsApp={feed?.contact.has_phone && feed.guest_id ? { guestId: feed.guest_id, inquiryId } : null}
-          onSent={ch => { toast({ variant: "success", title: `Sent on ${ch === "instagram" ? "Instagram" : "WhatsApp"}`, description: "Logged on this lead." }); qc.invalidateQueries({ queryKey: ["lead-feed", inquiryId] }); }}
-          onError={msg => toast({ variant: "error", title: "Not sent", description: msg })} />
-      </div>
+        <header className="flex flex-wrap items-center gap-3">
+          <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-[var(--haip-surface)] font-[family-name:var(--font-display)] text-[16px] font-semibold text-[var(--haip-fg-2)]">
+            {(lead.display_name || "?").split(/\s+/).map(w => w.charAt(0)).join("").slice(0, 2).toUpperCase()}
+          </span>
+          <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <EditableName inquiryId={inquiryId} name={lead.display_name} canEdit={perms.canEdit}
+                className="haip-page-title haip-page-title--keep break-words font-[family-name:var(--font-display)] text-[26px] font-semibold leading-tight tracking-[-0.01em] text-[var(--haip-fg)]" />
+              <StatusPill tone={temp.tone}>{temp.label}</StatusPill>
+              <ContactProgressTag progress={lead.contact_progress} />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13.5px] text-[var(--haip-fg-2)]">
+              <span>{inStageFor(lead, items, stageLabel)}</span>
+              <span aria-hidden className="text-[var(--haip-border-strong)]">|</span>
+              <span className="inline-flex items-center gap-1.5">
+                {owner && <UserAvatar name={owner} size="sm" />}
+                <span className={owner ? "font-semibold text-[var(--haip-fg)]" : "text-[var(--haip-fg-subtle)]"}>{owner || "Nobody owns this yet"}</span>
+                {perms.canEdit && (
+                  <button type="button" onClick={() => run("owner")} aria-haspopup="dialog" aria-label={`Owner: ${owner || "nobody"}. Change`}
+                    className="inline-flex min-h-11 items-center gap-0.5 px-0.5 text-[13px] font-semibold text-primary sm:min-h-8">Change<ChevronDown size={12} aria-hidden /></button>
+                )}
+              </span>
+            </div>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => run("stage")} disabled={!perms.canEdit} aria-haspopup="dialog" aria-label={`Stage: ${stageLabel || "none"}`} className={cn(btn, "disabled:opacity-90")}>
+              <span aria-hidden className={cn("size-2 rounded-full", stage?.is_closed_lost ? "bg-[var(--haip-status-danger-fg)]" : stage?.is_closed_won ? "bg-[var(--haip-status-success-fg)]" : "bg-primary")} />
+              {stageLabel || "No stage"}{perms.canEdit && <ChevronDown size={14} aria-hidden />}
+            </button>
+            {perms.canCall && <button type="button" onClick={() => run("call")} className={btn}><Phone size={15} aria-hidden />Call</button>}
+            {perms.canSend && <button type="button" onClick={() => run("message")} className={btn}><MessageSquare size={15} aria-hidden />WhatsApp</button>}
+            {perms.canQuote && <button type="button" onClick={() => run("quote")} className={btn}><Calculator size={15} aria-hidden />Send quote</button>}
+            {perms.canBook && !booking && <button type="button" onClick={() => run("book")} className={cn(btn, "border-[var(--haip-status-success-fg)] text-[var(--haip-status-success-fg)]")}>Add booking</button>}
+            {perms.canEdit && !closedStage && <button type="button" onClick={() => setSheet("lost")} className={cn(btn, "text-[var(--haip-status-danger-fg)]")}>Mark lost</button>}
+            <button type="button" onClick={() => setSheet("more")} aria-haspopup="dialog" aria-label="More actions"
+              className="grid size-11 shrink-0 place-items-center rounded-[10px] text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] sm:size-10"><MoreHorizontal size={19} aria-hidden /></button>
+          </div>
+        </header>
+        <div className="mt-3"><StageTrack stages={stages} lead={lead} items={items} /></div>
 
-      {wide ? (
-        panelOpen && <aside aria-label="Lead details" className="w-[400px] shrink-0 overflow-y-auto border-l border-[var(--haip-border)] px-4 pb-6">{panel}</aside>
-      ) : mounted && createPortal(
-        <aside aria-label="Lead details" aria-hidden={!panelOpen} inert={!panelOpen || undefined}
-          className={cn("fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[var(--haip-app-bg)] px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] transition-transform duration-200 ease-out motion-reduce:transition-none",
-            panelOpen ? "visible translate-y-0" : "invisible translate-y-full")}>
-          {panel}
-        </aside>, document.body)}
+        <div className="mt-4 flex flex-wrap items-start gap-x-[22px] gap-y-4">
+          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4 @max-[1010px]:contents">
+            <div className="min-w-0 @max-[1010px]:order-1 @max-[1010px]:basis-full">
+              {step ? <DoThisNow step={step} perms={perms} run={run} lead={lead} stages={stages} />
+                : feedQ.isError ? null : <Skeleton className="h-28 w-full rounded-2xl" />}
+            </div>
+            <div className="min-w-0 @max-[1010px]:order-4 @max-[1010px]:basis-full" data-testid="thread-scroll">
+              {feedQ.isPending ? (
+                <div className="grid gap-2 rounded-2xl border border-[var(--haip-border)] bg-[var(--haip-card)] p-4"><Skeleton className="h-12 w-2/3 rounded-2xl" /><Skeleton className="ml-auto h-12 w-1/2 rounded-2xl" /><Skeleton className="h-24 w-full rounded-2xl" /></div>
+              ) : feedQ.isError ? (
+                <EmptyState title="Couldn't load the conversation" hint="Check your connection and try again."
+                  action={<button type="button" onClick={() => feedQ.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground">Try again</button>} />
+              ) : (
+                <LeadTimeline items={items} inquiryId={inquiryId} canSend={perms.canSend} canEdit={perms.canEdit} canOpenBookings={perms.canOpenBookings}
+                  capped={!!feed?.capped} messagesRestricted={!!feed?.messages_restricted}
+                  after={<SalesActionCard inquiryId={inquiryId} />}
+                  composer={
+                    <LeadComposer ref={composer} inCard channels={feed?.channels ?? []} name={name} canSend={perms.canSend} canQuote={perms.canQuote}
+                      canBook={perms.canBook} hasPhone={perms.canCall} run={run}
+                      startWhatsApp={feed?.contact.has_phone && feed.guest_id ? { guestId: feed.guest_id, inquiryId } : null}
+                      onSent={ch => { toast({ variant: "success", title: `Sent on ${ch === "instagram" ? "Instagram" : "WhatsApp"}`, description: "Logged on this lead." }); qc.invalidateQueries({ queryKey: ["lead-feed", inquiryId] }); }}
+                      onError={msg => toast({ variant: "error", title: "Not sent", description: msg })} />
+                  } />
+              )}
+            </div>
+          </div>
+
+          <aside aria-label="About this lead" className="flex min-w-[310px] flex-[0_1_370px] flex-col gap-3.5 @max-[1010px]:contents">
+            <div className="grid min-w-0 gap-3.5 @max-[1010px]:order-2 @max-[1010px]:basis-full">
+              <StaySection lead={lead} feed={feed} stages={stages} canEdit={perms.canEdit} canQuote={perms.canQuote} canBook={perms.canBook}
+                canOpenBookings={perms.canOpenBookings} run={run} onRefresh={() => refresh.mutate()} refreshing={refresh.isPending} />
+              {/* The booking this lead became, across modules (money, guest form, ops file, review). */}
+              {booking && perms.canOpenBookings && <BookingThread bookingId={booking.booking_id} />}
+            </div>
+            <div className="grid min-w-0 gap-3.5 @max-[1010px]:order-3 @max-[1010px]:basis-full">
+              <OtherEnquiries lead={lead} />
+              <TasksCard feed={feed} inquiryId={inquiryId} closed={!!stage?.is_closed_lost || lead.stage_key === "unsuitable"} run={run} />
+            </div>
+            <div className="min-w-0 @max-[1010px]:order-5 @max-[1010px]:flex-[1_1_300px]">
+              <PersonSourceSection lead={lead} feed={feed} perms={perms} run={run} reveal={reveal}
+                onAddSignal={can("guests.identity") ? () => setSignalOpen(true) : undefined} />
+            </div>
+            <div className="min-w-0 @max-[1010px]:order-6 @max-[1010px]:flex-[1_1_300px]">
+              <AutomaticHelpSection lead={lead} feed={feed} canEdit={perms.canEdit} meRole={role} />
+            </div>
+          </aside>
+        </div>
+      </div>
 
       {mounted && createPortal(
         <CallPanel phase={call.phase} error={call.error} newCall={call.newCall} name={name} onClose={call.close}
@@ -321,7 +330,7 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
         { key: "task" as const, label: "Add a task", icon: <CheckSquare size={15} aria-hidden />, onClick: () => setSheet("task") },
         ...(perms.canEdit ? [{ key: "owner" as const, label: "Change owner", hint: `Now: ${lead.assigned_agent_name || "nobody"}`, icon: <User size={15} aria-hidden />, onClick: () => setSheet("owner") }] : []),
         ...(perms.canReveal && hasPhone ? [{ key: "reveal" as const, label: "Show full phone number", hint: "Shown for 30 seconds · logged", icon: <Eye size={15} aria-hidden />, onClick: () => { setSheet(null); reveal.reveal(); } }] : []),
-        { key: "more" as const, label: "Lead details", hint: `${seg.booking.One}, tasks, quotes, contact`, onClick: () => { setSheet(null); setPanelOpen(true); } },
+        ...(perms.canQuote ? [{ key: "quote" as const, label: "Send quote", icon: <Calculator size={15} aria-hidden />, onClick: () => run("quote") }] : []),
         ...(mounted && hasRememberedChoice() ? [{ key: "forget_choice" as const, label: "Ask me again for Call and WhatsApp", hint: "Forgets the choice remembered on this device",
           onClick: () => { forgetChoices(); setSheet(null); toast({ title: "You will be asked next time" }); } }] : []),
       ]} />

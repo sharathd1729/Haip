@@ -70,8 +70,8 @@ def _lead_numbers(db: Session, p: Params, start: str, end: str) -> dict:
 def _funnel(cur: dict, prev: dict) -> dict:
     stages = [
         ("identified", "Lead identified", cur["identified"], prev["identified"], None),
-        # one "Qualified" everywhere: phone + check-in date (leads.qualified_dated), as on Home (D-22, 19 Oct 2026). The funnel
-        # used "valid pipeline stage", which a lead reaches the moment it shares a number: Home said 0, the funnel said 6.
+        # one "Qualified" everywhere: valid by the workspace's own lead rules (lead_validity, D-46; default phone + check-in
+        # date, the D-22 meaning). Never "valid pipeline stage", which a lead reaches the moment it shares a number.
         ("qualified", "Qualified", cur["qualified_dated"], prev["qualified_dated"], cur["identified"]),
         ("booked", "Booked", cur["booked"], prev["booked"], cur["identified"]),
         ("paid", "Payment collected", cur["paid"], prev["paid"], cur["booked"]),

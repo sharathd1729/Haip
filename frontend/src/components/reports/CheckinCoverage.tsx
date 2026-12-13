@@ -1,7 +1,8 @@
 "use client";
 // Reports > Check-in coverage (CRM reporting, 22 Oct 2026). GET /reports/checkin-coverage (owner/manager): valid guest
 // enquiries per upcoming weekend (Fri-Sun) and per check-in date against a target, with the vehicles already booked.
-// "Reviewed" = a person marked it Valid; "by stage" = not reviewed, in a valid stage. Phone first: cards, no wide table.
+// "Reviewed" = a person marked it Valid; "by rule" = not reviewed, valid by the workspace's lead rules (D-46; the server
+// always answers basis_kind "rule" now, "by stage" stays only for old cached answers). Phone first: cards, no wide table.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";

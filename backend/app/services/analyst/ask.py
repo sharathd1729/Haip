@@ -3,7 +3,7 @@ trail as Ask HAIP (one ask_haip_freeform_queries row per question, ok or error) 
 is generated: the facts are the context. The answer is number-grounded like the brief (grounding.py): a sentence with a number
 that is not in the facts is dropped.
 
-Route ``analyst_followup`` (NVIDIA gpt-oss-20b, Gemini fallback after 40 s; the facts are aggregates + staff first names, no
+Route ``analyst_followup`` (NVIDIA inkling-2-mini, Gemini fallback after 40 s; the facts are aggregates + staff first names, no
 guest text, the same data analyst_brief already sends). Until Oct 2026 this used ``ask_haip_freeform_summary`` with the WHOLE
 facts JSON, no fallback and a 60 s bound: production timed out (``analyst_followup_failed error=TimeoutError`` at 60.2 s).
 The model now reads a trimmed copy (``for_model``) plus the conversion block, computed on demand for reports that predate it.

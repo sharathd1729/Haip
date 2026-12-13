@@ -7,7 +7,7 @@ vi.mock("@/lib/api", () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { LeadThread } from "./LeadThread";
-import type { FeedItem } from "./types";
+import type { FeedItem, JourneyStep, TimelineEvent } from "./types";
 
 const NOW = new Date("2026-10-19T07:40:00Z");
 const items: FeedItem[] = [
@@ -22,10 +22,10 @@ const items: FeedItem[] = [
   { id: "merge-1", kind: "merge", at: "2026-10-19T04:10:00Z", text: "Another record of this person was joined to this lead", by_name: "Jishanth" },
 ];
 
-function renderThread(list = items) {
+function renderThread(list = items, extra: Partial<React.ComponentProps<typeof LeadThread>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>
-    <LeadThread items={list} inquiryId="i1" canSend canOpenBookings capped={false} messagesRestricted={false} now={NOW} />
+    <LeadThread items={list} inquiryId="i1" canSend canOpenBookings capped={false} messagesRestricted={false} now={NOW} {...extra} />
   </QueryClientProvider>);
 }
 
@@ -34,7 +34,7 @@ afterEach(cleanup);
 describe("LeadThread", () => {
   it("renders messages, calls, quotes, bookings, stage changes, tasks and merges in the order they happened", () => {
     renderThread();
-    const conversation = screen.getByRole("list", { name: "Conversation" });
+    const conversation = screen.getByRole("list", { name: "Timeline" });
     const order = Array.from(conversation.querySelectorAll("[data-testid^='thread-']")).map(el => el.getAttribute("data-testid"));
     expect(order).toEqual(["thread-booking", "thread-call", "thread-stage", "thread-message", "thread-message", "thread-quote", "thread-call", "thread-task", "thread-merge"]);
     // day separators between days
@@ -55,6 +55,27 @@ describe("LeadThread", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Calls/ }));
     expect(screen.getAllByTestId("thread-call")).toHaveLength(2);
     expect(screen.queryByTestId("thread-message")).toBeNull();
+  });
+
+  it("places journey moments, workflow actions and uploads among the feed by time, and shows the steps so far", async () => {
+    const events: TimelineEvent[] = [
+      { id: "journey-received", at: "2026-10-17T13:10:00Z", title: "Lead received", detail: "From WhatsApp", mark: "received" },
+      { id: "auto-1", at: "2026-10-18T12:45:00Z", title: "Workflow: No answer", detail: "WhatsApp template", mark: "workflow", status: "Sent", statusTone: "success" },
+    ];
+    const steps: JourneyStep[] = [
+      { key: "received", label: "Received", at: "2026-10-17T13:10:00Z", done: true, warn: false, detail: "From WhatsApp" },
+      { key: "proposal", label: "Proposal", at: null, done: false, warn: false, detail: "No proposal yet" },
+    ];
+    renderThread(items.slice(1), { events, steps });
+    const order = Array.from(screen.getByRole("list", { name: "Timeline" }).querySelectorAll("[data-testid^='thread-']")).map(el => el.getAttribute("data-testid"));
+    expect(order.slice(0, 2)).toEqual(["thread-milestone", "thread-call"]);           // received before the first call
+    expect(order.indexOf("thread-milestone", 1)).toBe(order.lastIndexOf("thread-call") + 1);   // the workflow right after the missed call
+    expect(screen.getByText("Workflow: No answer")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Steps so far" })).getByText("No proposal yet")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Messages/ }));
+    expect(screen.queryByTestId("thread-milestone")).toBeNull();                     // steps are not messages
+    await userEvent.click(screen.getByRole("button", { name: /^Team & HAIP steps/ }));
+    expect(screen.getAllByTestId("thread-milestone")).toHaveLength(2);
   });
 
   it("says so when there is nothing yet", () => {

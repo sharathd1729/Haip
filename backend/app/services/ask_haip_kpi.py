@@ -76,7 +76,7 @@ def answer(db: Session, tenant_id: str, question: str) -> Optional[dict]:
 
     if "leads" in asked:
         add("leads.identified_new", "New leads (people with a usable phone number)", lead_metrics.count_new_leads(db, tenant_id, start, end))
-        add("leads.qualified_new", "Qualified new leads (valid pipeline stage)", lead_metrics.count_qualified_new(db, tenant_id, start, end))
+        add("leads.qualified_new", "Valid new leads (by your lead rules)", lead_metrics.count_qualified_new(db, tenant_id, start, end))
         add("enquiries.created", "Enquiries created (records, not people)", lead_metrics.enquiry_counts(db, tenant_id, start, end)["created"])
     if "bookings" in asked or "revenue" in asked:
         value = kpi_metrics.booked_value(db, tenant_id, start, end)

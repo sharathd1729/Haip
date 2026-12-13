@@ -1,6 +1,8 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { useSegment } from "@/lib/segments";
+import { eyebrow } from "./inboxUi";
 
 /**
  * HAIP Inbox UI-fidelity pass, ticket 5: prototype's "Pinned Inquiry" bar
@@ -25,7 +27,8 @@ function formatDate(iso?: string | null): string | null {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-export function PinnedInquiryBanner({ inquiryId }: { inquiryId: string | null }) {
+export function PinnedInquiryBanner({ inquiryId, onOpen }: { inquiryId: string | null; /** Phone: tapping the row opens the guest details. */ onOpen?: () => void }) {
+  const seg = useSegment();
   const { data: lead } = useQuery<LeadSnapshot>({
     queryKey: ["lead-detail", inquiryId],
     queryFn: () => api.get(`/leads/${inquiryId}`).then(r => r.data),
@@ -55,17 +58,15 @@ export function PinnedInquiryBanner({ inquiryId }: { inquiryId: string | null })
     ["Budget", budget],
   ];
 
+  // Mockup "trip bar": a sand row, "Stay" or "Trip" (the workspace's word), then the facts; a missing one says Not shared.
   return (
-    <div
-      className="px-3 md:px-5 py-2 flex items-center gap-x-5 gap-y-1 flex-wrap text-xs flex-shrink-0"
-      style={{ borderBottom: "1px solid var(--haip-border)", background: "var(--haip-card)" }}
-    >
+    <div className="relative flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-[var(--haip-border)] bg-muted px-4 py-[7px] text-[13px] max-md:min-h-10 max-md:gap-x-3">
+      {onOpen && <button type="button" onClick={onOpen} aria-label={`${seg.booking.One} details`} className="absolute inset-0 cursor-pointer md:hidden" />}
+      <span className={eyebrow}>{seg.booking.One}</span>
       {facts.map(([label, value]) => (
-        <span key={label} className="inline-flex items-baseline gap-1.5">
-          <span style={{ color: "var(--haip-fg-subtle)" }}>{label}</span>
-          {value
-            ? <span className="font-semibold" style={{ color: "var(--haip-fg)" }}>{value}</span>
-            : <span className="font-semibold text-[var(--haip-accent-ink)]">Not shared</span>}
+        <span key={label}>
+          <span className="text-[var(--haip-fg-subtle)] max-md:sr-only">{label}</span>{" "}
+          <b className={value ? "font-semibold text-[var(--haip-fg)]" : "font-semibold text-[var(--haip-accent-ink)]"}>{value ?? "Not shared"}</b>
         </span>
       ))}
     </div>

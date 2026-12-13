@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, XCircle, Phone, Sparkles, PartyPopper } from "@/lib/icons";
+import { Plus } from "@/lib/icons";
+import { cn } from "@/lib/utils";
+import { pbtn, secfull } from "./inboxUi";
 import confetti from "canvas-confetti";
 import api from "@/lib/api";
 import { useToast } from "@/components/ui/toast";
-import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * HAIP Inbox prototype-wiring plan, ticket 5. Replaces the prototype's
@@ -76,104 +77,44 @@ export function ProfileCompletenessWidget({ inquiryId }: { inquiryId: string | n
 
   if (!inquiryId) return null;
   if (isLoading || !lead) {
-    return (
-      <div className="p-3.5 rounded-xl border" style={{ borderColor: "var(--haip-border)" }}>
-        <Skeleton className="h-4 w-32 mb-2" />
-        <Skeleton className="h-2 w-full" />
-      </div>
-    );
+    return <div role="status" aria-label="Loading the profile" className="h-2 w-full animate-pulse rounded bg-muted" />;
   }
 
   const hasPhone = lead.identity_signals.includes("phone");
   const items: ChecklistItem[] = [
-    { key: "name", label: "Guest name", done: !!lead.display_name && lead.display_name !== "Unknown Guest" },
-    { key: "phone", label: "Phone number", done: hasPhone },
-    { key: "dates", label: "Travel dates", done: !!(lead.check_in && lead.check_out) },
-    { key: "guests", label: "Guest count", done: lead.adults != null },
-    { key: "budget", label: "Budget", done: lead.budget_estimate != null },
-    { key: "property", label: "Property interest", done: lead.property_interest.length > 0 },
+    { key: "name", label: "name", done: !!lead.display_name && lead.display_name !== "Unknown Guest" },
+    { key: "phone", label: "phone number", done: hasPhone },
+    { key: "dates", label: "dates", done: !!(lead.check_in && lead.check_out) },
+    { key: "guests", label: "number of guests", done: lead.adults != null },
+    { key: "budget", label: "budget", done: lead.budget_estimate != null },
+    { key: "property", label: "which place", done: lead.property_interest.length > 0 },
   ];
+  const missing = items.filter(i => !i.done).map(i => i.label);
 
+  // Guest panel › Profile (mockup): a green bar, what is still missing in words, and "Add a phone number" when there is none.
   return (
-    <div
-      id="profile-completeness-widget"
-      className="p-3.5 rounded-xl border space-y-2.5"
-      style={{ borderColor: "var(--haip-border)", background: "var(--card)" }}
-    >
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--haip-fg-subtle)" }}>
-          <Sparkles size={12} style={{ color: "var(--primary)" }} />
-          Profile completeness
-        </span>
-        <span className="text-xs font-mono font-extrabold" style={{ color: "var(--primary)" }}>
-          {lead.profile_completeness_pct}%
-        </span>
+    <div id="profile-completeness-widget">
+      <div role="progressbar" aria-label="Profile complete" aria-valuemin={0} aria-valuemax={100} aria-valuenow={lead.profile_completeness_pct}
+        className="h-2 overflow-hidden rounded bg-muted">
+        <div className={cn("h-full bg-[var(--haip-status-success-fg)] transition-[width] duration-500", WIDTH[Math.round(lead.profile_completeness_pct / 10)] ?? "w-0")} />
       </div>
-
-      {showSuccessBanner && (
-        <div
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold"
-          style={{ background: "color-mix(in srgb, var(--haip-green) 12%, transparent)", color: "var(--haip-green)" }}
-        >
-          <PartyPopper size={13} className="flex-shrink-0" />
-          Phone number added — profile updated!
-        </div>
+      <p className="mt-2 text-[12.5px] text-[var(--haip-fg-subtle)]">
+        {missing.length ? `Missing: ${missing.join(", ")}.` : "Everything HAIP needs is here."}
+      </p>
+      {showSuccessBanner && <p role="status" className="mt-2 text-[12.5px] font-semibold text-[var(--haip-status-success-fg)]">Phone number added. The profile is updated.</p>}
+      {!hasPhone && !showPhoneInput && (
+        <button type="button" onClick={() => setShowPhoneInput(true)} className={cn(secfull, "mt-2.5")}><Plus size={15} aria-hidden /> Add a phone number</button>
       )}
-
-      <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
-        <div
-          className="h-full rounded-full transition-all duration-500"
-          style={{ width: `${lead.profile_completeness_pct}%`, background: "var(--primary)" }}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-        {items.map(item => (
-          <div key={item.key} className="flex items-center gap-1.5">
-            {item.done ? (
-              <CheckCircle2 size={12} className="flex-shrink-0 text-primary" />
-            ) : item.key === "phone" ? (
-              <button
-                type="button"
-                onClick={() => setShowPhoneInput(true)}
-                className="flex items-center gap-1 hover:underline"
-                style={{ color: "var(--haip-amber, var(--haip-accent-ink))" }}
-              >
-                <XCircle size={12} className="flex-shrink-0" /> {item.label}
-              </button>
-            ) : (
-              <XCircle size={12} className="text-[var(--haip-status-danger-fg)] flex-shrink-0" />
-            )}
-            {!(item.key === "phone" && !item.done) && <span style={{ color: "var(--haip-fg-muted)" }}>{item.label}</span>}
-          </div>
-        ))}
-      </div>
-
       {!hasPhone && showPhoneInput && (
-        <form
-          onSubmit={e => { e.preventDefault(); if (phoneValue.trim()) addPhone.mutate(phoneValue.trim()); }}
-          className="flex gap-1.5 pt-1"
-        >
-          <input
-            type="tel"
-            value={phoneValue}
-            onChange={e => setPhoneValue(e.target.value)}
-            placeholder="+91 98765 43210"
-            autoFocus
-            className="flex-1 px-2 py-1 rounded-lg text-xs border outline-none"
-            style={{ borderColor: "var(--haip-border)" }}
-          />
-          <button
-            type="submit"
-            disabled={addPhone.isPending}
-            className="px-2.5 py-1 rounded-lg text-xs font-semibold text-white disabled:opacity-60"
-            style={{ background: "var(--primary)" }}
-          >
-            <Phone size={11} className="inline mr-1" />
-            Add
-          </button>
+        <form onSubmit={e => { e.preventDefault(); if (phoneValue.trim()) addPhone.mutate(phoneValue.trim()); }} className="mt-2.5 flex gap-1.5">
+          <input type="tel" value={phoneValue} onChange={e => setPhoneValue(e.target.value)} placeholder="+91 98765 43210" aria-label="Phone number" autoFocus
+            className="h-[42px] min-w-0 flex-1 rounded-[10px] border border-[var(--haip-border)] bg-card px-2.5 text-[16px] text-[var(--haip-fg)] outline-none focus-visible:outline-2 focus-visible:outline-primary md:text-[13.5px]" />
+          <button type="submit" disabled={addPhone.isPending} className={cn(pbtn, "h-[42px]")}>Add</button>
         </form>
       )}
     </div>
   );
 }
+
+/** The bar's width in tenths (no inline style). */
+const WIDTH: Record<number, string> = { 0: "w-0", 1: "w-[10%]", 2: "w-[20%]", 3: "w-[30%]", 4: "w-[40%]", 5: "w-[50%]", 6: "w-[60%]", 7: "w-[70%]", 8: "w-[80%]", 9: "w-[90%]", 10: "w-full" };

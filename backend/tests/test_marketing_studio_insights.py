@@ -164,7 +164,9 @@ def _lead(db, tid, *, phone=True, valid=True, at=None):
               lead_identified_at=datetime.now(timezone.utc) if phone else None)
     db.add(g)
     db.flush()
-    inq = Inquiry(id=gen_uuid(), tenant_id=tid, guest_id=g.id, stage_id=stage.id if valid else None)
+    # valid = by the workspace's lead rules (default a phone + a check-in date, D-46), not by the stage
+    inq = Inquiry(id=gen_uuid(), tenant_id=tid, guest_id=g.id, stage_id=stage.id if valid else None,
+                  check_in="2027-01-10" if valid else None)
     if at:
         inq.created_at = at
     db.add(inq)

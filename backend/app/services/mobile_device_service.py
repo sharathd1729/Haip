@@ -241,9 +241,10 @@ def authenticate(db: Session, raw: str) -> MobileDevice | None:
 
 def upload_calls(db: Session, device: MobileDevice, batch: DeviceCallBatch) -> list[dict]:
     """Queue each new call into call_ingest. Per call status: queued | duplicate | skipped_unknown_number |
-    skipped_team | invalid_number. Never writes a Call row itself."""
+    skipped_team | skipped_line_off | invalid_number. Never writes a Call row itself. skipped_line_off = the workspace
+    switched "calls on team members' own phones count as leads" off (call_lead_lines) and the number is not a lead yet."""
     from app.models.tenant import Tenant
-    from app.services import identity_service, phone_identity, team_numbers
+    from app.services import call_lead_lines, identity_service, phone_identity, team_numbers
     from app.services.roster_service import tenant_tz
     from app.workers.tasks.call_ingest import ingest_call
 
@@ -253,6 +254,8 @@ def upload_calls(db: Session, device: MobileDevice, batch: DeviceCallBatch) -> l
     keep_all = is_personal(db, tenant_id)  # a personal workspace keeps every call; personal numbers never leave the phone
     # Colleagues, the office line, drivers, suppliers: not leads, so never stored (team_numbers).
     team = set() if keep_all else team_numbers.numbers(db, db.query(Tenant).filter_by(id=tenant_id).one())
+    # The client's switch (call_lead_lines): off = only people who are already leads get their calls saved.
+    leads_only = not keep_all and not call_lead_lines.counts(db, tenant_id, "team_phones")
     ids = {c.device_call_id: ivr_call_id_for(device, c.device_call_id) for c in batch.calls}
     seen = {
         r[0]
@@ -274,7 +277,9 @@ def upload_calls(db: Session, device: MobileDevice, batch: DeviceCallBatch) -> l
             status = "skipped_team"
         else:
             guest_id = identity_service.find_person_by_phone(db, tenant_id, e164)
-            if guest_id is None and not keep_all and not unknown_numbers_on(device, c.started_at, tz):
+            if leads_only and not call_lead_lines.existing_lead(db, tenant_id, e164):
+                status = "skipped_line_off"
+            elif guest_id is None and not keep_all and not unknown_numbers_on(device, c.started_at, tz):
                 status = "skipped_unknown_number"
             else:
                 if guest_id is not None:

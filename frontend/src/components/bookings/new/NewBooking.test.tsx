@@ -164,7 +164,8 @@ describe("NewBookingFlow", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Create booking" })[0]);
     expect(screen.getByTestId("mark-sec-trip").textContent).toBe("!");
     expect(post).not.toHaveBeenCalledWith("/bookings/compose", expect.anything());
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    // The page scrolls on the next animation frame (after the review sheet closes), so wait for it.
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "error", title: "Pick a package, or Custom trip." }));
     expect(screen.getByTestId("bottom-bar").textContent).toContain("1 to fix · Pick a package, or Custom trip.");
   });

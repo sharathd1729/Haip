@@ -1,16 +1,18 @@
 "use client";
-// One row of the lead thread. Messages are chat bubbles (theirs on the left, ours on the right); calls, quotes and
-// bookings are cards inside the conversation; stage changes, tasks and merges are one quiet centred line.
+// One row of the lead timeline. Messages are chat bubbles (theirs on the left, ours on the right); calls, quotes and
+// bookings are cards inside the conversation; stage changes, tasks and merges are one quiet centred line; journey steps,
+// workflow actions and uploaded evidence are a marked line (MilestoneLine).
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { CalendarCheck, CheckSquare, FileText, Flag, Instagram, Link2, Loader2, MessageSquare, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Sparkles, StickyNote, Truck } from "@/lib/icons";
+import { ArrowDown, CalendarCheck, CheckSquare, Eye, FileText, Flag, Home, Instagram, Link2, Loader2, MessageSquare, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Sparkles, StickyNote, Truck, Upload, Users, Zap } from "@/lib/icons";
+import { useSegment } from "@/lib/segments";
 import { StatusPill } from "@/components/ui/page";
 import { useToast } from "@/components/ui/toast";
 import { durationText, inr, istDate, istTime } from "./format";
-import type { FeedItem } from "./types";
+import type { FeedItem, TimelineEvent } from "./types";
 
 const DELIVERY: Record<string, string> = { read: "✓✓ read", delivered: "✓✓", sent: "✓", queued: "sending…", pending: "sending…", failed: "not delivered", rejected: "not delivered" };
 
@@ -172,10 +174,11 @@ export function QuoteCard({ item }: { item: FeedItem }) {
 }
 
 export function BookingCard({ item, canOpen }: { item: FeedItem; canOpen: boolean }) {
+  const Unit = useSegment().key === "caravan" ? Truck : Home;
   const body = (
     <>
       <span className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[var(--haip-fg)]">
-        <Truck size={14} className="text-[var(--haip-status-info-fg)]" aria-hidden /> Booking{item.label ? ` · ${item.label}` : ""}
+        <Unit size={14} className="text-[var(--haip-status-info-fg)]" aria-hidden /> Booking{item.label ? ` · ${item.label}` : ""}
         {item.status && <StatusPill tone={item.status === "cancelled" ? "danger" : item.status === "checked_out" ? "neutral" : "info"}>{item.status.replace(/_/g, " ")}</StatusPill>}
       </span>
       <span className="text-[12.5px] text-[var(--haip-fg-muted)]">
@@ -200,5 +203,30 @@ export function SysLine({ item }: { item: FeedItem }) {
       <Icon size={12} aria-hidden /> <span className="break-words">{text}</span>
       <span>· {istTime(item.at)}{item.by_name ? ` · ${item.by_name}` : ""}</span>
     </p>
+  );
+}
+
+const MARK: Record<TimelineEvent["mark"], { Icon: typeof Flag; cls: string }> = {
+  received: { Icon: ArrowDown, cls: "bg-primary text-primary-foreground" },
+  team: { Icon: Users, cls: "bg-[var(--haip-primary-tint)] text-primary" },
+  seen: { Icon: Eye, cls: "bg-[var(--haip-primary-tint)] text-primary" },
+  workflow: { Icon: Zap, cls: "bg-[var(--haip-status-warning-bg)] text-[var(--haip-status-warning-fg)]" },
+  upload: { Icon: Upload, cls: "bg-[var(--haip-surface)] text-[var(--haip-fg-2)]" },
+  warn: { Icon: Flag, cls: "bg-[var(--haip-accent-light)] text-[var(--haip-accent-ink)]" },
+};
+
+/** A journey step (received, team told, seen), a workflow action or an uploaded chat / recording, at the moment it happened. */
+export function MilestoneLine({ event }: { event: TimelineEvent }) {
+  const m = MARK[event.mark];
+  return (
+    <div data-testid="thread-milestone" className="flex min-w-0 items-start gap-2.5 px-1 text-[13.5px]">
+      <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-full", m.cls)}><m.Icon size={12} /></span>
+      <span className="min-w-0 flex-1 pt-0.5 leading-snug text-[var(--haip-fg-2)]">
+        <strong className="font-semibold text-[var(--haip-fg)]">{event.title}</strong>
+        {event.detail ? <span className="[overflow-wrap:anywhere]"> · {event.detail}</span> : null}
+        {event.status && <> <StatusPill tone={event.statusTone ?? "neutral"}>{event.status}</StatusPill></>}
+      </span>
+      <span className="shrink-0 pt-0.5 text-[12px] tabular-nums text-[var(--haip-fg-subtle)]">{istTime(event.at)}</span>
+    </div>
   );
 }

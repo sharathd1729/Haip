@@ -6,9 +6,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useSegment } from "@/lib/segments";
-import { Check, Eye, FileText, Instagram, Link2, Loader2, MessageSquare, Phone, Plus, Truck } from "@/lib/icons";
+import { LeadSection, PanelSection } from "./PanelSection";
+import { Check, Eye, FileText, Home, Instagram, Link2, Loader2, MessageSquare, Phone, Plus, Truck } from "@/lib/icons";
 import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
 import { useToast } from "@/components/ui/toast";
+import { Switch } from "@/components/workflows/Switch";
 import { channelName, inr, istDate, when } from "./format";
 import type { FeedChannel, LeadDetail, LeadFeed, RunAction } from "./types";
 
@@ -32,9 +34,8 @@ export function TasksCard({ feed, inquiryId, closed, run }: { feed?: LeadFeed; i
   const open = (feed?.tasks ?? []).filter(t => !t.is_done);
   const now = Date.now();
   return (
-    <Card>
-      <CardHeader title={`Tasks${open.length ? ` · ${open.length}` : ""}`} actions={<button type="button" className={ghost} onClick={() => run("task")}><Plus size={13} aria-hidden /> Add</button>} />
-      <CardBody className="pt-1">
+    <LeadSection label="To do" title={`To do${open.length ? ` · ${open.length}` : ""}`} className="gap-1"
+      actions={<button type="button" className={ghost} onClick={() => run("task")}><Plus size={13} aria-hidden /> Add a task</button>}>
         {!feed ? <p className="text-[13px] text-[var(--haip-fg-subtle)]">Loading…</p>
           : open.length === 0 ? <p className="text-[13px] text-[var(--haip-fg-subtle)]">{closed ? "Nothing open: this lead is closed." : "Nothing open. Add a follow-up so it shows in My day."}</p>
             : (
@@ -59,24 +60,25 @@ export function TasksCard({ feed, inquiryId, closed, run }: { feed?: LeadFeed; i
                 })}
               </ul>
             )}
-      </CardBody>
-    </Card>
+    </LeadSection>
   );
 }
 
 const LINK: Record<string, string> = { created: "Payment link sent", paid: "Paid", expired: "Link expired", cancelled: "Link cancelled" };
 
-export function DealsCard({ lead, feed, canQuote, canBook, canOpenBookings, run }: {
-  lead: LeadDetail; feed?: LeadFeed; canQuote: boolean; canBook: boolean; canOpenBookings: boolean; run: RunAction;
+/** Quotes and bookings of this person. `bare` = inside the Stay section (no card of its own). */
+export function DealsCard({ lead, feed, canQuote, canBook, canOpenBookings, run, bare }: {
+  lead: LeadDetail; feed?: LeadFeed; canQuote: boolean; canBook: boolean; canOpenBookings: boolean; run: RunAction; bare?: boolean;
 }) {
-  const unit = useSegment().unit.One;
+  const seg = useSegment();
+  const unit = seg.unit.One;
+  const Unit = seg.key === "caravan" ? Truck : Home;
   const quotes = (lead.quote_history ?? []).filter(q => (q.option_rank ?? 1) === 1);
   const bookings = feed?.bookings ?? [];
   const hasLive = bookings.some(b => b.status !== "cancelled" && b.inquiry_id === lead.inquiry_id);
-  return (
-    <Card>
-      <CardHeader title="Quotes and bookings" actions={canQuote ? <button type="button" className={ghost} onClick={() => run("quote")}><Plus size={13} aria-hidden /> Quote</button> : undefined} />
-      <CardBody className="grid gap-2 pt-1">
+  const addQuote = canQuote ? <button type="button" className={ghost} onClick={() => run("quote")}><Plus size={13} aria-hidden /> Quote</button> : undefined;
+  const body = (
+      <>
         {quotes.length === 0 ? <p className="text-[13px] text-[var(--haip-fg-subtle)]">No quote yet.</p> : (
           <ul className="grid">
             {quotes.map(q => (
@@ -104,7 +106,7 @@ export function DealsCard({ lead, feed, canQuote, canBook, canOpenBookings, run 
             {bookings.map(b => {
               const inner = (
                 <>
-                  <span className={cn(dot, "bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]")}><Truck size={14} aria-hidden /></span>
+                  <span className={cn(dot, "bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]")}><Unit size={14} aria-hidden /></span>
                   <span className="grid min-w-0 flex-1 gap-0.5">
                     <span className="break-words text-[14px] font-semibold text-[var(--haip-fg)]">{b.property_name || `${unit} not chosen`} · {istDate(b.check_in)} → {istDate(b.check_out)}</span>
                     <span className="text-[12.5px] text-[var(--haip-fg-subtle)]">
@@ -129,7 +131,20 @@ export function DealsCard({ lead, feed, canQuote, canBook, canOpenBookings, run 
             Add booking{lead.check_in ? ` for ${istDate(lead.check_in)}` : ""}
           </button>
         )}
-      </CardBody>
+      </>
+  );
+  if (bare) {
+    return (
+      <section aria-label="Quote and booking" className="grid gap-2">
+        <div className="flex items-center justify-between gap-2"><h3 className="text-[14px] font-bold text-[var(--haip-fg)]">Quote and booking</h3>{addQuote}</div>
+        {body}
+      </section>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader title="Quotes and bookings" actions={addQuote} />
+      <CardBody className="grid gap-2 pt-1">{body}</CardBody>
     </Card>
   );
 }
@@ -147,20 +162,20 @@ export function useReveal(inquiryId: string) {
   return { shown, reveal: () => reveal.mutate(), pending: reveal.isPending };
 }
 
-export function ContactCard({ lead, feed, canReveal, reveal, onAddSignal, onWhatsApp }: {
+export function ContactCard({ lead, feed, canReveal, reveal, onAddSignal, onWhatsApp, showMerges = true, title = "Contact and identity", bare }: {
   lead: LeadDetail; feed?: LeadFeed; canReveal: boolean; reveal: ReturnType<typeof useReveal>; onAddSignal?: () => void;
   /** Opens the composer on WhatsApp: the WhatsApp chat, or Start on WhatsApp for a number with no chat yet. */
   onWhatsApp?: () => void;
+  /** Merges are history: the lead page shows them in its timeline instead. */
+  showMerges?: boolean; title?: string; bare?: boolean;
 }) {
   const c = feed?.contact;
-  const merges = feed?.merges ?? [];
+  const merges = showMerges ? feed?.merges ?? [] : [];
   const wa = feed?.channels.find(ch => ch.channel === "whatsapp");
   const ig = feed?.channels.find(ch => ch.channel === "instagram");
   return (
-    <Card>
-      <CardHeader title="Contact and identity"
-        actions={onAddSignal ? <button type="button" className={ghost} onClick={onAddSignal}><Plus size={13} aria-hidden /> Phone or email</button> : undefined} />
-      <CardBody className="pt-1">
+    <PanelSection bare={bare} title={title} bodyClassName="gap-0"
+      actions={onAddSignal ? <button type="button" className={ghost} onClick={onAddSignal}><Plus size={13} aria-hidden /> Phone or email</button> : undefined}>
         <ul className="grid">
           <li className={rowCls}>
             <span className={cn(dot, "bg-[var(--haip-surface)] text-[var(--haip-fg-2)]")}><Phone size={14} aria-hidden /></span>
@@ -203,8 +218,7 @@ export function ContactCard({ lead, feed, canReveal, reveal, onAddSignal, onWhat
         </ul>
         {c?.first_touch_channel && <p className="mt-2 text-[12.5px] text-[var(--haip-fg-subtle)]">First contact: {channelName(c.first_touch_channel)}{c.first_touch_at ? `, ${istDate(c.first_touch_at)}` : ""}.</p>}
         {(lead.identity_signals ?? []).length === 0 && !c?.has_phone && <p className="mt-2 text-[12.5px] text-[var(--haip-fg-subtle)]">No identity signals yet.</p>}
-      </CardBody>
-    </Card>
+    </PanelSection>
   );
 }
 
@@ -220,9 +234,12 @@ export function AiRepliesToggle({ channels, inquiryId }: { channels: FeedChannel
   });
   if (sendable.length === 0) return null;
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[14px] text-[var(--haip-fg)]">
-      <input type="checkbox" role="switch" checked={on} disabled={set.isPending} onChange={e => set.mutate(e.target.checked)} className="size-5 accent-[var(--primary)]" />
-      <span><strong>AI replies {on ? "on" : "off"}</strong> <span className="text-[12.5px] text-[var(--haip-fg-subtle)]">· for this person&apos;s chats; prices follow the workspace rule</span></span>
-    </label>
+    <div className="flex min-h-12 items-center gap-3 border-t border-[var(--haip-border)] py-1 text-[14px] text-[var(--haip-fg)]">
+      <span className="grid min-w-0 flex-1">
+        <strong className="font-semibold">HAIP replies {on ? "on" : "off"}</strong>
+        <span className="text-[12px] text-[var(--haip-fg-subtle)]">On this person&apos;s chats; prices follow the workspace rule</span>
+      </span>
+      <Switch on={on} label="HAIP replies on this person's chats" disabled={set.isPending} onChange={v => set.mutate(v)} />
+    </div>
   );
 }

@@ -1,25 +1,23 @@
 "use client";
-// Inbox conversation list, desktop. Search + one Filters button (whose chats, channel, stage, heat live in the sheet), the
-// folder control under it, a sort row, then rows with:
-//   avatar with every channel the guest has used pinned to its bottom edge,
-//   name, time, last message, ONE status tag (who acts next), owner initial or unread count.
-// Bulk select, load more and the hover Call / Archive actions are unchanged.
+// Inbox chat list, desktop (mockup claude.ai/artifact/QWAms1yEpabvrc65PMGSZZ, owner OK 13 Dec 2026):
+//   "Inbox" + what is shown + one Filters button, search, the folder strip, a tool row (who is online, order, row size,
+//   select), then rows: avatar with the chat's channel, name / VIP / Personal / Ad / time, the last message, ONE status pill
+//   (who acts next), owner initial or unread count. Hover: Call, Reply, Resolve. Bulk select, load more unchanged.
 import { previewText } from "@/lib/messagePreview";
-import { PersonalTag, isPersonalChat } from "@/components/inbox/PersonalTag";
-import { useState, useEffect, useMemo, type ReactNode } from "react";
+import { isPersonalChat } from "@/components/inbox/PersonalTag";
+import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Rows2, Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { avatarInitials, avatarTintClass } from "@/lib/avatarTint";
-import { ArrowUpDown, CheckSquare, Square, CheckCheck, Archive, X, Star, Phone, Loader2, Search, Reply } from "@/lib/icons";
+import { Check, CheckSquare, ChevronDown, Loader2, Phone, RefreshCw, Reply, Search, SlidersHorizontal, Star } from "@/lib/icons";
 import type { ConversationSummary } from "@/store/inbox";
-import type { Tone as KitTone } from "@/components/ui/page";
-import { AvatarChannelBadges, toGuestChannel } from "./ChannelBadges";
-import { FilterButton } from "./InboxFilterSheet";
 import { EMPTY_TEXT, stateBadge, type InboxFolder } from "./folders";
+import { ChannelGlyph, gbtn, menuBox, mitem, pillCls, sbtn, type PillTone } from "./inboxUi";
 
 type SortMode = "smart" | "recent" | "unread";
 
 const SORT_LABELS: Record<SortMode, string> = {
-  smart:  "Smart",
+  smart: "Smart order",
   recent: "Newest first",
   unread: "Unread first",
 };
@@ -42,22 +40,27 @@ interface ConversationListProps {
   /** Present whenever another page of older conversations exists. */
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
-  /** Archive one conversation from the hover actions (PATCH is_open=false). */
+  /** Resolve one conversation from the hover actions (PATCH is_open=false). */
   onArchive?: (id: string) => void;
   /** Real IVR-mediated outbound call (POST /calls/click-to-call). */
   onCall?: (guestNumber: string) => void;
   callingNumber?: string | null;
   folder: Exclude<InboxFolder, "calls">;
-  /** The folder control, shown under the search row. */
+  /** The folder strip, shown under the search. */
   tabs?: ReactNode;
+  /** "7 chats · 4 late": only numbers the page really knows. */
+  summary?: string;
+  /** Teammates online now (presence). */
+  online?: { id: string; name: string; role?: string }[];
   filterCount: number;
+  filtersOpen?: boolean;
   onOpenFilters: () => void;
+  /** The filters panel, drawn over the list. */
+  overlay?: ReactNode;
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
 }
-
-
 
 function timeAgo(iso: string) {
   const diff = Date.now() - new Date(iso).getTime();
@@ -68,63 +71,65 @@ function timeAgo(iso: string) {
   if (h < 24) return `${h}h`;
   const d = Math.floor(h / 24);
   if (d < 7) return `${d}d`;
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 }
 
-type Tone = "amber" | "red" | "green" | "violet" | "gray";
-const TONE: Record<Tone, string> = {
-  amber: "bg-[var(--haip-status-warning-bg)] text-[var(--haip-status-warning-fg)]",
-  red: "bg-[var(--haip-status-danger-bg)] text-[var(--haip-status-danger-fg)]",
-  green: "bg-[var(--haip-status-success-bg)] text-[var(--haip-status-success-fg)]",
-  violet: "bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]",
-  gray: "bg-[var(--haip-status-neutral-bg)] text-[var(--haip-status-neutral-fg)]",
-};
-
-const FROM_KIT: Record<KitTone, Tone> = {
-  warning: "amber", danger: "red", info: "violet", success: "green", neutral: "gray", brand: "green", highlight: "amber",
-};
-
 /** The single most important status for a row -- never a pile of badges. Who acts next wins (server inbox_state). */
-function statusFor(c: ConversationSummaryExt): { label: string; tone: Tone } | null {
+export function statusFor(c: ConversationSummaryExt): { label: string; tone: PillTone } | null {
   const s = stateBadge(c);
   if (s?.label === "Needs you") {
     // A reply the AI held back (price / fact / escalation guard) still needs a person; say how long a guest has waited.
-    if (c.has_ai_draft) return { label: "Draft to approve", tone: "violet" };
-    if (c.is_waiting_reply && c.waiting_since) return { label: `Needs you · ${timeAgo(c.waiting_since)}`, tone: FROM_KIT[s.tone] };
+    if (c.has_ai_draft) return { label: "Draft to check", tone: "draft" };
+    const late = s.tone === "danger";
+    if (c.is_waiting_reply && c.waiting_since) return { label: `Needs you · ${timeAgo(c.waiting_since)}`, tone: late ? "late" : "soon" };
+    return { label: "Needs you", tone: late ? "late" : "soon" };
   }
-  if (s) return { label: s.label, tone: FROM_KIT[s.tone] };
-  if (c.has_phone_decline_alert) return { label: "No phone shared", tone: "red" };
-  if (c.has_active_booking) return { label: "Booked", tone: "violet" };
+  if (s?.label === "AI") return { label: "HAIP is replying", tone: "ai" };
+  if (s?.label === "Waiting on guest") return { label: s.label, tone: "wait" };
+  if (s?.label === "Resolved") return { label: s.label, tone: "ok" };
+  if (c.has_phone_decline_alert) return { label: "No phone shared", tone: "soon" };
+  if (c.has_active_booking) return { label: "Booked", tone: "ok" };
   return null;
 }
+
+const SKELETON = ["w-[64%]", "w-[48%]", "w-[72%]", "w-[56%]", "w-[40%]", "w-[60%]"];
+const hovBtn = "flex size-[30px] cursor-pointer items-center justify-center rounded-lg border border-[var(--haip-border)] bg-card text-[var(--haip-fg-2)] hover:bg-muted disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
+const densityBtn = "flex h-[30px] w-8 cursor-pointer items-center justify-center text-[var(--haip-fg-2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
 
 export function ConversationList({
   conversations, activeId, onSelect, onSortChange, className,
   onBulkResolve, onBulkMarkRead, onLoadMore, isLoadingMore, onArchive, onCall, callingNumber,
-  folder, tabs, filterCount, onOpenFilters, isLoading, isError, onRetry,
+  folder, tabs, summary, online = [], filterCount, filtersOpen, onOpenFilters, overlay, isLoading, isError, onRetry,
 }: ConversationListProps) {
   // Read after mount: the first client render must match the server's (React #418).
   const [sort, setSort] = useState<SortMode>("recent");
   useEffect(() => {
-    try { const saved = localStorage.getItem("inbox_sort") as SortMode | null; if (saved) setSort(saved); } catch { /* storage unavailable */ }
+    try { const saved = localStorage.getItem("inbox_sort") as SortMode | null; if (saved && saved in SORT_LABELS) setSort(saved); } catch { /* storage unavailable */ }
   }, []);
   const [showSortMenu, setShowSortMenu] = useState(false);
-  // Compact rows fit more conversations on screen. Remembered on this device.
+  const sortRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!showSortMenu) return;
+    const close = (e: MouseEvent) => { if (!sortRef.current?.contains(e.target as Node)) setShowSortMenu(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setShowSortMenu(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [showSortMenu]);
+  // Compact rows fit more conversations on screen (no message line). Remembered on this device.
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     try { setCompact(localStorage.getItem("inbox_density") === "compact"); } catch { /* storage unavailable */ }
   }, []);
-  const toggleCompact = () => setCompact(c => {
-    const next = !c;
+  const setDensity = (next: boolean) => {
+    setCompact(next);
     try { localStorage.setItem("inbox_density", next ? "compact" : "comfortable"); } catch { /* ignore */ }
-    return next;
-  });
+  };
+  const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const isSelecting = selected.size > 0;
   const [searchQuery, setSearchQuery] = useState("");
 
-  const toggleSelect = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const toggleSelect = (id: string) => {
     setSelected(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id); else next.add(id);
@@ -137,8 +142,7 @@ export function ConversationList({
     onSortChange?.(sort);
   }, [sort, onSortChange]);
 
-  // Search runs over the conversations already loaded (name/phone, last
-  // message, property). The filter chips themselves are server-side.
+  // Search runs over the conversations already loaded (name/phone, last message, property). Filters are server-side.
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return conversations;
@@ -164,235 +168,214 @@ export function ConversationList({
     return new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime();
   }), [filtered, sort]);
 
-  const selectAll = () => setSelected(new Set(sorted.map(c => c.id)));
-  const clearSelection = () => setSelected(new Set());
+  const stopSelecting = () => { setSelected(new Set()); setSelectMode(false); };
+  const picked = Array.from(selected);
+  const onlineNames = online.map(u => u.name.split(" ")[0]).join(", ");
 
   return (
-    <div className={cn("flex flex-col min-h-0", className)}>
-      {/* Search + Filters, the folder control, then sort: the only controls above the list */}
-      <div className="px-3 pt-3 pb-2 space-y-2.5 flex-shrink-0" style={{ borderBottom: "1px solid var(--haip-border)" }}>
+    <section aria-label="Chats" className={cn("relative flex min-h-0 flex-col bg-card", className)}>
+      <div className="shrink-0 px-4 pt-4">
         <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--haip-fg-subtle)" }} />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search guests and messages"
-              aria-label="Search conversations"
-              className="w-full pl-9 pr-3 py-2 rounded-xl text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              style={{ background: "var(--muted)", color: "var(--haip-fg)" }}
-            />
-          </div>
-          <FilterButton count={filterCount} onClick={onOpenFilters} />
-        </div>
-
-        {tabs}
-
-        <div className="flex items-center justify-end relative">
-          <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={toggleCompact}
-            aria-pressed={compact}
-            className="inline-flex items-center text-xs font-semibold hover:text-[var(--haip-fg)]"
-            style={{ color: "var(--haip-fg-subtle)" }}
-            title={compact ? "Show comfortable rows" : "Show more conversations (compact rows)"}
-          >
-            {compact ? "Comfortable" : "Compact"}
+          <h1 className="font-display text-[22px] font-semibold text-[var(--haip-fg)]">Inbox</h1>
+          <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--haip-fg-subtle)]">{summary}</span>
+          <button type="button" onClick={onOpenFilters} aria-expanded={!!filtersOpen} aria-label={filterCount ? `Filters, ${filterCount} on` : "Filters"}
+            className={cn(sbtn, "h-9 gap-1.5 rounded-[10px] px-2.5 text-[13.5px]")}>
+            <SlidersHorizontal size={16} aria-hidden /><span aria-hidden>Filters</span>
+            {filterCount > 0 && <span aria-hidden className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-[5px] text-[11.5px] font-bold text-primary-foreground">{filterCount}</span>}
           </button>
-          <button
-            onClick={() => setShowSortMenu(v => !v)}
-            className="inline-flex items-center gap-1 text-xs font-semibold"
-            style={{ color: "var(--haip-fg-subtle)" }}
-            aria-haspopup="menu"
-            aria-expanded={showSortMenu}
-          >
-            {SORT_LABELS[sort]} <ArrowUpDown size={11} />
-          </button>
-          </div>
-          {showSortMenu && (
-            <div role="menu" className="absolute top-full right-0 mt-1 border rounded-xl shadow-lg z-20 overflow-hidden"
-              style={{ background: "var(--haip-card)", borderColor: "var(--haip-border)" }}>
-              {(Object.keys(SORT_LABELS) as SortMode[]).map(m => (
-                <button
-                  key={m}
-                  role="menuitem"
-                  onClick={() => { setSort(m); setShowSortMenu(false); }}
-                  className={cn("w-full text-left px-4 py-2 text-xs", sort === m ? "bg-primary/10 text-primary font-semibold" : "hover:bg-[color:var(--muted)]")}
-                  style={sort === m ? undefined : { color: "var(--haip-fg)" }}
-                >
-                  {SORT_LABELS[m]}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
+        <label className="mt-3 flex h-10 items-center gap-2 rounded-[10px] border border-[var(--haip-border)] bg-[var(--haip-app-bg)] px-3 text-[var(--haip-fg-subtle)] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary">
+          <Search size={16} aria-hidden />
+          <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search name, number or message" aria-label="Search conversations"
+            className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--haip-fg)] outline-none placeholder:text-[var(--haip-fg-subtle)]" />
+        </label>
       </div>
 
-      {isSelecting && (
-        <div className="px-3 py-2 border-b border-primary/20 bg-primary/10 flex items-center gap-2 flex-shrink-0">
-          <span className="text-xs font-semibold text-primary">{selected.size} selected</span>
-          <button onClick={selectAll} className="text-[11px] text-primary hover:underline">All</button>
-          <div className="flex-1" />
-          {onBulkMarkRead && (
-            <button onClick={() => { onBulkMarkRead(Array.from(selected)); clearSelection(); }}
-              className="flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg bg-[var(--haip-card)] border border-primary/30 text-primary hover:bg-primary/10">
-              <CheckCheck size={11} /> Read
+      {tabs}
+
+      {!selectMode ? (
+        <div className="flex shrink-0 items-center gap-1 border-b border-[var(--haip-border)] pb-2 pl-4 pr-2.5">
+          <span role="group" aria-label={online.length ? `Online now: ${onlineNames}` : "Nobody else online"} title={online.length ? `Online now: ${onlineNames}` : undefined}
+            className="flex min-w-0 flex-1 items-center gap-1">
+            {online.slice(0, 5).map(u => (
+              <span key={u.id} role="img" aria-label={`${u.name} is online`} title={`${u.name} is online`}
+                className={cn("relative inline-flex size-[22px] items-center justify-center rounded-full text-[10.5px] font-bold", avatarTintClass(u.name || "?"))}>
+                {u.name[0]?.toUpperCase()}
+                <span aria-hidden className="absolute -bottom-px -right-px size-2 rounded-full border-[1.5px] border-card bg-[var(--haip-status-success-fg)]" />
+              </span>
+            ))}
+            {online.length > 5 && <span className="text-[12px] font-semibold text-[var(--haip-fg-subtle)]">+{online.length - 5}</span>}
+          </span>
+          <div ref={sortRef} className="relative">
+            <button type="button" onClick={() => setShowSortMenu(v => !v)} aria-haspopup="menu" aria-expanded={showSortMenu}
+              aria-label={`Order: ${SORT_LABELS[sort]}`} className={cn(gbtn, "gap-[3px] px-1.5")}>
+              {SORT_LABELS[sort]}<ChevronDown size={14} aria-hidden />
+            </button>
+            {showSortMenu && (
+              <div role="menu" aria-label="Order" className={cn(menuBox, "absolute right-0 top-full z-40 mt-1 w-[200px]")}>
+                {(Object.keys(SORT_LABELS) as SortMode[]).map(m => (
+                  <button key={m} type="button" role="menuitemradio" aria-checked={sort === m}
+                    onClick={() => { setSort(m); setShowSortMenu(false); }} className={mitem}>
+                    <span className="flex-1">{SORT_LABELS[m]}</span>
+                    {sort === m && <Check size={15} aria-hidden className="text-[var(--haip-status-info-fg)]" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div role="group" aria-label="Row size" className="flex overflow-hidden rounded-lg border border-[var(--haip-border)]">
+            <button type="button" aria-label="Comfortable rows" aria-pressed={!compact} onClick={() => setDensity(false)}
+              className={cn(densityBtn, !compact ? "bg-muted" : "bg-card hover:bg-muted")}>
+              <Rows2 size={15} aria-hidden />
+            </button>
+            <button type="button" aria-label="Compact rows" aria-pressed={compact} onClick={() => setDensity(true)}
+              className={cn(densityBtn, "border-l border-[var(--haip-border)]", compact ? "bg-muted" : "bg-card hover:bg-muted")}>
+              <Rows3 size={15} aria-hidden />
+            </button>
+          </div>
+          {(onBulkResolve || onBulkMarkRead) && (
+            <button type="button" aria-label="Select chats" title="Select chats" onClick={() => setSelectMode(true)} className={cn(gbtn, "w-[34px] px-0")}>
+              <CheckSquare size={17} aria-hidden />
             </button>
           )}
-          {onBulkResolve && (
-            <button onClick={() => { onBulkResolve(Array.from(selected)); clearSelection(); }}
-              className="flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg bg-[var(--haip-card)] border border-primary/30 text-primary hover:bg-primary/10">
-              <Archive size={11} /> Resolve
-            </button>
-          )}
-          <button onClick={clearSelection} className="text-[var(--haip-fg-subtle)] hover:text-[var(--haip-fg)] ml-1" aria-label="Clear selection">
-            <X size={13} />
-          </button>
+        </div>
+      ) : (
+        <div className="flex min-h-[42px] shrink-0 items-center gap-1.5 border-b border-[var(--haip-border)] pb-2 pl-4 pr-2.5">
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-[var(--haip-fg)]">
+            {picked.length ? `${picked.length} selected` : "Pick chats"}
+          </span>
+          {picked.length < sorted.length && <button type="button" onClick={() => setSelected(new Set(sorted.map(c => c.id)))} className={cn(gbtn, "px-1.5")}>All</button>}
+          {onBulkMarkRead && <button type="button" disabled={!picked.length} onClick={() => { onBulkMarkRead(picked); stopSelecting(); }} className={sbtn}>Mark read</button>}
+          {onBulkResolve && <button type="button" disabled={!picked.length} onClick={() => { onBulkResolve(picked); stopSelecting(); }} className={sbtn}>Resolve</button>}
+          <button type="button" onClick={stopSelecting} className={gbtn}>Cancel</button>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto haip-scrollbar">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
         {isLoading ? (
-          <div className="py-10 flex justify-center" aria-busy="true" aria-label="Loading chats"><Loader2 size={18} className="animate-spin" style={{ color: "var(--haip-fg-subtle)" }} /></div>
+          <div role="status" aria-busy="true" aria-label="Loading chats" className="flex flex-col">
+            {SKELETON.map((w, i) => (
+              <div key={i} className="flex gap-3 border-b border-[var(--haip-border)] px-4 py-3.5">
+                <span className="size-10 shrink-0 rounded-full bg-muted" />
+                <span className="flex flex-1 flex-col gap-2 pt-[3px]">
+                  <span className={cn("h-[11px] rounded-md bg-muted", w)} />
+                  <span className="h-2.5 w-3/4 rounded-md bg-muted" />
+                  <span className="h-[18px] w-[84px] rounded-full bg-muted" />
+                </span>
+              </div>
+            ))}
+          </div>
         ) : isError ? (
-          <div className="py-16 px-6 text-center">
-            <p className="text-sm font-semibold text-[var(--haip-fg)]">Couldn&apos;t load chats</p>
-            <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">Check your connection, then try again.</p>
-            {onRetry && <button type="button" onClick={onRetry} className="haip-btn-secondary mt-3 min-h-9 cursor-pointer px-3 text-xs">Try again</button>}
+          <div role="alert" className="m-4 flex flex-col items-start gap-2.5 rounded-xl bg-[var(--haip-accent-light)] p-4">
+            <p className="text-[14px] font-bold text-[var(--haip-fg)]">Couldn’t load your chats</p>
+            <p className="text-[13px] leading-[1.45] text-[var(--haip-fg-2)]">Check your connection. Nothing was lost.</p>
+            {onRetry && <button type="button" onClick={onRetry} className={sbtn}><RefreshCw size={15} aria-hidden /> Try again</button>}
           </div>
         ) : sorted.length === 0 ? (
-          <div className="py-16 px-6 text-center">
-            <p className="text-sm font-semibold text-[var(--haip-fg)]">
+          <div className="flex flex-col items-center gap-2.5 px-6 py-10 text-center">
+            <span aria-hidden className="flex size-12 items-center justify-center rounded-full bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]"><Check size={22} /></span>
+            <p className="text-[15px] font-bold text-[var(--haip-fg)]">
               {searchQuery ? "No matches" : filterCount ? "No chats match these filters" : EMPTY_TEXT[folder].title}
             </p>
-            <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">
+            <p className="max-w-[240px] text-[13.5px] leading-normal text-[var(--haip-fg-subtle)]">
               {searchQuery ? "Search covers the chats loaded so far." : filterCount ? "Clear a filter to see more." : EMPTY_TEXT[folder].hint}
             </p>
           </div>
-        ) : sorted.map(conv => {
-          const isActive = conv.id === activeId;
-          const isChecked = selected.has(conv.id);
-          const displayName = conv.guest_name || conv.guest_phone || "Guest";
-          const status = statusFor(conv);
-          const unread = conv.unread_count ?? 0;
-          // Fall back to this conversation's own channel if the server
-          // didn't send the guest's full channel list.
-          const own = toGuestChannel(conv.channel);
-          const channels = conv.guest_channels?.length ? conv.guest_channels : own ? [own] : [];
-
-          return (
-            <div
-              key={conv.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => isSelecting ? toggleSelect(conv.id, { stopPropagation: () => {} } as React.MouseEvent) : onSelect(conv.id)}
-              onKeyDown={e => { if (e.key === "Enter") onSelect(conv.id); }}
-              className={cn(
-                compact ? "py-1.5" : "py-2.5",
-                "w-full text-left px-3 transition-colors group relative cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
-                isActive ? "bg-primary/10" : "hover:bg-[color:var(--muted)]",
-              )}
-              style={{ borderBottom: "1px solid var(--haip-border)" }}
-            >
-              {!isSelecting && (
-                <div className="absolute right-2 top-2 hidden group-hover:flex items-center gap-1 rounded-lg border shadow-sm px-1 py-1 z-10"
-                  style={{ background: "var(--haip-card)", borderColor: "var(--haip-border)" }}>
-                  {conv.guest_phone && onCall && (
-                    <button type="button" onClick={e => { e.stopPropagation(); onCall(conv.guest_phone); }}
-                      disabled={callingNumber === conv.guest_phone} title="Call"
-                      className="p-1 rounded hover:bg-[var(--haip-surface)] text-[var(--haip-status-success-fg)] disabled:opacity-50">
-                      {callingNumber === conv.guest_phone ? <Loader2 size={12} className="animate-spin" /> : <Phone size={12} />}
-                    </button>
-                  )}
-                  <button type="button" onClick={e => { e.stopPropagation(); onSelect(conv.id); }} title="Reply"
-                    className="p-1 rounded hover:bg-[var(--haip-surface)] text-primary">
-                    <Reply size={12} />
-                  </button>
-                  {onArchive && (
-                    <button type="button" onClick={e => { e.stopPropagation(); onArchive(conv.id); }} title="Resolve"
-                      className="p-1 rounded hover:bg-[var(--haip-surface)] text-[var(--haip-fg-subtle)]">
-                      <Archive size={12} />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <div className="flex items-start gap-3">
-                {/* Avatar with every channel this guest has used pinned to its bottom edge */}
-                <div className="flex-shrink-0 w-10 relative mb-1.5">
-                  {(isSelecting || isChecked) ? (
-                    <span onClick={e => toggleSelect(conv.id, e)}>
-                      {isChecked ? <CheckSquare size={32} className="text-primary" /> : <Square size={32} className="text-[var(--haip-border-strong)]" />}
-                    </span>
-                  ) : (
-                    <span
-                      onClick={e => { if (e.shiftKey) toggleSelect(conv.id, e); }}
-                      className={cn("w-10 h-10 rounded-full flex items-center justify-center text-[13px] font-bold", avatarTintClass(displayName || "?"))}
-                    >
-                      {avatarInitials(displayName || "?")}
-                    </span>
-                  )}
-                  {!(isSelecting || isChecked) && <AvatarChannelBadges channels={channels} size={16} />}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 min-w-0">
-                      {conv.is_vip && <Star size={12} className="flex-shrink-0 fill-primary text-primary" />}
-                      <span className={cn("text-sm truncate", unread > 0 ? "font-extrabold" : "font-semibold")} style={{ color: "var(--haip-fg)" }}>
-                        {displayName}
+        ) : (
+          <>
+            {sorted.map(conv => {
+              const isActive = conv.id === activeId;
+              const isChecked = selected.has(conv.id);
+              const displayName = conv.guest_name || conv.guest_phone || "Guest";
+              const status = statusFor(conv);
+              const unread = conv.unread_count ?? 0;
+              const draftLeft = conv.has_ai_draft && conv.inbox_state === "needs_you";
+              const owner = conv.assigned_owner_name;
+              return (
+                <div key={conv.id} className={cn("group relative border-b border-[var(--haip-border)]",
+                  isActive ? "bg-[var(--haip-status-info-bg)]" : "hover:bg-muted")}>
+                  <button type="button" onClick={() => selectMode ? toggleSelect(conv.id) : onSelect(conv.id)} aria-current={isActive ? "true" : undefined}
+                    className={cn("flex w-full cursor-pointer items-start gap-3 text-left text-[var(--haip-fg)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                      selectMode ? "py-3 pl-[46px] pr-4" : compact ? "px-4 py-[9px]" : "px-4 py-3")}>
+                    <span className={cn("relative flex size-10 shrink-0 items-center justify-center rounded-full text-[13.5px] font-bold", avatarTintClass(displayName))}>
+                      {avatarInitials(displayName)}
+                      <span aria-hidden className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-[1.5px] border-[var(--haip-border)] bg-card text-[var(--haip-fg-2)]">
+                        <ChannelGlyph channel={conv.channel} source={conv.source} size={11} />
                       </span>
-                      {isPersonalChat(conv.source) && <PersonalTag />}
-                      {conv.ad_title && (
-                        <span title={`From ad: ${conv.ad_title}`} className="flex-shrink-0 rounded-full bg-[var(--haip-chip-bg)] px-1.5 text-[11px] font-semibold text-[var(--haip-chip-fg)]">Ad</span>
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className={cn("min-w-0 truncate text-[14.5px]", unread > 0 ? "font-bold" : "font-semibold")}>{displayName}</span>
+                        {conv.is_vip && <span role="img" aria-label="VIP" className="flex text-[var(--haip-status-warning-fg)]"><Star size={13} /></span>}
+                        {isPersonalChat(conv.source) && <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-[var(--haip-status-warning-bg)] px-1.5 text-[11px] font-bold text-[var(--haip-status-warning-fg)]">Personal</span>}
+                        {conv.ad_title && <span title={`From ad: ${conv.ad_title}`} className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-muted px-1.5 text-[11px] font-bold text-[var(--haip-fg-2)]">Ad</span>}
+                        <span className="flex-1" />
+                        <span className={cn("shrink-0 text-[12px] tabular-nums", unread > 0 ? "font-bold text-[var(--haip-status-info-fg)]" : "text-[var(--haip-fg-subtle)]")}>
+                          {conv.last_message_at ? timeAgo(conv.last_message_at) : ""}
+                        </span>
+                      </span>
+                      {!compact && (
+                        <span className={cn("truncate text-[13.5px]", draftLeft ? "font-semibold text-[var(--haip-status-info-fg)]" : unread > 0 ? "font-semibold text-[var(--haip-fg)]" : "text-[var(--haip-fg-2)]")}>
+                          {draftLeft ? "HAIP draft ready to check" : previewText(conv.last_message)}
+                        </span>
                       )}
-                    </span>
-                    <span className={cn("text-[11px] flex-shrink-0 tabular-nums", unread > 0 ? "font-bold text-primary" : "")}
-                      style={unread > 0 ? undefined : { color: "var(--haip-fg-subtle)" }}>
-                      {conv.last_message_at ? timeAgo(conv.last_message_at) : ""}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 mt-0.5">
-                    <p className={cn("text-[13px] truncate", unread > 0 ? "font-semibold" : "")}
-                      style={{ color: unread > 0 ? "var(--haip-fg)" : "var(--haip-fg-subtle)" }}>
-                      {previewText(conv.last_message)}
-                    </p>
-                    {unread > 0 ? (
-                      <span className="flex-shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[var(--haip-accent)] text-[var(--haip-on-accent)] text-[11px] font-bold flex items-center justify-center tabular-nums">
-                        {unread > 99 ? "99+" : unread}
+                      <span className="mt-0.5 flex items-center gap-1.5">
+                        {status && <span className={cn(pillCls(status.tone), "h-[22px] px-2")}>{status.label}</span>}
+                        <span className="flex-1" />
+                        {unread > 0 ? (
+                          <span role="img" aria-label={`${unread} new`} className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-[5px] text-[11.5px] font-bold tabular-nums text-primary-foreground">
+                            {unread > 99 ? "99+" : unread}
+                          </span>
+                        ) : owner ? (
+                          <span role="img" aria-label={`Owner: ${owner}`} title={`Owner: ${owner}`}
+                            className={cn("inline-flex size-[22px] items-center justify-center rounded-full text-[10.5px] font-bold", avatarTintClass(owner))}>
+                            {owner[0]?.toUpperCase()}
+                          </span>
+                        ) : null}
                       </span>
-                    ) : conv.assigned_owner_name ? (
-                      <span title={`Owner: ${conv.assigned_owner_name}`}
-                        className="flex-shrink-0 w-5 h-5 rounded-full bg-[var(--haip-status-neutral-bg)] text-[var(--haip-status-neutral-fg)] text-[9px] font-bold flex items-center justify-center">
-                        {conv.assigned_owner_name[0]?.toUpperCase()}
-                      </span>
-                    ) : null}
-                  </div>
-                  {status && (
-                    <span className={cn(compact ? "mt-0.5" : "mt-1.5", "inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full", TONE[status.tone])}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                      {status.label}
                     </span>
+                  </button>
+                  {selectMode && (
+                    <button type="button" role="checkbox" aria-checked={isChecked} aria-label={`Select ${displayName}`} onClick={() => toggleSelect(conv.id)}
+                      className="absolute left-1.5 top-3.5 flex size-[34px] cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-primary">
+                      <span className={cn("flex size-[18px] items-center justify-center rounded-[5px] border-[1.5px] text-primary-foreground",
+                        isChecked ? "border-primary bg-primary" : "border-[var(--haip-fg-subtle)] bg-card")}>
+                        {isChecked && <Check size={12} aria-hidden />}
+                      </span>
+                    </button>
+                  )}
+                  {!selectMode && (
+                    <div className="absolute right-3 top-[9px] hidden gap-1 group-focus-within:flex group-hover:flex">
+                      {conv.guest_phone && onCall && (
+                        <button type="button" onClick={() => onCall(conv.guest_phone)} disabled={callingNumber === conv.guest_phone}
+                          aria-label={`Call ${displayName}`} title="Call" className={hovBtn}>
+                          {callingNumber === conv.guest_phone ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Phone size={14} aria-hidden />}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => onSelect(conv.id)} aria-label={`Reply to ${displayName}`} title="Reply" className={hovBtn}>
+                        <Reply size={14} aria-hidden />
+                      </button>
+                      {onArchive && (
+                        <button type="button" onClick={() => onArchive(conv.id)} aria-label={`Resolve the chat with ${displayName}`} title="Resolve" className={hovBtn}>
+                          <Check size={14} aria-hidden />
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-              </div>
-            </div>
-          );
-        })}
-
-        {onLoadMore && !isLoading && (
-          <div className="flex justify-center py-3">
-            <button onClick={onLoadMore} disabled={isLoadingMore}
-              className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors disabled:opacity-50"
-              style={{ borderColor: "var(--haip-border)", color: "var(--haip-fg-subtle)" }}>
-              {isLoadingMore ? <><Loader2 size={12} className="animate-spin" /> Loading…</> : "Load more"}
-            </button>
-          </div>
+              );
+            })}
+            {onLoadMore && (
+              <button type="button" onClick={onLoadMore} disabled={isLoadingMore}
+                className="flex h-12 w-full cursor-pointer items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[var(--haip-status-info-fg)] hover:bg-muted disabled:opacity-60">
+                {isLoadingMore ? <><Loader2 size={14} className="animate-spin" aria-hidden /> Loading…</> : "Show older chats"}
+              </button>
+            )}
+          </>
         )}
-        <div className="h-4" />
       </div>
-    </div>
+      {overlay}
+    </section>
   );
 }

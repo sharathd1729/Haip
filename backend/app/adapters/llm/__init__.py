@@ -4,21 +4,21 @@ LLM adapter factory with task-based routing.
 Usage:
   # Task-based routing (preferred — no vendor lock-in):
   from app.adapters.llm import get_llm
-  adapter = get_llm("call_analysis")      # → gpt-oss-20b
-  adapter = get_llm("quick_classify")     # → gpt-oss-20b
+  adapter = get_llm("call_analysis")      # → inkling-2-mini
+  adapter = get_llm("quick_classify")     # → inkling-2-mini
 
   # Direct provider (legacy / override):
   from app.adapters.llm import get_llm_adapter
   adapter = get_llm_adapter("nvidia")
 
 Routing rules:
-  call_analysis    → nvidia   openai/gpt-oss-20b
-  call_scoring     → nvidia   openai/gpt-oss-20b
-  quick_classify   → nvidia   openai/gpt-oss-20b
+  call_analysis    → nvidia   thinkingmachines/inkling-2-mini  (reasoning_effort low, nvidia_nim.py)
+  call_scoring     → nvidia   thinkingmachines/inkling-2-mini
+  quick_classify   → nvidia   thinkingmachines/inkling-2-mini
   deep_reason      → nvidia   nvidia/nemotron-3-ultra-550b-a55b  (thinking=True)
   concierge_draft  → gemini   gemini-3.6-flash
-  lead_stage_classify → nvidia openai/gpt-oss-20b  (lead autopilot)
-  fallback         → nvidia   mistralai/mistral-nemotron
+  lead_stage_classify → nvidia thinkingmachines/inkling-2-mini  (lead autopilot)
+  fallback         → nvidia   thinkingmachines/inkling-2-mini
                               (also where unknown task keys land)
 
 Provider priority for get_llm_adapter (legacy path):
@@ -57,8 +57,19 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     # fallback here too -- a real capability step-down for these more
     # complex internal-analysis tasks, but working beats not responding.
     # Revisit deepseek-v4-flash/gpt-oss-120b once NIM's congestion clears.
-    "call_analysis":   ("nvidia",  "openai/gpt-oss-20b"),
-    "call_scoring":    ("nvidia",  "openai/gpt-oss-20b"),
+    #
+    # 2026-12-12: openai/gpt-oss-20b reached NIM end-of-life on 2026-11-18 (HTTP 410), and so did
+    # mistralai/mistral-nemotron (gone from /v1/models). Every route on either now uses
+    # thinkingmachines/inkling-2-mini, picked from the 33 live models by a bench through NvidiaNIMAdapter:
+    # the real concierge_intent tool (3/3 correct, 1.5-3 s), the real call-analysis prompt + tool (every
+    # required field, 4-9 s) and plain prose (clean, ~1.6 s). It is a reasoning model: without
+    # reasoning_effort "low" it spent all 4,096 tokens thinking on call analysis and never answered
+    # (nvidia_nim._LOW_REASONING_MODELS). Runner-up minimaxai/minimax-m3.1-flash fills more optional call
+    # fields but took 4-11 s on the 4 s concierge_intent call and 25-59 s on call analysis. Not usable
+    # then: nemotron-3.5-lightning (2 of 3 tool calls empty), glm-5.3-flash and mistral-large-4 (timeouts),
+    # inkling-2-small (no dates), nemotron-3-nano-omni (no tool call, numbers as strings), gemma-3-12b (404).
+    "call_analysis":   ("nvidia",  "thinkingmachines/inkling-2-mini"),
+    "call_scoring":    ("nvidia",  "thinkingmachines/inkling-2-mini"),
     # meta/llama-3.1-8b-instruct reached NVIDIA NIM end-of-life on
     # 2026-08-26 (confirmed live: HTTP 410 Gone, took out classify.py's
     # quick_classify calls in prod). openai/gpt-oss-20b is a real,
@@ -66,16 +77,16 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     # against this exact tool-call shape -- correct classify_intent tool
     # call, no prose fallback, no cold-start lag. Same NVIDIA key, same
     # provider branch, just a model-string swap.
-    "quick_classify":  ("nvidia",  "openai/gpt-oss-20b"),
+    "quick_classify":  ("nvidia",  "thinkingmachines/inkling-2-mini"),
     # The guest-reply classifier/extractor (concierge_draft._classify_and_extract): quick_classify's model, but it runs
     # inside the reply's 8 s grounding window, so its bounds below fit that window (quick_classify's 30 s never could).
-    "concierge_intent": ("nvidia", "openai/gpt-oss-20b"),
+    "concierge_intent": ("nvidia", "thinkingmachines/inkling-2-mini"),
     "deep_reason":     ("nvidia",  "nvidia/nemotron-3-ultra-550b-a55b"),
     # Leads360 summary + structured analysis. Split off from concierge_draft
     # (guest-facing tone, now Gemini -- see below) because this is an
     # internal summary that should stay on NVIDIA regardless of what the
     # guest-facing task uses.
-    "lead_summary":    ("nvidia",  "openai/gpt-oss-20b"),
+    "lead_summary":    ("nvidia",  "thinkingmachines/inkling-2-mini"),
     # Ask HAIP free-form analyst: SQL generation needs real reasoning (same
     # tier as deep_reason), summarizing already-fetched rows
     # into a narrative + chart spec is cheap classification-tier work.
@@ -83,19 +94,17 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     # cross-table questions); Flash-Lite is the backup (_GEMINI_FALLBACK_TASKS). The question and table descriptions
     # reach Google; the rows never do (they go to ask_haip_freeform_summary, still NVIDIA).
     "ask_haip_freeform_sql":     ("gemini", "gemini-3.6-flash"),
-    "ask_haip_freeform_summary": ("nvidia", "openai/gpt-oss-20b"),
+    "ask_haip_freeform_summary": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # mistral-medium-3.5-128b reached end of life on 2026-08-07 and the
     # endpoint now returns HTTP 410, so this route was dead. mistral-nemotron
-    # is the surviving mid-tier Mistral on NIM and was verified live.
-    # Caveat: like the 8B, it answers tool-call prompts in prose rather than
-    # emitting a tool call, so do not route structured-output work here --
-    # the 49B/ultra models handle that.
-    "fallback":        ("nvidia",  "mistralai/mistral-nemotron"),
+    # replaced it until it too left NIM (2026-11-18, see call_analysis above);
+    # inkling-2-mini answers both prose and tool calls.
+    "fallback":        ("nvidia",  "thinkingmachines/inkling-2-mini"),
     # HAIP Inbox prototype-wiring plan, ticket 3: rewrite an existing AI
     # draft in a new tone or language. Narrower/cheaper than a full
     # concierge_draft (no context gathering, no grounding), same cost tier
     # as quick_classify.
-    "concierge_rewrite": ("nvidia", "openai/gpt-oss-20b"),
+    "concierge_rewrite": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Moved NVIDIA -> Gemini (2026-08-25): NVIDIA's nemotron-49b was hanging
     # on certain prompts with no timeout and no exception (confirmed via a
     # direct 90s-ceiling call, no wrapper) -- a real, unresolved reliability
@@ -124,44 +133,44 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     # agent handled guests over a period, synthesized from their own
     # scorecard numbers + call summaries + lead outcomes. Internal
     # (owner/agent report), not guest-facing -- same tier as lead_summary.
-    "agent_performance_narrative": ("nvidia", "openai/gpt-oss-20b"),
+    "agent_performance_narrative": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Detailed per-lead report: aggregate leads-summary + coaching feedback,
     # same tier as agent_performance_narrative (internal synthesis over
     # already-fetched structured data, not guest-facing).
-    "agent_leads_feedback": ("nvidia", "openai/gpt-oss-20b"),
+    "agent_leads_feedback": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Lead autopilot (lead_autopilot_ai.py): reads one lead's recent messages + call notes and returns a stage decision
     # (lost | qualified | booked | none) with confidence and evidence quotes. Internal classification over already-fetched
     # rows, structured JSON output -- the gpt-oss-20b tier, never mistral-nemotron (answers tool prompts in prose).
-    "lead_stage_classify": ("nvidia", "openai/gpt-oss-20b"),
+    "lead_stage_classify": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Public property assessment (HAIP's own website): a short write-up that may only restate numbers the engine
     # already computed (assessment_narrative.py rejects any other number). Not guest-facing, same tier as the above.
-    "assessment_narrative": ("nvidia", "openai/gpt-oss-20b"),
+    "assessment_narrative": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Lead follow-up draft (lead_followup_draft.py, lead workflows P5/P6 in "drafts" mode): one short WhatsApp follow-up a
     # PERSON approves before it is sent; a price in the reply is rejected and replaced by fixed wording. Same tier as
     # concierge_rewrite (short text, no tools), with the Gemini fallback below.
-    "lead_followup_draft": ("nvidia", "openai/gpt-oss-20b"),
+    "lead_followup_draft": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Why a lead was won / lost (lead_outcome.py): reads the lead's own call transcripts + messages and returns one reason
     # from the fixed catalogue with verbatim quotes (checked in code). Internal analysis, structured JSON output -- the
     # gpt-oss-20b tier with the Gemini fallback below. A PERSON confirms it; it never sets the reason by itself.
-    "outcome_reason": ("nvidia", "openai/gpt-oss-20b"),
+    "outcome_reason": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # AI business analyst (services/analyst/brief.py): a structured brief from computed facts (JSON). Internal, not
     # guest-facing; every number is re-checked against the facts and a deterministic brief stands in on any failure.
-    "analyst_brief": ("nvidia", "openai/gpt-oss-20b"),
+    "analyst_brief": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # "Ask a follow-up" on a report (services/analyst/ask.py): a short answer over a trimmed copy of the same facts. Its own
     # route (it used ask_haip_freeform_summary, which has no Gemini fallback and timed out in production at 60 s); the Ask
     # HAIP summary route stays without one because it reads raw query rows.
-    "analyst_followup": ("nvidia", "openai/gpt-oss-20b"),
+    "analyst_followup": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Get found SOP texts (services/sops/generate.py): description, Instagram bio, WhatsApp About, Q&A from the shared facts
     # block. A person pastes them; price policy + grounding lint run first. A reply with no tool output gets one Gemini try
     # (marketing_ai_service._call), errors/timeouts the fallback below.
-    "sop_generate": ("nvidia", "openai/gpt-oss-20b"),
+    "sop_generate": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # AI Executive (services/chief/explain.py): two grounded sentences per finding that code already detected. Internal,
     # structured JSON; a sentence with a number not in the finding is dropped and the rule's own text stands on any failure.
-    "chief_explain": ("nvidia", "openai/gpt-oss-20b"),
+    "chief_explain": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Staff assistant on WhatsApp (ops_staff_assistant.py): a short answer to a staff member's question from THEIR facts only
     # (their properties, the KB via search_detailed, their own job today). JSON output; a phone number or email not in the
     # facts is refused in code. Internal (staff, not guests), mid tier with the Gemini fallback below.
-    "staff_assistant": ("nvidia", "openai/gpt-oss-20b"),
+    "staff_assistant": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Marketing Studio: every step runs on Gemini (24 Oct 2026). On gpt-oss-20b the studio's tool calls came back empty
     # (reasoning used the whole output budget; live: brand voice, finish_reason MAX_TOKENS, 0 output tokens), and the
     # owner chose Gemini for these steps. Structured output via one tool; every result is re-validated and reviewed by
@@ -188,7 +197,7 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     "marketing_deck":  ("gemini", "gemini-3.6-flash"),
     # Website builder AI developer (website_ai_service): structured JSON operations on the site draft via one tool,
     # every operation re-validated against website_blocks.json; never publishes. Same tool-calling tier as marketing_*.
-    "website_content": ("nvidia", "openai/gpt-oss-20b"),
+    "website_content": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # Website art director (website_builder_ai, W2): sitemap / wireframe / 3 style directions as one tool call each,
     # validated as a SiteSpec. Planning = the studio's Gemini tier; a one-slot copy polish is a small task on Flash-Lite.
     "website_plan": ("gemini", "gemini-3.6-flash"),

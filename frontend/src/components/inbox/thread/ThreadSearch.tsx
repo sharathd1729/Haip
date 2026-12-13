@@ -1,23 +1,8 @@
 "use client";
-import type { RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Send, Sparkles, Loader2, BellOff, Search, X, StickyNote, Reply, ChevronDown, ChevronLeft, ChevronRight, CalendarClock, Timer, AlertTriangle, LayoutTemplate, Phone, Languages, Wand2, User, Check } from "@/lib/icons";
-import { cn } from "@/lib/utils";
-import api from "@/lib/api";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/components/ui/toast";
-import { TalkedOn, ChannelBadge, toGuestChannel } from "@/components/inbox/ChannelBadges";
-import { ChannelIcon, channelLabel } from "@/components/inbox/ChannelIcon";
-import { MessageBubble } from "@/components/inbox/MessageBubble";
-import { SavedReplyMenu } from "@/components/inbox/SavedReplyMenu";
-import { TypingDots } from "@/components/inbox/TypingDots";
-import { CallLogCard, type CallTimelineItem } from "@/components/inbox/CallLogCard";
-import { ConversationList } from "@/components/inbox/ConversationList";
-import {
-  type Message, type ConversationDetail, type TimelineCallItem, type Mut,
-  getWindowSecondsLeft, formatWindowCountdown, COMPOSER_REWRITE_LANGUAGES, COMPOSER_REWRITE_TONES,
-  CHANNEL_FILTERS, SCHEDULE_OPTIONS,
-} from "./types";
+// Search messages (More › Search in this chat): a 42px search row under the strips (mockup), the matches listed under it.
+// Picking a match opens that chat.
+import { Search, X } from "@/lib/icons";
+import { sicon } from "@/components/inbox/inboxUi";
 
 export function ThreadSearch({
   showSearch, searchQ, setSearchQ, setShowSearch, searchLoading, searchResults, setActiveConversation,
@@ -25,41 +10,31 @@ export function ThreadSearch({
   showSearch: boolean; searchQ: string; setSearchQ: (v: string) => void; setShowSearch: (v: boolean) => void;
   searchLoading: boolean; searchResults: any[]; setActiveConversation: (id: string) => void;
 }) {
+  if (!showSearch) return null;
+  const close = () => { setShowSearch(false); setSearchQ(""); };
   return (
-    <>
-            {/* W17: search overlay */}
-            {showSearch && (
-              <div className="px-4 py-3 space-y-2 flex-shrink-0" style={{ borderBottom: "1px solid var(--haip-border)", background: "var(--muted)" }}>
-                <div className="flex items-center gap-2">
-                  <Search size={13} className="flex-shrink-0" style={{ color: "var(--haip-fg-subtle)" }} />
-                  <input
-                    autoFocus
-                    value={searchQ}
-                    onChange={e => setSearchQ(e.target.value)}
-                    placeholder="Search messages…"
-                    className="flex-1 text-sm bg-transparent outline-none"
-                    style={{ color: "var(--haip-fg)" }}
-                  />
-                  <button onClick={() => { setShowSearch(false); setSearchQ(""); }} style={{ color: "var(--haip-fg-subtle)" }}><X size={13} /></button>
-                </div>
-                {searchQ.length >= 2 && (
-                  <div className="space-y-1 max-h-48 overflow-y-auto haip-scrollbar">
-                    {searchLoading ? <p className="text-xs py-2 text-center" style={{ color: "var(--haip-fg-subtle)" }}>Searching…</p>
-                    : (searchResults as any[]).length === 0 ? <p className="text-xs py-2 text-center" style={{ color: "var(--haip-fg-subtle)" }}>No results</p>
-                    : (searchResults as any[]).map((r: any) => (
-                      <button
-                        key={r.message_id}
-                        onClick={() => { setActiveConversation(r.conversation_id); setShowSearch(false); setSearchQ(""); }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-xs transition-colors duration-150 hover:bg-card"
-                      >
-                        <p className="font-medium truncate" style={{ color: "var(--haip-fg)" }}>{r.guest_name || r.guest_phone}</p>
-                        <p className="truncate" style={{ color: "var(--haip-fg-subtle)" }}>{r.snippet}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-    </>
+    <div className="shrink-0 bg-[var(--haip-app-bg)] px-4 py-2.5">
+      <div className="flex h-[42px] items-center gap-1 rounded-[10px] border border-[var(--haip-border)] bg-card pl-3 pr-1 text-[var(--haip-fg-subtle)] focus-within:outline-2 focus-within:outline-primary">
+        <Search size={15} aria-hidden />
+        <input autoFocus value={searchQ} onChange={e => setSearchQ(e.target.value)} aria-label="Search messages" placeholder="Search messages"
+          onKeyDown={e => { if (e.key === "Escape") close(); }}
+          className="ml-1.5 min-w-0 flex-1 border-0 bg-transparent text-[16px] text-[var(--haip-fg)] outline-none placeholder:text-[var(--haip-fg-subtle)] md:text-[14px]" />
+        {searchQ.length >= 2 && !searchLoading && <span className="mr-1 whitespace-nowrap text-[12.5px]">{searchResults.length} found</span>}
+        <button type="button" onClick={close} aria-label="Close search" className={sicon}><X size={15} aria-hidden /></button>
+      </div>
+      {searchQ.length >= 2 && (
+        <div className="mt-1.5 max-h-48 overflow-y-auto rounded-[10px] border border-[var(--haip-border)] bg-card p-1">
+          {searchLoading ? <p role="status" className="py-2 text-center text-[13px] text-[var(--haip-fg-subtle)]">Searching…</p>
+            : searchResults.length === 0 ? <p className="py-2 text-center text-[13px] text-[var(--haip-fg-subtle)]">No messages match</p>
+            : searchResults.map((r: any) => (
+              <button key={r.message_id} type="button" onClick={() => { setActiveConversation(r.conversation_id); close(); }}
+                className="w-full cursor-pointer rounded-lg px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+                <p className="truncate text-[13.5px] font-semibold text-[var(--haip-fg)]">{r.guest_name || r.guest_phone}</p>
+                <p className="truncate text-[12.5px] text-[var(--haip-fg-subtle)]">{r.snippet}</p>
+              </button>
+            ))}
+        </div>
+      )}
+    </div>
   );
 }

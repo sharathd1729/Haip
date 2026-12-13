@@ -96,16 +96,18 @@ def test_daily_lead_funnel_valid_invalid_converted(db):
     won_stage = _make_stage(db, tenant.id, "won", category="valid", is_closed_won=True)
 
     today = datetime.now(timezone.utc)
+    dated = _make_inquiry(db, tenant.id, guest.id, InquirySource.WA_DIRECT, stage_id=invalid_stage.id, created_at=today)
     _make_inquiry(db, tenant.id, guest.id, InquirySource.WA_DIRECT, stage_id=valid_stage.id, created_at=today)
-    _make_inquiry(db, tenant.id, guest.id, InquirySource.WA_DIRECT, stage_id=invalid_stage.id, created_at=today)
-    _make_inquiry(db, tenant.id, guest.id, InquirySource.WA_DIRECT, stage_id=won_stage.id, created_at=today)
+    won = _make_inquiry(db, tenant.id, guest.id, InquirySource.WA_DIRECT, stage_id=won_stage.id, created_at=today)
+    dated.check_in = won.check_in = "2027-01-10"
     db.commit()
 
     rows = get_daily_lead_funnel(db, tenant.id, today - timedelta(days=1), today + timedelta(days=1))
     assert len(rows) == 1
     day = rows[0]
     assert day["total_leads"] == 3
-    assert day["valid"] == 2  # active + won, both category="valid"
+    # valid = the workspace's lead rules (default: a phone + a check-in date, D-46), whatever the pipeline stage says
+    assert day["valid"] == 2
     assert day["invalid"] == 1
     assert day["converted"] == 1
 

@@ -1,28 +1,17 @@
 "use client";
-import type { RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Send, Sparkles, Loader2, BellOff, Search, X, StickyNote, Reply, ChevronDown, ChevronLeft, ChevronRight, CalendarClock, Timer, Clock, AlertTriangle, LayoutTemplate, Phone, Languages, Wand2, User, Check } from "@/lib/icons";
-import { cn } from "@/lib/utils";
-import api from "@/lib/api";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/components/ui/toast";
-import { TalkedOn, ChannelBadge, toGuestChannel } from "@/components/inbox/ChannelBadges";
-import { ChannelIcon, channelLabel } from "@/components/inbox/ChannelIcon";
+// The chat itself (mockup claude.ai/artifact/QWAms1yEpabvrc65PMGSZZ): messages and calls in time order on the cream
+// background, a day pill before each day, "Load older messages" at the top, a never-sent expired draft as a dashed pill.
+import { useState, type RefObject } from "react";
+import { Loader2 } from "@/lib/icons";
 import { MessageBubble } from "@/components/inbox/MessageBubble";
-import { SavedReplyMenu } from "@/components/inbox/SavedReplyMenu";
-import { TypingDots } from "@/components/inbox/TypingDots";
 import { CallLogCard, type CallTimelineItem } from "@/components/inbox/CallLogCard";
-import { ConversationList } from "@/components/inbox/ConversationList";
-import {
-  type Message, type ConversationDetail, type TimelineCallItem, type Mut,
-  getWindowSecondsLeft, formatWindowCountdown, COMPOSER_REWRITE_LANGUAGES, COMPOSER_REWRITE_TONES,
-  CHANNEL_FILTERS, SCHEDULE_OPTIONS,
-} from "./types";
+import { useSaveEditedDraft } from "./DraftEditor";
+import { type Message, type ConversationDetail, type TimelineCallItem, type Mut } from "./types";
 
 export function ThreadBody({
   detail, detailLoading, olderMessages, hasMoreOlderMessages, loadOlderMessages, loadingOlderMessages, callItems,
   handleApprove, handleReject, handleRetry, handleFailureAction, setEditingDraftId, setEditText, setReplyToMsg, textareaRef,
-  rewriteDraft, rewritingMessageId, aiTyping, bottomRef, canSend = true,
+  rewriteDraft, rewritingMessageId, aiTyping, bottomRef, canSend = true, editingDraftId = null, editText = "",
 }: {
   detail?: ConversationDetail; detailLoading: boolean;
   olderMessages: Message[]; hasMoreOlderMessages: boolean; loadOlderMessages: () => void; loadingOlderMessages: boolean;
@@ -36,39 +25,29 @@ export function ThreadBody({
   aiTyping: boolean; bottomRef: RefObject<HTMLDivElement | null>;
   /** False hides the controls that send to a guest (approve a draft, retry, AI rewrite). The server enforces it too. */
   canSend?: boolean;
+  /** The HAIP draft being changed in place, and its words so far. */
+  editingDraftId?: string | null;
+  editText?: string;
 }) {
-  // Thread body sits a shade below the white pane so the message column reads as its own surface
-  // (prototype .thread-body). --haip-surface, not a literal gradient: it resolves to var(--haip-surface) in light
-  // and the page bg in dark, so this doesn't invert.
+  const stopEditing = () => { setEditingDraftId(null); setEditText(""); };
+  const { save, saving } = useSaveEditedDraft(detail?.id, stopEditing);
   return (
-            <div
-              className="flex-1 overflow-y-auto px-3 md:px-5 py-4 space-y-3"
-              style={{ background: "var(--haip-surface)" }}
-            >
+            <div className="flex-1 overflow-y-auto bg-[var(--haip-app-bg)]">
               {detailLoading ? (
-                <div className="space-y-4">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className={cn("flex", i % 2 === 0 ? "justify-start" : "justify-end")}>
-                      <Skeleton className="h-10 w-48 rounded-2xl" />
-                    </div>
-                  ))}
+                <div role="status" aria-label="Loading the chat" className="flex flex-col gap-3.5 p-6">
+                  <span className="h-[22px] w-[220px] max-w-full animate-pulse rounded-lg bg-muted" />
+                  <span className="h-14 w-[58%] animate-pulse self-start rounded-[4px_14px_14px_14px] bg-muted" />
+                  <span className="h-11 w-[48%] animate-pulse self-end rounded-[14px_4px_14px_14px] bg-muted" />
+                  <span className="h-11 w-[40%] animate-pulse self-start rounded-[4px_14px_14px_14px] bg-muted" />
                 </div>
               ) : (
-                <>
-                  {hasMoreOlderMessages && (
-                    <div className="flex justify-center pb-1">
-                      <button
-                        onClick={loadOlderMessages}
-                        disabled={loadingOlderMessages}
-                        className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors duration-150 disabled:opacity-50"
-                        style={{ borderColor: "var(--haip-border)", color: "var(--haip-fg-subtle)", background: "var(--haip-card)" }}
-                      >
-                        {loadingOlderMessages
-                          ? <><Loader2 size={12} className="animate-spin" /> Loading…</>
-                          : "Load older messages"}
-                      </button>
-                    </div>
-                  )}
+                <div className="flex flex-col gap-2.5 px-3 pb-5 md:px-5">
+                  {hasMoreOlderMessages ? (
+                    <button type="button" onClick={loadOlderMessages} disabled={loadingOlderMessages}
+                      className="mt-3 flex h-[34px] cursor-pointer items-center gap-1.5 self-center rounded-full border border-[var(--haip-border)] bg-card px-3.5 text-[13px] font-semibold text-[var(--haip-fg-2)] hover:bg-muted disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:h-11">
+                      {loadingOlderMessages ? <><Loader2 size={13} className="animate-spin" aria-hidden /> Loading…</> : "Load older messages"}
+                    </button>
+                  ) : <span className="h-1" />}
                   {(() => {
                     // Real bug, reported live: a rejected AI draft
                     // (was_approved=false) fell out of isAiDraft's gate
@@ -124,14 +103,9 @@ export function ThreadBody({
                     }
 
                     return withDates.map(row => row.kind === "date" ? (
-                      <div key={row.key} className="flex justify-center my-2">
-                        <span
-                          className="text-[11px] font-medium px-2.5 py-1 rounded-full"
-                          style={{ background: "var(--haip-card)", color: "var(--haip-fg-subtle)", border: "1px solid var(--haip-border)" }}
-                        >
-                          {row.label}
-                        </span>
-                      </div>
+                      <p key={row.key} className="mt-2.5 flex h-[26px] items-center self-center rounded-full bg-muted px-3 text-[12px] font-bold text-[var(--haip-fg-2)]">
+                        {row.label}
+                      </p>
                     ) : row.kind === "call" ? (
                       <CallLogCard key={row.key} call={row.call} />
                     ) : row.msg.draft_expired ? (
@@ -146,6 +120,7 @@ export function ThreadBody({
                         deliveryError={row.msg.delivery_error}
                         timestamp={row.msg.timestamp}
                         isAiDraft={!!(row.msg.ai_drafted && row.msg.direction === "outbound" && row.msg.was_approved == null)}
+                        sentByAi={!!(row.msg.ai_drafted && row.msg.direction === "outbound" && row.msg.was_approved === true)}
                         isInternal={row.msg.is_internal}
                         aiConfidence={row.msg.ai_confidence}
                         senderName={row.msg.direction === "outbound" ? row.msg.sender_name : (row.msg.sender_name || detail?.guest_name || detail?.guest_phone)}   /* a group message names its own sender */
@@ -167,12 +142,22 @@ export function ThreadBody({
                         }}
                         onRewrite={canSend ? (id, opts) => rewriteDraft.mutate({ messageId: id, tone: opts.tone, targetLanguage: opts.target_language }) : undefined}
                         isRewriting={rewritingMessageId === row.msg.id}
+                        editing={editingDraftId === row.msg.id}
+                        editText={editText}
+                        onEditText={setEditText}
+                        onSaveEdit={() => save(row.msg.id, editText)}
+                        onCancelEdit={stopEditing}
+                        savingEdit={saving}
                       />
                     ));
                   })()}
-                  {aiTyping && <div className="flex justify-start"><TypingDots /></div>}
+                  {aiTyping && (
+                    <div className="flex items-center gap-2 self-start text-[12.5px] text-[var(--haip-fg-subtle)]">
+                      <TypingDots /> HAIP is writing a reply…
+                    </div>
+                  )}
                   <div ref={bottomRef} />
-                </>
+                </div>
               )}
             </div>
   );
@@ -180,15 +165,26 @@ export function ThreadBody({
 
 /** An AI draft that was never sent and can no longer be: collapsed to one line, the text one tap away. No actions. */
 function ExpiredDraft({ msg }: { msg: Message }) {
-  const at = new Date(msg.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });   // same as MessageBubble
+  const [open, setOpen] = useState(false);
+  const at = new Date(msg.timestamp).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });   // same as MessageBubble
   return (
-    <div className="flex justify-end">
-      <details className="max-w-[85%] md:max-w-[70%] rounded-xl border border-dashed border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[var(--haip-fg-subtle)]">
-        <summary className="flex min-h-11 cursor-pointer items-center gap-1.5 text-xs font-medium md:min-h-8">
-          <Clock size={12} /> Expired draft · not sent · {at}
-        </summary>
-        <p className="whitespace-pre-wrap break-words pb-2 text-sm text-[var(--haip-fg-muted)]">{msg.text}</p>
-      </details>
+    <div className="flex max-w-[78%] flex-col items-end gap-1.5 self-end">
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+        className="h-[30px] cursor-pointer rounded-full border border-dashed border-[var(--haip-fg-subtle)] px-3 text-[12.5px] font-semibold text-[var(--haip-fg-subtle)] focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:h-11">
+        Expired HAIP draft · {at} · {open ? "Hide" : "Show"}
+      </button>
+      {open && <p className="whitespace-pre-wrap rounded-xl bg-muted px-3 py-2 text-[13.5px] leading-[1.45] text-[var(--haip-fg-2)] [overflow-wrap:anywhere]">{msg.text}</p>}
     </div>
+  );
+}
+
+/** The three dots while HAIP writes. */
+function TypingDots() {
+  return (
+    <span aria-hidden className="flex gap-1 rounded-[4px_14px_14px_14px] border border-[var(--haip-border)] bg-card px-3 py-[11px]">
+      <span className="size-1.5 animate-pulse rounded-full bg-[var(--haip-fg-subtle)]" />
+      <span className="size-1.5 animate-pulse rounded-full bg-[var(--haip-fg-subtle)] opacity-70 [animation-delay:150ms]" />
+      <span className="size-1.5 animate-pulse rounded-full bg-[var(--haip-fg-subtle)] opacity-45 [animation-delay:300ms]" />
+    </span>
   );
 }

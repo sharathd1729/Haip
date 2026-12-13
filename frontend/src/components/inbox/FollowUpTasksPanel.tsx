@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, ClipboardList, CalendarClock } from "@/lib/icons";
+import { Check, Plus } from "@/lib/icons";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ export function FollowUpTasksPanel({ conversationId }: { conversationId: string 
   const qc = useQueryClient();
   const [newTitle, setNewTitle] = useState("");
 
-  const { data: tasks = [] } = useQuery<TaskItem[]>({
+  const { data: tasks = [], isLoading, isError } = useQuery<TaskItem[]>({
     queryKey: ["tasks", conversationId],
     queryFn: () => api.get(`/tasks?conversation_id=${conversationId}`).then(r => r.data),
     staleTime: 15_000,
@@ -40,88 +40,30 @@ export function FollowUpTasksPanel({ conversationId }: { conversationId: string 
     onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks", conversationId] }),
   });
 
-  const doneCount = tasks.filter(t => t.is_done).length;
-
-  const PRIORITY_COLOR: Record<string, string> = {
-    high: "var(--haip-status-danger-fg)",
-    medium: "var(--haip-accent-ink)",
-    low: "var(--haip-fg-subtle)",
-  };
-
+  // Guest panel › To do (mockup): one row per task with a square tick, its due day under it; "Add a follow-up task" below.
   return (
-    <div
-      className="p-3.5 rounded-xl border space-y-2.5"
-      style={{ borderColor: "var(--haip-border)", background: "var(--card)" }}
-    >
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--haip-fg-subtle)" }}>
-          <ClipboardList size={12} />
-          Follow-up tasks
-        </span>
-        {tasks.length > 0 && (
-          <span className="text-[11.5px] font-bold" style={{ color: "var(--primary)" }}>
-            {doneCount}/{tasks.length} done
+    <div className="flex flex-col gap-1">
+      {isError && <p role="alert" className="text-[13px] text-[var(--haip-accent-ink)]">Couldn’t load the tasks.</p>}
+      {!isError && !isLoading && tasks.length === 0 && <p className="mb-1 text-[13px] text-[var(--haip-fg-subtle)]">Nothing to do yet.</p>}
+      {tasks.map(t => (
+        <button key={t.id} type="button" role="checkbox" aria-checked={t.is_done} onClick={() => toggleTask.mutate(t.id)}
+          className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+          <span aria-hidden className={cn("flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px]",
+            t.is_done ? "border-primary bg-primary text-primary-foreground" : "border-[var(--haip-border-strong)]")}>
+            {t.is_done && <Check size={12} />}
           </span>
-        )}
-      </div>
-
-      {tasks.length > 0 && (
-        <div className="space-y-1.5">
-          {tasks.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => toggleTask.mutate(t.id)}
-              className="w-full flex items-center justify-between gap-2 p-2 rounded-lg border text-left text-xs transition-colors"
-              style={{ borderColor: "var(--haip-border)" }}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <span
-                  className={cn(
-                    "w-4 h-4 rounded flex items-center justify-center border flex-shrink-0",
-                    t.is_done ? "bg-primary border-primary text-primary-foreground" : "border-[var(--haip-border-strong)]"
-                  )}
-                >
-                  {t.is_done && <Check size={11} />}
-                </span>
-                <span
-                  title={`Priority: ${t.priority}`}
-                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                  style={{ background: PRIORITY_COLOR[t.priority] ?? PRIORITY_COLOR.medium }}
-                />
-                <span className={cn("truncate", t.is_done && "line-through opacity-50")}>{t.title}</span>
-              </span>
-              {t.due_date && (
-                <span className="flex items-center gap-1 text-[11.5px] flex-shrink-0" style={{ color: "var(--haip-fg-subtle)" }}>
-                  <CalendarClock size={10} />
-                  {new Date(t.due_date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <form
-        onSubmit={e => { e.preventDefault(); if (newTitle.trim()) addTask.mutate(newTitle.trim()); }}
-        className="flex gap-1.5"
-      >
-        <input
-          type="text"
-          value={newTitle}
-          onChange={e => setNewTitle(e.target.value)}
-          placeholder="Add follow-up task…"
-          className="flex-1 px-2 py-1 rounded-lg text-xs border outline-none"
-          style={{ borderColor: "var(--haip-border)" }}
-        />
-        <button
-          type="submit"
-          disabled={addTask.isPending || !newTitle.trim()}
-          className="p-1.5 rounded-lg text-white disabled:opacity-60"
-          style={{ background: "var(--primary)" }}
-        >
-          <Plus size={13} />
+          <span className="min-w-0 flex-1">
+            <span className={cn("block truncate text-[13.5px]", t.is_done ? "text-[var(--haip-fg-subtle)] line-through" : "text-[var(--haip-fg)]")}>{t.title}</span>
+            {t.due_date && <span className="block text-[12px] text-[var(--haip-fg-subtle)]">Due {new Date(t.due_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}{t.priority === "high" ? " · urgent" : ""}</span>}
+          </span>
         </button>
+      ))}
+      <form onSubmit={e => { e.preventDefault(); if (newTitle.trim()) addTask.mutate(newTitle.trim()); }}
+        className="mt-1 flex h-[42px] items-center gap-2 rounded-[10px] border border-[var(--haip-border)] px-2.5 text-[var(--haip-fg-subtle)] focus-within:outline-2 focus-within:outline-primary">
+        <Plus size={15} aria-hidden />
+        <input type="text" value={newTitle} onChange={e => setNewTitle(e.target.value)} aria-label="Add a follow-up task" placeholder="Add a follow-up task"
+          disabled={addTask.isPending}
+          className="min-w-0 flex-1 border-0 bg-transparent text-[16px] text-[var(--haip-fg)] outline-none placeholder:text-[var(--haip-fg-subtle)] md:text-[13.5px]" />
       </form>
     </div>
   );

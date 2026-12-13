@@ -760,6 +760,7 @@ def get_leads_pipeline(
     people: Optional[str] = None,                                         # leads (default) | all (lead_list_extras)
     tag: Optional[str] = None,                                            # lead_tags vocabulary (AI tags, 14 Nov 2026)
     view: Optional[str] = None,                                           # new | booked | business (lead_list_extras)
+    inquiry_ids: Optional[list[str]] = None,                              # only these (Leads quick lists, 13 Dec 2026)
 ) -> LeadsListResponse:
     """
     Paginated pipeline query. One row per inquiry.
@@ -834,6 +835,8 @@ def get_leads_pipeline(
                     q = q.filter(sa_false())
     if property_id:
         q = q.filter(Inquiry.property_id == property_id)
+    if inquiry_ids is not None:
+        q = q.filter(Inquiry.id.in_(inquiry_ids)) if inquiry_ids else q.filter(sa_false())
     if scope_user_id:
         q = q.filter(or_(Inquiry.assigned_to == scope_user_id, Inquiry.assigned_to.is_(None)))
     if assigned_to == UNASSIGNED:
@@ -1285,25 +1288,14 @@ def get_daily_lead_funnel(
     date_from: datetime,
     date_to: datetime,
 ) -> list[dict]:
-    """Per-day lead counts split by pipeline_stages.category ("valid" is the
-    only category that counts as a real lead per the category column's own
-    docstring in pipeline_stage.py) plus closed-won conversions.
-
-    Inquiries whose stage_id hasn't been backfilled to a PipelineStage yet
-    fall into neither "valid" nor "invalid" -- excluded from both buckets,
-    same exclusion _build_stage_summary already applies for unmapped stages,
-    but still counted in total_leads since the lead itself is real."""
-    from sqlalchemy import func, case
+    """Per-day enquiries, split valid / not valid by the workspace's own valid-lead rule (Settings > Lead rules,
+    lead_validity, D-46: a phone, plus what the client picked), and closed-won conversions."""
+    from sqlalchemy import func
+    from app.services import lead_validity
 
     day = func.date(Inquiry.created_at)
-    q = (
-        db.query(
-            day.label("day"),
-            func.count(Inquiry.id).label("total"),
-            func.coalesce(func.sum(case((PipelineStage.category == "valid", 1), else_=0)), 0).label("valid"),
-            func.coalesce(func.sum(case((PipelineStage.category == "invalid", 1), else_=0)), 0).label("invalid"),
-            func.coalesce(func.sum(case((PipelineStage.is_closed_won.is_(True), 1), else_=0)), 0).label("converted"),
-        )
+    rows = (
+        db.query(Inquiry.id, day.label("day"), PipelineStage.is_closed_won)
         .outerjoin(PipelineStage, PipelineStage.id == Inquiry.stage_id)
         .filter(
             Inquiry.tenant_id == tenant_id,
@@ -1311,19 +1303,16 @@ def get_daily_lead_funnel(
             Inquiry.created_at >= date_from,
             Inquiry.created_at <= date_to,
         )
-        .group_by(day)
-        .order_by(day)
+        .all()
     )
-    return [
-        {
-            "date": str(row.day),
-            "total_leads": row.total,
-            "valid": row.valid,
-            "invalid": row.invalid,
-            "converted": row.converted,
-        }
-        for row in q.all()
-    ]
+    valid = lead_validity.valid_inquiry_ids(db, tenant_id, [r.id for r in rows])
+    days: dict = {}
+    for r in rows:
+        d = days.setdefault(str(r.day), {"date": str(r.day), "total_leads": 0, "valid": 0, "invalid": 0, "converted": 0})
+        d["total_leads"] += 1
+        d["valid" if r.id in valid else "invalid"] += 1
+        d["converted"] += 1 if r.is_closed_won else 0
+    return [days[k] for k in sorted(days)]
 
 
 # ── Needs action (Leads default view) ─────────────────────────────────────────

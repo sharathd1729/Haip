@@ -20,7 +20,7 @@ export interface EvidenceItem {
 type Sender = { name: string; messages: number };
 type Kind = EvidenceItem["kind"];
 
-const STATUS: Record<EvidenceItem["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
+export const EVIDENCE_STATUS: Record<EvidenceItem["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   done: { label: "Done", tone: "success" }, processing: { label: "Processing", tone: "warning" },
   transcribing: { label: "Transcribing", tone: "warning" }, analysing: { label: "Analysing", tone: "warning" },
   failed: { label: "Failed", tone: "danger" },
@@ -109,7 +109,7 @@ export function EvidenceCard({ inquiryId, canEdit }: { inquiryId: string; canEdi
               <li key={i.id} className="grid gap-0.5 rounded-xl border border-[var(--haip-border)] px-3 py-2">
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <strong className="text-[14px] text-[var(--haip-fg)]">{i.kind === "chat_export" ? "WhatsApp chat" : "Call recording"}</strong>
-                  <StatusPill tone={STATUS[i.status]?.tone ?? "neutral"}>{STATUS[i.status]?.label ?? i.status}</StatusPill>
+                  <StatusPill tone={EVIDENCE_STATUS[i.status]?.tone ?? "neutral"}>{EVIDENCE_STATUS[i.status]?.label ?? i.status}</StatusPill>
                 </span>
                 <span className="text-[13px] text-[var(--haip-fg-2)]">{describeEvidence(i)}</span>
                 <span className="text-[12.5px] text-[var(--haip-fg-subtle)] [overflow-wrap:anywhere]">

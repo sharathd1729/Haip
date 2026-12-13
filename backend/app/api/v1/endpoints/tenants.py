@@ -75,6 +75,8 @@ def update_my_tenant(
             raise HTTPException(status_code=422, detail="Change lead rules in Settings > Lead rules (PUT /lead-validity/settings)")
         if "seo_agency" in incoming:
             raise HTTPException(status_code=422, detail="Change the SEO agency on Website > Grow (PUT /websites/seo-agency)")
+        if "call_leads" in incoming:
+            raise HTTPException(status_code=422, detail="Change which calls count as leads in Settings > Lead rules (PUT /call-leads/settings)")
         merged.update(incoming)
         tenant.brand_config = merged
 
@@ -92,6 +94,8 @@ def update_my_tenant(
             raise HTTPException(status_code=422, detail="Change lead rules in Settings > Lead rules (PUT /lead-validity/settings)")
         if "seo_agency" in incoming:
             raise HTTPException(status_code=422, detail="Change the SEO agency on Website > Grow (PUT /websites/seo-agency)")
+        if "call_leads" in incoming:
+            raise HTTPException(status_code=422, detail="Change which calls count as leads in Settings > Lead rules (PUT /call-leads/settings)")
         merged.update(incoming)
         tenant.brand_config = merged
 

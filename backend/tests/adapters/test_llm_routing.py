@@ -50,6 +50,41 @@ async def test_complete_without_explicit_model_uses_the_routed_default():
 
         call_kwargs = mock_client.chat.completions.create.call_args.kwargs
         assert call_kwargs["model"] == "nvidia/nemotron-3-ultra-550b-a55b"
+        assert "extra_body" not in call_kwargs      # no reasoning setting for a model that is not on the low list
+
+
+# Left NVIDIA NIM (HTTP 410 / gone from /v1/models). A route on one of these fails every call: never route here again.
+_RETIRED_NIM_MODELS = {
+    "openai/gpt-oss-20b", "mistralai/mistral-nemotron",                      # 2026-11-18
+    "meta/llama-3.1-8b-instruct", "nvidia/llama-3.3-nemotron-super-49b-v1.5",  # 2026-08-26
+    "mistralai/mistral-medium-3.5-128b",                                     # 2026-08-07
+}
+
+
+def test_no_route_points_at_a_retired_nvidia_model():
+    retired = {task: model for task, (_provider, model) in _TASK_ROUTES.items() if model in _RETIRED_NIM_MODELS}
+    assert not retired, f"routed to a model NVIDIA retired: {retired}"
+
+
+@pytest.mark.asyncio
+async def test_inkling_routes_ask_for_low_reasoning():
+    """inkling-2-mini (every small/mid NVIDIA route since 2026-12-12) reasons until max_tokens unless told otherwise: on
+    the call-analysis prompt it used all 4,096 tokens and never answered. The adapter must send reasoning_effort low."""
+    from app.core.config import settings
+
+    with patch.object(settings, "NVIDIA_API_KEY", "test-key"), patch.object(settings, "GEMINI_API_KEY", ""), \
+         patch("openai.AsyncOpenAI") as mock_openai:
+        mock_client = mock_openai.return_value
+        mock_response = AsyncMock()
+        mock_response.choices = [AsyncMock(finish_reason="stop", message=AsyncMock(content="ok", tool_calls=None))]
+        mock_response.usage.total_tokens = 10
+        mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
+
+        await get_llm("call_analysis").complete(system_prompt="sys", user_message="hi", max_tokens=50)
+
+        call_kwargs = mock_client.chat.completions.create.call_args.kwargs
+        assert call_kwargs["model"] == "thinkingmachines/inkling-2-mini"
+        assert call_kwargs["extra_body"] == {"reasoning_effort": "low"}
 
 
 def test_concierge_draft_routes_to_gemini():
@@ -84,83 +119,83 @@ async def test_explicit_model_kwarg_still_overrides_the_routed_default():
 
 
 def test_lead_stage_classify_routes_to_the_structured_output_tier(monkeypatch):
-    """Lead autopilot's AI classifier (lead_autopilot_ai.py) returns JSON: gpt-oss-20b on NVIDIA, never the
-    prose-only mistral-nemotron fallback, and it retries on Gemini when NVIDIA errors (when a Gemini key is set)."""
+    """Lead autopilot's AI classifier (lead_autopilot_ai.py) returns JSON: inkling-2-mini on NVIDIA, never a
+    prose-only model, and it retries on Gemini when NVIDIA errors (when a Gemini key is set)."""
     from app.adapters.llm import _GEMINI_FALLBACK_TASKS
     from app.adapters.llm.fallback import FallbackAdapter
     from app.core.config import settings
 
-    assert _TASK_ROUTES["lead_stage_classify"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["lead_stage_classify"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert _GEMINI_FALLBACK_TASKS["lead_stage_classify"] == 45
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
     adapter = get_llm("lead_stage_classify").inner
-    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "openai/gpt-oss-20b"
+    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "thinkingmachines/inkling-2-mini"
 
 
 def test_outcome_reason_routes_to_the_structured_output_tier_with_gemini_fallback(monkeypatch):
-    """Why a lead was won / lost (lead_outcome.py): JSON with verbatim quotes, gpt-oss-20b on NVIDIA + Gemini fallback."""
+    """Why a lead was won / lost (lead_outcome.py): JSON with verbatim quotes, inkling-2-mini on NVIDIA + Gemini fallback."""
     from app.adapters.llm import _GEMINI_FALLBACK_TASKS
     from app.adapters.llm.fallback import FallbackAdapter
     from app.core.config import settings
     from app.core.prompt_versions import get_version
 
-    assert _TASK_ROUTES["outcome_reason"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["outcome_reason"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert _GEMINI_FALLBACK_TASKS["outcome_reason"] == 45
     assert get_version("lead_outcome_reason") == "lead-outcome-reason-v1"
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
     adapter = get_llm("outcome_reason").inner
-    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "openai/gpt-oss-20b"
+    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "thinkingmachines/inkling-2-mini"
 
 
 def test_analyst_brief_routes_to_the_structured_output_tier_with_gemini_fallback(monkeypatch):
-    """The AI business analyst's brief (services/analyst/brief.py): JSON output from computed facts, gpt-oss-20b on NVIDIA,
+    """The AI business analyst's brief (services/analyst/brief.py): JSON output from computed facts, inkling-2-mini on NVIDIA,
     retried once on Gemini (90 s budget) when a Gemini key is set."""
     from app.adapters.llm import _GEMINI_FALLBACK_TASKS
     from app.adapters.llm.fallback import FallbackAdapter
     from app.core.config import settings
 
-    assert _TASK_ROUTES["analyst_brief"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["analyst_brief"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert _GEMINI_FALLBACK_TASKS["analyst_brief"] == 90
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
     adapter = get_llm("analyst_brief").inner
-    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "openai/gpt-oss-20b"
+    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "thinkingmachines/inkling-2-mini"
 
 
 def test_analyst_followup_has_its_own_route_with_gemini_fallback(monkeypatch):
     """"Ask a follow-up" timed out in production on ask_haip_freeform_summary (no fallback, 60 s). It now has its own route:
-    gpt-oss-20b on NVIDIA for 40 s, then Gemini. The Ask HAIP summary route itself stays without a fallback (raw rows)."""
+    inkling-2-mini on NVIDIA for 40 s, then Gemini. The Ask HAIP summary route itself stays without a fallback (raw rows)."""
     from app.adapters.llm import _GEMINI_FALLBACK_TASKS
     from app.adapters.llm.fallback import FallbackAdapter
     from app.core.config import settings
     from app.core.prompt_versions import get_version
 
-    assert _TASK_ROUTES["analyst_followup"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["analyst_followup"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert _GEMINI_FALLBACK_TASKS["analyst_followup"] == 40
     assert "ask_haip_freeform_summary" not in _GEMINI_FALLBACK_TASKS
     assert get_version("analyst_followup") == "analyst-followup-v2"
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
     adapter = get_llm("analyst_followup").inner
-    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "openai/gpt-oss-20b"
+    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "thinkingmachines/inkling-2-mini"
 
 
 def test_chief_explain_routes_to_the_structured_output_tier_with_gemini_fallback(monkeypatch):
-    """AI Executive explanations (services/chief/explain.py): grounded JSON from code-detected findings, gpt-oss-20b on
+    """AI Executive explanations (services/chief/explain.py): grounded JSON from code-detected findings, inkling-2-mini on
     NVIDIA, then Gemini after 45 s when a Gemini key is set."""
     from app.adapters.llm import _GEMINI_FALLBACK_TASKS
     from app.adapters.llm.fallback import FallbackAdapter
     from app.core.config import settings
     from app.core.prompt_versions import get_version
 
-    assert _TASK_ROUTES["chief_explain"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["chief_explain"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert _GEMINI_FALLBACK_TASKS["chief_explain"] == 45
     assert get_version("chief_explain") == "chief-explain-v1"
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
     adapter = get_llm("chief_explain").inner
-    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "openai/gpt-oss-20b"
+    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "thinkingmachines/inkling-2-mini"
 
 
 def test_staff_assistant_routes_to_the_mid_tier_with_gemini_fallback_and_honours_the_claude_switch(monkeypatch):
-    """Staff questions on WhatsApp (ops_staff_assistant.py): gpt-oss-20b on NVIDIA, one attempt (a staff member is waiting),
+    """Staff questions on WhatsApp (ops_staff_assistant.py): inkling-2-mini on NVIDIA, one attempt (a staff member is waiting),
     then Gemini after 30 s; LLM_FORCE_PROVIDER=claude puts Claude first with this route as the fallback."""
     from unittest.mock import patch
 
@@ -170,12 +205,12 @@ def test_staff_assistant_routes_to_the_mid_tier_with_gemini_fallback_and_honours
     from app.core.config import settings
     from app.core.prompt_versions import get_version
 
-    assert _TASK_ROUTES["staff_assistant"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["staff_assistant"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert _GEMINI_FALLBACK_TASKS["staff_assistant"] == 30 and "staff_assistant" in _SINGLE_PRIMARY_ATTEMPT
     assert get_version("staff_assistant") == "staff-assistant-v1"
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
     adapter = get_llm("staff_assistant").inner
-    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "openai/gpt-oss-20b"
+    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "thinkingmachines/inkling-2-mini"
     with patch("app.core.config.settings.LLM_FORCE_PROVIDER", "claude"),          patch("app.core.config.settings.ANTHROPIC_API_KEY", "sk-ant-test-not-real"), patch("anthropic.AsyncAnthropic"):
         forced = get_llm("staff_assistant").inner
         assert isinstance(forced._primary, ClaudeAdapter) and forced._primary_timeout == 30
@@ -205,18 +240,18 @@ def test_website_art_director_plans_on_flash_and_polishes_copy_on_flash_lite():
 
 
 def test_sop_generate_routes_to_the_structured_output_tier_with_gemini_fallback(monkeypatch):
-    """Get found SOP texts (services/sops/generate.py): gpt-oss-20b on NVIDIA, Gemini fallback (60 s) when a key is set."""
+    """Get found SOP texts (services/sops/generate.py): inkling-2-mini on NVIDIA, Gemini fallback (60 s) when a key is set."""
     from app.adapters.llm import _GEMINI_FALLBACK_TASKS
     from app.adapters.llm.fallback import FallbackAdapter
     from app.core.config import settings
     from app.core.prompt_versions import get_version
 
-    assert _TASK_ROUTES["sop_generate"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["sop_generate"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert _GEMINI_FALLBACK_TASKS["sop_generate"] == 60
     assert get_version("sop_generate") == "sop-generate-v2"
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
     adapter = get_llm("sop_generate").inner
-    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "openai/gpt-oss-20b"
+    assert isinstance(adapter, FallbackAdapter) and adapter._default_model == "thinkingmachines/inkling-2-mini"
 
 
 def test_seo_agency_routes_brief_to_the_low_model_and_outreach_to_the_content_model():
