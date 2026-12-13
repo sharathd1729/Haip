@@ -92,8 +92,8 @@ describe("Lead page (C · Chat)", () => {
     renderPage();
     const bar = await screen.findByTestId("next-step-bar");
     expect(within(bar).getByText("Call Sharath to qualify")).toBeTruthy();
-    // the details panel says the same thing, and does not let the old "marked lost" summary contradict it
-    expect(screen.getAllByText("Call Sharath to qualify").length).toBeGreaterThanOrEqual(2);
+    // the step is said once (the bar), and the old "marked lost" summary in the Trip section is flagged, not believed
+    expect(screen.getAllByText("Call Sharath to qualify")).toHaveLength(1);
     expect(screen.getByTestId("summary-stale").textContent).toContain("Written when the lead was Lost");
   });
 
@@ -104,11 +104,30 @@ describe("Lead page (C · Chat)", () => {
     expect(push).toHaveBeenCalledWith("/dashboard/bookings/new?inquiry=i1");
   });
 
-  it("shows the lead's journey with what has not happened yet", async () => {
+  it("shows the lead's journey in the timeline: steps so far, what has not happened yet, and when the lead came in", async () => {
     renderPage();
-    expect(await screen.findByText("Journey")).toBeTruthy();
+    expect(await screen.findByText("Steps so far")).toBeTruthy();
+    expect(await screen.findByText("Lead received")).toBeTruthy();
     expect(await screen.findByText("2 calls, no answer")).toBeTruthy();
     expect(screen.getByText("No proposal yet")).toBeTruthy();
     expect(screen.getByLabelText("Needs attention")).toBeTruthy();
+  });
+
+  it("the canvas layout: header actions, stage track, Do this now, ONE trip section, the timeline with its reply box, then person and automatic help", async () => {
+    renderPage();
+    const trip = await screen.findByRole("region", { name: "Trip" });
+    expect(within(trip).getByText("Sharath was marked lost after asking for a discount.")).toBeTruthy();
+    expect(within(trip).getByRole("button", { name: "Adults: 8, edit" })).toBeTruthy();
+    expect(within(trip).getByRole("region", { name: "Quote and booking" })).toBeTruthy();
+    expect(screen.getAllByRole("region", { name: "Trip", hidden: true })).toHaveLength(1);   // in one place only
+    expect(screen.getByRole("list", { name: "Stage" })).toBeTruthy();
+    for (const name of ["Call", "WhatsApp", "Send quote", "More actions"]) expect((await screen.findAllByRole("button", { name })).length).toBeGreaterThan(0);
+    // the reply box sits inside the timeline card
+    const timeline = screen.getByRole("region", { name: "Timeline" });
+    expect(within(timeline).getByTestId("lead-composer")).toBeTruthy();
+    // person and automatic help are on the page (no hidden sheet any more), after the timeline in reading order
+    const person = screen.getByRole("region", { name: "Person and source" });
+    expect(person.compareDocumentPosition(screen.getByRole("region", { name: "Automatic help" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(person).getByText("Valid enquiry?")).toBeTruthy();
   });
 });

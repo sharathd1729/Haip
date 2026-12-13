@@ -1,22 +1,23 @@
 "use client";
-// Calls tab inside the Inbox (Dec 2026). Three lists over the last 7 days, picked from one thin line (a bottom sheet, the
-// phone rule): To call back (missed calls and "call me back" calls, Not yet first), Called back, Needs wrap-up, All.
+// Calls folder inside the Inbox (mockup claude.ai/artifact/QWAms1yEpabvrc65PMGSZZ). Four lists over the last 7 days, picked
+// from one strip of tabs: To call back (missed calls and "call me back" calls, Not yet first), Called back, Needs wrap-up, All.
 // "Called back" = a connected call with the same guest within 24 hours, either direction (backend call_callback_service).
-// Call back offers My phone / Office line (ContactChoice). Tapping a row opens the call; the full log stays at /dashboard/calls.
-import { useRef, useState, type ReactNode } from "react";
+// The round call button offers My phone / Office line (ContactChoice). Tapping a row opens the call; the full log stays at
+// /dashboard/calls.
+import { useRef, type ReactNode } from "react";
 import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { Check, ChevronDown, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "@/lib/icons";
+import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, RefreshCw } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import { shortAgo } from "@/lib/waitText";
+import { useIsPhone } from "@/lib/useIsPhone";
 import { useToast } from "@/components/ui/toast";
-import { Skeleton } from "@/components/ui/skeleton";
-import { BottomSheet, CompactRow, EmptyState, RowAction, RowList } from "@/components/ui/kit";
 import { useContactChoice } from "@/components/contact/ContactChoice";
 import { OUTCOMES } from "@/components/calls/CallDetailPanel";
 import { fmt, type CallItem } from "@/components/calls/CallListParts";
+import { sbtn } from "./inboxUi";
 
 export type CallsView = "not_yet" | "called_back" | "needs_wrap_up" | "all";
 interface InboxCall extends CallItem { asked_callback?: boolean }
@@ -35,22 +36,8 @@ function params(v: CallsView): Record<string, string | number> {
   return base;
 }
 
-const pickCls = (on: boolean) => cn(
-  "flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-left text-[14.5px] font-semibold text-[var(--haip-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-  on ? "border-primary bg-[var(--haip-primary-tint)]" : "border-[var(--haip-border)] bg-[var(--haip-card)]");
-
-function DirectionMark({ call }: { call: InboxCall }) {
-  const Icon = call.is_missed ? PhoneMissed : call.direction === "outbound" ? PhoneOutgoing : PhoneIncoming;
-  return (
-    <span aria-hidden className={cn("flex size-10 shrink-0 items-center justify-center rounded-full",
-      call.is_missed ? "bg-[var(--haip-status-danger-bg)] text-[var(--haip-status-danger-fg)]" : "bg-[var(--haip-dom-call-bg)] text-[var(--haip-dom-call-ink)]")}>
-      <Icon size={17} />
-    </span>
-  );
-}
-
-function CallLine({ call, view, selected, onSelect, onOffice }: {
-  call: InboxCall; view: CallsView; selected: boolean; onSelect: () => void; onOffice: (phone: string) => void;
+function CallLine({ call, view, selected, phone, onSelect, onOffice }: {
+  call: InboxCall; view: CallsView; selected: boolean; phone: boolean; onSelect: () => void; onOffice: (phone: string) => void;
 }) {
   const name = call.guest_name || call.guest_phone || "Unknown caller";
   const choice = useContactChoice({ kind: "call", inquiryId: "", name, canReveal: false, phone: call.guest_phone, onOffice: () => onOffice(call.guest_phone) });
@@ -59,18 +46,39 @@ function CallLine({ call, view, selected, onSelect, onOffice }: {
     : call.asked_callback ? "Asked for a call back"
     : [outcome, call.duration_seconds > 0 ? fmt(call.duration_seconds) : null, call.agent_name].filter(Boolean).join(" · ") || "Answered";
   const due = view === "not_yet" || (view !== "called_back" && call.called_back === false);
-  const meta: { text?: string; tone: "danger" | "success" | "highlight" | "neutral" } =
-    view === "not_yet" ? { text: "Not yet", tone: "danger" }
-    : view === "called_back" ? { text: "Called back", tone: "success" }
-    : call.needs_wrap_up ? { text: "Wrap-up", tone: "highlight" } : { tone: "neutral" };
+  const Icon = call.is_missed ? PhoneMissed : call.direction === "outbound" ? PhoneOutgoing : PhoneIncoming;
+  const tag = view === "called_back" ? "Called back" : view !== "not_yet" && call.needs_wrap_up ? "Wrap-up" : null;
   return (
-    <>
-      <CompactRow onClick={onSelect} selected={selected} label={`${name}, open call`}
-        avatar={<DirectionMark call={call} />} title={name} subtitle={why}
-        meta={meta.text} metaTone={meta.tone} metaSub={shortAgo(call.created_at || call.started_at || "")}
-        actions={due && call.guest_phone ? <RowAction icon={Phone} primary label={`Call ${name} back`} onClick={choice.start} /> : undefined} />
+    <div className={cn("relative border-b border-[var(--haip-border)]", selected ? "bg-[var(--haip-status-info-bg)]" : "hover:bg-muted active:bg-muted")}>
+      <button type="button" onClick={onSelect} aria-label={`${name}, open call`} aria-current={selected ? "true" : undefined}
+        className={cn("flex w-full cursor-pointer items-center gap-3 text-left text-[var(--haip-fg)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+          phone ? "py-3 pl-4 pr-[68px]" : "py-3 pl-4 pr-16")}>
+        <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full", phone ? "size-10" : "size-9",
+          call.is_missed ? "bg-[var(--haip-accent-light)] text-[var(--haip-accent-ink)]" : "bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]")}>
+          <Icon size={phone ? 17 : 16} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={cn("block truncate font-semibold", phone ? "text-[15.5px]" : "text-[14.5px]")}>{name}</span>
+          <span className={cn("mt-0.5 flex min-w-0 items-center gap-1.5", phone ? "text-[13.5px]" : "text-[13px]")}>
+            <span className={cn("truncate", call.is_missed ? "text-[var(--haip-accent-ink)]" : "text-[var(--haip-fg-subtle)]")}>{why}</span>
+            {due && call.guest_phone && <span className="shrink-0 text-[var(--haip-fg-subtle)]">· {shortAgo(call.created_at || call.started_at || "")}</span>}
+            {tag && <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11.5px] font-bold",
+              tag === "Wrap-up" ? "bg-[var(--haip-accent-light)] text-[var(--haip-accent-ink)]" : "bg-[var(--haip-status-success-bg)] text-[var(--haip-status-success-fg)]")}>{tag}</span>}
+          </span>
+        </span>
+        {!(due && call.guest_phone) && <span className="shrink-0 text-[12px] text-[var(--haip-fg-subtle)]">{shortAgo(call.created_at || call.started_at || "")}</span>}
+      </button>
+      {due && call.guest_phone && (
+        <>
+          <button type="button" onClick={choice.start} aria-label={`Call ${name} back`} title="Call back"
+            className={cn("absolute right-3 top-1/2 flex -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[var(--haip-border)] bg-card text-[var(--haip-status-info-fg)] hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              phone ? "size-11" : "size-10 pointer-coarse:size-11")}>
+            <Phone size={phone ? 18 : 16} aria-hidden />
+          </button>
+        </>
+      )}
       {choice.sheet}
-    </>
+    </div>
   );
 }
 
@@ -78,11 +86,11 @@ export function InboxCallsList({ view, onViewChange, counts, activeCallId, onSel
   view: CallsView; onViewChange: (v: CallsView) => void;
   counts?: { to_call_back?: number; needs_wrap_up?: number };
   activeCallId: string | null; onSelect: (call: CallItem) => void;
-  /** Folder control (desktop tabs, or the phone header row), shown above the list. */
+  /** List top (desktop title + folder strip, or the phone search row), shown above the call tabs. */
   header: ReactNode;
 }) {
   const { toast } = useToast();
-  const [picking, setPicking] = useState(false);
+  const phone = useIsPhone();
   const scroller = useRef<HTMLDivElement>(null);
   usePhoneTopHide(scroller);
   const q = useQuery<{ total: number; items: InboxCall[] }>({
@@ -97,59 +105,70 @@ export function InboxCallsList({ view, onViewChange, counts, activeCallId, onSel
     },
   });
   const current = VIEWS.find(v => v.value === view)!;
-  const countOf = (v: CallsView) => v === "not_yet" ? counts?.to_call_back : v === "needs_wrap_up" ? counts?.needs_wrap_up : undefined;
+  const countOf = (v: CallsView) => v === "not_yet" ? counts?.to_call_back : v === "needs_wrap_up" ? counts?.needs_wrap_up : v === view ? q.data?.total : undefined;
   const items = q.data?.items ?? [];
 
   return (
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      {/* sticky on every width; on phones it also hides on scroll down (usePhoneTopHide, .haip-phone-row) */}
-      <div className="haip-phone-row sticky top-0 z-10 grid gap-2 border-b border-[var(--haip-border)] bg-card px-4 pb-1.5 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-3">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-card">
+      <div className="haip-phone-row sticky top-0 z-10 bg-card">
         {header}
-        <button type="button" onClick={() => setPicking(true)} aria-haspopup="dialog"
-          className="flex min-h-8 cursor-pointer items-center gap-1 self-start rounded-lg text-left text-[13px] font-semibold text-[var(--haip-fg-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
-          <span>{current.label}</span>
-          {q.data && <span className="tabular-nums text-[var(--haip-fg-subtle)]">· {q.data.total}</span>}
-          <span className="text-[var(--haip-fg-subtle)]">· last 7 days</span>
-          <ChevronDown size={14} aria-hidden className="text-[var(--haip-fg-subtle)]" />
-        </button>
+        <div role="tablist" aria-label="Calls"
+          className={cn("flex gap-1 overflow-x-auto border-b border-[var(--haip-border)] [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-36px),transparent)] [&::-webkit-scrollbar]:hidden",
+            phone ? "gap-1.5 py-2.5 pl-4 pr-10" : "pb-2.5 pl-3 pr-10")}>
+          {VIEWS.map(v => {
+            const on = v.value === view;
+            const n = countOf(v.value);
+            return (
+              <button key={v.value} type="button" role="tab" aria-selected={on} onClick={() => onViewChange(v.value)}
+                className={cn("shrink-0 cursor-pointer whitespace-nowrap font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  phone
+                    ? cn("h-10 rounded-full border px-3.5 text-[14px]", on ? "border-primary bg-primary text-primary-foreground" : "border-[var(--haip-border)] bg-card text-[var(--haip-fg)]")
+                    : cn("h-8 rounded-lg px-2.5 text-[13px] pointer-coarse:h-11", on ? "bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]" : "text-[var(--haip-fg-2)] hover:bg-muted"))}>
+                {v.label}{n != null && <span className={cn("ml-1 tabular-nums", on ? (phone ? "text-primary-foreground" : "text-[var(--haip-status-info-fg)]") : "text-[var(--haip-fg-subtle)]")}>{n}</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <div className="px-4 pb-6 pt-3 md:px-3">
+      <div className="flex-1">
         {q.isLoading ? (
-          <div className="grid gap-1.5" aria-busy="true" aria-label="Loading calls">{[0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[64px] rounded-xl" />)}</div>
-        ) : q.isError ? (
-          <div className="haip-card"><EmptyState title="Couldn't load calls" hint="Check your connection, then try again."
-            action={<button type="button" onClick={() => q.refetch()} className="haip-btn-secondary min-h-11 cursor-pointer px-4">Try again</button>} /></div>
-        ) : items.length === 0 ? (
-          <div className="haip-card"><EmptyState title={current.empty.title} hint={current.empty.hint} /></div>
-        ) : (
-          <RowList label={current.label}>
-            {items.map(c => (
-              <CallLine key={c.id} call={c} view={view} selected={c.id === activeCallId} onSelect={() => onSelect(c)}
-                onOffice={phone => officeCall.mutate(phone)} />
+          <div role="status" aria-busy="true" aria-label="Loading calls">
+            {[0, 1, 2, 3, 4].map(i => (
+              <div key={i} className="flex items-center gap-3 border-b border-[var(--haip-border)] px-4 py-3.5">
+                <span className="size-9 shrink-0 rounded-full bg-muted" />
+                <span className="flex flex-1 flex-col gap-2"><span className="h-[11px] w-1/2 rounded-md bg-muted" /><span className="h-2.5 w-1/3 rounded-md bg-muted" /></span>
+              </div>
             ))}
-          </RowList>
+          </div>
+        ) : q.isError ? (
+          <div role="alert" className="m-4 flex flex-col items-start gap-2.5 rounded-xl bg-[var(--haip-accent-light)] p-4">
+            <p className="text-[14px] font-bold text-[var(--haip-fg)]">Couldn&apos;t load calls</p>
+            <p className="text-[13px] leading-[1.45] text-[var(--haip-fg-2)]">Check your connection, then try again.</p>
+            <button type="button" onClick={() => q.refetch()} className={sbtn}><RefreshCw size={15} aria-hidden /> Try again</button>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex flex-col items-center gap-2.5 px-6 py-10 text-center">
+            <span aria-hidden className="flex size-12 items-center justify-center rounded-full bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]"><Phone size={20} /></span>
+            <p className="text-[15px] font-bold text-[var(--haip-fg)]">{current.empty.title}</p>
+            <p className="max-w-[260px] text-[13.5px] leading-normal text-[var(--haip-fg-subtle)]">{current.empty.hint}</p>
+          </div>
+        ) : (
+          <div role="list" aria-label={current.label}>
+            {items.map(c => (
+              <div role="listitem" key={c.id}>
+                <CallLine call={c} view={view} phone={phone} selected={c.id === activeCallId} onSelect={() => onSelect(c)}
+                  onOffice={num => officeCall.mutate(num)} />
+              </div>
+            ))}
+          </div>
         )}
         {q.data && q.data.total > items.length && (
           <p className="mt-3 text-center text-[12.5px] text-[var(--haip-fg-subtle)]">Showing the newest {items.length} of {q.data.total}.</p>
         )}
-        <Link href="/dashboard/calls" className="mt-3 flex min-h-11 items-center justify-center rounded-xl text-[13.5px] font-semibold text-primary hover:underline">
+        <Link href="/dashboard/calls" className="flex min-h-12 items-center justify-center text-[13.5px] font-semibold text-[var(--haip-status-info-fg)] hover:underline">
           Open the full call log
         </Link>
       </div>
-
-      <BottomSheet open={picking} onOpenChange={setPicking} title="Which calls" description="From the last 7 days.">
-        <div role="radiogroup" aria-label="Which calls" className="grid gap-1.5">
-          {VIEWS.map(v => (
-            <button key={v.value} type="button" role="radio" aria-checked={view === v.value} className={pickCls(view === v.value)}
-              onClick={() => { onViewChange(v.value); setPicking(false); }}>
-              <span className="truncate">{v.label}</span>
-              <span className="flex shrink-0 items-center gap-2 text-[13px] tabular-nums text-[var(--haip-fg-subtle)]">
-                {countOf(v.value) ?? ""}{view === v.value && <Check size={16} className="text-primary" aria-hidden />}
-              </span>
-            </button>
-          ))}
-        </div>
-      </BottomSheet>
     </div>
   );
 }

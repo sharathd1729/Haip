@@ -38,11 +38,18 @@ describe("SalesActionCard", () => {
 
   it("shows the quote in lakh-style rupees and sends it on approve", async () => {
     show([action()]);
-    expect(await screen.findByText(/Quote ready to send · Q-ABC12345/)).toBeTruthy();
+    expect(await screen.findByText("Quote waits for your OK")).toBeTruthy();
+    expect(screen.getByText(/Prepared by HAIP · Q-ABC12345/)).toBeTruthy();
     expect(screen.getByText("₹78,792")).toBeTruthy();
     expect(screen.getByText(/Tolls and parking/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /send quote \+ payment link/i }));
+    await userEvent.click(screen.getByRole("button", { name: /send quote/i }));
     expect(post).toHaveBeenCalledWith("/sales-actions/a1/approve");
+  });
+
+  it("says the advance goes by payment link", async () => {
+    show([action()]);
+    expect(await screen.findByText(/by payment link/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /don’t send/i })).toBeTruthy();
   });
 
   it("blocks sending while something must be fixed and says what", async () => {
@@ -66,7 +73,7 @@ describe("SalesActionCard", () => {
 
   it("offers no stay confirmation when the stay is not what blocks it", async () => {
     show([action()]);
-    await screen.findByText(/Quote ready to send/);
+    await screen.findByText("Quote waits for your OK");
     expect(screen.queryByRole("button", { name: "I've confirmed the stay" })).toBeNull();
   });
 });

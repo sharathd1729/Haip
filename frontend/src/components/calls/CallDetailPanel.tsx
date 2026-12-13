@@ -8,7 +8,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { OneLineSummary } from "@/components/ui/kit";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { NotALeadButton } from "@/components/calls/NotALeadButton";
+import { NotALeadButton, canMarkNotALead } from "@/components/calls/NotALeadButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Loader2, MessageSquare, Phone, X } from "@/lib/icons";
 import api from "@/lib/api";
@@ -266,8 +266,8 @@ export function CallDetailPanel({
   <p className="text-[11.5px] font-bold uppercase tracking-wider" style={{ color: "var(--haip-fg-subtle)" }}>Wrap-up</p>
   {/* Price the trip from the call without leaving it (missed call with no lead: phone-only prefill). */}
   <div className="flex flex-wrap items-center justify-end gap-2">
-  {/* A colleague, the office or a supplier calling a staff phone: off the leads for good (team numbers). */}
-  {call.ivr_provider === "mobile_app" && ["owner", "manager"].includes(String(session?.user?.role)) &&
+  {/* A colleague, the office or a supplier on a staff phone or the office line: off the leads for good (team numbers). */}
+  {canMarkNotALead(call.ivr_provider) && ["owner", "manager"].includes(String(session?.user?.role)) &&
     <NotALeadButton callId={call.id} onDone={onClose} />}
   <SendQuoteButton variant="primary" args={{ callId: call.id, inquiryId: call.inquiry_id ?? null, phone: call.inquiry_id ? null : call.guest_phone ?? null,
     from: "call", name: call.guest_name || null }} />

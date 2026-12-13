@@ -42,7 +42,9 @@ export const LeadComposer = forwardRef<ComposerHandle, {
   run: RunAction; onSent: (channel: string) => void; onError: (msg: string) => void; now?: number;
   /** The guest has a usable number: offer Start on WhatsApp when there is no WhatsApp chat to send on. */
   startWhatsApp?: { guestId: string; inquiryId?: string | null } | null;
-}>(function LeadComposer({ channels, name, canSend, canQuote, canBook, hasPhone, run, onSent, onError, now, startWhatsApp }, ref) {
+  /** Inside the timeline card: no top rule or page background of its own. */
+  inCard?: boolean;
+}>(function LeadComposer({ channels, name, canSend, canQuote, canBook, hasPhone, run, onSent, onError, now, startWhatsApp, inCard }, ref) {
   const sendable = channels.filter(c => c.can_send);
   const startOption: FeedChannel | null = startWhatsApp && !sendable.some(c => c.channel === "whatsapp")
     ? { conversation_id: START, channel: "whatsapp", can_send: true, ai_enabled: false, last_inbound_at: null } : null;
@@ -88,7 +90,7 @@ export const LeadComposer = forwardRef<ComposerHandle, {
   const btn = "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--haip-border-strong)] bg-[var(--haip-card)] px-1.5 text-[13px] font-semibold text-[var(--haip-fg-2)]";
   const warn = "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--haip-status-warning-border)] bg-[var(--haip-status-warning-bg)] px-3 text-[13.5px] font-semibold text-[var(--haip-status-warning-fg)]";
   return (
-    <div className="grid gap-1.5 border-t border-[var(--haip-border)] bg-[var(--haip-app-bg)] pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" data-testid="lead-composer">
+    <div className={cn("grid gap-1.5", inCard ? "" : "border-t border-[var(--haip-border)] bg-[var(--haip-app-bg)] pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]")} data-testid="lead-composer">
       <div className="flex gap-1.5 md:hidden" role="group" aria-label="Lead actions">
         {hasPhone && <button type="button" onClick={() => run("call")} className={cn(btn, "border-primary bg-primary text-primary-foreground")}><Phone size={14} aria-hidden />Call</button>}
         {canQuote && <button type="button" onClick={() => run("quote")} className={btn}><Calculator size={14} aria-hidden />Quote</button>}

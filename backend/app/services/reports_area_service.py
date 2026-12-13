@@ -176,7 +176,7 @@ def sales(db: Session, p: Params) -> dict:
                 prev["qualified"],
                 "count",
                 _leads_href(p, qualified=1),
-                "Of the new leads, those with a real enquiry in a valid stage now",
+                "Of the new leads, those valid by your lead rules (Settings > Lead rules)",
             ),
             metric(
                 "leads.booked_cohort",

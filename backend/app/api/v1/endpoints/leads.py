@@ -3,6 +3,7 @@ Leads360 API — /api/v1/leads
 
 Endpoints:
   GET  /leads                         — pipeline view (one card per inquiry)
+  GET  /leads/attention               — late / due now / due today per lead + late counts per stage (from the work queue)
   GET  /leads/{inquiry_id}            — lead detail + timeline
   GET  /leads/{inquiry_id}/feed       — the lead page's one chronological thread (leads.read)
   POST /leads/{inquiry_id}/contact/reveal — unmasked phone/email, audited (guests.pii.reveal)
@@ -73,6 +74,8 @@ def list_leads(
     tag: Optional[str] = Query(None, description="one AI/lead tag from services/lead_tags.VOCABULARY, e.g. 'anniversary'"),
     people: Optional[str] = Query(None, description="leads (default: shared a phone, not a business) | all (every enquiry incl. plain DMs)"),
     view: Optional[str] = Query(None, description="new (never contacted) | booked (booked / past guests) | business (partners & vendors)"),
+    ids: Optional[str] = Query(None, description="Only these enquiries (comma-separated ids, max 200): the Leads list's "
+                                                 "quick lists from GET /leads/attention. Stage counts ignore it."),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     current_user: User = Depends(get_current_user),
@@ -113,6 +116,12 @@ def list_leads(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Invalid date: {exc}")
 
+    inquiry_ids: Optional[list[str]] = None
+    if ids is not None:
+        inquiry_ids = [x.strip() for x in ids.split(",") if x.strip()]
+        if len(inquiry_ids) > 200:
+            raise HTTPException(status_code=422, detail="ids: at most 200 enquiries")
+
     scope = _visibility_scope(current_user, db)
     res = leads_service.get_leads_pipeline(
         db=db,
@@ -138,9 +147,27 @@ def list_leads(
         tag=tag,
         people=people,
         view=view,
+        inquiry_ids=inquiry_ids,
     )
     res.scope = "mine_and_unassigned" if scope else "team"   # the one visibility rule, said on the page and in reports
     return res
+
+
+@router.get("/attention")
+def lead_attention(
+    mine: bool = Query(False, description="Owners and managers: only my leads (others always see their own)"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Which leads are late, due now or due today, and how many are late in each stage: the Leads list's groups, stage
+    chips and quick lists. Read from the work queue (My day's one source), same visibility as the list."""
+    from app.models.tenant import Tenant
+    from app.services import lead_attention
+    tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    scope = _visibility_scope(current_user, db) or (current_user.id if mine else None)
+    return lead_attention.summary(db, tenant, scope)
 
 
 @router.get("/segments")

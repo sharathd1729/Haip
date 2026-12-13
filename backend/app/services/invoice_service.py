@@ -164,6 +164,30 @@ def quote_gst_rate(db: Session, tenant_id: str, stay_id: str) -> Optional[float]
     return float(Decimal(str(snap["gst_percent"])))
 
 
+def booking_gst_rates(db: Session, tenant: Tenant, stays: list[Stay], profile: Optional[InvoiceProfile] = None) -> dict[str, float]:
+    """The GST rate each booking is taxed at, by stay id: the slab saved on the booking, else the paid rate-calculator
+    quote's rate (quote_gst_rate, batched), else the seller profile's rate when it has a GSTIN, else 0. The ONE rule:
+    issue_invoice and Accounts (services/accounts_pnl.py) both use it."""
+    from app.models.inquiry_360 import InquiryQuote
+    from app.models.stay_finance import StayPaymentLink
+    profile = profile or get_profile(tenant)
+    default = float(profile.gst_rate) if profile.gstin else 0.0
+    out = {s.id: float(Decimal(str(s.gst_percent))) for s in stays if s.gst_percent is not None}
+    rest = [s.id for s in stays if s.id not in out]
+    if rest:
+        rows = (db.query(StayPaymentLink.stay_id, InquiryQuote.snapshot)
+                .join(InquiryQuote, StayPaymentLink.inquiry_quote_id == InquiryQuote.id)
+                .filter(StayPaymentLink.tenant_id == tenant.id, InquiryQuote.tenant_id == tenant.id,
+                        StayPaymentLink.stay_id.in_(rest)).all())
+        for stay_id, snap in rows:
+            snap = snap or {}
+            if stay_id not in out and snap.get("kind") == "calculator" and snap.get("gst_percent") is not None:
+                out[stay_id] = float(Decimal(str(snap["gst_percent"])))
+    for sid in rest:
+        out.setdefault(sid, default)
+    return out
+
+
 def _seller(profile: InvoiceProfile, tenant: Tenant) -> dict:
     return {"legal_name": profile.legal_name or tenant.brand_name or tenant.name, "gstin": profile.gstin,
             "address": profile.address, "state_code": profile.state_code,
@@ -200,10 +224,8 @@ def issue_invoice(db: Session, tenant: Tenant, stay: Stay, *, actor_id: Optional
     if missing:
         raise InvoiceError(f"Add the {', '.join(missing)} under Settings > Invoice details before invoices can be issued.")
     lines = stay_lines(db, tenant.id, stay)
-    rate = profile.gst_rate if profile.gstin else 0.0
-    quoted = quote_gst_rate(db, tenant.id, stay.id)
-    if quoted is not None:                  # booked from a paid rate-calculator quote: its GST slab, not the profile's
-        rate = quoted
+    # the booking's own slab or its paid quote's rate, else the profile's (when it has a GSTIN): one rule with Accounts
+    rate = booking_gst_rates(db, tenant, [stay], profile)[stay.id]
     calc = compute(lines, rate, profile.state_code, place_of_supply)
     if calc["total"] <= 0:
         raise InvoiceError("This booking has no amount to invoice yet.")

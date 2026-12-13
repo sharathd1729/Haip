@@ -8,7 +8,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Check, Loader2 } from "@/lib/icons";
-import { Card, CardBody, CardHeader } from "@/components/ui/kit";
+import { PanelSection } from "./PanelSection";
 import { useToast } from "@/components/ui/toast";
 import { istDate } from "./format";
 import type { LeadValidation } from "./types";
@@ -29,8 +29,8 @@ type CheckKey = (typeof CHECKS)[number]["key"];
 
 const pill = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-[14px] font-semibold";
 
-export function LeadReviewCard({ inquiryId, leadType, validation, validity, canEdit }: {
-  inquiryId: string; leadType?: string | null; validation?: LeadValidation | null; validity?: LeadValidity | null; canEdit: boolean;
+export function LeadReviewCard({ inquiryId, leadType, validation, validity, canEdit, bare }: {
+  inquiryId: string; leadType?: string | null; validation?: LeadValidation | null; validity?: LeadValidity | null; canEdit: boolean; bare?: boolean;
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -55,9 +55,7 @@ export function LeadReviewCard({ inquiryId, leadType, validation, validity, canE
   const status = validation?.status ?? null;
   const type = leadType || "guest";
   return (
-    <Card>
-      <CardHeader title="Valid enquiry?" description="Your call, not the AI's. It feeds the daily lead report." />
-      <CardBody className="grid gap-3" data-testid="lead-review-card">
+    <PanelSection bare={bare} title="Valid enquiry?" description="Your call, not the AI's. It feeds the daily lead report." testId="lead-review-card">
         {validity?.enabled && (
           <div className={cn("grid gap-1 rounded-xl border px-3 py-2",
             validity.auto_valid ? "border-[var(--haip-status-success-border)] bg-[var(--haip-status-success-bg)]" : "border-[var(--haip-status-danger-border)] bg-[var(--haip-status-danger-bg)]")}>
@@ -115,7 +113,6 @@ export function LeadReviewCard({ inquiryId, leadType, validation, validity, canE
           {status ? `Marked ${status === "valid" ? "Valid" : "Not valid"}${validation?.by_name ? ` by ${validation.by_name}` : ""}${validation?.at ? ` · ${istDate(validation.at)}` : ""}`
             : "Not reviewed yet."}
         </p>
-      </CardBody>
-    </Card>
+    </PanelSection>
   );
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, buildCSSVars, withCurrentDefaultLogo } from "./brandTheme";
 
-describe("brand theme: sea green + coral", () => {
+describe("brand theme: resort evergreen", () => {
   it("leaves the action feeds unset for the house theme, so buttons follow --primary", () => {
     const v = buildCSSVars(DEFAULT_THEME);
-    expect(v["--brand-primary"]).toBe("#1E7A5A");
+    expect(v["--brand-primary"]).toBe("#145441");
     expect(v["--brand-primary-on-dark"]).toBe("#8EB69B");
     expect(v["--brand-action"]).toBe("");
     expect(v["--brand-on-action"]).toBe("");
@@ -18,9 +18,16 @@ describe("brand theme: sea green + coral", () => {
     expect(v["--brand-action-on-dark"]).toBe(v["--brand-primary-on-dark"]);
   });
 
-  it("moves a workspace still on the previous forest-green default onto the new house colours", () => {
-    const t = withCurrentDefaultLogo({ ...DEFAULT_THEME, primaryColor: "#235347", sidebarColor: "#FFFFFF", fontFamily: "Figtree" });
-    expect(t.primaryColor).toBe("#1E7A5A");
-    expect(t.fontFamily).toBe("Onest");
+  it("moves a workspace still on an earlier default (forest green, then sea green + Onest) onto the new house colours", () => {
+    const forest = withCurrentDefaultLogo({ ...DEFAULT_THEME, primaryColor: "#235347", sidebarColor: "#FFFFFF", fontFamily: "Figtree" });
+    expect(forest.primaryColor).toBe("#145441");
+    expect(forest.fontFamily).toBe("Inter");
+    const sea = withCurrentDefaultLogo({ ...DEFAULT_THEME, primaryColor: "#1E7A5A", sidebarColor: "#FFFFFF", fontFamily: "Onest" });
+    expect(sea.primaryColor).toBe("#145441");
+    expect(sea.fontFamily).toBe("Inter");
+  });
+
+  it("keeps a colour the workspace chose itself", () => {
+    expect(withCurrentDefaultLogo({ ...DEFAULT_THEME, primaryColor: "#3b82f6", sidebarColor: "#1e3a5f" }).primaryColor).toBe("#3b82f6");
   });
 });

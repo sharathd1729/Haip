@@ -6,9 +6,9 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useSegment } from "@/lib/segments";
-import { ArrowRight, Calendar, Users } from "@/lib/icons";
-import { StatusPill, type Tone } from "@/components/ui/page";
+import { cn } from "@/lib/utils";
 import { useCan } from "@/lib/access";
+import { Pill, pillCls, secfull, type PillTone } from "./inboxUi";
 
 export interface BookingRow {
   id: string; checkin: string; checkout: string; status: string; adults?: number | null; children?: number | null;
@@ -30,9 +30,9 @@ export function pickStay(rows: BookingRow[], today: string): { row: BookingRow; 
   return next ? { row: next, when: "next" } : null;
 }
 
-const PAY: Record<string, { label: string; tone: Tone }> = {
-  paid: { label: "Paid", tone: "success" }, partial: { label: "Part paid", tone: "warning" }, unpaid: { label: "Unpaid", tone: "danger" },
-  not_set: { label: "Amount not set", tone: "neutral" },
+const PAY: Record<string, { label: string; tone: PillTone }> = {
+  paid: { label: "Paid", tone: "ok" }, partial: { label: "Part paid", tone: "warn" }, unpaid: { label: "Unpaid", tone: "late" },
+  not_set: { label: "Amount not set", tone: "muted" },
 };
 
 export function StayCard({ guestId, role }: { guestId?: string | null; role?: string }) {
@@ -56,41 +56,39 @@ export function StayCard({ guestId, role }: { guestId?: string | null; role?: st
   const { row, when } = pick;
   const n = nights(row.checkin, row.checkout);
   const people = [row.adults ? `${row.adults} adult${row.adults > 1 ? "s" : ""}` : null, row.children ? `${row.children} child${row.children > 1 ? "ren" : ""}` : null].filter(Boolean).join(", ");
-  const pay = row.payment_overdue ? { label: "Payment overdue", tone: "danger" as Tone } : PAY[row.payment_status ?? ""];
+  const pay = row.payment_overdue ? { label: "Payment overdue", tone: "late" as PillTone } : PAY[row.payment_status ?? ""];
   const sym = row.currency?.symbol || "₹";
-
+  const owed = row.total_outstanding != null && row.total_outstanding > 0;
+  const amount = owed ? row.total_outstanding : row.total;
   const extra = (thread.data?.steps ?? []).filter(st => st.key === "form" || st.key === "ops");
+
+  // Mockup: a cream card with the booking's state and payment as pills, the unit, the dates, the amount, the guest form and
+  // ops file as small pills, then "Open booking".
   return (
-    <div className="space-y-2">
-    <Link href={`/dashboard/bookings/${row.id}`}
-      className="block overflow-hidden rounded-2xl border border-[color-mix(in_srgb,var(--primary)_22%,transparent)] bg-[var(--haip-primary-tint)] transition-shadow hover:shadow-[var(--haip-shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <div className="flex items-center justify-between gap-2 px-3.5 pt-3">
-        <span className="text-[12px] font-semibold text-primary">{when === "today" ? "Arrives today" : when === "now" ? "Staying now" : "Booked"}</span>
-        {pay && <StatusPill tone={pay.tone}>{pay.label}</StatusPill>}
+    <div className="rounded-xl border border-[var(--haip-border)] bg-[var(--haip-app-bg)] p-3">
+      <div className="flex flex-wrap gap-1.5">
+        <Pill tone="ok">{when === "today" ? "Arrives today" : when === "now" ? "Staying now" : "Booked"}</Pill>
+        {pay && <Pill tone={pay.tone}>{pay.label}</Pill>}
       </div>
-      <p className="px-3.5 pt-1 font-[family-name:var(--font-display)] text-[17px] font-semibold leading-tight text-[var(--haip-fg)]">{row.property?.name || `${seg.unit.One} not picked yet`}</p>
-      <div className="space-y-1 px-3.5 pb-3 pt-1.5 text-[13px] text-[var(--haip-fg-2)]">
-        <p className="flex items-center gap-1.5"><Calendar size={13} className="shrink-0 text-[var(--haip-icon-neutral)]" />{day(row.checkin)} → {day(row.checkout)}<span className="text-[var(--haip-fg-subtle)]">· {n} night{n === 1 ? "" : "s"}</span></p>
-        {people && <p className="flex items-center gap-1.5"><Users size={13} className="shrink-0 text-[var(--haip-icon-neutral)]" />{people}</p>}
-      </div>
-      <div className="flex items-center justify-between gap-2 border-t border-[color-mix(in_srgb,var(--primary)_15%,transparent)] bg-[var(--haip-card)] px-3.5 py-2.5 text-[13px]">
-        <span className="text-[var(--haip-fg-muted)]">
-          {row.total_outstanding != null && row.total_outstanding > 0
-            ? <>Due <span className="num font-semibold text-[var(--haip-fg)]">{sym}{Math.round(row.total_outstanding).toLocaleString("en-IN")}</span></>
-            : row.total != null ? <>Total <span className="num font-semibold text-[var(--haip-fg)]">{sym}{Math.round(row.total).toLocaleString("en-IN")}</span></> : "Open booking"}
-        </span>
-        <span className="inline-flex items-center gap-1 font-semibold text-primary">Open<ArrowRight size={13} /></span>
-      </div>
-    </Link>
-    {extra.length > 0 && (
-      <div className="flex flex-wrap gap-2">
-        {extra.map(st => {
-          const body = <><span className="font-semibold text-[var(--haip-fg)]">{st.label}</span><span className={st.state === "done" ? "text-[var(--haip-status-success-fg)]" : "text-[var(--haip-fg-subtle)]"}>{st.value}</span></>;
-          const cls = "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[13px]";
-          return st.href ? <Link key={st.key} href={st.href} className={`${cls} hover:bg-[var(--haip-surface)]`}>{body}</Link> : <span key={st.key} className={cls}>{body}</span>;
-        })}
-      </div>
-    )}
+      <p className="mt-2 text-[15px] font-bold text-[var(--haip-fg)]">{row.property?.name || `${seg.unit.One} not picked yet`}</p>
+      <p className="mt-0.5 text-[13px] text-[var(--haip-fg-2)]">{[`${day(row.checkin)} → ${day(row.checkout)}`, `${n} night${n === 1 ? "" : "s"}`, people || null].filter(Boolean).join(" · ")}</p>
+      {amount != null && (
+        <div className="mt-2 flex items-baseline justify-between gap-2">
+          <span className="text-[12.5px] text-[var(--haip-fg-subtle)]">{owed ? "Still to pay" : "Total"}</span>
+          <span className="num text-[16px] font-bold text-[var(--haip-fg)]">{sym}{Math.round(amount).toLocaleString("en-IN")}</span>
+        </div>
+      )}
+      {extra.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {extra.map(st => {
+            const body = <>{st.label} · {st.value}</>;
+            return st.href
+              ? <Link key={st.key} href={st.href} className={cn(pillCls(st.state === "done" ? "ok" : "muted"), "hover:underline")}>{body}</Link>
+              : <span key={st.key} className={pillCls(st.state === "done" ? "ok" : "muted")}>{body}</span>;
+          })}
+        </div>
+      )}
+      <Link href={`/dashboard/bookings/${row.id}`} className={cn(secfull, "mt-2.5")}>Open {seg.booking.one}</Link>
     </div>
   );
 }

@@ -1,14 +1,11 @@
 "use client";
 import { useState, useRef, useEffect, useCallback, useMemo, Suspense } from "react";
-import { ReplyButtonsBar } from "@/components/inbox/ReplyButtonsBar";
-import { LabelEditor } from "@/components/inbox/LabelEditor";
-import { ChatSellBar } from "@/components/inbox/ChatSellBar";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { MessagesSquare, Phone } from "@/lib/icons";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Inbox as InboxIcon, Phone } from "@/lib/icons";
+import { BottomSheet } from "@/components/ui/kit/BottomSheet";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { NO_FILTERS, folderFromParams, folderParams, type InboxFilters, type InboxFolder } from "@/components/inbox/folders";
@@ -29,10 +26,9 @@ import { useAutoGrow } from "@/hooks/useAutoGrow";
 import { ThreadHeader } from "@/components/inbox/thread/ThreadHeader";
 import { ThreadSearch } from "@/components/inbox/thread/ThreadSearch";
 import { ThreadBody } from "@/components/inbox/thread/ThreadBody";
-import { DraftEditor } from "@/components/inbox/thread/DraftEditor";
 import { SalesActionCard } from "@/components/sales/SalesActionCard";
 import { ConsultBanner } from "@/components/consults/ConsultsPanel";
-import { ComposerNotices } from "@/components/inbox/thread/ComposerNotices";
+import { ComposerNotices, WindowCard } from "@/components/inbox/thread/ComposerNotices";
 import { Composer } from "@/components/inbox/thread/Composer";
 import { InboxListPane } from "@/components/inbox/thread/InboxListPane";
 import { type Message, type ConversationDetail, type TimelineItem, type TimelineCallItem, getWindowSecondsLeft } from "@/components/inbox/thread/types";
@@ -99,6 +95,15 @@ function InboxPageInner() {
   // Guest 360 panel is desktop-only (hidden md:flex on GuestPanel) -- on
   // mobile it opens as a sheet from the thread header instead.
   const [showGuestSheet, setShowGuestSheet] = useState(false);
+  // Guest details beside the chat (wide inbox, can be hidden) or as a drawer over it (inbox 1080px or narrower).
+  const [guestPanelOpen, setGuestPanelOpen] = useState(true);
+  const [guestDrawerOpen, setGuestDrawerOpen] = useState(false);
+  useEffect(() => {
+    if (!guestDrawerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setGuestDrawerOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [guestDrawerOpen]);
   const [replyButtons, setReplyButtons] = useState<string[]>([]);  // WhatsApp reply buttons on the next message
 
   // Folders (Dec 2026): Needs you (default) / AI handling / My WhatsApp / Done / Calls, decided server-side
@@ -715,7 +720,9 @@ function InboxPageInner() {
   // Three-pane inbox: white panes over the shell's grey canvas, per the
   // prototype's .inbox (grey) / .inbox-pane (white) split.
   return (
-    <div className="haip-inbox-v2 h-full flex overflow-hidden">
+    // @container/ibx: the list width, the header's button words and the guest panel (beside the chat, or a drawer at 1080px
+    // and below) follow the inbox's own width, not the window's.
+    <div className="haip-inbox-v2 @container/ibx relative flex h-full overflow-hidden bg-[var(--haip-app-bg)]">
       {/* Left: conversation list — full-width on mobile when mobileView==="list", sidebar on md+ */}
       <InboxListPane
         mobileView={mobileView} setMobileView={setMobileView} onlineUsers={onlineUsers}
@@ -732,7 +739,7 @@ function InboxPageInner() {
 
       {/* Center: message thread — full-width on mobile when mobileView==="thread" */}
       <div className={cn(
-        "flex-col overflow-hidden bg-card",
+        "@container/th relative min-w-0 flex-col overflow-hidden bg-[var(--haip-app-bg)]",
         // full-screen on a phone: the composer keeps clear of the home indicator (the bottom bar is hidden in a chat)
         mobileView === "thread" ? "flex flex-1 pb-[env(safe-area-inset-bottom)] md:pb-0" : "hidden",
         "md:flex md:flex-1",
@@ -742,18 +749,10 @@ function InboxPageInner() {
             <CallDetailPanel key={activeCall.id} callId={activeCall.id} channels={activeCall.guest_channels}
               onClose={() => { setActiveCall(null); setMobileView("list"); }} className="flex-1 min-h-0" />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
-              <span aria-hidden className="mb-4 flex size-10 items-center justify-center rounded-xl bg-[var(--haip-dom-call-bg)] text-[var(--haip-dom-call-ink)]"><Phone size={18} /></span>
-              <p className="text-sm font-medium text-[var(--haip-fg)]">Pick a call</p>
-              <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">Its recording, summary and wrap-up open here.</p>
-            </div>
+            <PickEmpty icon={<Phone size={24} />} title="Pick a call" text="Its recording, HAIP’s summary and the wrap-up open here." />
           )
         ) : !activeConversationId ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
-            <span aria-hidden className="mb-4 flex size-10 items-center justify-center rounded-xl bg-[var(--muted)] text-[var(--haip-fg-subtle)]"><MessagesSquare size={18} /></span>
-            <p className="text-sm font-medium text-[var(--haip-fg)]">Pick a chat</p>
-            <p className="text-xs mt-1 text-[var(--haip-fg-subtle)]">The conversation opens here.</p>
-          </div>
+          <PickEmpty icon={<InboxIcon size={24} />} title="Pick a chat" text="The chat opens here, with the guest’s details beside it." />
         ) : (
           <>
             <ThreadHeader
@@ -763,6 +762,8 @@ function InboxPageInner() {
               setShowGuestSheet={setShowGuestSheet} setShowSearch={setShowSearch} showSnooze={showSnooze}
               setShowSnooze={setShowSnooze} snoozeMutation={snoozeMutation}
               onStartWhatsApp={canStartWa ? openStartWa : undefined}
+              guestPanelOpen={guestPanelOpen} onToggleGuestPanel={() => setGuestPanelOpen(v => !v)}
+              onOpenGuestDrawer={() => setGuestDrawerOpen(true)}
             />
 
 
@@ -774,11 +775,14 @@ function InboxPageInner() {
 
             {/* HAIP Inbox UI-fidelity pass, ticket 5: pinned-inquiry banner
                 (dates/guests/budget + lead score) above the thread. */}
-            <PinnedInquiryBanner inquiryId={detail?.inquiry_id ?? null} />
+            <PinnedInquiryBanner inquiryId={detail?.inquiry_id ?? null} onOpen={() => setShowGuestSheet(true)} />
 
-            {/* AI sales agent: a quote it prepared that waits for staff (Approve sends it with its payment link). */}
-            <ConsultBanner conversationId={detail?.id ?? null} />
-            <SalesActionCard conversationId={detail?.id ?? null} />
+            {/* HAIP's question to the team, then a quote the AI sales agent prepared (Send quote sends it with its payment link).
+                Both share one strip above the messages (one height cap, it scrolls; hidden while both are empty). */}
+            <div className="max-h-[42vh] shrink-0 space-y-2 overflow-y-auto overscroll-contain border-b border-[var(--haip-border)] bg-[var(--haip-app-bg)] px-4 pb-2.5 pt-3.5 empty:hidden max-md:px-3">
+              <ConsultBanner conversationId={detail?.id ?? null} />
+              <SalesActionCard conversationId={detail?.id ?? null} className="space-y-2" />
+            </div>
 
             <ThreadSearch
               showSearch={showSearch} searchQ={searchQ} setSearchQ={setSearchQ} setShowSearch={setShowSearch}
@@ -794,47 +798,21 @@ function InboxPageInner() {
               setEditingDraftId={setEditingDraftId} setEditText={setEditText} setReplyToMsg={setReplyToMsg}
               textareaRef={textareaRef} rewriteDraft={rewriteDraft} rewritingMessageId={rewritingMessageId}
               aiTyping={aiTyping} bottomRef={bottomRef} canSend={canSend && !readOnly}
+              editingDraftId={readOnly ? null : editingDraftId} editText={editText}
             />
-
-            {!readOnly && (
-              <DraftEditor
-                editingDraftId={editingDraftId} editText={editText} setEditText={setEditText}
-                setEditingDraftId={setEditingDraftId} activeConversationId={activeConversationId}
-              />
-            )}
 
             {!readOnly && (
               <ComposerNotices
                 isVoiceOnly={isVoiceOnly} windowBlocked={windowBlocked}
                 setShowTemplatePicker={setShowTemplatePicker} setIsInternalNote={setIsInternalNote}
-                channel={detail?.channel} onStartWhatsApp={canStartWa ? openStartWa : undefined}
+                channel={detail?.channel} onStartWhatsApp={canStartWa ? openStartWa : undefined} guestName={detail?.guest_name}
               />
             )}
-            {readOnly && (
-              <div role="note" className="border-t border-[var(--haip-border)] bg-[var(--haip-surface)] px-4 py-3 text-sm text-[var(--haip-fg-2)]">
-                <span className="font-semibold text-[var(--haip-fg)]">Read only: HAIP can&apos;t reply here.</span>{" "}
-                {readOnlyReason(detail?.source)}
-              </div>
-            )}
-            {activeConversationId && detail && canSend && (
-              <LabelEditor key={activeConversationId} conversationId={activeConversationId} labels={(detail as { labels?: string[] | null }).labels ?? []} />
-            )}
-
             {!canSend ? (
-              <div
-                role="note"
-                className="border-t border-[var(--haip-border)] bg-[var(--haip-surface)] px-4 py-3 text-sm text-[var(--haip-fg-2)]"
-              >
-                You have view-only access to this inbox, so you can read conversations but not reply to guests.
-              </div>
+              <WindowCard tone="muted" title="View only" text="You can read this chat but not reply or add notes." />
             ) : aiHandling ? (
-              <AiHandlingBar onTakeOver={() => takeOverMutation.mutate()} pending={takeOverMutation.isPending} />
+              <AiHandlingBar onTakeOver={() => takeOverMutation.mutate()} pending={takeOverMutation.isPending} guestName={detail?.guest_name} />
             ) : (
-            <>
-            {isWhatsApp && !isInternalNote && !windowBlocked && attachment?.kind !== "video" && attachment?.kind !== "audio" && (
-              <ReplyButtonsBar key={activeConversationId ?? "none"} value={replyButtons} onChange={setReplyButtons} />
-            )}
-            {isWhatsApp && !isInternalNote && !windowBlocked && activeConversationId && <ChatSellBar key={`sell-${activeConversationId}`} conversationId={activeConversationId} />}
             <Composer
               isVoiceOnly={isVoiceOnly} windowBlocked={windowBlocked} isInternalNote={isInternalNote}
               exitInternalNote={exitInternalNote} replyToMsg={replyToMsg} setReplyToMsg={setReplyToMsg}
@@ -849,26 +827,38 @@ function InboxPageInner() {
               handleKeyDown={handleKeyDown} handleSend={handleSend} sendMutation={sendMutation}
               notesOnly={readOnly}
               attachment={attachment} setAttachment={setAttachment} canAttach={canSend && isOfficialWhatsApp && !readOnly}
+              setIsInternalNote={setIsInternalNote}
+              info={readOnly ? <><b className="font-semibold text-[var(--haip-fg)]">Read only: HAIP can&apos;t reply here.</b> {readOnlyReason(detail?.source)}</> : null}
+              replyButtons={replyButtons} setReplyButtons={setReplyButtons}
+              canButtons={isWhatsApp && !readOnly && !windowBlocked && attachment?.kind !== "video" && attachment?.kind !== "audio"}
+              canSell={isWhatsApp && !readOnly && !windowBlocked}
             />
-            </>
             )}
           </>
         )}
       </div>
 
-      {/* Right: Guest 360 panel — hidden on mobile (see mobile sheet below) */}
-      {detail && <GuestPanel detail={detail} />}
-
-      {/* Mobile: Guest 360 as a sheet instead of a permanent panel */}
-      <Sheet open={showGuestSheet} onOpenChange={setShowGuestSheet}>
-        <SheetContent side="right" className="haip-inbox-v2 p-0 w-[85vw] sm:max-w-sm">
-          {detail && <GuestPanel detail={detail} mobileVariant />}
-        </SheetContent>
-      </Sheet>
+      {/* Right: guest details. Wide inbox = beside the chat (the header button hides it); 1080px or narrower = a drawer over
+          the chat with a scrim; phones = a bottom sheet from the chat header. */}
+      {detail && folder !== "calls" && guestPanelOpen && (
+        <GuestPanel detail={detail} canSend={canSend} className="hidden w-[300px] shrink-0 border-l border-[var(--haip-border)] md:flex md:@max-[1080px]/ibx:hidden" />
+      )}
+      {detail && folder !== "calls" && guestDrawerOpen && (
+        <>
+          <button type="button" aria-label="Close guest details" onClick={() => setGuestDrawerOpen(false)}
+            className="absolute inset-0 z-[25] hidden cursor-default bg-[color-mix(in_srgb,var(--haip-fg)_28%,transparent)] md:@max-[1080px]/ibx:block" />
+          <GuestPanel detail={detail} canSend={canSend} onClose={() => setGuestDrawerOpen(false)}
+            className="absolute inset-y-0 right-0 z-30 hidden w-[340px] max-w-[90%] shadow-[var(--haip-shadow-lg)] md:@max-[1080px]/ibx:flex" />
+        </>
+      )}
+      <BottomSheet open={showGuestSheet} onOpenChange={setShowGuestSheet} title="Guest details" className="haip-inbox-v2">
+        {detail && <GuestPanel detail={detail} canSend={canSend} className="-mx-4" />}
+      </BottomSheet>
 
       {showTemplatePicker && activeConversationId && (
         <TemplatePickerModal
           conversationId={activeConversationId}
+          guestName={detail?.guest_name}
           onClose={() => setShowTemplatePicker(false)}
           onSent={() => toast({ variant: "success", title: "Template sent", description: "The template message is on its way." })}
         />
@@ -877,6 +867,7 @@ function InboxPageInner() {
       {startWa && detail?.guest_id && (
         <TemplatePickerModal
           startFor={{ guestId: detail.guest_id, inquiryId: detail.inquiry_id }}
+          guestName={detail.guest_name}
           onClose={() => setStartWa(false)}
           onSent={(convId) => {
             toast({ variant: "success", title: "Sent on WhatsApp", description: "The template is on its way. Delivery shows on the message." });
@@ -893,6 +884,17 @@ function InboxPageInner() {
 // or a static production build fails with "Missing Suspense boundary with
 // useSearchParams".
 /** Why a thread is read-only, in words (Conversation.source; see ai_mode_service.READ_ONLY_SOURCES). */
+/** The middle of the inbox before a chat or call is picked (mockup: green circle, Fraunces title, one line). */
+function PickEmpty({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 p-6 text-center">
+      <span aria-hidden className="flex size-14 items-center justify-center rounded-full bg-[var(--haip-status-info-bg)] text-[var(--haip-status-info-fg)]">{icon}</span>
+      <p className="font-display text-[21px] font-semibold text-[var(--haip-fg)]">{title}</p>
+      <p className="max-w-[320px] text-[14px] leading-normal text-[var(--haip-fg-subtle)]">{text}</p>
+    </div>
+  );
+}
+
 function readOnlyReason(source?: string | null): string {
   if (source === "personal_bridge") return "This chat is on a staff member's personal WhatsApp; reply from that phone. Internal notes still work.";
   if (source === "lead_form") return "This is a Meta lead form, not a chat; call or WhatsApp the guest instead.";

@@ -5,7 +5,7 @@ has numbers to stand on.
 Cohort: guest enquiries created in the period (kpi_metrics.lead_filters, the analyst's enquiry definition). Every step reuses
 an existing rule, never a parallel one:
   with_phone      the guest is a lead (guests.lead_identified_at, lead_metrics' lead definition)
-  qualified       lead_metrics.qualified_inquiry_ids (not spam, valid pipeline stage)
+  qualified       lead_metrics.qualified_inquiry_ids (valid by the workspace's lead rules, lead_validity, D-46)
   contacted       lead_journeys.first_human_contact_at (work_queue_signals.touch_rows' contact rule)
   quote_sent      lead_journeys.proposal_shared_at
   booked          the enquiry is in a closed-won stage

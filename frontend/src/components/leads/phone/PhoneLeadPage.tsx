@@ -1,10 +1,10 @@
 "use client";
-// The lead page on a phone (mobile-first plan phase 7, approved mockup "A lead"): who and what they want at the top, the three
-// actions as big buttons (Call, WhatsApp, Send package), the AI note on one line with "more", then tabs:
-//   Activity  the conversation (calls, quotes, bookings, stage changes inline; GET /leads/{id}/feed) and the composer
-//   Trip      trip fields, the valid-lead review, where they came from, the won / lost reason on a closed lead
-//   Quotes    quotes and bookings (DealsCard), tasks
-//   Evidence  chat exports and recordings (EvidenceCard)
+// The lead page on a phone, as approved on the design canvas (Dec 2026; UI only): a compact header (who, how long in the
+// stage, owner), the stage track, ONE "Do this now" card, then tabs, and Call / WhatsApp / Quote pinned at the bottom:
+//   Timeline       one history from "Lead received" to now (LeadTimeline: feed, journey steps, workflows, uploads) + composer
+//   Stay / Trip    the segment's word: summary, every stay field, still to find out, quote and booking (StaySection), the
+//                  won / lost reason on a closed lead, other enquiries, To do
+//   Person         how to reach them, where they came from, valid enquiry?, and Automatic help
 // Everything is the desktop page's own pieces and endpoints (components/leads/lead-page/*): stage, owner, lost-with-reason,
 // won-with-reason, task, log call, send package and the call panel are the same sheets. Desktop keeps its own layout.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,35 +15,34 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import api from "@/lib/api";
-import { Calendar, CheckSquare, ChevronLeft, Eye, Flag, MessageCircle, MoreHorizontal, Phone, Send, Sparkles, User } from "@/lib/icons";
+import { Calendar, CheckSquare, ChevronDown, ChevronLeft, Eye, FileText, Flag, MessageCircle, MoreHorizontal, Phone, Send, Sparkles, User } from "@/lib/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { EmptyState, OneLineSummary, QuickAction, SheetActions, Tabs, sheetActionCls } from "@/components/ui/kit";
+import { EmptyState, QuickAction, Tabs } from "@/components/ui/kit";
 import { useQuoteSheet } from "@/components/quotes/QuoteSheetProvider";
 import { useCanQuote } from "@/components/quotes/SendQuoteButton";
 import { SalesActionCard } from "@/components/sales/SalesActionCard";
-import { deriveNextStep, pickLiveBooking } from "@/lib/leadNextStep";
-import { LeadThread } from "@/components/leads/lead-page/LeadThread";
-import { ContactTypeControl, ContactTypeSuggestion, OtherEnquiries, StageBar, StageSuggestion } from "@/components/leads/lead-page/PersonBits";
-import { ContactProgressTag } from "@/components/leads/leadViews";
+import { deriveNextStep, leadTemperature, pickLiveBooking } from "@/lib/leadNextStep";
+import { LeadTimeline } from "@/components/leads/lead-page/LeadTimeline";
+import { OtherEnquiries } from "@/components/leads/lead-page/PersonBits";
+import { DoThisNow, StageTrack, inStageFor } from "@/components/leads/lead-page/LeadPageParts";
+import { EditableName } from "@/components/leads/lead-page/EditableName";
+import { StaySection } from "@/components/leads/lead-page/StaySection";
+import { AutomaticHelpSection, PersonSourceSection } from "@/components/leads/lead-page/LeadDetailsPanel";
 import { LeadComposer, type ComposerHandle } from "@/components/leads/lead-page/LeadComposer";
 import { CallPanel, useClickToCall } from "@/components/leads/lead-page/CallPanel";
 import { LogCallSheet } from "@/components/leads/lead-page/LogCallSheet";
 import { LostSheet, MoreSheet, OwnerSheet, StageSheet, TaskSheet, type SheetKey } from "@/components/leads/lead-page/LeadSheets";
 import { SoldSheet } from "@/components/leads/lead-page/SoldSheet";
 import { SendPackageSheet } from "@/components/leads/lead-page/SendPackageSheet";
-import { TripFields } from "@/components/leads/lead-page/TripFields";
-import { LeadReviewCard } from "@/components/leads/lead-page/LeadReviewCard";
-import { WhereFromCard } from "@/components/leads/lead-page/WhereFromCard";
-import { EvidenceCard } from "@/components/leads/lead-page/EvidenceCard";
-import { DealsCard, TasksCard, useReveal } from "@/components/leads/lead-page/PanelSections";
+import { TasksCard, useReveal } from "@/components/leads/lead-page/PanelSections";
 import { forgetChoices, hasRememberedChoice, useContactChoice } from "@/components/contact/ContactChoice";
 import { firstName } from "@/components/leads/lead-page/format";
 import type { LeadActionKey, LeadDetail, LeadFeed, PipelineStage } from "@/components/leads/lead-page/types";
-import { LeadHero, OutcomeReasonCard } from "./LeadHero";
+import { OutcomeReasonCard } from "./LeadHero";
 import { useCan } from "@/lib/access";
 
-type Tab = "activity" | "trip" | "quotes" | "evidence";
+type Tab = "timeline" | "stay" | "person";
 const LIVE_QUOTE = new Set(["issued", "pending_approval", "accepted"]);
 const status = (e: unknown) => (e as { response?: { status?: number } })?.response?.status;
 
@@ -57,7 +56,7 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
   const can = useCan();
   const quoteSheet = useQuoteSheet();
   const canQuote = useCanQuote();
-  const [tab, setTab] = useState<Tab>("activity");
+  const [tab, setTab] = useState<Tab>("timeline");
   const [sheet, setSheet] = useState<SheetKey>(null);
   const [wonStage, setWonStage] = useState<PipelineStage | null>(null);
   const [logOpen, setLogOpen] = useState(false);
@@ -109,7 +108,7 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
   const stageLabel = stage?.label ?? (lead?.stage_key || lead?.inquiry_stage || "").replace(/_/g, " ");   // same fallback as the details panel
   const quote = (lead?.quote_history ?? []).find(q => (q.option_rank ?? 1) === 1 && LIVE_QUOTE.has(q.status || ""));
   const booking = pickLiveBooking(feed?.bookings ?? [], inquiryId, lead?.check_in);
-  const step = feed && lead ? deriveNextStep({
+  const facts = feed && lead ? {
     name, stage: { key: lead.stage_key, label: stage?.label, category: stage?.category, is_closed_won: stage?.is_closed_won, is_closed_lost: stage?.is_closed_lost },
     hasPhone, lastInboundAt: feed.facts.last_inbound_at, lastOutboundAt: feed.facts.last_outbound_at,
     unansweredOutboundCalls: feed.facts.unanswered_outbound_calls, missedInboundUnreturned: feed.facts.missed_inbound_unreturned,
@@ -118,9 +117,12 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
     booking: booking ? { id: booking.booking_id, outstanding: booking.amount_restricted ? null : booking.outstanding, checkIn: booking.check_in,
       checkOut: booking.check_out, propertyName: booking.property_name } : null,
     pastBooking: (feed.bookings ?? []).some(b => b.inquiry_id === inquiryId && b.status === "checked_out"), words: seg,
-  }) : null;
+  } : null;
+  const step = facts ? deriveNextStep(facts) : null;
+  const temp = facts ? leadTemperature(facts) : undefined;
+  const perms = { canCall, canSend, canQuote, canBook, canEdit, canReveal, canOpenBookings };
 
-  const message = () => { setTab("activity"); setTimeout(() => composer.current?.focus("whatsapp"), 250); };
+  const message = () => { setTab("timeline"); setTimeout(() => composer.current?.focus("whatsapp"), 250); };
   // Agents also use their own phone and WhatsApp (owner, 28 Nov 2026): Call and WhatsApp each offer two ways.
   const callChoice = useContactChoice({ kind: "call", inquiryId, name, canReveal, phoneMasked: feed?.contact.phone_masked, onOffice: () => call.start() });
   const waChoice = useContactChoice({ kind: "whatsapp", inquiryId, name, canReveal, phoneMasked: feed?.contact.phone_masked, onOffice: message });
@@ -139,7 +141,7 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
         setWonStage(won); setSheet("won"); return;
       }
       case "review_draft":
-        setTab("activity");
+        setTab("timeline");
         setTimeout(() => document.querySelector("[data-testid='thread-draft']")?.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
         return;
       default: setSheet(key as SheetKey);
@@ -164,78 +166,83 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
   }
 
   const closedKind = stage?.is_closed_won ? "won" : stage?.is_closed_lost ? "lost" : null;
+  const owner = lead.assigned_agent_name;
+  const barBtn = "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] text-[14px] font-semibold text-[var(--haip-fg)] disabled:opacity-50";
   return (
-    <div className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">
-      <div className="grid gap-3 px-4 pb-8 pt-2">
-        <div className="flex items-center justify-between">
-          <Link href="/dashboard/leads" aria-label="Back to Leads" className="-ml-2 grid size-11 place-items-center rounded-xl text-primary"><ChevronLeft size={20} aria-hidden /></Link>
-          <button type="button" onClick={() => setSheet("more")} aria-label="More actions" aria-haspopup="dialog" className="-mr-2 grid size-11 place-items-center rounded-xl text-[var(--haip-fg-2)]"><MoreHorizontal size={20} aria-hidden /></button>
+    // The design canvas's phone lead page: header, stage track, Do this now, three tabs, and Call / WhatsApp / Quote at the
+    // bottom. The page scrolls; the tabs and the contact bar stay in reach.
+    <div className="flex h-full flex-col bg-[var(--haip-bg,var(--background))]">
+      <header className="flex shrink-0 items-center gap-1 border-b border-[var(--haip-border)] bg-[var(--haip-card)] py-2 pl-1 pr-2.5">
+        <Link href="/dashboard/leads" aria-label="Back to Leads" className="grid size-11 shrink-0 place-items-center rounded-xl text-[var(--haip-fg)]"><ChevronLeft size={20} aria-hidden /></Link>
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--haip-surface)] text-[13px] font-semibold text-[var(--haip-fg-2)]">
+          {(lead.display_name || "?").split(/\s+/).map(w => w.charAt(0)).join("").slice(0, 2).toUpperCase()}
+        </span>
+        <div className="ml-1.5 grid min-w-0 flex-1">
+          <EditableName inquiryId={inquiryId} name={lead.display_name} canEdit={canEdit}
+            className="haip-page-title haip-page-title--keep truncate font-[family-name:var(--font-display)] text-[18px] font-semibold leading-tight text-[var(--haip-fg)]" />
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-[var(--haip-fg-subtle)]">
+            <button type="button" onClick={() => setSheet("stage")} disabled={!canEdit} aria-haspopup="dialog" aria-label={`Stage: ${stageLabel || "none"}`}
+              className="inline-flex min-h-8 min-w-0 items-center gap-0.5 truncate font-semibold text-primary disabled:opacity-90">{inStageFor(lead, items, stageLabel)}{canEdit && <ChevronDown size={11} aria-hidden />}</button>
+            <span aria-hidden>·</span>
+            <button type="button" onClick={() => setSheet("owner")} disabled={!canEdit} aria-haspopup="dialog" aria-label={`Owner: ${owner || "nobody"}`}
+              className="inline-flex min-h-8 min-w-0 items-center gap-0.5 truncate disabled:opacity-90">{owner || "No owner"}{canEdit && <ChevronDown size={11} aria-hidden />}</button>
+          </span>
         </div>
+        <button type="button" onClick={() => setSheet("more")} aria-label="More actions" aria-haspopup="dialog" className="grid size-11 shrink-0 place-items-center rounded-xl text-[var(--haip-fg-2)]"><MoreHorizontal size={20} aria-hidden /></button>
+      </header>
 
-        <section className="haip-card grid gap-3 px-3.5 py-3">
-          <LeadHero lead={lead} feed={feed} stageLabel={stageLabel} canEdit={canEdit} onStage={() => setSheet("stage")} onOwner={() => setSheet("owner")} />
-          <StageBar stages={stages} stageKey={lead.stage_key} run={run} canEdit={canEdit} />
-          {(lead.contact_progress || canEdit || (lead.contact_type && lead.contact_type !== "guest")) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <ContactProgressTag progress={lead.contact_progress} />
-              <ContactTypeControl lead={lead} canEdit={canEdit} />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="flex flex-col gap-3 px-3 pb-5 pt-2.5">
+          <StageTrack stages={stages} lead={lead} items={items} />
+          {/* Log a call and Send package stay visible on the lead (owner feedback, Oct 2026), not only in the ⋯ menu. */}
+          {(canEdit || (canSend && hasPhone)) && (
+            <div className="flex flex-wrap gap-2">
+              {canEdit && <QuickAction icon={Phone} onClick={() => setLogOpen(true)}>Log a call</QuickAction>}
+              {canSend && hasPhone && <QuickAction icon={Send} onClick={() => setPackageOpen(true)}>Send package</QuickAction>}
             </div>
           )}
-          <ContactTypeSuggestion lead={lead} canEdit={canEdit} />
-          <SheetActions>
-            {canCall && <button type="button" className={sheetActionCls(true)} onClick={() => run("call")}><Phone size={19} aria-hidden />Call</button>}
-            {canSend && <button type="button" className={sheetActionCls(!canCall)} onClick={message}><MessageCircle size={19} aria-hidden />WhatsApp</button>}
-            {canSend && hasPhone && <button type="button" className={sheetActionCls()} onClick={() => setPackageOpen(true)}><Send size={19} aria-hidden />Send package</button>}
-          </SheetActions>
-          {/* Log a call made from your own phone: visible here, not only in the ⋯ menu (owner feedback, Oct 2026). */}
-          {canEdit && <QuickAction icon={Phone} onClick={() => setLogOpen(true)} className="justify-self-start">Log a call</QuickAction>}
-        </section>
+          {step && <DoThisNow step={step} perms={perms} run={run} lead={lead} stages={stages} compact />}
 
-        <section aria-label="AI note" className="grid gap-1 rounded-xl bg-[var(--haip-olive-bg)] px-3 py-2.5 text-[var(--haip-olive-fg)]">
-          <span className="flex items-center justify-between gap-2 text-[12px] font-bold">
-            AI note
-            <button type="button" onClick={() => refresh.mutate()} disabled={refresh.isPending} className="min-h-11 px-1 text-[12.5px] font-semibold text-primary disabled:opacity-60">
-              {refresh.isPending ? "Asking…" : "Refresh"}
-            </button>
-          </span>
-          {lead.ai_summary ? <OneLineSummary text={lead.ai_summary} className="text-[var(--haip-olive-fg)]" /> : <span className="text-[13px] opacity-80">No AI note yet.</span>}
-          {step && <span className="flex items-start gap-1.5 text-[13px]"><Sparkles size={13} className="mt-0.5 shrink-0" aria-hidden /><span><strong>Next:</strong> {step.title}</span></span>}
-        </section>
-        <StageSuggestion lead={lead} stages={stages} run={run} canEdit={canEdit} />
+          <div className="sticky top-0 z-[2] -mx-3 bg-[var(--haip-bg,var(--background))] px-3 py-1">
+            <Tabs label="Lead sections" value={tab} onChange={v => setTab(v as Tab)} className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-2"
+              items={[{ value: "timeline", label: "Timeline" }, { value: "stay", label: seg.booking.One }, { value: "person", label: "Person" }]} />
+          </div>
 
-        <Tabs label="Lead sections" value={tab} onChange={v => setTab(v as Tab)} className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-2"
-          items={[{ value: "activity", label: "Activity" }, { value: "trip", label: seg.booking.One }, { value: "quotes", label: "Quotes", count: lead.quote_history?.length || undefined },
-            { value: "evidence", label: "Evidence" }]} />
-
-        {tab === "activity" && (
-          <div className="grid gap-2">
-            {feedQ.isPending ? <div className="grid gap-2"><Skeleton className="h-12 w-2/3 rounded-2xl" /><Skeleton className="ml-auto h-12 w-1/2 rounded-2xl" /></div>
+          {tab === "timeline" && (
+            feedQ.isPending ? <div className="grid gap-2"><Skeleton className="h-12 w-2/3 rounded-2xl" /><Skeleton className="ml-auto h-12 w-1/2 rounded-2xl" /></div>
               : feedQ.isError ? <EmptyState title="Couldn't load the conversation" hint="Check your connection and try again."
                 action={<button type="button" onClick={() => feedQ.refetch()} className="haip-btn-primary min-h-11">Try again</button>} />
-                : <LeadThread items={items} inquiryId={inquiryId} canSend={canSend} canOpenBookings={canOpenBookings} capped={!!feed?.capped} messagesRestricted={!!feed?.messages_restricted} />}
-            <SalesActionCard inquiryId={inquiryId} />
-            <LeadComposer ref={composer} channels={feed?.channels ?? []} name={name} canSend={canSend} canQuote={canQuote} canBook={canBook} hasPhone={canCall} run={run}
-              startWhatsApp={feed?.contact.has_phone && feed.guest_id ? { guestId: feed.guest_id, inquiryId } : null}
-              onSent={ch => { toast({ variant: "success", title: `Sent on ${ch === "instagram" ? "Instagram" : "WhatsApp"}`, description: "Logged on this lead." }); qc.invalidateQueries({ queryKey: ["lead-feed", inquiryId] }); }}
-              onError={msg => toast({ variant: "error", title: "Not sent", description: msg })} />
-          </div>
-        )}
-        {tab === "trip" && (
-          <div className="grid gap-3">
-            {closedKind && <OutcomeReasonCard inquiryId={inquiryId} kind={closedKind} />}
-            <TripFields lead={lead} feed={feed} canEdit={canEdit} />
-            <OtherEnquiries lead={lead} />
-            <LeadReviewCard inquiryId={inquiryId} leadType={lead.lead_type} validation={lead.validation} validity={lead.validity} canEdit={canEdit} />
-            <WhereFromCard inquiryId={inquiryId} canEdit={canEdit} />
-          </div>
-        )}
-        {tab === "quotes" && (
-          <div className="grid gap-3">
-            <DealsCard lead={lead} feed={feed} canQuote={canQuote} canBook={canBook} canOpenBookings={canOpenBookings} run={run} />
-            <TasksCard feed={feed} inquiryId={inquiryId} closed={!!stage?.is_closed_lost || lead.stage_key === "unsuitable"} run={run} />
-          </div>
-        )}
-        {tab === "evidence" && <EvidenceCard inquiryId={inquiryId} canEdit={canEdit} />}
+                : <LeadTimeline items={items} inquiryId={inquiryId} canSend={canSend} canEdit={canEdit} canOpenBookings={canOpenBookings} capped={!!feed?.capped}
+                    messagesRestricted={!!feed?.messages_restricted} after={<SalesActionCard inquiryId={inquiryId} />}
+                    composer={
+                      <LeadComposer ref={composer} inCard channels={feed?.channels ?? []} name={name} canSend={canSend} canQuote={canQuote} canBook={canBook} hasPhone={canCall} run={run}
+                        startWhatsApp={feed?.contact.has_phone && feed.guest_id ? { guestId: feed.guest_id, inquiryId } : null}
+                        onSent={ch => { toast({ variant: "success", title: `Sent on ${ch === "instagram" ? "Instagram" : "WhatsApp"}`, description: "Logged on this lead." }); qc.invalidateQueries({ queryKey: ["lead-feed", inquiryId] }); }}
+                        onError={msg => toast({ variant: "error", title: "Not sent", description: msg })} />
+                    } />
+          )}
+          {tab === "stay" && (
+            <div className="grid gap-3">
+              {closedKind && <OutcomeReasonCard inquiryId={inquiryId} kind={closedKind} />}
+              <StaySection lead={lead} feed={feed} stages={stages} canEdit={canEdit} canQuote={canQuote} canBook={canBook} canOpenBookings={canOpenBookings}
+                run={run} onRefresh={() => refresh.mutate()} refreshing={refresh.isPending} />
+              <OtherEnquiries lead={lead} />
+              <TasksCard feed={feed} inquiryId={inquiryId} closed={!!stage?.is_closed_lost || lead.stage_key === "unsuitable"} run={run} />
+            </div>
+          )}
+          {tab === "person" && (
+            <div className="grid gap-3">
+              <PersonSourceSection lead={lead} feed={feed} perms={perms} run={run} reveal={reveal} />
+              <AutomaticHelpSection lead={lead} feed={feed} canEdit={canEdit} meRole={user?.role ?? ""} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div role="group" aria-label="Contact" className="grid shrink-0 grid-cols-3 gap-2 border-t border-[var(--haip-border)] bg-[var(--haip-card)] px-3 pb-3 pt-2.5">
+        <button type="button" className={barBtn} onClick={() => run("call")} disabled={!canCall}><Phone size={16} aria-hidden />Call</button>
+        <button type="button" className={barBtn} onClick={() => run("message")} disabled={!canSend}><MessageCircle size={16} aria-hidden />WhatsApp</button>
+        <button type="button" className={barBtn} onClick={() => run("quote")} disabled={!canQuote}><FileText size={16} aria-hidden />Quote</button>
       </div>
 
       {mounted && createPortal(

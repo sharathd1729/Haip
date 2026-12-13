@@ -4,7 +4,7 @@ Replaces the old daily owner report's own numbers (daily_report_service): every 
 the Owner dashboard and My day, so the email and the app never disagree.
 
   New leads       lead_metrics.count_new_leads    people whose phone number was captured (not enquiries, not DMs)
-  Qualified       lead_metrics.count_qualified_new  of those, with a non-spam enquiry in a valid stage (as of now)
+  Qualified       lead_metrics.count_qualified_new  of those, valid by the workspace's lead rules (lead_validity, D-46)
   Booked          kpi_metrics.booked_value        bookings made in the period, rental + add-ons (D-24); money only for
                                                   readers with bookings.read
   Top source      lead_metrics.by_first_touch     first-touch channel of the new leads

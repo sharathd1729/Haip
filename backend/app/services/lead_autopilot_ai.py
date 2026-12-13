@@ -1,7 +1,7 @@
 """Lead autopilot: the AI classifier, for leads no deterministic rule decides.
 
 Runs ONLY inside the lead_autopilot Celery task (never in a request handler), through the router
-(get_llm("lead_stage_classify"), NVIDIA openai/gpt-oss-20b with the Gemini fallback). Prompt key
+(get_llm("lead_stage_classify"), NVIDIA thinkingmachines/inkling-2-mini with the Gemini fallback). Prompt key
 "lead_autopilot_classify" in core/prompt_versions.py.
 
 The model reads the lead's facts, its recent messages and calls -- each tagged with a reference like [m:<id>] or

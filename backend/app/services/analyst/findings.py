@@ -27,7 +27,7 @@ METRICS: dict[str, dict] = {
     "contact_to_proposal": {"label": "Contacted enquiries that got a proposal", "kind": "rate", "better": "up",
                             "down": ("proposal_to_sold",)},
     "proposal_to_sold": {"label": "Proposals that became a sale", "kind": "rate", "better": "up", "down": ()},
-    "lead_to_valid":    {"label": "New leads in a valid stage", "kind": "rate", "better": "up", "down": ()},
+    "lead_to_valid":    {"label": "New leads that are valid (your lead rules)", "kind": "rate", "better": "up", "down": ()},
     "chats_started":    {"label": "Ad chats started", "kind": "count", "better": "up", "down": ()},
     "new_leads":        {"label": "New leads", "kind": "count", "better": "up", "down": ()},
     "missed_not_returned": {"label": "Missed calls not returned", "kind": "count", "better": "down", "down": ()},

@@ -247,18 +247,14 @@ def build_daily_report(
     # the dashboard (CLAUDE.md: invalid/marketing stages are not leads).
     new_leads = kpi_metrics.count_leads(db, tenant_id, start_dt, end_dt)   # leads.new, shared with the dashboard
 
-    qualified_leads = (
-        db.query(func.count(Inquiry.id))
-        .join(PipelineStage, PipelineStage.id == Inquiry.stage_id)
-        .filter(
-            Inquiry.tenant_id == tenant_id,
-            Inquiry.created_at >= start_iso,
-            Inquiry.created_at <= end_iso,
-            PipelineStage.category == "valid",
-            *real_lead_sql(tenant_id),
-        )
-        .scalar()
-    ) or 0
+    # Valid = the workspace's own valid-lead rule (Settings > Lead rules, lead_validity, D-46), not the pipeline stage.
+    from app.services import lead_validity
+    qualified_leads = len(lead_validity.valid_inquiry_ids(db, tenant_id, [i for (i,) in db.query(Inquiry.id).filter(
+        Inquiry.tenant_id == tenant_id,
+        Inquiry.created_at >= start_iso,
+        Inquiry.created_at <= end_iso,
+        *real_lead_sql(tenant_id),
+    )]))
 
     # ── Contact details captured ─────────────────────────────────────────
     shared_details = (

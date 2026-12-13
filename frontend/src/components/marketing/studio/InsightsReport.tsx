@@ -98,7 +98,7 @@ export function InsightsReport() {
       </Card>
 
       <Card>
-        <CardHeader title="Money funnel" description={`${period}. Chats traced to an ad or post; leads = people who gave a phone number; qualified = in a valid stage.`} />
+        <CardHeader title="Money funnel" description={`${period}. Chats traced to an ad or post; leads = people who gave a phone number; qualified = valid by your lead rules (Settings › Lead rules).`} />
         <CardBody className="space-y-3">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
             <Stat label="Ad spend" value={money(f.funnel.ads.spend)} />

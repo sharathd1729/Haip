@@ -1,12 +1,18 @@
-"""The automatic valid-lead rule (sales meetings 22-23 Oct 2026; KPI catalogue D-28). A workspace setting, owner/manager,
-audited; OFF by default (then nothing changes: reports keep the person's review + the pipeline stage).
+"""The valid-lead rule (sales meetings 22-23 Oct 2026, KPI catalogue D-28; made the ONE definition 13 Dec 2026, D-46).
+
+A lead is a person with a phone number. Whether a lead is VALID is the client's choice, never fixed in code (owner, 13 Dec
+2026): Settings > Lead rules picks what else a valid lead needs (a name, a check-in date, a known or allowed location).
+Every report that says "valid" or "qualified" counts with this rule (valid_inquiry_ids / valid_guest_ids): Home, the
+business overview, the owner email, the daily reports, Ask HAIP, the analyst, the marketing funnel and the Meta
+QualifiedLead event. A person's review on the lead still wins; an enquiry marked spam is never valid.
 
 ``brand_config.lead_validity`` = {
-    enabled:           bool (default False)
-    require_name:      a real name (not a placeholder, not a phone number; guest_names.real_name)
-    require_phone:     a usable phone number (the person is a lead: guests.lead_identified_at, or a phone on the guest)
-    require_check_in:  a readable check-in date. Default False: genuine leads (an organic call) often have no date yet, so a
-                       missing date is a NOTE ("No check-in date yet", a follow-up hint), never an invalid reason
+    enabled:           True once the client has saved their own choice. Until then the DEFAULTS apply (a phone and a
+                       check-in date: the "qualified" Home has shown since D-22). The rule itself always applies.
+    require_name:      a real name (not a placeholder, not a phone number; guest_names.real_name). Default off.
+    require_phone:     always on: a phone number is what makes someone a lead. A stored False is ignored.
+    require_check_in:  a readable check-in date. Default on. Off = a missing date is a NOTE ("No check-in date yet", a
+                       follow-up hint), never an invalid reason
     allowed_locations: e.g. ["Bengaluru", "Bangalore"]; compared case/space/punctuation-insensitively. Empty = no check.
     require_location:  when True an UNKNOWN location is invalid ("No location"); default False = a note. A KNOWN location
                        outside the list is always invalid ("Location: Hyderabad (not Bengaluru)").
@@ -17,10 +23,10 @@ audited; OFF by default (then nothing changes: reports keep the person's review 
                        a street-level point ("Whitefield") and guests.city is never filled from chats.
 }
 
-evaluate(...)  -> {auto_valid True|False|None (rule off), reasons [...], notes [...], location}
-effective(...) -> the ONE validity everything shows and counts: a PERSON's review (lead_review_service, migration 169)
-                  wins; else the rule (when on); else None (not reviewed). B2B / partner enquiries are never valid guest
-                  leads, whatever the review says.
+evaluate(...)  -> {auto_valid True|False, reasons [...], notes [...], location}
+effective(...) -> the ONE validity everything shows and counts: spam is never valid; a PERSON's review (lead_review_service,
+                  migration 169) wins; else the rule. B2B / partner enquiries are never valid guest leads, whatever the
+                  review says.
 """
 from __future__ import annotations
 
@@ -36,21 +42,28 @@ from app.services.guest_names import real_name
 
 KEY = "lead_validity"
 LOCATION_FIELDS = ("guest_location", "pickup", "guest_city")
-DEFAULTS = {"enabled": False, "require_name": True, "require_phone": True, "require_check_in": False,
+DEFAULTS = {"enabled": False, "require_name": False, "require_phone": True, "require_check_in": True,
             "require_location": False, "allowed_locations": [], "location_field": "guest_location"}
+SPAM = "unqualified"    # inquiries.qualification_status a person set for spam (kpi_metrics.UNQUALIFIED)
 VALUES = ("valid", "invalid", "not_reviewed")
 NOTE_NO_DATE = "No check-in date yet"
 NOTE_NO_LOCATION = "Location not known yet"
 
 
 def settings_of(tenant) -> dict:
+    """The rule in force. ``chosen`` = the client saved their own choice (stored enabled True); until then the DEFAULTS,
+    whatever else was stored. ``enabled`` is always True for callers: the rule always applies."""
     raw = ((getattr(tenant, "brand_config", None) or {}).get(KEY) or {})
-    out = {**DEFAULTS, **{k: v for k, v in raw.items() if k in DEFAULTS}}
+    chosen = bool(raw.get("enabled"))
+    out = {**DEFAULTS, **({k: v for k, v in raw.items() if k in DEFAULTS} if chosen else {})}
     out["allowed_locations"] = [str(x).strip() for x in (out.get("allowed_locations") or []) if str(x).strip()][:20]
     if out["location_field"] not in LOCATION_FIELDS:
         out["location_field"] = "guest_location"
-    for k in ("enabled", "require_name", "require_phone", "require_check_in", "require_location"):
+    for k in ("require_name", "require_check_in", "require_location"):
         out[k] = bool(out[k])
+    out["enabled"] = True
+    out["require_phone"] = True
+    out["chosen"] = chosen
     return out
 
 
@@ -108,9 +121,12 @@ def evaluate(inquiry, guest, cfg: dict) -> dict:
 
 
 def effective(inquiry, auto: dict) -> dict:
-    """{status valid|invalid|None, source person|rule|None}. The person's review wins; B2B/partner is never valid."""
+    """{status valid|invalid|None, source type|spam|person|rule|None}. The person's review wins; B2B/partner and spam are never
+    valid."""
     if not lead_types.is_guest(inquiry.lead_type):
         return {"status": "invalid", "source": "type"}
+    if getattr(inquiry, "qualification_status", None) == SPAM:
+        return {"status": "invalid", "source": "spam"}
     if inquiry.validation_status in ("valid", "invalid"):
         return {"status": inquiry.validation_status, "source": "person"}
     if auto.get("auto_valid") is None:
@@ -122,7 +138,7 @@ def view(inquiry, guest, cfg: dict) -> dict:
     """What the lead page / list card shows: the rule's answer and the effective one."""
     auto = evaluate(inquiry, guest, cfg)
     eff = effective(inquiry, auto)
-    return {"enabled": cfg["enabled"], "auto_valid": auto["auto_valid"], "reasons": auto["reasons"], "notes": auto["notes"],
+    return {"enabled": cfg["enabled"], "chosen": cfg.get("chosen", False), "auto_valid": auto["auto_valid"], "reasons": auto["reasons"], "notes": auto["notes"],
             "location": auto["location"], "location_field": cfg["location_field"], "status": eff["status"], "source": eff["source"]}
 
 
@@ -133,8 +149,54 @@ def classify_many(db: Session, tenant_id: str, inquiries: list, cfg: Optional[di
     if cfg is None:
         cfg = settings_of(db.query(Tenant).filter_by(id=tenant_id).first())
     ids = list({i.guest_id for i in inquiries if i.guest_id})
-    guests = {g.id: g for g in db.query(Guest).filter(Guest.tenant_id == tenant_id, Guest.id.in_(ids)).all()} if ids else {}
+    from sqlalchemy.orm import load_only
+    guests: dict = {}
+    for n in range(0, len(ids), 900):
+        chunk = ids[n:n + 900]
+        guests.update({g.id: g for g in db.query(Guest).options(load_only(
+            Guest.id, Guest.name, Guest.phone, Guest.lead_identified_at, Guest.city)).filter(
+            Guest.tenant_id == tenant_id, Guest.id.in_(chunk)).all()})
     return {i.id: view(i, guests.get(i.guest_id), cfg) for i in inquiries}
+
+
+def _light(db: Session):
+    """Enquiries with only the columns the rule reads (reports read many; never the AI summaries or transcripts)."""
+    from sqlalchemy.orm import load_only
+    from app.models.inquiry import Inquiry
+    return db.query(Inquiry).options(load_only(
+        Inquiry.id, Inquiry.guest_id, Inquiry.lead_type, Inquiry.validation_status, Inquiry.qualification_status,
+        Inquiry.check_in, Inquiry.guest_location, Inquiry.custom_fields))
+
+
+def valid_inquiry_ids(db: Session, tenant_id: str, inquiry_ids) -> set:
+    """Of these enquiries, the VALID ones by the workspace's rule (effective(): spam / type / a person's review / the rule).
+    THE count behind every "valid" and "qualified" number."""
+    from app.models.inquiry import Inquiry
+    from app.models.tenant import Tenant
+    ids = list({i for i in inquiry_ids if i})
+    if not ids:
+        return set()
+    cfg = settings_of(db.query(Tenant).filter_by(id=tenant_id).first())
+    rows = []
+    for n in range(0, len(ids), 900):
+        rows += _light(db).filter(Inquiry.tenant_id == tenant_id, Inquiry.id.in_(ids[n:n + 900])).all()
+    views = classify_many(db, tenant_id, rows, cfg)
+    return {i for i, v in views.items() if v["status"] == "valid"}
+
+
+def valid_guest_ids(db: Session, tenant_id: str, guest_ids) -> set:
+    """Of these people, the ones with at least one valid enquiry (any time). For person-level counts (new leads -> valid)."""
+    from app.models.inquiry import Inquiry
+    from app.models.tenant import Tenant
+    gids = list({g for g in guest_ids if g})
+    if not gids:
+        return set()
+    cfg = settings_of(db.query(Tenant).filter_by(id=tenant_id).first())
+    rows = []
+    for n in range(0, len(gids), 900):
+        rows += _light(db).filter(Inquiry.tenant_id == tenant_id, Inquiry.guest_id.in_(gids[n:n + 900])).all()
+    views = classify_many(db, tenant_id, rows, cfg)
+    return {i.guest_id for i in rows if views[i.id]["status"] == "valid"}
 
 
 def ids_matching(db: Session, tenant_id: str, value: str) -> set:
@@ -145,10 +207,7 @@ def ids_matching(db: Session, tenant_id: str, value: str) -> set:
         raise ValueError("validity must be valid, invalid or not_reviewed")
     if value == "not_reviewed":
         return {i for (i,) in db.query(Inquiry.id).filter(Inquiry.tenant_id == tenant_id, Inquiry.validation_status.is_(None))}
-    from sqlalchemy.orm import load_only
-    rows = (db.query(Inquiry).options(load_only(Inquiry.id, Inquiry.guest_id, Inquiry.lead_type, Inquiry.validation_status,
-                                                Inquiry.check_in, Inquiry.guest_location, Inquiry.custom_fields))
-            .filter(Inquiry.tenant_id == tenant_id).all())
+    rows = _light(db).filter(Inquiry.tenant_id == tenant_id).all()
     views = classify_many(db, tenant_id, rows)
     return {i for i, v in views.items() if v["status"] == value}
 
@@ -164,7 +223,9 @@ def put_settings(db: Session, tenant, user, body: dict, actor: Optional[str] = N
     Flushes; caller commits."""
     from app.core.audit import append_audit
     before = settings_of(tenant)
-    merged = {**before, **{k: v for k, v in body.items() if k in DEFAULTS and v is not None}}
+    stored = {k: v for k, v in before.items() if k in DEFAULTS}
+    merged = {**stored, **{k: v for k, v in body.items() if k in DEFAULTS and v is not None}, "enabled": True,
+              "require_phone": True}   # saving = the client's own choice; a phone is always needed
     cfg = dict(tenant.brand_config or {})
     cfg[KEY] = merged
     tenant.brand_config = cfg

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { Loader2 } from "@/lib/icons";
-import { Card, CardBody, CardHeader } from "@/components/ui/kit";
+import { PanelSection } from "./PanelSection";
 import { useToast } from "@/components/ui/toast";
 import { istDate } from "./format";
 
@@ -21,7 +21,7 @@ function describe(t: Touch | null): string {
   return [KIND[t.kind], what].filter(Boolean).join(": ") + (t.at ? ` · ${istDate(t.at)}` : "");
 }
 
-export function WhereFromCard({ inquiryId, canEdit }: { inquiryId: string; canEdit: boolean }) {
+export function WhereFromCard({ inquiryId, canEdit, bare }: { inquiryId: string; canEdit: boolean; bare?: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const key = ["lead-touches", inquiryId];
@@ -37,9 +37,7 @@ export function WhereFromCard({ inquiryId, canEdit }: { inquiryId: string; canEd
   const t = q.data && Array.isArray(q.data.choices) ? q.data : undefined;   // a malformed reply shows the error line
   const dirty = !!t && (answer !== (t.heard_about ?? "") || note !== (t.heard_about_note ?? ""));
   return (
-    <Card>
-      <CardHeader title="Where they came from" description="What HAIP measured, next to what the guest told you." />
-      <CardBody className="grid gap-3">
+    <PanelSection bare={bare} title="Where they came from" description="What HAIP measured, next to what the guest told you.">
         {q.isPending ? (
           <p className="flex items-center gap-2 text-sm text-[var(--haip-fg-muted)]"><Loader2 size={14} className="animate-spin" /> Loading…</p>
         ) : q.isError || !t ? (
@@ -73,7 +71,6 @@ export function WhereFromCard({ inquiryId, canEdit }: { inquiryId: string; canEd
             )}
           </>
         )}
-      </CardBody>
-    </Card>
+    </PanelSection>
   );
 }

@@ -27,6 +27,14 @@ _THINKING_MODELS = frozenset({
     "nvidia/nemotron-3-ultra-550b-a55b",
 })
 
+# Reasoning models that think until max_tokens unless asked to keep it short. On HAIP's call-analysis prompt
+# inkling-2-mini spent all 4,096 tokens reasoning (finish_reason "length", no tool call, empty content); with
+# reasoning_effort "low" it answered in 4-9 s with ~700 reasoning tokens and every required field. "medium" filled
+# no extra fields and used up to 3,076 reasoning tokens (bench 2026-12-12, adapters/llm/__init__.py).
+_LOW_REASONING_MODELS = frozenset({
+    "thinkingmachines/inkling-2-mini",
+})
+
 # Map model → settings key for per-group rate-limit isolation.
 # Falls back to NVIDIA_API_KEY if group key is empty.
 _MODEL_KEY_GROUP: dict[str, str] = {
@@ -42,7 +50,8 @@ _MODEL_KEY_GROUP: dict[str, str] = {
     # so this is a real capability step-down for the more complex mid-tier
     # tasks, accepted as the emergency fallback until NIM's congestion
     # clears. Both tiers share this one rate-limit isolation group now.
-    "openai/gpt-oss-20b":                      "NVIDIA_API_KEY_FAST",
+    # gpt-oss-20b left NIM 2026-11-18 (HTTP 410); inkling-2-mini took both tiers and this group on 2026-12-12.
+    "thinkingmachines/inkling-2-mini":         "NVIDIA_API_KEY_FAST",
     "mistralai/mistral-medium-3.5-128b":       "NVIDIA_API_KEY_FALLBACK",
 }
 
@@ -53,7 +62,7 @@ def _get_api_key(model: str) -> str:
 
 
 class NvidiaNIMAdapter(LLMAdapter):
-    def __init__(self, api_key: str | None = None, default_model: str = "openai/gpt-oss-20b"):
+    def __init__(self, api_key: str | None = None, default_model: str = "thinkingmachines/inkling-2-mini"):
         self._api_key_override = api_key  # explicit override (e.g. tests)
         self._default_model = default_model
 
@@ -109,6 +118,9 @@ class NvidiaNIMAdapter(LLMAdapter):
             temperature=0.2,
             top_p=0.7,
         )
+
+        if model in _LOW_REASONING_MODELS:
+            kwargs["extra_body"] = {"reasoning_effort": "low"}
 
         # Enable thinking mode for supported models when requested
         if thinking and model in _THINKING_MODELS:

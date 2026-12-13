@@ -91,6 +91,7 @@ const ROUTE_LABELS: Record<string, string> = {
   permissions:  "Roles & permissions",
   "saved-replies": "Saved replies",
   targets:      "Targets",
+  accounts:     "Accounts",
   analyst:      "HAIP Executive",
   learning:     "AI learning",
   quotes:       "Quotes",

@@ -37,6 +37,8 @@ def _seed_funnel(db, w):
     at = yesterday_at(11)
     for inq, st in zip(w.inqs, (sold, active, general, lost)):
         inq.stage_id, inq.current_stage_entered_at = st.id, at + timedelta(hours=2)
+    for inq in (w.inqs[0], w.inqs[1], w.inqs[3]):     # valid by the default lead rules: a phone + a check-in date (D-46)
+        inq.check_in = "2027-01-10"
     w.inqs[0].outcome_reason, w.inqs[0].outcome_reason_source = "package_fit", "person"
     w.inqs[3].outcome_proposal = {"status": "ready", "kind": "lost", "reason": "price"}
     db.add(LeadJourney(tenant_id=w.t.id, inquiry_id=w.inqs[1].id, guest_id=w.inqs[1].guest_id, received_at=at,

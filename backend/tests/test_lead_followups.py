@@ -328,6 +328,6 @@ def test_marking_lost_needs_a_reason(client, db, tenant_and_user, capabilities_s
 def test_followup_draft_route_and_templates():
     from app.adapters.llm import _TASK_ROUTES
     from app.core.prompt_versions import PROMPT_VERSIONS
-    assert _TASK_ROUTES["lead_followup_draft"] == ("nvidia", "openai/gpt-oss-20b")
+    assert _TASK_ROUTES["lead_followup_draft"] == ("nvidia", "thinkingmachines/inkling-2-mini")
     assert PROMPT_VERSIONS["lead_followup_draft"] == "lead-followup-draft-v2"
     assert pack.BY_NAME[pack.REENGAGE]["category"] == "MARKETING"

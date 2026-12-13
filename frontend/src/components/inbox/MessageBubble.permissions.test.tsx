@@ -9,9 +9,9 @@ import { MessageBubble } from "./MessageBubble";
 const base = { id: "m1", text: "Hello from the villa", direction: "outbound" as const, timestamp: "2026-10-12T10:00:00Z" };
 
 describe("AI draft controls", () => {
-  it("shows Approve, Tone and Translate when the user can send", () => {
+  it("shows Send this reply, Tone and Translate when the user can send", () => {
     render(<MessageBubble {...base} isAiDraft onApprove={vi.fn()} onRewrite={vi.fn()} onEdit={vi.fn()} onReject={vi.fn()} />);
-    expect(screen.getByRole("button", { name: /approve/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /send this reply/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /tone/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /translate/i })).toBeTruthy();
   });
@@ -21,12 +21,12 @@ describe("AI draft controls", () => {
     const row = screen.getByTestId("ai-draft-actions");
     expect(row.className).toContain("flex-wrap");
     expect(row.className).toContain("max-w-full");
-    expect(row.contains(screen.getByRole("button", { name: /approve/i }))).toBe(true);
+    expect(row.contains(screen.getByRole("button", { name: /send this reply/i }))).toBe(true);
   });
 
-  it("hides Approve, Tone and Translate when the user cannot send", () => {
+  it("hides Send this reply, Tone and Translate when the user cannot send", () => {
     render(<MessageBubble {...base} isAiDraft onEdit={vi.fn()} onReject={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /send this reply/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /tone/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /translate/i })).toBeNull();
   });

@@ -86,7 +86,7 @@ export function ContactTypeSuggestion({ lead, canEdit }: { lead: LeadDetail; can
   );
 }
 
-const isTriage = (s: PipelineStage) => s.category === "invalid" || s.category === "marketing";
+export const isTriage = (s: PipelineStage) => s.category === "invalid" || s.category === "marketing";
 
 /** Where the lead sits in the workspace's own pipeline (board stages only). Tapping it opens the stage sheet. */
 export function StageBar({ stages, stageKey, run, canEdit }: { stages: PipelineStage[]; stageKey?: string | null; run: RunAction; canEdit: boolean }) {

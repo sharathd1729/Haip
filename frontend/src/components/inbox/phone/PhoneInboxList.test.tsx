@@ -3,9 +3,6 @@ import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { name: "Asha", role: "concierge" } } }) }));
-vi.mock("@/components/layout/MobileNav", () => ({
-  MobileMenuSheet: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Menu" /> : null),
-}));
 
 import { PhoneInboxList } from "./PhoneInboxList";
 import type { ConversationSummary } from "@/store/inbox";
@@ -34,39 +31,37 @@ function renderIt(over: Partial<Parameters<typeof PhoneInboxList>[0]> = {}) {
 beforeEach(() => cleanup());
 
 describe("Phone Inbox list", () => {
-  it("badges who acts next, shows unread, no stage chip, and a Review button that only opens the thread", async () => {
+  it("says who acts next in a pill, shows unread, no stage chip, and each row opens its chat", async () => {
     const p = renderIt();
-    expect(screen.getAllByText("Needs you")[1].className).toContain("danger");     // [0] is the folder line; c1 waited 90 min
+    const late = screen.getByText(/^Needs you · /);                                    // c1 waited 90 min
+    expect(late.className).toContain("accent");
+    expect(screen.getByText("Draft to check")).toBeTruthy();
     expect(screen.getByText("Waiting on guest")).toBeTruthy();
-    expect(screen.getByText("AI")).toBeTruthy();
-    expect(screen.getByText("2 new")).toBeTruthy();
+    expect(screen.getByText("HAIP is replying")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "2 new" })).toBeTruthy();
     expect(screen.queryByText("Site visit")).toBeNull();
-    expect(screen.getByText("AI draft ready to review")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Review the AI draft for Shubham" }));
+    expect(screen.getByText("HAIP draft ready to check")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Shubham, open chat" }));
     expect(p.onSelect).toHaveBeenCalledWith("c2");
     await userEvent.click(screen.getByRole("button", { name: "Anita, open chat" }));
     expect(p.onSelect).toHaveBeenLastCalledWith("c3");
   });
 
-  it("has ONE header row (menu, search, filters), no folder tabs, and one thin line that names the folder and opens the sheet", async () => {
-    const p = renderIt({ filterCount: 2 });
+  it("has ONE row (search + filters) under the app's own header, no folder tabs, and one line that names the folder", async () => {
+    const p = renderIt({ filterCount: 2, late: 1 });
     expect(screen.queryByRole("tablist")).toBeNull();
-    const row = screen.getByRole("textbox", { name: "Search chats" }).closest(".haip-phone-row") as HTMLElement;
+    const row = screen.getByRole("searchbox", { name: "Search chats" }).closest(".haip-phone-row") as HTMLElement;
     expect(row).toBeTruthy();
-    expect(row.querySelectorAll("button[aria-label='Open menu'], button[aria-label='Filters, 2 on']")).toHaveLength(2);
-    expect(document.documentElement.hasAttribute("data-phone-own-header")).toBe(true);   // the app's own top bar steps aside
-    await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    expect(screen.getByRole("dialog", { name: "Menu" })).toBeTruthy();
+    expect(row.querySelectorAll("button[aria-label='Filters, 2 on']")).toHaveLength(1);
+    expect(screen.getByText("1 late")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Folder: Needs you, 4. Change" }));
     await userEvent.click(screen.getByRole("button", { name: "Filters, 2 on" }));
     expect(p.onOpenFilters).toHaveBeenCalledTimes(2);
-    cleanup();
-    expect(document.documentElement.hasAttribute("data-phone-own-header")).toBe(false);
   });
 
   it("searches loaded chats and has loading, empty and error states that say what to do", async () => {
     renderIt();
-    await userEvent.type(screen.getByRole("textbox", { name: "Search chats" }), "zzz");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search chats" }), "zzz");
     expect(screen.getByText("No chats match")).toBeTruthy();
     cleanup();
     renderIt({ isLoading: true });

@@ -1,100 +1,64 @@
 "use client";
-import type { RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Send, Sparkles, Loader2, BellOff, Search, X, StickyNote, Reply, ChevronDown, ChevronLeft, ChevronRight, CalendarClock, Timer, AlertTriangle, LayoutTemplate, Phone, Languages, Wand2, User, Check } from "@/lib/icons";
+// What shows instead of the reply box when the team can't write to the guest right now (mockup "window cards"):
+// the WhatsApp window has closed (send a template, or a team note), the Instagram window has closed (carry on from HAIP
+// WhatsApp when the guest shared a number), or there is no chat at all (calls only, a lead form).
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import api from "@/lib/api";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/components/ui/toast";
-import { TalkedOn, ChannelBadge, toGuestChannel } from "@/components/inbox/ChannelBadges";
-import { ChannelIcon, channelLabel } from "@/components/inbox/ChannelIcon";
-import { MessageBubble } from "@/components/inbox/MessageBubble";
-import { SavedReplyMenu } from "@/components/inbox/SavedReplyMenu";
-import { TypingDots } from "@/components/inbox/TypingDots";
-import { CallLogCard, type CallTimelineItem } from "@/components/inbox/CallLogCard";
-import { ConversationList } from "@/components/inbox/ConversationList";
-import {
-  type Message, type ConversationDetail, type TimelineCallItem, type Mut,
-  getWindowSecondsLeft, formatWindowCountdown, COMPOSER_REWRITE_LANGUAGES, COMPOSER_REWRITE_TONES,
-  CHANNEL_FILTERS, SCHEDULE_OPTIONS,
-} from "./types";
+import { pbtn, sbtn } from "@/components/inbox/inboxUi";
+
+/** One card in the reply-box spot: a title, one line, and up to two buttons. */
+export function WindowCard({ tone, title, text, primary, secondary, role = "note" }: {
+  tone: "warn" | "muted" | "info"; title: string; text: ReactNode;
+  primary?: { label: string; onClick: () => void; disabled?: boolean; icon?: ReactNode };
+  secondary?: { label: string; onClick: () => void };
+  role?: "note" | "status";
+}) {
+  const bg = tone === "warn" ? "bg-[var(--haip-status-warning-bg)]" : tone === "info" ? "bg-[var(--haip-status-info-bg)]" : "bg-muted";
+  const big = "h-10 px-3.5 max-md:h-[46px] max-md:flex-1 max-md:rounded-xl max-md:text-[14.5px]";
+  return (
+    <div className="shrink-0 border-t border-[var(--haip-border)] bg-card px-3 pb-3.5 pt-3 md:px-4">
+      <div role={role} className={cn("flex flex-wrap items-center gap-3 rounded-xl px-3.5 py-3", bg)}>
+        <div className="min-w-0 flex-[1_1_240px]">
+          <p className="text-[14px] font-bold text-[var(--haip-fg)] max-md:text-[15px]">{title}</p>
+          <p className="mt-[3px] text-[13px] leading-[1.45] text-[var(--haip-fg-2)] max-md:text-[13.5px]">{text}</p>
+        </div>
+        {(primary || secondary) && (
+          <div className="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap">
+            {primary && <button type="button" onClick={primary.onClick} disabled={primary.disabled} className={cn(pbtn, big)}>{primary.icon}{primary.label}</button>}
+            {secondary && <button type="button" onClick={secondary.onClick} className={cn(sbtn, big)}>{secondary.label}</button>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function ComposerNotices({
-  isVoiceOnly, windowBlocked, setShowTemplatePicker, setIsInternalNote, channel, onStartWhatsApp,
+  isVoiceOnly, windowBlocked, setShowTemplatePicker, setIsInternalNote, channel, onStartWhatsApp, guestName,
 }: {
   isVoiceOnly: boolean; windowBlocked: boolean;
   setShowTemplatePicker: (v: boolean) => void; setIsInternalNote: (v: boolean) => void;
   /** Instagram: its window closed too, and the way on is the guest's number on WhatsApp (when they gave one). */
   channel?: string; onStartWhatsApp?: () => void;
+  guestName?: string | null;
 }) {
-  const instagram = channel === "instagram";
+  const first = guestName?.split(" ")[0] || "the guest";
+  const note = { label: "Write a team note", onClick: () => setIsInternalNote(true) };
+  if (isVoiceOnly) {
+    return channel === "facebook"
+      ? <WindowCard tone="muted" title="A lead form, not a chat" text={`Call ${first} from the top bar, or start on WhatsApp from the lead.`} />
+      : <WindowCard tone="muted" title="Only calls so far" text={`There is no chat with ${first} yet. Call from the top bar.`} />;
+  }
+  if (!windowBlocked) return null;
+  if (channel === "instagram") {
+    return onStartWhatsApp
+      ? <WindowCard tone="warn" title="The Instagram window has closed" text={`${first} shared a number, so you can carry on from HAIP WhatsApp.`}
+          primary={{ label: "Start on WhatsApp", onClick: onStartWhatsApp }} secondary={note} />
+      : <WindowCard tone="warn" title="The Instagram window has closed" text={`Instagram only delivers within 24 hours of ${first}’s last message, and there is no number for them. Call, or wait for them to write.`}
+          secondary={note} />;
+  }
   return (
-    <>
-            {/* HAIP Inbox UI-fidelity pass, ticket 5: no chat composer for a
-                voice-only conversation -- there's no WhatsApp/Instagram
-                thread to send into, only the call log above. */}
-            {isVoiceOnly && (
-              <div
-                className="px-4 py-4 flex items-center gap-3 flex-shrink-0"
-                style={{ borderTop: "1px solid var(--haip-border)", background: "var(--muted)" }}
-              >
-                <Phone size={16} style={{ color: "var(--haip-fg-subtle)" }} />
-                <p className="text-xs font-medium" style={{ color: "var(--haip-fg-subtle)" }}>
-                  {channel === "facebook" ? "A lead form, not a chat. Call them, or start on WhatsApp from the lead." : "No chat channel yet — call log only"}
-                </p>
-              </div>
-            )}
-
-            {/* D9: Window-closed blocker — shown instead of composer when 24h window expired */}
-            {!isVoiceOnly && windowBlocked && (
-              <div
-                className="px-4 py-4 flex-shrink-0"
-                style={{
-                  borderTop: "1px solid color-mix(in srgb, var(--haip-amber) 30%, transparent)",
-                  background: "color-mix(in srgb, var(--haip-amber) 6%, transparent)",
-                }}
-              >
-                <div className="flex items-start gap-3">
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5"
-                    style={{ background: "color-mix(in srgb, var(--haip-amber) 15%, transparent)" }}
-                  >
-                    <AlertTriangle size={14} style={{ color: "var(--haip-amber)" }} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold" style={{ color: "var(--haip-amber)" }}>{instagram ? "Instagram window closed" : "24-hour service window closed"}</p>
-                    <p className="text-xs mt-0.5" style={{ color: "var(--haip-amber)" }}>
-                      {instagram
-                        ? (onStartWhatsApp
-                          ? "Instagram only delivers within 24 hours of the guest's last message. Message their number on WhatsApp instead."
-                          : "Instagram only delivers within 24 hours of the guest's last message, and we have no number for them. Call, or wait for them to write.")
-                        : "Free-form messages are not allowed. Send a pre-approved WhatsApp template to re-open the window."}
-                    </p>
-                    <div className="flex gap-2 mt-3">
-                      {(!instagram || onStartWhatsApp) && <button
-                        onClick={() => (instagram ? onStartWhatsApp?.() : setShowTemplatePicker(true))}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
-                        style={{ background: "var(--haip-amber)", color: "#fff" }}
-                      >
-                        <LayoutTemplate size={12} />
-                        {instagram ? "Start on WhatsApp" : "Send template"}
-                      </button>}
-                      <button
-                        onClick={() => { setIsInternalNote(true); }}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
-                        style={{
-                          background: "color-mix(in srgb, var(--haip-amber) 15%, transparent)",
-                          color: "var(--haip-amber)",
-                        }}
-                      >
-                        <StickyNote size={12} />
-                        Internal note
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-    </>
+    <WindowCard tone="warn" title="The WhatsApp window has closed" text={`You can send only an approved template until ${first} writes again.`}
+      primary={{ label: "Send a template", onClick: () => setShowTemplatePicker(true) }} secondary={note} />
   );
 }

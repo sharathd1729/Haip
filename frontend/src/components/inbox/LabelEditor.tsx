@@ -20,26 +20,28 @@ export function LabelEditor({ conversationId, labels }: { conversationId: string
     setDraft(""); setAdding(false);
     if (v && !labels.some(l => l.toLowerCase() === v.toLowerCase())) save.mutate([...labels, v]);
   };
+  // Guest panel › This chat (mockup): sand chips with a remove cross, then a dashed "+ Label".
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--haip-border)] px-4 py-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       {labels.map(l => (
-        <span key={l} className="inline-flex items-center gap-1 rounded-full bg-[var(--haip-primary-tint)] py-0.5 pl-2.5 pr-1 text-[12px] font-medium text-primary">
+        <span key={l} className="inline-flex h-[30px] items-center gap-0.5 rounded-full bg-muted pl-2.5 pr-0.5 text-[12.5px] font-semibold text-[var(--haip-fg-2)]">
           {l}
           <button type="button" aria-label={`Remove label ${l}`} onClick={() => save.mutate(labels.filter(x => x !== l))}
-            className="flex size-6 items-center justify-center rounded-full"><X size={11} /></button>
+            className="flex size-[26px] cursor-pointer items-center justify-center rounded-full text-[var(--haip-fg-subtle)] hover:bg-card focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:size-11"><X size={12} aria-hidden /></button>
         </span>
       ))}
       {adding ? (
         <input autoFocus value={draft} maxLength={24} placeholder="VIP, Wedding…" aria-label="New label"
           onChange={e => setDraft(e.target.value)} onBlur={add}
           onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); add(); } if (e.key === "Escape") { setDraft(""); setAdding(false); } }}
-          className="min-h-8 w-32 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-2 text-[16px] sm:text-[12.5px]" />
+          className="h-[30px] w-32 rounded-full border border-[var(--haip-border)] bg-card px-3 text-[16px] text-[var(--haip-fg)] outline-none focus-visible:outline-2 focus-visible:outline-primary md:text-[12.5px] pointer-coarse:h-11" />
       ) : labels.length < 10 && (
-        <button type="button" onClick={() => setAdding(true)} className="inline-flex min-h-8 items-center gap-1 text-[12.5px] font-medium text-[var(--haip-fg-muted)]">
-          <Plus size={12} /> Label
+        <button type="button" onClick={() => setAdding(true)}
+          className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-full border border-dashed border-[var(--haip-border)] px-2.5 text-[12.5px] font-semibold text-[var(--haip-status-info-fg)] focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:h-11">
+          <Plus size={13} aria-hidden /> Label
         </button>
       )}
-      {error && <span role="alert" className="text-[12px] text-[var(--haip-status-danger-fg)]">{error}</span>}
+      {error && <span role="alert" className="text-[12px] text-[var(--haip-accent-ink)]">{error}</span>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -15,7 +15,6 @@ vi.mock("@/components/quotes/QuoteSheetProvider", () => ({ useQuoteSheet: () => 
 vi.mock("@/components/providers/WorkspaceProvider", () => ({ useBusinessType: () => "caravan" }));
 
 import LeadDetailPage from "@/app/dashboard/leads/[inquiryId]/page";
-import { tripChips } from "./LeadHero";
 
 // Fixtures for the component, not product data.
 const lead = {
@@ -62,26 +61,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Phone lead page", () => {
-  it("shows who, stage · owner · channel, the trip chips with what is missing, the three actions and a one-line AI note", async () => {
+  it("shows who, stage · owner, the stage track, ONE 'Do this now' card and Call / WhatsApp / Quote at the bottom", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Monika Rao" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Stage: Active" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Owner: Jishank" })).toBeTruthy();
-    expect(screen.getByText("Goa")).toBeTruthy();
-    expect(screen.getByText("4 adults")).toBeTruthy();
-    expect(screen.getByText("no return date")).toBeTruthy();
-    expect(screen.getByText("no budget")).toBeTruthy();
-    expect((await screen.findAllByRole("button", { name: /^Call$/ })).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: /^WhatsApp$/ }).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Send package/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "more" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Activity" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("list", { name: "Stage" })).toBeTruthy();
+    const contact = screen.getByRole("group", { name: "Contact" });              // pinned at the bottom
+    expect(within(contact).getAllByRole("button").map(x => x.textContent)).toEqual(["Call", "WhatsApp", "Quote"]);
+    expect(await screen.findByRole("button", { name: /Send package/ })).toBeTruthy();
+    expect(within(await screen.findByTestId("next-step-bar")).getByText("Do this now")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Timeline" }).getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByText("Can you share details of renting a caravan?")).toBeTruthy();
   });
 
   it("Call offers My phone or Office line; Office line uses click-to-call, and the stage chip opens the audited stage sheet", async () => {
     renderPage();
-    await userEvent.click((await screen.findAllByRole("button", { name: /^Call$/ }))[0]);
+    await screen.findByRole("heading", { name: "Monika Rao" });
+    await userEvent.click(within(screen.getByRole("group", { name: "Contact" })).getByRole("button", { name: "Call" }));
     expect(await screen.findByRole("button", { name: /My phone/ })).toBeTruthy();
     expect(post).not.toHaveBeenCalledWith("/calls/click-to-call", expect.anything());   // nothing dials until the person chooses
     await userEvent.click(screen.getByRole("button", { name: /Office line/ }));
@@ -90,13 +87,21 @@ describe("Phone lead page", () => {
     expect(await screen.findByText("Move stage")).toBeTruthy();
   });
 
-  it("moves between the Trip, Quotes and Evidence tabs", async () => {
+  it("has three tabs: Timeline, the segment's word (Trip for caravans) and Person", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Monika Rao" });
+    expect(screen.getAllByRole("tab").map(t => t.textContent)).toEqual(["Timeline", "Trip", "Person"]);
     await userEvent.click(screen.getByRole("tab", { name: "Trip" }));
     expect(screen.getByRole("tab", { name: "Trip" }).getAttribute("aria-selected")).toBe("true");
-    await userEvent.click(screen.getByRole("tab", { name: "Evidence" }));
-    expect(screen.getByRole("tab", { name: "Evidence" }).getAttribute("aria-selected")).toBe("true");
+    // ONE section holds the trip: summary, fields, what is still to find out, quote and booking
+    const trip = screen.getByRole("region", { name: "Trip" });
+    expect(within(trip).getByText(/Goa isn't offered/)).toBeTruthy();
+    expect(within(trip).getByRole("button", { name: "Adults: 4, edit" })).toBeTruthy();
+    expect(within(trip).getByText("Drop date")).toBeTruthy();
+    expect(within(trip).getByRole("region", { name: "Quote and booking" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: "Person" }));
+    expect(screen.getByRole("region", { name: "Person and source" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Automatic help" })).toBeTruthy();
   });
 
   it("says when the lead is not found", async () => {
@@ -113,12 +118,5 @@ describe("Log a call", () => {
     expect(btn.className).toContain("min-h-11");
     await userEvent.click(btn);
     expect(await screen.findByRole("dialog")).toBeTruthy();
-  });
-});
-
-describe("tripChips", () => {
-  it("lists where, when, who and what is missing", () => {
-    expect(tripChips({ ...lead, check_in: null } as never).map(c => c.text)).toEqual(["Goa", "4 adults", "no dates", "no budget"]);
-    expect(tripChips({ ...lead, check_out: "2026-11-28", adults: 0, budget_estimate: 50000 } as never).filter(c => c.missing).map(c => c.text)).toEqual(["no guest count"]);
   });
 });

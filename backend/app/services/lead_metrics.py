@@ -8,8 +8,9 @@ Instagram DM with no number is a conversation and a contact, not a lead. Six thi
   contacts.unidentified  people who first got in touch in the period and have no usable phone number yet
   leads.identified_new   unique people who BECAME leads in the period (identification date)
   leads.identified_active  unique leads who did something in the period (a message, a call or an enquiry)
-  leads.qualified_new    of the new leads, those with an enquiry that is not spam and sits in a "valid" pipeline stage
-  leads.qualified_dated  of the new leads, those with a non-spam enquiry that carries a check-in date (D-22..D-24, 19 Oct 2026)
+  leads.qualified_new    of the new leads, those with a VALID enquiry by the workspace's own valid-lead rule
+  leads.qualified_dated  the same number (kept as a key for D-22 callers). "Valid" is the client's choice in Settings > Lead
+                         rules (lead_validity: a phone always, plus a check-in date / name / location as they pick), D-46
   enquiries.created      enquiry records created in the period (repeat enquiries from one person count each time)
 
 Bookings and cash are the existing kpi_metrics (stays.booked, payments.collected). Conversion is a COHORT figure: of the leads
@@ -32,12 +33,11 @@ from app.models.call import Call
 from app.models.conversation import ChannelType, Conversation, Message
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry, InquirySource
-from app.models.pipeline_stage import PipelineStage
 from app.models.property import Stay
 from app.models.stay_finance import StayPayment
 from app.services.kpi_metrics import OCCUPYING_STATUSES, UNQUALIFIED, Bound, as_datetime
 from app.services.lead_state import CHANNEL_BY_SOURCE
-from app.services.contact_types import is_sales_sql
+from app.services.contact_types import is_sales_sql, not_sales_guest_ids
 from app.services.lead_types import is_guest_sql
 
 CHANNEL_LABELS = {"whatsapp": "WhatsApp", "instagram": "Instagram", "facebook": "Facebook", "call": "Phone calls",
@@ -163,39 +163,28 @@ def conversation_times(db: Session, tenant_id: str, start: Bound, end: Bound, *,
     return [row[0] for row in q.all()]
 
 
-def _qualified_conditions(tenant_id: str) -> list:
-    """The ONE "qualified enquiry" rule: not marked spam and in a valid pipeline stage (as of now)."""
-    return [Inquiry.tenant_id == tenant_id, Inquiry.qualification_status != UNQUALIFIED,
-            Inquiry.stage_id == PipelineStage.id, PipelineStage.category == "valid"]
-
-
-def _qualified_exists(tenant_id: str):
-    return exists().where(Inquiry.guest_id == Guest.id, *_qualified_conditions(tenant_id))
+def _valid_people(db: Session, tenant_id: str, conds: list) -> set:
+    """The people matching ``conds`` who have at least one valid enquiry by the workspace's rule (lead_validity, D-46)."""
+    from app.services import lead_validity
+    return lead_validity.valid_guest_ids(db, tenant_id, [g for (g,) in db.query(Guest.id).filter(*conds)])
 
 
 def qualified_inquiry_ids(db: Session, tenant_id: str, inquiry_ids) -> set[str]:
-    """Of these enquiries, the qualified ones (same rule as leads.qualified_new); used by the marketing money funnel."""
-    ids = list({i for i in inquiry_ids if i})
-    if not ids:
-        return set()
-    return {i for (i,) in db.query(Inquiry.id).filter(Inquiry.id.in_(ids), *_qualified_conditions(tenant_id))}
+    """Of these enquiries, the valid ones by the workspace's rule (same rule as leads.qualified_new); used by the marketing
+    money funnel, the Meta QualifiedLead event and the analyst's conversion block."""
+    from app.services import lead_validity
+    return lead_validity.valid_inquiry_ids(db, tenant_id, inquiry_ids)
 
 
 def count_qualified_new(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> int:
-    """leads.qualified_new: of the new leads, those with a non-spam enquiry in a valid pipeline stage (as of now)."""
-    return _count(db, [*new_leads_conditions(tenant_id, start, end, **filters), _qualified_exists(tenant_id)])
-
-
-def _dated_exists(tenant_id: str):
-    """A non-spam enquiry of the person that carries a check-in date (any stage)."""
-    i = aliased(Inquiry)
-    return exists().where(i.guest_id == Guest.id, i.tenant_id == tenant_id, i.qualification_status != UNQUALIFIED,
-                          i.check_in.isnot(None), i.check_in != "")
+    """leads.qualified_new: of the new leads, those with a valid enquiry by the workspace's rule (as of now)."""
+    return len(_valid_people(db, tenant_id, new_leads_conditions(tenant_id, start, end, **filters)))
 
 
 def count_qualified_dated(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> int:
-    """leads.qualified_dated: of the new leads, those with a non-spam enquiry carrying a check-in date (phone + travel date)."""
-    return _count(db, [*new_leads_conditions(tenant_id, start, end, **filters), _dated_exists(tenant_id)])
+    """leads.qualified_dated: since D-46 the same as qualified_new (the workspace's valid-lead rule, which by default needs a
+    check-in date, the D-22 meaning). Kept so the dashboard keys stay."""
+    return count_qualified_new(db, tenant_id, start, end, **filters)
 
 
 def count_active_leads(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> int:
@@ -213,9 +202,12 @@ def count_active_leads(db: Session, tenant_id: str, start: Bound, end: Bound, **
 def enquiry_counts(db: Session, tenant_id: str, start: Bound, end: Bound, *, property_id: Optional[str] = None,
                    scope_user_id: Optional[str] = None, channel_condition=None) -> dict:
     """enquiries.created: enquiry records created in the period, and how many were repeat enquiries (the same person had an
-    earlier one). One person with three enquiries is three enquiries and ONE lead."""
+    earlier one). One person with three enquiries is three enquiries and ONE lead. Enquiries of a person marked partner /
+    vendor / other (contact_types) are left out, as in leads.new (kpi_metrics.lead_filters): a supplier who keeps ringing the
+    office line made one "enquiry" per call."""
     conds = [Inquiry.tenant_id == tenant_id, *_between(Inquiry.created_at, start, end), Inquiry.qualification_status != UNQUALIFIED,
-             is_guest_sql(Inquiry.lead_type)]
+             is_guest_sql(Inquiry.lead_type),
+             or_(Inquiry.guest_id.is_(None), Inquiry.guest_id.notin_(not_sales_guest_ids(tenant_id)))]
     if scope_user_id:
         conds.append(Inquiry.assigned_to == scope_user_id)
     if property_id:
@@ -247,10 +239,11 @@ def cohort(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> 
     """The leads identified in [start, end] and what became of them SO FAR. A lead can book after the period ends, so recent
     periods are still maturing. ``booked`` is a person with at least one live booking (any time), not a count of bookings."""
     base = new_leads_conditions(tenant_id, start, end, **filters)
+    valid = len(_valid_people(db, tenant_id, base))      # the workspace's valid-lead rule (D-46)
     return {
         "identified": _count(db, base),
-        "qualified": _count(db, [*base, _qualified_exists(tenant_id)]),
-        "qualified_dated": _count(db, [*base, _dated_exists(tenant_id)]),     # the owner dashboard's "Qualified" (D-22)
+        "qualified": valid,
+        "qualified_dated": valid,     # the owner dashboard's "Qualified": the same rule since D-46
         "booked": _count(db, [*base, _booked_exists(tenant_id)]),
         "paid": _count(db, [*base, _paid_exists(tenant_id)]),
     }
@@ -337,9 +330,12 @@ def by_owner(db: Session, tenant_id: str, start: Bound, end: Bound, *, with_book
     base = new_leads_conditions(tenant_id, start, end, **filters)
     out: dict = defaultdict(lambda: {"leads": 0, "qualified": 0, "bookings": 0, "value": 0.0})
     owner = _owner_expr(tenant_id)
-    for gid, uid, qualified in db.query(Guest.id, owner, _qualified_exists(tenant_id)).filter(*base).all():
+    rows = db.query(Guest.id, owner).filter(*base).all()
+    from app.services import lead_validity
+    valid = lead_validity.valid_guest_ids(db, tenant_id, [gid for gid, _ in rows])
+    for gid, uid in rows:
         out[uid]["leads"] += 1
-        out[uid]["qualified"] += 1 if qualified else 0
+        out[uid]["qualified"] += 1 if gid in valid else 0
     if with_bookings:
         for uid, n, v in (db.query(owner, func.count(Stay.id), func.coalesce(func.sum(Stay.total_amount), 0))
                           .select_from(Guest).join(Stay, Stay.guest_id == Guest.id)

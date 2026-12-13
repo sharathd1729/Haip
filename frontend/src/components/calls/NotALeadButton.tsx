@@ -1,7 +1,7 @@
 "use client";
-// "Not a lead" on a Calls-app call (owner / manager): the number is a colleague, the office or a supplier. It goes on the
-// team list (Settings > Calls app phones), every Calls-app call with it is deleted from HAIP, and later calls with it are
-// never stored. Backend: POST /calls-app/calls/{id}/not-a-lead.
+// "Not a lead" on a Calls-app or office-line (IVR) call (owner / manager): the number is a colleague, the office or a
+// supplier. It goes on the team list (Settings > Calls app phones), every call with it (Calls app and office line) is
+// deleted from HAIP, and later calls with it are never stored. Backend: POST /calls-app/calls/{id}/not-a-lead.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,11 @@ const CHOICES = [
   { value: "office", label: "Office line", icon: Building2 },
   { value: "supplier", label: "Supplier or driver", icon: Truck },
 ] as const;
+
+/** Calls a person logged or uploaded by hand are about a lead on purpose; every phone-system call can be marked. */
+export function canMarkNotALead(provider: string | null | undefined): boolean {
+  return !!provider && provider !== "manual" && provider !== "upload";
+}
 
 /** ``onDone`` (the Calls list's side panel): close the panel instead of going back to the list. */
 export function NotALeadButton({ callId, onDone }: { callId: string; onDone?: () => void }) {
@@ -72,9 +77,9 @@ export function NotALeadButton({ callId, onDone }: { callId: string; onDone?: ()
           ))}
         </div>
         <p className="mt-4 text-[14px] text-[var(--haip-fg-muted)]">
-          Every call with this number from the Calls app is deleted from HAIP, with its recording and transcript. If HAIP
-          knows this person only from these calls, they are removed too. Later calls with this number are not saved.
-          This cannot be undone.
+          Every call with this number, from the Calls app and the office line, is deleted from HAIP, with its recording
+          and transcript. If HAIP knows this person only from these calls, they are removed too; anyone else stays but
+          no longer counts as a lead. Later calls with this number are not saved. This cannot be undone.
         </p>
       </Drawer>
     </>

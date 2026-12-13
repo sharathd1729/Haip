@@ -2,6 +2,7 @@ import type { LeadValidity } from "@/components/leads/ValidityBadge";
 // Lead page (layout "C · Chat"): the two payloads it reads. GET /leads/{id} (LeadDetailSchema, backend/app/schemas/leads.py)
 // and GET /leads/{id}/feed (LeadFeedSchema, backend/app/schemas/lead_feed.py). Hand-written; keep in step with those files.
 import type { Actionable, AutopilotBlock } from "@/lib/actionable";
+import type { Tone } from "@/components/ui/kit";
 import type { RecommendedAction } from "@/components/ai/AIRecommendationCard";
 
 export interface FieldValue { field_key: string; label: string; data_type: string; value: unknown }
@@ -69,6 +70,17 @@ export interface FeedItem {
   from_label?: string | null; to_label?: string | null; reason?: string | null;
   task_id?: string | null; due_date?: string | null; by_name?: string | null;
 }
+
+/** Not in the feed: a journey step, a workflow action or an uploaded chat / recording, placed in the timeline by time
+ *  (LeadTimeline builds these from GET /leads/{id}/journey and /evidence). */
+export interface TimelineEvent {
+  id: string; at: string; title: string; detail?: string | null;
+  mark: "received" | "team" | "seen" | "workflow" | "upload" | "warn";
+  status?: string | null; statusTone?: Tone;
+}
+
+/** A step of the lead journey (GET /leads/{id}/journey `steps`). */
+export interface JourneyStep { key: string; label: string; at: string | null; done: boolean; warn: boolean; detail: string | null }
 
 export interface FeedChannel {
   conversation_id: string; channel: string; last_inbound_at?: string | null; last_outbound_at?: string | null;
