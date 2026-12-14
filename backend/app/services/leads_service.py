@@ -1215,6 +1215,7 @@ def get_lead_detail(
         autopilot=autopilot_block,
         trip={"route": inquiry.route_mentioned, "special_requests": inquiry.special_requests,
               "pickup": (inquiry.custom_fields or {}).get("pickup") if isinstance(inquiry.custom_fields, dict) else None},
+        folded_into_id=inquiry.folded_into_id,
         **_person_extras(db, tenant_id, inquiry),
     )
 

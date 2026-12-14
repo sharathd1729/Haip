@@ -40,6 +40,7 @@ import { forgetChoices, hasRememberedChoice, useContactChoice } from "@/componen
 import { firstName } from "@/components/leads/lead-page/format";
 import type { LeadActionKey, LeadDetail, LeadFeed, PipelineStage } from "@/components/leads/lead-page/types";
 import { OutcomeReasonCard } from "./LeadHero";
+import { FoldedNotice } from "@/components/leads/lead-page/FoldedNotice";
 import { useCan } from "@/lib/access";
 
 type Tab = "timeline" | "stay" | "person";
@@ -193,6 +194,7 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="flex flex-col gap-3 px-3 pb-5 pt-2.5">
+          <FoldedNotice foldedIntoId={lead.folded_into_id} />
           <StageTrack stages={stages} lead={lead} items={items} />
           {/* Log a call and Send package stay visible on the lead (owner feedback, Oct 2026), not only in the ⋯ menu. */}
           {(canEdit || (canSend && hasPhone)) && (

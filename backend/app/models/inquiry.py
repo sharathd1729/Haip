@@ -175,6 +175,10 @@ class Inquiry(Base, TimestampMixin, TenantMixin):
     returned_via = Column(String(20), nullable=True)
     returned_campaign_id = Column(String, nullable=True)
 
+    # A duplicate card folded into the person's main one when HAIP found the two records are one person (migration 231,
+    # identity_resolution._fold_open_inquiries). Hidden like any 'unqualified' enquiry; cleared by undoing that merge.
+    folded_into_id = Column(String, nullable=True, index=True)
+
     # Metadata
     tags = Column(JSON, default=list)
     custom_fields = Column(JSON, default=dict)
