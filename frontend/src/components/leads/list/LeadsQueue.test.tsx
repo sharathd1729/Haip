@@ -45,7 +45,8 @@ function route() {
     const stages = { general_enquiry: { count: 4 }, active: { count: 2 }, sold: { count: 5 }, lost: { count: 3 }, unqualified: { count: 7 } };
     const page = (leads: unknown[], total = leads.length) => Promise.resolve({ data: { total, page: 1, page_size: 30, stages, leads } });
     if (p.assigned_to === "unassigned") return page([], 6);
-    if (p.view === "new") return page([lead("n", "Meera"), lead("m", "Vikram", { stage_key: "active" })], 2);
+    if (p.view === "new" && p.validity === "valid") return page([lead("n", "Meera"), lead("m", "Vikram", { stage_key: "active" })], 2);
+    if (p.view === "new" && p.validity === "invalid") return page([lead("x", "Neha")], 1);
     if (p.ids === "a,b,c") return page([lead("a", "Rohan"), lead("b", "Sara"), lead("c", "Arjun", { assigned_agent_name: "Asha Agent" })]);
     if (p.ids === "a,b") return page([lead("a", "Rohan"), lead("b", "Sara")]);
     if (p.stage === "general_enquiry") return page([lead("a", "Rohan"), lead("d", "Diya", { assigned_agent_name: "Asha Agent", check_out: null })], 4);
@@ -65,8 +66,8 @@ describe("Leads list (desktop)", () => {
   it("says whose leads, how many are late and open, and groups the stage Late / Due now / On track", async () => {
     renderIt();
     expect(await screen.findByRole("heading", { name: "Team leads" })).toBeTruthy();
-    const sum = (await screen.findByText(/8 open/)).closest("span")!;
-    expect(sum.textContent).toBe("2 late · 2 due today · 8 open");      // open stages 4 + 2 (Sold left out) + 2 new, not attended
+    const sum = (await screen.findByText(/9 open/)).closest("span")!;
+    expect(sum.textContent).toBe("2 late · 2 due today · 9 open");      // open stages 4 + 2 (Sold left out) + 2 new valid + 1 new needs details
     const strip = screen.getByRole("tablist", { name: "Stages and quick lists" });
     const ge = within(strip).getByRole("tab", { name: /General Enquiry/ });
     expect(ge.getAttribute("aria-selected")).toBe("true");
@@ -88,16 +89,21 @@ describe("Leads list (desktop)", () => {
     expect(push).toHaveBeenCalledWith("/dashboard/leads/a");
   });
 
-  it("shows the leads nobody has attended yet as the first quick list", async () => {
+  it("shows the leads nobody has attended yet first, split by the lead rules", async () => {
     renderIt();
     const strip = await screen.findByRole("tablist", { name: "Stages and quick lists" });
-    const tab = await within(strip).findByRole("tab", { name: /New, not attended/ });
+    const tabs = within(strip).getAllByRole("tab").map(t => t.textContent ?? "");
+    expect(tabs[0]).toMatch(/^New, valid/);
+    expect(tabs[1]).toMatch(/^New, needs details/);
+    const needs = await within(strip).findByRole("tab", { name: /New, needs details/ });
+    await waitFor(() => expect(needs.textContent).toContain("1"));
+    const tab = await within(strip).findByRole("tab", { name: /New, valid/ });
     await waitFor(() => expect(tab.textContent).toContain("2"));
     await userEvent.click(tab);
-    expect(await screen.findByText(/nobody from the team has replied or called yet/)).toBeTruthy();
+    expect(await screen.findByText(/Nobody from the team has replied or called yet, and they meet/)).toBeTruthy();
     expect(await screen.findByRole("region", { name: "General Enquiry, 1" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Active, 1" })).toBeTruthy();
-    expect(get.mock.calls.some(([u, c]) => u === "/leads" && c?.params?.view === "new" && c?.params?.page_size === 50)).toBe(true);
+    expect(get.mock.calls.some(([u, c]) => u === "/leads" && c?.params?.view === "new" && c?.params?.validity === "valid" && c?.params?.page_size === 50)).toBe(true);
   });
 
   it("keeps the picked list and filters after opening a lead and coming back", async () => {
@@ -142,13 +148,18 @@ describe("Leads list (desktop)", () => {
     expect(await screen.findByRole("region", { name: "General Enquiry" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Active" })).toBeTruthy();
     expect(await screen.findByText("Kavya")).toBeTruthy();
-    // New, not attended is the first column; the stage columns ask for everyone else, so each lead shows once
+    // New comes first in two columns; the stage columns ask for everyone else, so each lead shows once
     const columns = screen.getAllByRole("region").map(r => r.getAttribute("aria-label"));
-    expect(columns.slice(0, 3)).toEqual(["New, not attended", "General Enquiry", "Active"]);
-    expect(await within(screen.getByRole("region", { name: "New, not attended" })).findByText("Vikram")).toBeTruthy();
+    expect(columns.slice(0, 4)).toEqual(["New, valid", "New, needs details", "General Enquiry", "Active"]);
+    expect(await within(screen.getByRole("region", { name: "New, valid" })).findByText("Vikram")).toBeTruthy();
+    expect(await within(screen.getByRole("region", { name: "New, needs details" })).findByText("Neha")).toBeTruthy();
     const stageCalls = get.mock.calls.filter(([u, c]) => u === "/leads" && c?.params?.stage);
     expect(stageCalls.length).toBeGreaterThan(0);
     expect(stageCalls.every(([, c]) => c.params.view === "attended")).toBe(true);
+    // every board column asks for the newest lead first
+    const newest = (match: (p: Record<string, unknown>) => boolean) => get.mock.calls.some(([u, c]) => u === "/leads" && c?.params?.sort === "newest" && match(c.params));
+    expect(newest(p => p.stage === "general_enquiry" && p.view === "attended")).toBe(true);
+    expect(newest(p => p.view === "new" && p.validity === "invalid")).toBe(true);
   });
 
   it("says when a stage could not load", async () => {

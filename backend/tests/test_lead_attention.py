@@ -90,6 +90,44 @@ def test_an_attended_lead_counts_in_its_stage(client, db, tenant_and_user, capab
     assert "new" not in info and sum(body["by_stage"]["general_enquiry"].values()) == 1 and body["new"] == {"late": 0, "due": 0}
 
 
+def test_new_is_split_by_the_lead_rule(client, db, tenant_and_user, capabilities_seeded):
+    """New, valid = nobody attended + the workspace's lead rule is met (default: phone + travel date); New, needs details =
+    nobody attended + something the rule asks for is missing. Both lists come from the same New view (owner, 14 Dec 2026)."""
+    from datetime import date
+
+    tid = tenant_and_user["tenant"].id
+    stage = _stage(db, tid)
+    dated = _lead(db, tid, stage, minutes=45, name="Has dates")
+    dated.check_in = (date.today() + timedelta(days=20)).isoformat()
+    undated = _lead(db, tid, stage, minutes=45, name="No dates")
+    db.commit()
+    h = {"Authorization": f"Bearer {tenant_and_user['access_token']}"}
+
+    body = client.get("/api/v1/leads/attention", headers=h).json()
+    assert body["new"] == {"late": 2, "due": 0}
+    assert body["new_valid"] == {"late": 1, "due": 0} and body["new_needs"] == {"late": 1, "due": 0}
+    assert body["leads"][dated.id]["new_valid"] is True and body["leads"][undated.id]["new_valid"] is False
+
+    ids = lambda v: {l["inquiry_id"] for l in client.get(f"/api/v1/leads?view=new&validity={v}", headers=h).json()["leads"]}
+    assert ids("valid") == {dated.id} and ids("invalid") == {undated.id}
+
+
+def test_the_board_can_ask_for_the_newest_lead_first(client, db, tenant_and_user, capabilities_seeded):
+    tid = tenant_and_user["tenant"].id
+    stage = _stage(db, tid)
+    older = _lead(db, tid, stage, name="Older")
+    newer = _lead(db, tid, stage, name="Newer")
+    now = datetime.now(timezone.utc)
+    older.created_at, older.updated_at = now - timedelta(days=3), now          # touched last, but arrived first
+    newer.created_at, newer.updated_at = now - timedelta(hours=2), now - timedelta(days=1)
+    db.commit()
+    h = {"Authorization": f"Bearer {tenant_and_user['access_token']}"}
+    order = lambda qs: [l["inquiry_id"] for l in client.get(f"/api/v1/leads?{qs}", headers=h).json()["leads"]]
+    assert order("sort=newest") == [newer.id, older.id]
+    assert order("") == [older.id, newer.id]                                       # default: last changed first
+    assert client.get("/api/v1/leads?sort=oldest", headers=h).status_code == 422
+
+
 def test_needs_sign_in(client):
     assert client.get("/api/v1/leads/attention").status_code == 401
 

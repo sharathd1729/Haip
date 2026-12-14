@@ -15,7 +15,10 @@ export interface Attention {
   by_stage: Record<string, { late: number; due: number }>;
   // Leads nobody has attended yet count here, not in their stage (they show once, under New).
   new?: { late: number; due: number };
-  leads: Record<string, { band: Exclude<Band, "ok">; kind?: string | null; since?: string | null; stage_key?: string | null; new?: boolean }>;
+  // New split by the workspace's lead rules (owner, 14 Dec 2026).
+  new_valid?: { late: number; due: number };
+  new_needs?: { late: number; due: number };
+  leads: Record<string, { band: Exclude<Band, "ok">; kind?: string | null; since?: string | null; stage_key?: string | null; new?: boolean; new_valid?: boolean }>;
   lists: { late: string[]; came_back: string[] };
 }
 

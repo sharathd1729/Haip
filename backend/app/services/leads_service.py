@@ -761,6 +761,7 @@ def get_leads_pipeline(
     tag: Optional[str] = None,                                            # lead_tags vocabulary (AI tags, 14 Nov 2026)
     view: Optional[str] = None,                                           # new | booked | business (lead_list_extras)
     inquiry_ids: Optional[list[str]] = None,                              # only these (Leads quick lists, 13 Dec 2026)
+    sort: Optional[str] = None,                                           # updated (default) | newest (Leads board)
 ) -> LeadsListResponse:
     """
     Paginated pipeline query. One row per inquiry.
@@ -871,7 +872,7 @@ def get_leads_pipeline(
     total = q.count()
 
     inquiries = (
-        q.order_by(desc(Inquiry.updated_at))
+        q.order_by(*((desc(Inquiry.created_at), desc(Inquiry.id)) if sort == "newest" else (desc(Inquiry.updated_at),)))
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
