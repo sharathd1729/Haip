@@ -64,7 +64,7 @@ def list_leads(
     enquiry_date_preset: Optional[str] = Query(None, description="last_7d|last_14d|custom"),
     checkin_date_from: Optional[str] = Query(None, description="ISO date string"),
     checkin_date_to: Optional[str] = Query(None, description="ISO date string"),
-    checkin_date_preset: Optional[str] = Query(None, description="next_7d|last_7d|next_14d|last_14d|custom"),
+    checkin_date_preset: Optional[str] = Query(None, description="next_7d|next_14d|next_30d|last_7d|last_14d|custom"),
     booked_date_from: Optional[str] = Query(None, description="ISO date string"),
     booked_date_to: Optional[str] = Query(None, description="ISO date string"),
     autopilot: Optional[str] = Query(None, description="'moved' = leads whose current stage the autopilot set"),

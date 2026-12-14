@@ -24,10 +24,12 @@ import type { LeadCard } from "@/components/leads/LeadCard";
 import type { PipelineStageRow } from "@/hooks/usePipelineStages";
 import { BAND_TITLE, PhoneLeadRow, bandLeads, type Attention } from "@/components/leads/list/LeadsQueueParts";
 import { PAGE, byStage, useLeadsPages, useLeadsQueue, useQuickRows, useStageRows, type Params, type QuickKey, type QuickList } from "@/components/leads/list/useLeadsQueue";
+import { leadsViewKey, useRememberedLeadsView } from "@/components/leads/list/rememberLeadsView";
 import { matches } from "./leadRow";
 
 type Sel = { kind: "stage"; key: string | null } | { kind: "quick"; key: QuickKey } | { kind: "view"; view: LeadView };
-const OTHER_VIEWS = LEAD_VIEWS.filter(v => ["new", "booked", "all", "business"].includes(v.value));
+// "new" is the first quick list now ("New, not attended"), so it is not repeated here.
+const OTHER_VIEWS = LEAD_VIEWS.filter(v => ["booked", "all", "business"].includes(v.value));
 const viewName = (v: LeadView) => (v === "new" ? "Never contacted" : LEAD_VIEWS.find(x => x.value === v)?.label ?? "Leads");
 
 export function PhoneLeads() {
@@ -45,6 +47,9 @@ export function PhoneLeads() {
   const [q, setQ] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   usePhoneTopHide(scroller);
+  // Coming back from a lead keeps the stage or list and the filters (same memory as the desktop list, rememberLeadsView.ts).
+  useRememberedLeadsView<{ sel: Sel; filters: LeadsFilters; team: boolean }>(leadsViewKey(session?.user?.tenantId, meId),
+    { sel, filters, team }, v => { if (v.sel) setSel(v.sel); if (v.filters) setFilters(v.filters); if (typeof v.team === "boolean") setTeam(v.team); });
 
   const mine = seesAll && !team;
   const base = useMemo<Params>(() => ({ ...(filters as Params), ...(mine && meId ? { assigned_to: meId } : {}) }), [filters, mine, meId]);

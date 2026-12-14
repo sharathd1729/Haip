@@ -10,7 +10,8 @@
                   Rathaa, Dec 2026: the list held 2,336 cards, most of them Instagram DMs with no number. A person marked
                   partner (contact_types) and partner enquiries are not sales either: the Partners view.
   ?view=          the Leads page's saved views that no older filter covers (Leads restructure, spec 3.3):
-                  new       never contacted: the same people as My day's new leads (work_queue_service.new_lead_inquiry_ids)
+                  new       not attended: My day's new leads whom nobody on the team has called either (an agent's
+                            unanswered call = attended, a guest's missed call = not; work_queue_service.new_lead_inquiry_ids)
                   booked    booked / past guests: a closed-won stage, or the person holds a booking that was not cancelled
                   business  partners: contact type partner, an enquiry typed partner, or a lead in a marketing
                             (collaboration) stage; phone or not. Vendors / other are in no view at all (apply_filters).
