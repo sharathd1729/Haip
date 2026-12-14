@@ -23,6 +23,7 @@ import { SendQuoteButton } from "@/components/quotes/SendQuoteButton";
 import { Card, EmptyState, FilterBar, FilterChip, PageHeader, StatusPill, Tabs, type Tone } from "@/components/ui/kit";
 import { CalendarClashes } from "@/components/dashboard/today/CalendarClashes";
 import { ConsultsPanel } from "@/components/consults/ConsultsPanel";
+import { NumberChecksPanel } from "@/components/leads/NumberCheck";
 import { Flame, MessageCircle, Clock } from "@/lib/icons";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneMyDay } from "@/components/myday/PhoneMyDay";
@@ -371,6 +372,7 @@ function DesktopMyDay() {
           )}
         />
         <ConsultsPanel />
+        <NumberChecksPanel mineOnly={!isOwnerView || mineOnly} />
 
         {/* Counts double as filters, so the summary and the list can't disagree. */}
         <FilterBar className="flex-nowrap overflow-x-auto pb-1 sm:flex-wrap">

@@ -133,7 +133,9 @@ def set_type(db: Session, user: User, guest: Guest, contact_type: str) -> Guest:
     if contact_type not in CONTACT_TYPES:
         raise ContactTypeError(422, "Contact type must be guest, travel_agent, partner_collab, vendor or other.")
     before = guest.contact_type or GUEST
-    if before != contact_type:
+    # Never set (NULL) reads as a guest, but a person saying "this is a guest" is still a decision: it is stored, so the AI
+    # guest check leaves the person alone and "Is this a lead?" (call_lead_check) stops asking (owner, 14 Dec 2026).
+    if guest.contact_type != contact_type:
         guest.contact_type = contact_type
         from app.core.audit import append_audit
 
@@ -144,7 +146,7 @@ def set_type(db: Session, user: User, guest: Guest, contact_type: str) -> Guest:
             actor_user_id=user.id,
             target_type="guest",
             target_id=guest.id,
-            payload={"before": before, "after": contact_type},
+            payload={"before": before, "after": contact_type, **({"confirmed": True} if before == contact_type else {})},
         )
     return guest
 

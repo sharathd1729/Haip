@@ -45,6 +45,8 @@ export interface LeadDetail {
   contact_type_ai?: { kind: string; label: string; reason: string | null; at: string | null } | null;
   // Set when this card was folded into the person's main card (two records found to be one person).
   folded_into_id?: string | null;
+  // Set while nobody has said whether this new number is a lead: every call with them went unanswered (call_lead_check).
+  number_check?: import("@/components/leads/NumberCheck").NumberCheck | null;
   /** System-set contact progress: new | tried | in_touch | unreachable. */
   contact_progress?: string | null;
   /** The same person's other open enquiries (each its own Leads card). */
