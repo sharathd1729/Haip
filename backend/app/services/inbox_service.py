@@ -142,21 +142,29 @@ def _business_contact(tenant_id: str):
     return exists().where(Inquiry.tenant_id == tenant_id, Inquiry.guest_id == Conversation.guest_id, Inquiry.lead_type == "vendor")
 
 
+def _is_comment():
+    """An Instagram comment on a post or reel (process_instagram_comment stores it as ``comment_<id>``), not a DM."""
+    return func.coalesce(Message.channel_message_id, "").like("comment\\_%", escape="\\")
+
+
 def has_conversation(tenant_id: str):
-    """Someone actually talked: the guest wrote, a person on the team sent something, or a note was left (a lead form, a call
-    wrap-up). A thread holding only our campaign
-    (or a failed campaign send) is outreach, not a conversation: 657 of them flooded Rathaa's Inbox in 48 h (Dec 2026)."""
+    """Someone actually talked: the guest wrote a message (a DM, not a comment), a person on the team sent something, or a
+    note was left (a lead form, a call wrap-up). A thread holding only our campaign
+    (or a failed campaign send) is outreach, not a conversation: 657 of them flooded Rathaa's Inbox in 48 h (Dec 2026).
+    A comment alone is not one either (owner, 14 Dec 2026): the comment automations answer it, and the chat joins the Inbox
+    once the person sends a DM."""
     human_out = ((Message.direction == MessageDirection.OUTBOUND) & Message.is_internal.isnot(True)
                  & Message.sent_autonomously.isnot(True)
                  & or_(Message.is_ai_generated.isnot(True), Message.was_approved.is_(True))
                  & or_(Message.sender_kind.is_(None), Message.sender_kind.notin_(_AUTOMATED_KINDS)))
     return exists().where(Message.tenant_id == tenant_id, Message.conversation_id == Conversation.id,
-                          or_(Message.direction == MessageDirection.INBOUND, Message.is_internal.is_(True), human_out))
+                          or_((Message.direction == MessageDirection.INBOUND) & ~_is_comment(), Message.is_internal.is_(True),
+                              human_out))
 
 
 def not_outreach_only(tenant_id: str):
-    """Keep every thread except one holding ONLY automated sends. A thread with no messages yet (a call, a chat a person just
-    opened) stays."""
+    """Keep every thread except one holding ONLY automated sends and / or Instagram comments. A thread with no messages yet
+    (a call, a chat a person just opened) stays."""
     any_msg = exists().where(Message.tenant_id == tenant_id, Message.conversation_id == Conversation.id)
     return or_(~any_msg, has_conversation(tenant_id))
 

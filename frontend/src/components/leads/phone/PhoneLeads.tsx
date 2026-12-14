@@ -28,7 +28,7 @@ import { leadsViewKey, useRememberedLeadsView } from "@/components/leads/list/re
 import { matches } from "./leadRow";
 
 type Sel = { kind: "stage"; key: string | null } | { kind: "quick"; key: QuickKey } | { kind: "view"; view: LeadView };
-// "new" is the first quick list now ("New, not attended"), so it is not repeated here.
+// "new" is the first quick list now ("New, valid" and "New, needs details"), so it is not repeated here.
 const OTHER_VIEWS = LEAD_VIEWS.filter(v => ["booked", "all", "business"].includes(v.value));
 const viewName = (v: LeadView) => (v === "new" ? "Never contacted" : LEAD_VIEWS.find(x => x.value === v)?.label ?? "Leads");
 

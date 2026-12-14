@@ -28,7 +28,7 @@ import { LEAD_VIEWS, viewParams, type LeadView } from "@/components/leads/leadVi
 import { stageErrorText } from "@/lib/stageMove";
 import { FlatLeadsTable } from "./FlatLeadsTable";
 import { BAND_TITLE, LeadDates, LeadRow, OwnerCell, SourceLogo, StripChip, bandLeads, type Attention } from "./LeadsQueueParts";
-import { PAGE, byStage, cap, useLeadsPages, useLeadsQueue, useQuickRows, useStageRows, type Params, type QuickKey, type QuickList } from "./useLeadsQueue";
+import { NEW_KEYS, NEW_PARAMS, PAGE, byStage, cap, useLeadsPages, useLeadsQueue, useQuickRows, useStageRows, type Params, type QuickKey, type QuickList } from "./useLeadsQueue";
 
 const PipelineSettingsModal = dynamic(() => import("@/components/leads/PipelineSettingsModal").then(m => m.PipelineSettingsModal), { ssr: false });
 const AddLeadModal = dynamic(() => import("@/components/leads/AddLeadModal").then(m => m.AddLeadModal), { ssr: false });
@@ -36,7 +36,7 @@ const AddLeadModal = dynamic(() => import("@/components/leads/AddLeadModal").the
 type Sel = { kind: "stage"; key: string | null } | { kind: "quick"; key: QuickKey } | { kind: "view"; view: LeadView };
 
 const COLUMNS = "grid-cols-[minmax(220px,1.3fr)_minmax(250px,1.4fr)_minmax(140px,0.85fr)_20px]";
-// "new" is the first quick list now ("New, not attended"), so it is not repeated here.
+// "new" is the first quick list now ("New, valid" and "New, needs details"), so it is not repeated here.
 const OTHER_VIEWS = LEAD_VIEWS.filter(v => ["booked", "all", "business"].includes(v.value));
 
 export function LeadsQueue() {
@@ -86,8 +86,8 @@ export function LeadsQueue() {
   }), [filters, mine, meId]);
   const { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick: QUICK, open, stageBase } = useLeadsQueue(base, mine);
   // New comes first, before the stages: those leads are in no stage column until someone attends them.
-  const NEW = QUICK.find(q => q.key === "new");
-  const LISTS = QUICK.filter(q => q.key !== "new");
+  const NEWS = QUICK.filter(q => NEW_KEYS.includes(q.key));
+  const LISTS = QUICK.filter(q => !NEW_KEYS.includes(q.key));
 
   const stageKey = sel.kind === "stage" ? (sel.key ?? mainStages[0]?.key ?? null) : null;
   const quick = sel.kind === "quick" ? QUICK.find(q => q.key === sel.key) : undefined;
@@ -144,10 +144,11 @@ export function LeadsQueue() {
       <div className="mx-auto mt-2 flex w-full max-w-[1400px] items-center gap-2 border-b border-[var(--haip-border)] px-4 pb-2 md:px-6">
         <div role="tablist" aria-label="Stages and quick lists" className="haip-scrollbar-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-px">
           {stagesPending && <span className="text-[13px] text-[var(--haip-fg-subtle)]">Loading stages…</span>}
-          {NEW && (
-            <StripChip on={sel.kind === "quick" && sel.key === "new"} label={NEW.name} dot={NEW.dot} title={NEW.rule}
-              count={NEW.count ?? null} late={att?.new?.late} onClick={() => pick({ kind: "quick", key: "new" })} />
-          )}
+          {NEWS.map(q => (
+            <StripChip key={q.key} on={sel.kind === "quick" && sel.key === q.key} label={q.name} dot={q.dot} title={q.rule}
+              count={q.count ?? null} late={(q.key === "new" ? att?.new_valid : att?.new_needs)?.late}
+              onClick={() => pick({ kind: "quick", key: q.key })} />
+          ))}
           {mainStages.map(s => (
             <StripChip key={s.key} on={sel.kind === "stage" && stageKey === s.key} label={s.label} dot={s.color}
               count={summary.data ? meta[s.key]?.count ?? 0 : null} late={att?.by_stage[s.key]?.late}
@@ -315,12 +316,14 @@ function QuickRows({ list, att, stages, canPick, picked, onPick, onOpen, startEn
 
 function Board({ stages, base, stageBase, att, onOpen }: { stages: PipelineStageRow[]; base: Params; stageBase: Params; att?: Attention; onOpen: (id: string) => void }) {
   return (
-    <div className="haip-scrollbar-x -mx-4 min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 md:-mx-6 md:px-6">
-      {/* Every column as tall as the longest one, so even a short column's heading stays pinned while the board scrolls. */}
-      <div className="flex min-h-full w-max gap-3">
-        {/* New first: leads nobody has replied to or called yet, whatever stage they landed in (owner, 14 Dec 2026). */}
-        <BoardColumn id="new" label="New, not attended" color="var(--haip-accent-ink)" params={{ ...base, view: "new" }}
-          late={att?.new?.late ?? 0} att={att} onOpen={onOpen} />
+    <div className="haip-scrollbar-x -mx-4 min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-contain px-4 pb-2 md:-mx-6 md:px-6">
+      {/* The board slides sideways; each column scrolls up and down on its own (owner, 14 Dec 2026), heading fixed on top. */}
+      <div className="flex h-full w-max gap-3">
+        {/* New first, in two: nobody has replied or called yet, split by the lead rules (owner, 14 Dec 2026). */}
+        <BoardColumn id="new" label="New, valid" color="var(--haip-accent-ink)" params={{ ...base, ...NEW_PARAMS.new }}
+          late={att?.new_valid?.late ?? 0} att={att} onOpen={onOpen} />
+        <BoardColumn id="new_needs" label="New, needs details" color="var(--haip-status-warning-fg)" params={{ ...base, ...NEW_PARAMS.new_needs }}
+          late={att?.new_needs?.late ?? 0} att={att} onOpen={onOpen} />
         {stages.map(s => <BoardColumn key={s.key} id={s.key} label={s.label} color={s.color} params={{ ...stageBase, stage: s.key }}
           late={att?.by_stage[s.key]?.late ?? 0} att={att} onOpen={onOpen} />)}
       </div>
@@ -331,19 +334,19 @@ function Board({ stages, base, stageBase, att, onOpen }: { stages: PipelineStage
 function BoardColumn({ id, label, color, params, late, att, onOpen }: {
   id: string; label: string; color?: string | null; params: Params; late: number; att?: Attention; onOpen: (id: string) => void;
 }) {
-  const q = useLeadsPages(["board", id], params);
-  const rows = q.data?.pages.flatMap(p => p.leads) ?? [];
+  // Newest lead on top (owner, 14 Dec 2026); a late lead keeps its red edge.
+  const q = useLeadsPages(["board", id], { ...params, sort: "newest" });
+  const sorted = q.data?.pages.flatMap(p => p.leads) ?? [];
   const total = q.data?.pages[0]?.total;
-  const sorted = bandLeads(rows, att).flatMap(g => g.leads);
   return (
-    <section aria-label={label} className="flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-[var(--haip-surface)] px-2 pb-2">
-      {/* Pinned to the top of the board while the column's cards scroll under it. */}
-      <div className="sticky top-0 z-10 -mx-2 flex items-center gap-2 rounded-t-2xl bg-[var(--haip-surface)] px-3.5 pb-1.5 pt-3">
+    <section aria-label={label} className="flex h-full w-[272px] shrink-0 flex-col rounded-2xl bg-[var(--haip-surface)]">
+      <div className="flex shrink-0 items-center gap-2 px-3.5 pb-1.5 pt-3">
         <span aria-hidden className="size-2 rounded-full" style={{ background: color ?? undefined }} />
         <h2 className="min-w-0 truncate text-[14px] font-bold text-[var(--haip-fg)]">{label}</h2>
         <span className="tabular-nums text-[13px] text-[var(--haip-fg-subtle)]">{total ?? ""}</span>
         {late > 0 && <span className="ml-auto rounded-full bg-[var(--haip-accent-light)] px-1.5 text-[11.5px] font-bold leading-5 text-[var(--haip-accent-ink)]">{late} late</span>}
       </div>
+      <div className="haip-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-2 pb-2" data-board-cards>
       {q.isPending ? <div className="h-24 animate-pulse rounded-xl bg-[var(--haip-card)]" />
         : q.isError ? <button type="button" onClick={() => q.refetch()} className="min-h-11 text-[13px] font-semibold text-primary">Couldn&apos;t load. Try again</button>
           : sorted.length === 0 ? <p className="px-2 py-6 text-center text-[13px] text-[var(--haip-fg-subtle)]">No leads here</p>
@@ -364,6 +367,7 @@ function BoardColumn({ id, label, color, params, late, att, onOpen }: {
           {q.isFetchingNextPage ? "Loading…" : "Show more"}
         </button>
       )}
+      </div>
     </section>
   );
 }

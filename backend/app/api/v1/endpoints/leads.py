@@ -76,6 +76,8 @@ def list_leads(
     view: Optional[str] = Query(None, description="new (not attended) | attended (everyone else: the stage columns) | booked (booked / past guests) | business (partners & vendors)"),
     ids: Optional[str] = Query(None, description="Only these enquiries (comma-separated ids, max 200): the Leads list's "
                                                  "quick lists from GET /leads/attention. Stage counts ignore it."),
+    sort: Optional[str] = Query(None, description="updated (default: last changed first) | newest (the newest enquiry first; "
+                                                   "the Leads board, owner 14 Dec 2026)"),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     current_user: User = Depends(get_current_user),
@@ -92,6 +94,8 @@ def list_leads(
     """
     if autopilot is not None and autopilot != "moved":
         raise HTTPException(status_code=422, detail="Invalid autopilot filter: use 'moved'")
+    if sort not in (None, "updated", "newest"):
+        raise HTTPException(status_code=422, detail="sort must be updated or newest")
     from app.services import lead_list_extras
     try:
         lead_list_extras.parse_types(lead_type)
@@ -148,6 +152,7 @@ def list_leads(
         people=people,
         view=view,
         inquiry_ids=inquiry_ids,
+        sort=sort,
     )
     res.scope = "mine_and_unassigned" if scope else "team"   # the one visibility rule, said on the page and in reports
     return res

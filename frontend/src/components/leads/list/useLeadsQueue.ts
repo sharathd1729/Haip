@@ -11,7 +11,12 @@ import type { LeadCard } from "@/components/leads/LeadCard";
 import type { LeadsApiPage, StageMetaEntry } from "./FlatLeadsTable";
 import type { Attention } from "./LeadsQueueParts";
 
-export type QuickKey = "new" | "late" | "unassigned" | "soon" | "came_back" | "igads";
+export type QuickKey = "new" | "new_needs" | "late" | "unassigned" | "soon" | "came_back" | "igads";
+/** The two halves of New (owner, 14 Dec 2026): nobody attended yet, split by the workspace's lead rules. */
+export const NEW_KEYS: QuickKey[] = ["new", "new_needs"];
+export const NEW_PARAMS: Record<"new" | "new_needs", Params> = {
+  new: { view: "new", validity: "valid" }, new_needs: { view: "new", validity: "invalid" },
+};
 export type Params = Record<string, string | undefined>;
 export interface QuickList { key: QuickKey; name: string; rule: string; dot: string; count?: number; params: Params; waiting: boolean; keep?: (l: LeadCard) => boolean }
 
@@ -54,7 +59,10 @@ export function useLeadsQueue(base: Params, mine: boolean) {
   const summary = useQuery({ ...count("summary", stageBase), refetchInterval: 30_000, staleTime: 10_000 });
   // Not attended (owner rule, 14 Dec 2026): nobody from the team has replied or called yet. An agent's call that the guest did
   // not pick up counts as attended; a guest who called and got no answer is still here (backend new_lead_inquiry_ids).
-  const fresh = useQuery({ ...count("count-new", { ...base, view: "new" }), refetchInterval: 30_000 });
+  // Split by the workspace's lead rules (owner, 14 Dec 2026): valid first, then the ones still missing something the rules
+  // ask for (for Rathaa the travel date), which the first call should find out.
+  const freshValid = useQuery({ ...count("count-new", { ...base, ...NEW_PARAMS.new }), refetchInterval: 30_000 });
+  const freshNeeds = useQuery({ ...count("count-new-needs", { ...base, ...NEW_PARAMS.new_needs }), refetchInterval: 30_000 });
   const unassigned = useQuery(count("count-unassigned", { ...base, assigned_to: "unassigned" }));
   const igads = useQuery(count("count-ig", { ...base, source: "meta_ig", came_from: "paid" }));
   const soon = useQuery({
@@ -66,8 +74,10 @@ export function useLeadsQueue(base: Params, mine: boolean) {
   const meta: Record<string, StageMetaEntry> = summary.data?.stages ?? {};
 
   const quick: QuickList[] = [
-    { key: "new", name: "New, not attended", rule: "Shared a number and nobody from the team has replied or called yet. A guest who called and got no answer is here too.",
-      dot: "var(--haip-accent-ink)", count: fresh.data?.total, params: { ...base, view: "new" }, waiting: false },
+    { key: "new", name: "New, valid", rule: "Nobody from the team has replied or called yet, and they meet your lead rules. A guest who called and got no answer is here too.",
+      dot: "var(--haip-accent-ink)", count: freshValid.data?.total, params: { ...base, ...NEW_PARAMS.new }, waiting: false },
+    { key: "new_needs", name: "New, needs details", rule: "Nobody from the team has replied or called yet, and something your lead rules ask for is missing, like the travel date. Ask for it on the first call.",
+      dot: "var(--haip-status-warning-fg)", count: freshNeeds.data?.total, params: { ...base, ...NEW_PARAMS.new_needs }, waiting: false },
     { key: "late", name: "Late now", rule: "Past the time you promise to reply or call.", dot: "var(--haip-accent-ink)",
       count: att?.lists.late.length, params: { ...base, ids: (att?.lists.late ?? []).join(",") }, waiting: !att },
     { key: "unassigned", name: "Not assigned", rule: "Nobody owns these yet.", dot: "var(--haip-accent-ink)",
@@ -79,8 +89,9 @@ export function useLeadsQueue(base: Params, mine: boolean) {
     { key: "igads", name: "From Instagram ads", rule: "First reached you through an Instagram ad.", dot: "var(--haip-fg-subtle)",
       count: igads.data?.total, params: { ...base, source: "meta_ig", came_from: "paid" }, waiting: false },
   ];
-  const open = summary.data && fresh.data
-    ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), fresh.data.total) : undefined;
+  const open = summary.data && freshValid.data && freshNeeds.data
+    ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), freshValid.data.total + freshNeeds.data.total)
+    : undefined;
   return { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, open, stageBase,
     unassignedCount: unassigned.data?.total };
 }

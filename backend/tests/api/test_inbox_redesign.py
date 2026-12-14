@@ -241,3 +241,25 @@ def test_campaign_only_threads_are_hidden_and_an_ok_or_a_business_is_not_our_tur
     waiting = {r["id"] for r in client.get("/api/v1/conversations?view=needs_reply", headers=h).json()}
     assert waiting == {asks.id}
     assert client.get("/api/v1/conversations/counts", headers=h).json()["needs_reply"] == 1
+
+
+def test_a_comment_alone_stays_out_of_the_inbox_until_the_person_sends_a_dm(client, db, tenant_and_user):
+    """Owner, 14 Dec 2026: "Details" / "Cost ?" comments filled Needs you. A comment and our automatic reply are not a chat;
+    the thread joins the Inbox once the person sends a DM (or a person on the team writes to them)."""
+    tid, h = _tid(tenant_and_user), _auth(tenant_and_user)
+    commented = _conv(db, tid, _guest(db, tid, "Commented"))
+    _msg(db, commented, "inbound", 30, channel_message_id="comment_1781", channel_metadata={"source": "comment"})
+    _msg(db, commented, "outbound", 29, sender_kind="automation", sent_autonomously=True)
+    then_dm = _conv(db, tid, _guest(db, tid, "Then DMed"))
+    _msg(db, then_dm, "inbound", 30, channel_message_id="comment_1782", channel_metadata={"source": "comment"})
+    _msg(db, then_dm, "inbound", 10, channel_message_id="mid.dm1")
+    answered = _conv(db, tid, _guest(db, tid, "We replied"))
+    _msg(db, answered, "inbound", 30, channel_message_id="comment_1783", channel_metadata={"source": "comment"})
+    _msg(db, answered, "outbound", 20, sender_kind="human")
+    db.commit()
+
+    listed = {r["id"] for r in client.get("/api/v1/conversations", headers=h).json()}
+    assert commented.id not in listed and {then_dm.id, answered.id} <= listed
+    waiting = {r["id"] for r in client.get("/api/v1/conversations?view=needs_reply", headers=h).json()}
+    assert commented.id not in waiting and then_dm.id in waiting
+    assert client.get("/api/v1/conversations/counts", headers=h).json()["needs_reply"] == len(waiting)
