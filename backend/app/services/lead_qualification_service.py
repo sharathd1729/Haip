@@ -56,7 +56,10 @@ def evaluate_qualification(db: Session, tenant_id: str, inquiry: Inquiry) -> str
 
 
 def refresh_qualification_status(db: Session, tenant_id: str, inquiry: Inquiry) -> str:
-    """Evaluate and persist inquiry.qualification_status. Caller must commit."""
+    """Evaluate and persist inquiry.qualification_status. Caller must commit. A card folded into the person's main card
+    (identity_resolution._fold_open_inquiries) stays hidden until that merge is undone."""
+    if getattr(inquiry, "folded_into_id", None):
+        return inquiry.qualification_status
     status = evaluate_qualification(db, tenant_id, inquiry)
     if inquiry.qualification_status != status:
         log.info(

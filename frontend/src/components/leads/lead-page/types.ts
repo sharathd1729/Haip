@@ -43,6 +43,8 @@ export interface LeadDetail {
   contact_type_suggestion?: { type: string; label: string; reason: string } | null;
   // Set when HAIP's AI guest check took this person off the leads (contact_kind.note); a person puts them back.
   contact_type_ai?: { kind: string; label: string; reason: string | null; at: string | null } | null;
+  // Set when this card was folded into the person's main card (two records found to be one person).
+  folded_into_id?: string | null;
   /** System-set contact progress: new | tried | in_touch | unreachable. */
   contact_progress?: string | null;
   /** The same person's other open enquiries (each its own Leads card). */

@@ -51,7 +51,7 @@ def lost_lead(db: Session, tenant_id: str, guest_id: Optional[str]) -> tuple[Opt
     # Judged by the pipeline stage, not the legacy enum (older Lost rows can still carry an open enum value).
     rows = (db.query(Inquiry, PipelineStage)
             .outerjoin(PipelineStage, (PipelineStage.id == Inquiry.stage_id) & (PipelineStage.tenant_id == tenant_id))
-            .filter(Inquiry.tenant_id == tenant_id, Inquiry.guest_id == guest_id)
+            .filter(Inquiry.tenant_id == tenant_id, Inquiry.guest_id == guest_id, Inquiry.folded_into_id.is_(None))
             .order_by(Inquiry.created_at.desc()).all())
     if not rows:
         return None, None

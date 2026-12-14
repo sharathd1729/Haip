@@ -330,6 +330,10 @@ def merge_guests(
     folds = _repoint_entities(db, tenant_id, deprecated_id, survivor_id)
     if folds:
         moved["folded_conversations"] = folds
+    # Each record's open enquiry for the same trip becomes ONE card (the Leads list showed the person twice).
+    inq_folds = _fold_open_inquiries(db, tenant_id, survivor_id, moved.get("inquiries") or [])
+    if inq_folds:
+        moved["folded_inquiries"] = inq_folds
 
     # The person was a lead / first heard from at the EARLIER of the two moments.
     if dep.lead_identified_at and (survivor.lead_identified_at is None or dep.lead_identified_at < survivor.lead_identified_at):
@@ -411,6 +415,15 @@ def unmerge_guests(db: Session, tenant_id: str, merge_event_id: str, *, actor_us
             counts["unfolded_conversations"] = counts.get("unfolded_conversations", 0) + 1
         except Exception as exc:  # e.g. a new open conversation on that channel since the merge: messages stay together
             log.warning("unmerge_unfold_skip", conversation_id=fold.get("closed"), error=str(exc))
+
+    # A card folded into the other record's card comes back with what was moved onto that card.
+    for fold in moved.get("folded_inquiries") or []:
+        try:
+            with db.begin_nested():
+                _unfold_inquiry(db, tenant_id, fold)
+            counts["unfolded_inquiries"] = counts.get("unfolded_inquiries", 0) + 1
+        except Exception as exc:  # noqa: BLE001 -- the guests still come apart; the cards stay as they are
+            log.warning("unmerge_unfold_inquiry_skip", inquiry_id=fold.get("folded"), error=str(exc)[:200])
 
     dep.is_deleted, dep.deletion_state = False, "none"
     db.flush()
@@ -572,6 +585,135 @@ def _repoint_entities(
         except Exception as exc:
             log.warning("repoint_entities_skip", table=table, error=str(exc))
     return folds
+
+
+# What a duplicate card hands to the card it is folded into: its links, and its trip details where the main card has none.
+_FOLD_CHILDREN = ("conversations", "calls", "tasks", "lead_attribution")
+_FOLD_FIELDS = ("check_in", "check_out", "adults", "children", "occasion", "budget", "special_requests", "route_mentioned",
+                "guest_location", "property_id", "assigned_to")
+
+
+def _plain(value):
+    """A field value as stored in the merge event (JSON), and compared again on undo."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def _fold_open_inquiries(db: Session, tenant_id: str, survivor_id: str, dep_inquiry_ids: list[str]) -> list[dict]:
+    """After two records of one person are merged, fold each duplicate OPEN enquiry into the person's main card.
+
+    Owner (13 Dec 2026, Rathaa): a guest who called and also wrote on Instagram before HAIP knew they were one person showed
+    as two cards in the Leads list. Only cards from the two different records are folded (a person's own earlier cards are
+    left alone), and only when both are open (not won, lost, a collaboration card or hidden), have no booking or quote,
+    are the same lead type and are about the same trip (check-in dates equal, or one has none). The main card = the one with
+    a booking or quote, else the furthest stage (a valid one first, then the stage order), else the older.
+
+    The duplicate's chats, calls, tasks and ad referral move to the main card, its trip details fill the main card's empty
+    fields, and it is hidden ('unqualified' + folded_into_id, legacy stage GHOSTED so no lookup for the person's open
+    enquiry returns it). Nothing is deleted; unmerge_guests puts it all back (_unfold_inquiry)."""
+    from sqlalchemy import bindparam, text
+
+    from app.models.inquiry import Inquiry, InquiryStage
+    from app.models.inquiry_360 import InquiryQuote
+    from app.models.pipeline_stage import PipelineStage
+    from app.models.property import Stay
+
+    dep_ids = set(dep_inquiry_ids)
+    if not dep_ids:
+        return []
+    stages = {st.id: st for st in db.query(PipelineStage).filter_by(tenant_id=tenant_id).all()}
+    closed_legacy = (InquiryStage.BOOKED, InquiryStage.LOST, InquiryStage.GHOSTED)
+
+    def is_open(inq) -> bool:
+        if inq.folded_into_id or inq.qualification_status == "unqualified" or inq.stage in closed_legacy:
+            return False
+        st = stages.get(inq.stage_id)
+        return st is None or not (st.is_closed_won or st.is_closed_lost or st.is_collab_entry or st.category == "marketing")
+
+    far = datetime.max.replace(tzinfo=timezone.utc)
+    cards = sorted((i for i in db.query(Inquiry).filter(Inquiry.tenant_id == tenant_id, Inquiry.guest_id == survivor_id).all()
+                    if is_open(i)),
+                   key=lambda i: (i.created_at.replace(tzinfo=timezone.utc) if i.created_at and not i.created_at.tzinfo
+                                  else i.created_at or far))
+    if len(cards) < 2 or not any(c.id in dep_ids for c in cards) or all(c.id in dep_ids for c in cards):
+        return []
+    ids = [c.id for c in cards]
+    money = {r[0] for r in db.query(Stay.inquiry_id).filter(Stay.tenant_id == tenant_id, Stay.inquiry_id.in_(ids)).all()}
+    money |= {r[0] for r in db.query(InquiryQuote.inquiry_id)
+              .filter(InquiryQuote.tenant_id == tenant_id, InquiryQuote.inquiry_id.in_(ids)).all()}
+
+    def rank(inq):
+        st = stages.get(inq.stage_id)
+        return (inq.id in money, bool(st and st.category == "valid"), st.order if st is not None and st.order is not None else -1)
+
+    keep = max(cards, key=rank)        # max keeps the FIRST best card: the older one on a tie
+    folds: list[dict] = []
+    for dup in cards:
+        if dup is keep or (dup.id in dep_ids) == (keep.id in dep_ids) or dup.id in money:
+            continue
+        if (dup.lead_type or "guest") != (keep.lead_type or "guest"):
+            continue
+        if dup.check_in and keep.check_in and str(dup.check_in) != str(keep.check_in):
+            continue                    # another trip: its own card
+        moved: dict[str, list[str]] = {}
+        for table in _FOLD_CHILDREN:
+            try:
+                with db.begin_nested():
+                    rows = [r[0] for r in db.execute(text(f"SELECT id FROM {table} WHERE inquiry_id = :dup AND tenant_id = :tid"),
+                                                     {"dup": dup.id, "tid": tenant_id}).fetchall()]
+                    if rows:
+                        db.execute(text(f"UPDATE {table} SET inquiry_id = :keep WHERE id IN :ids AND tenant_id = :tid")
+                                   .bindparams(bindparam("ids", expanding=True)),
+                                   {"keep": keep.id, "ids": rows, "tid": tenant_id})
+                        moved[table] = rows
+            except Exception as exc:  # noqa: BLE001 -- one table never stops the fold (own savepoint, see _repoint_entities)
+                log.warning("fold_inquiry_move_skip", table=table, error=str(exc)[:200])
+        filled = {}
+        for field in _FOLD_FIELDS:
+            mine, theirs = getattr(keep, field), getattr(dup, field)
+            if mine in (None, "") and theirs not in (None, ""):
+                setattr(keep, field, theirs)
+                filled[field] = _plain(theirs)
+        previous = {"qualification_status": dup.qualification_status, "stage": dup.stage.value if dup.stage else None}
+        dup.qualification_status, dup.folded_into_id, dup.stage = "unqualified", keep.id, InquiryStage.GHOSTED
+        db.add_all([keep, dup])
+        db.flush()
+        folds.append({"kept": keep.id, "folded": dup.id, "moved": moved, "filled": filled, "previous": previous})
+        log.info("merge_folded_open_inquiry", tenant_id=tenant_id, kept=keep.id, folded=dup.id,
+                 moved={k: len(v) for k, v in moved.items()}, filled=sorted(filled))
+    return folds
+
+
+def _unfold_inquiry(db: Session, tenant_id: str, fold: dict) -> None:
+    """Undo one _fold_open_inquiries fold: the duplicate card comes back with what moved, the main card loses the details it
+    took from it (only those nobody has changed since)."""
+    from sqlalchemy import bindparam, text
+
+    from app.models.inquiry import Inquiry, InquiryStage
+
+    kept_id, folded_id = fold["kept"], fold["folded"]
+    for table, rows in (fold.get("moved") or {}).items():
+        if table not in _FOLD_CHILDREN or not rows:
+            continue
+        db.execute(text(f"UPDATE {table} SET inquiry_id = :folded WHERE inquiry_id = :kept AND id IN :ids AND tenant_id = :tid")
+                   .bindparams(bindparam("ids", expanding=True)),
+                   {"folded": folded_id, "kept": kept_id, "ids": rows, "tid": tenant_id})
+    kept = db.query(Inquiry).filter_by(id=kept_id, tenant_id=tenant_id).first()
+    if kept is not None:
+        for field, value in (fold.get("filled") or {}).items():
+            if field in _FOLD_FIELDS and _plain(getattr(kept, field)) == value:
+                setattr(kept, field, None)
+        db.add(kept)
+    dup = db.query(Inquiry).filter_by(id=folded_id, tenant_id=tenant_id).first()
+    if dup is not None and dup.folded_into_id == kept_id:
+        prev = fold.get("previous") or {}
+        dup.folded_into_id = None
+        dup.qualification_status = prev.get("qualification_status") or "qualified"
+        if prev.get("stage"):
+            dup.stage = InquiryStage(prev["stage"])
+        db.add(dup)
+    db.flush()
 
 
 def _fold_open_conversations(db: Session, tenant_id: str, deprecated_id: str, survivor_id: str) -> list[dict]:

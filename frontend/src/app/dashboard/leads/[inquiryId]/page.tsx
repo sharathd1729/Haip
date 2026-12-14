@@ -46,6 +46,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { PhoneLeadPage } from "@/components/leads/phone/PhoneLeadPage";
 import { BookingThread } from "@/components/bookings/BookingThread";
 import { LeadPosition } from "@/components/leads/lead-page/LeadPosition";
+import { FoldedNotice } from "@/components/leads/lead-page/FoldedNotice";
 import { useCan } from "@/lib/access";
 
 const LIVE_QUOTE = new Set(["issued", "pending_approval", "accepted"]);
@@ -212,6 +213,7 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
           </Link>
           <LeadPosition inquiryId={inquiryId} stageKey={lead.stage_key} stageLabel={stageLabel} />
         </div>
+        {lead.folded_into_id && <div className="mb-3"><FoldedNotice foldedIntoId={lead.folded_into_id} /></div>}
 
         <header className="flex flex-wrap items-center gap-3">
           <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-[var(--haip-surface)] font-[family-name:var(--font-display)] text-[16px] font-semibold text-[var(--haip-fg-2)]">

@@ -95,7 +95,7 @@ def _leads_block(db: Session, p: Params, cur: dict, prev: dict, queue: dict) -> 
                                       channel_condition=_channel_condition(p.channel) if p.channel else None)
     # Enquiries marked as spam are left out of the enquiry count; counted here so the page can say how many.
     spam_q = db.query(func.count(Inquiry.id)).filter(
-        Inquiry.tenant_id == p.tid, Inquiry.qualification_status == kpi_metrics.UNQUALIFIED,
+        Inquiry.tenant_id == p.tid, Inquiry.qualification_status == kpi_metrics.UNQUALIFIED, Inquiry.folded_into_id.is_(None),
         Inquiry.created_at >= kpi_metrics.as_datetime(p.start), Inquiry.created_at <= kpi_metrics.as_datetime(p.end))
     if p.scope_user_id:
         spam_q = spam_q.filter(Inquiry.assigned_to == p.scope_user_id)
