@@ -13,7 +13,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 VALID_PRESETS = {
     "today", "yesterday", "this_month", "last_month",
-    "last_7d", "last_14d", "next_7d", "next_14d", "custom",
+    "last_7d", "last_14d", "next_7d", "next_14d", "next_30d", "custom",
 }
 
 
@@ -45,6 +45,8 @@ def resolve_preset(preset: Optional[str]) -> tuple[Optional[date], Optional[date
         return today, today + timedelta(days=6)
     if preset == "next_14d":
         return today, today + timedelta(days=13)
+    if preset == "next_30d":
+        return today, today + timedelta(days=29)
     raise ValueError(f"Unknown date preset: {preset}")
 
 

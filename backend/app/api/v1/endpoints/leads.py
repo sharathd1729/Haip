@@ -64,7 +64,7 @@ def list_leads(
     enquiry_date_preset: Optional[str] = Query(None, description="last_7d|last_14d|custom"),
     checkin_date_from: Optional[str] = Query(None, description="ISO date string"),
     checkin_date_to: Optional[str] = Query(None, description="ISO date string"),
-    checkin_date_preset: Optional[str] = Query(None, description="next_7d|last_7d|next_14d|last_14d|custom"),
+    checkin_date_preset: Optional[str] = Query(None, description="next_7d|next_14d|next_30d|last_7d|last_14d|custom"),
     booked_date_from: Optional[str] = Query(None, description="ISO date string"),
     booked_date_to: Optional[str] = Query(None, description="ISO date string"),
     autopilot: Optional[str] = Query(None, description="'moved' = leads whose current stage the autopilot set"),
@@ -73,7 +73,7 @@ def list_leads(
     validity: Optional[str] = Query(None, description="valid | invalid | not_reviewed (lead_validity: a person's review, else the rule)"),
     tag: Optional[str] = Query(None, description="one AI/lead tag from services/lead_tags.VOCABULARY, e.g. 'anniversary'"),
     people: Optional[str] = Query(None, description="leads (default: shared a phone, not a business) | all (every enquiry incl. plain DMs)"),
-    view: Optional[str] = Query(None, description="new (never contacted) | booked (booked / past guests) | business (partners & vendors)"),
+    view: Optional[str] = Query(None, description="new (not attended) | attended (everyone else: the stage columns) | booked (booked / past guests) | business (partners & vendors)"),
     ids: Optional[str] = Query(None, description="Only these enquiries (comma-separated ids, max 200): the Leads list's "
                                                  "quick lists from GET /leads/attention. Stage counts ignore it."),
     page: int = Query(1, ge=1),

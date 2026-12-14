@@ -221,6 +221,26 @@ def test_the_leads_views(client, db):
     assert "Sold one" in board and "Junk" not in board
 
 
+def test_new_not_attended_counts_an_agents_call_but_not_a_guests_missed_call(client, db):
+    """Owner rule (14 Dec 2026): the Leads "New, not attended" list. An agent who called has attended the lead even when the
+    guest did not pick up; a guest who called and got no answer has not been attended."""
+    t = _tenant(db)
+    owner = _user(db, t.id, UserRole.OWNER)
+    _person(db, t.id, "Fresh")
+    tried, _ = _person(db, t.id, "Tried")
+    _call(db, t.id, tried, CallDirection.OUTBOUND, "no-answer", duration=0)        # the agent called, nobody picked up
+    missed, _ = _person(db, t.id, "Missed")
+    _call(db, t.id, missed, CallDirection.INBOUND, "no-answer", duration=0)        # the guest called, nobody answered
+    db.commit()
+    r = client.get("/api/v1/leads?view=new", headers=_headers(owner))
+    assert r.status_code == 200, r.text
+    assert {c["display_name"] for c in r.json()["leads"]} == {"Fresh", "Missed"}
+    # The stage columns ask for everyone else, so each person shows once (owner, 14 Dec 2026: New is its own board column).
+    r = client.get("/api/v1/leads?view=attended", headers=_headers(owner))
+    assert r.status_code == 200, r.text
+    assert {c["display_name"] for c in r.json()["leads"]} == {"Tried"}
+
+
 # ── a shop's auto-reply is a vendor; reports and dashboards never count one ──────────────────────────────────
 
 RAJBANNI = ("Hello! \U0001f44b Welcome to Rajbanni Textile Hub.\n\nWomen's wear sabhi variety available hai:\n- Sarees\n- Kurtis & Sets\n\n"

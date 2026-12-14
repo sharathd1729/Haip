@@ -1,7 +1,7 @@
 "use client";
 // The Leads list on tablets and desktops, as approved on the design canvas (Leads 360, Dec 2026). Header: whose leads
 // ("Team leads" / "Your leads"), how many are late, due today and open, Mine / Whole team (owners and managers), List /
-// Board, Add lead. One strip: the open stages with their counts and how many are late, then quick lists (Late now, Not
+// Board, Add lead. One strip: the open stages with their counts and how many are late, then quick lists (New, not attended, Late now, Not
 // assigned, Check-in in 2 weeks, Came back, From Instagram ads), then More lists (closed and triage stages, the older saved
 // views). The list groups a stage's leads Late / Due now / Due today / On track; a quick list groups by stage. Owners and
 // managers tick leads to assign them or move their stage in one go.
@@ -9,7 +9,7 @@
 // Same endpoints and rules as before: GET /leads (one visibility rule), GET /leads/attention (the bands, read from My
 // day's work queue), PATCH /inquiries/{id} for owner and stage (a Sold or Lost move needs its own sheet, so bulk moves
 // offer open stages only, and the backend still refuses a move back without an owner / manager and a reason).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -23,6 +23,7 @@ import type { PipelineStageRow } from "@/hooks/usePipelineStages";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/kit";
 import { LeadsFilterBar, activeFilterCount, type LeadsFilters } from "@/components/leads/LeadsFilterBar";
+import { leadsViewKey, useRememberedLeadsView } from "./rememberLeadsView";
 import { LEAD_VIEWS, viewParams, type LeadView } from "@/components/leads/leadViews";
 import { stageErrorText } from "@/lib/stageMove";
 import { FlatLeadsTable } from "./FlatLeadsTable";
@@ -35,7 +36,8 @@ const AddLeadModal = dynamic(() => import("@/components/leads/AddLeadModal").the
 type Sel = { kind: "stage"; key: string | null } | { kind: "quick"; key: QuickKey } | { kind: "view"; view: LeadView };
 
 const COLUMNS = "grid-cols-[minmax(220px,1.3fr)_minmax(250px,1.4fr)_minmax(140px,0.85fr)_20px]";
-const OTHER_VIEWS = LEAD_VIEWS.filter(v => ["new", "booked", "all", "business"].includes(v.value));
+// "new" is the first quick list now ("New, not attended"), so it is not repeated here.
+const OTHER_VIEWS = LEAD_VIEWS.filter(v => ["booked", "all", "business"].includes(v.value));
 
 export function LeadsQueue() {
   const router = useRouter();
@@ -56,10 +58,16 @@ export function LeadsQueue() {
   const [sel, setSel] = useState<Sel>({ kind: "stage", key: null });
   const [filters, setFilters] = useState<LeadsFilters>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const closeFilters = useCallback(() => setFiltersOpen(false), []);
   const [moreOpen, setMoreOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  // Coming back from a lead keeps what you were looking at (rememberLeadsView.ts); a narrowing link below wins.
+  const linked = () => /[?&](tag|from|to|owner|stage)=/.test(window.location.search);
+  useRememberedLeadsView(leadsViewKey(session?.user?.tenantId, meId), { sel, filters, team },
+    v => { if (v.sel) setSel(v.sel); if (v.filters) setFilters(v.filters); if (typeof v.team === "boolean") setTeam(v.team); }, linked);
 
   // Links from elsewhere (Segments, Reports): ?tag= / ?from=&to= / ?owner= / ?stage= open the list already narrowed.
   useEffect(() => {
@@ -76,7 +84,10 @@ export function LeadsQueue() {
   const base = useMemo<Params>(() => ({
     ...(filters as Params), ...(mine && meId ? { assigned_to: meId } : {}),
   }), [filters, mine, meId]);
-  const { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick: QUICK, open } = useLeadsQueue(base, mine);
+  const { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick: QUICK, open, stageBase } = useLeadsQueue(base, mine);
+  // New comes first, before the stages: those leads are in no stage column until someone attends them.
+  const NEW = QUICK.find(q => q.key === "new");
+  const LISTS = QUICK.filter(q => q.key !== "new");
 
   const stageKey = sel.kind === "stage" ? (sel.key ?? mainStages[0]?.key ?? null) : null;
   const quick = sel.kind === "quick" ? QUICK.find(q => q.key === sel.key) : undefined;
@@ -89,17 +100,22 @@ export function LeadsQueue() {
   const openLead = (id: string) => router.push(`/dashboard/leads/${id}`);
   const togglePick = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
+  // Board view: the board is its own scroll area under the header, tabs and filters, so each column's heading stays pinned
+  // while its cards scroll (owner, 14 Dec 2026). A sideways-scrolling box can't pin to the page's scroll, so the board
+  // scrolls both ways itself; the page still scrolls if the window is too short for a 360px board.
+  const boardOn = layout === "board" && sel.kind === "stage";
   return (
-    <div className="@container h-full overflow-y-auto overscroll-contain bg-[var(--haip-app-bg)]">
-      <div className="mx-auto flex w-full max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-5 md:px-6">
-        <h1 className="haip-page-title font-[family-name:var(--font-display)] text-[26px] font-semibold leading-tight text-[var(--haip-fg)]">
+    <div className={cn("@container h-full overflow-y-auto overscroll-contain bg-[var(--haip-app-bg)]", boardOn && "flex flex-col")}>
+      {/* One short line (owner, 14 Dec 2026: the heading took two lines and pushed the leads down): the counts give way
+          first, then the line wraps only on narrow screens. */}
+      <div className="mx-auto flex w-full max-w-[1400px] flex-wrap items-center gap-x-2 gap-y-2 px-4 pt-3 md:px-6">
+        <h1 className="haip-page-title shrink-0 pr-1 font-[family-name:var(--font-display)] text-[21px] font-semibold leading-tight text-[var(--haip-fg)]">
           {seesAll && team ? "Team leads" : "Your leads"}
         </h1>
-        <span className="text-[13.5px] text-[var(--haip-fg-2)]">
+        <span className="min-w-0 flex-1 basis-0 truncate text-[13px] text-[var(--haip-fg-2)]">
           {totals ? <><strong className="font-bold text-[var(--haip-accent-ink)]">{totals.late} late</strong> · {totals.due_now + totals.due_today} due today · </> : null}
           {open != null ? `${open.toLocaleString("en-IN")} open` : ""}
         </span>
-        <span className="flex-1" />
         {seesAll && (
           <div role="group" aria-label="Whose leads" className="inline-flex rounded-xl bg-[var(--haip-tabs-track)] p-[3px]">
             {([["mine", "Mine"], ["team", "Whole team"]] as const).map(([k, label]) => (
@@ -116,7 +132,7 @@ export function LeadsQueue() {
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => setFiltersOpen(v => !v)} aria-expanded={filtersOpen} aria-label={`Filters${filterCount ? `, ${filterCount} on` : ""}`}
+        <button type="button" data-filters-trigger onClick={() => setFiltersOpen(v => !v)} aria-expanded={filtersOpen} aria-label={`Filters${filterCount ? `, ${filterCount} on` : ""}`}
           className={cn("haip-btn-secondary !min-h-10 !px-3", (filtersOpen || filterCount) && "!border-primary !text-primary")}>
           <Filter size={15} aria-hidden />{filterCount ? <span className="tabular-nums">{filterCount}</span> : null}
         </button>
@@ -125,16 +141,20 @@ export function LeadsQueue() {
         <button type="button" onClick={() => setAddOpen(true)} className="haip-btn-primary !min-h-10"><Plus size={16} aria-hidden />Add lead</button>
       </div>
 
-      <div className="mx-auto mt-3 flex w-full max-w-[1400px] items-center gap-2 border-b border-[var(--haip-border)] px-4 pb-3 md:px-6">
+      <div className="mx-auto mt-2 flex w-full max-w-[1400px] items-center gap-2 border-b border-[var(--haip-border)] px-4 pb-2 md:px-6">
         <div role="tablist" aria-label="Stages and quick lists" className="haip-scrollbar-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-px">
           {stagesPending && <span className="text-[13px] text-[var(--haip-fg-subtle)]">Loading stages…</span>}
+          {NEW && (
+            <StripChip on={sel.kind === "quick" && sel.key === "new"} label={NEW.name} dot={NEW.dot} title={NEW.rule}
+              count={NEW.count ?? null} late={att?.new?.late} onClick={() => pick({ kind: "quick", key: "new" })} />
+          )}
           {mainStages.map(s => (
             <StripChip key={s.key} on={sel.kind === "stage" && stageKey === s.key} label={s.label} dot={s.color}
               count={summary.data ? meta[s.key]?.count ?? 0 : null} late={att?.by_stage[s.key]?.late}
               onClick={() => pick({ kind: "stage", key: s.key })} />
           ))}
           <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-[var(--haip-border)]" />
-          {QUICK.map(q => (
+          {LISTS.map(q => (
             <StripChip key={q.key} on={sel.kind === "quick" && sel.key === q.key} label={q.name} dot={q.dot} title={q.rule}
               count={q.count ?? null} onClick={() => pick({ kind: "quick", key: q.key })} />
           ))}
@@ -167,8 +187,8 @@ export function LeadsQueue() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[1400px]">
-        <LeadsFilterBar filters={filters} onChange={setFilters} desktopOpen={filtersOpen} />
+      <div className="relative mx-auto w-full max-w-[1400px]">
+        <LeadsFilterBar filters={filters} onChange={setFilters} desktopOpen={filtersOpen} onClose={closeFilters} />
       </div>
 
       {quick && (
@@ -178,16 +198,16 @@ export function LeadsQueue() {
         </p>
       )}
 
-      <div className="mx-auto w-full max-w-[1400px] px-4 pb-24 pt-3 md:px-6">
+      <div className={cn("mx-auto w-full max-w-[1400px] px-4 pt-3 md:px-6", boardOn ? "flex min-h-[360px] flex-1 flex-col pb-3" : "pb-24")}>
         {sel.kind === "view" ? (
           <FlatLeadsTable view={sel.view} filters={{ ...filters, ...viewParams(sel.view, meId) }} stages={stages} onStagesMeta={() => {}} />
         ) : layout === "board" && sel.kind === "stage" ? (
-          <Board stages={mainStages} base={base} att={att} onOpen={openLead} />
+          <Board stages={mainStages} base={base} stageBase={stageBase} att={att} onOpen={openLead} />
         ) : sel.kind === "quick" && quick ? (
           <QuickRows list={quick} att={att} stages={stages}
             canPick={seesAll} picked={picked} onPick={togglePick} onOpen={openLead} startEnd={`${cap(seg.start)} → ${seg.end}`} />
         ) : stageKey ? (
-          <StageList stage={stageByKey[stageKey]} base={base} att={att} canPick={seesAll} picked={picked} onPick={togglePick} onOpen={openLead}
+          <StageList stage={stageByKey[stageKey]} base={stageBase} att={att} canPick={seesAll} picked={picked} onPick={togglePick} onOpen={openLead}
             startEnd={`${cap(seg.start)} → ${seg.end}`} mine={mine} />
         ) : !stagesPending ? (
           <EmptyState title="No stages yet" hint="Set up your pipeline stages to see leads here." />
@@ -293,25 +313,34 @@ function QuickRows({ list, att, stages, canPick, picked, onPick, onOpen, startEn
   );
 }
 
-function Board({ stages, base, att, onOpen }: { stages: PipelineStageRow[]; base: Params; att?: Attention; onOpen: (id: string) => void }) {
+function Board({ stages, base, stageBase, att, onOpen }: { stages: PipelineStageRow[]; base: Params; stageBase: Params; att?: Attention; onOpen: (id: string) => void }) {
   return (
-    <div className="haip-scrollbar-x -mx-4 flex items-start gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6">
-      {stages.map(s => <BoardColumn key={s.key} stage={s} base={base} att={att} onOpen={onOpen} />)}
+    <div className="haip-scrollbar-x -mx-4 min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 md:-mx-6 md:px-6">
+      {/* Every column as tall as the longest one, so even a short column's heading stays pinned while the board scrolls. */}
+      <div className="flex min-h-full w-max gap-3">
+        {/* New first: leads nobody has replied to or called yet, whatever stage they landed in (owner, 14 Dec 2026). */}
+        <BoardColumn id="new" label="New, not attended" color="var(--haip-accent-ink)" params={{ ...base, view: "new" }}
+          late={att?.new?.late ?? 0} att={att} onOpen={onOpen} />
+        {stages.map(s => <BoardColumn key={s.key} id={s.key} label={s.label} color={s.color} params={{ ...stageBase, stage: s.key }}
+          late={att?.by_stage[s.key]?.late ?? 0} att={att} onOpen={onOpen} />)}
+      </div>
     </div>
   );
 }
 
-function BoardColumn({ stage, base, att, onOpen }: { stage: PipelineStageRow; base: Params; att?: Attention; onOpen: (id: string) => void }) {
-  const q = useLeadsPages(["board", stage.key], { ...base, stage: stage.key });
+function BoardColumn({ id, label, color, params, late, att, onOpen }: {
+  id: string; label: string; color?: string | null; params: Params; late: number; att?: Attention; onOpen: (id: string) => void;
+}) {
+  const q = useLeadsPages(["board", id], params);
   const rows = q.data?.pages.flatMap(p => p.leads) ?? [];
   const total = q.data?.pages[0]?.total;
-  const late = att?.by_stage[stage.key]?.late ?? 0;
   const sorted = bandLeads(rows, att).flatMap(g => g.leads);
   return (
-    <section aria-label={stage.label} className="flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-[var(--haip-surface)] p-2">
-      <div className="flex items-center gap-2 px-1.5 pt-1">
-        <span aria-hidden className="size-2 rounded-full" style={{ background: stage.color }} />
-        <h2 className="min-w-0 truncate text-[14px] font-bold text-[var(--haip-fg)]">{stage.label}</h2>
+    <section aria-label={label} className="flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-[var(--haip-surface)] px-2 pb-2">
+      {/* Pinned to the top of the board while the column's cards scroll under it. */}
+      <div className="sticky top-0 z-10 -mx-2 flex items-center gap-2 rounded-t-2xl bg-[var(--haip-surface)] px-3.5 pb-1.5 pt-3">
+        <span aria-hidden className="size-2 rounded-full" style={{ background: color ?? undefined }} />
+        <h2 className="min-w-0 truncate text-[14px] font-bold text-[var(--haip-fg)]">{label}</h2>
         <span className="tabular-nums text-[13px] text-[var(--haip-fg-subtle)]">{total ?? ""}</span>
         {late > 0 && <span className="ml-auto rounded-full bg-[var(--haip-accent-light)] px-1.5 text-[11.5px] font-bold leading-5 text-[var(--haip-accent-ink)]">{late} late</span>}
       </div>

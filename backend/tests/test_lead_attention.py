@@ -59,7 +59,10 @@ def test_late_lead_is_counted_in_its_stage(client, db, tenant_and_user, capabili
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["leads"][inq.id]["band"] == "late" and body["leads"][inq.id]["stage_key"] == "general_enquiry"
-    assert body["by_stage"]["general_enquiry"]["late"] == 1 and body["totals"]["late"] == 1
+    # Nobody has attended it yet: it is late under New, not in its stage (the stage column leaves it out until someone
+    # replies or calls; owner, 14 Dec 2026).
+    assert body["leads"][inq.id]["new"] is True and body["new"] == {"late": 1, "due": 0}
+    assert "general_enquiry" not in body["by_stage"] and body["totals"]["late"] == 1
     assert body["lists"]["late"] == [inq.id] and body["scope"] == "team"
     # the quick list opens exactly those leads; the stage counts still cover everything
     other = _lead(db, tid, stage, minutes=2, name="Fresh")
@@ -69,6 +72,22 @@ def test_late_lead_is_counted_in_its_stage(client, db, tenant_and_user, capabili
     assert client.get("/api/v1/leads?ids=", headers=h).json()["leads"] == []
     assert other.id not in {l["inquiry_id"] for l in page["leads"]}
     assert client.get("/api/v1/leads?ids=" + ",".join(["x"] * 201), headers=h).status_code == 422
+
+
+def test_an_attended_lead_counts_in_its_stage(client, db, tenant_and_user, capabilities_seeded):
+    tid = tenant_and_user["tenant"].id
+    stage = _stage(db, tid)
+    inq = _lead(db, tid, stage, minutes=90)
+    conv = db.query(Conversation).filter_by(tenant_id=tid, guest_id=inq.guest_id).first()
+    now = datetime.now(timezone.utc)
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=tid, conversation_id=conv.id, direction="outbound", sender_kind="human",
+                   channel=ChannelType.WHATSAPP, body="Yes, it is free. How many of you?", created_at=now - timedelta(minutes=60)))
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=tid, conversation_id=conv.id, direction="inbound",
+                   channel=ChannelType.WHATSAPP, body="Four adults", created_at=now - timedelta(minutes=45)))
+    db.commit()
+    body = client.get("/api/v1/leads/attention", headers={"Authorization": f"Bearer {tenant_and_user['access_token']}"}).json()
+    info = body["leads"][inq.id]                     # waiting for our reply, but a person has answered before
+    assert "new" not in info and sum(body["by_stage"]["general_enquiry"].values()) == 1 and body["new"] == {"late": 0, "due": 0}
 
 
 def test_needs_sign_in(client):

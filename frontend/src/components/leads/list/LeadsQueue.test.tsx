@@ -8,7 +8,7 @@ const patch = vi.fn();
 const toast = vi.fn();
 const push = vi.fn();
 vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), patch: (...a: unknown[]) => patch(...a) } }));
-vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { id: "u1", name: "Olivia", role: "owner" } }, status: "authenticated" }) }));
+vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { id: "u1", tenantId: "t1", name: "Olivia", role: "owner" } }, status: "authenticated" }) }));
 vi.mock("@/lib/access", async o => ({ ...(await o<object>()), ...(await import("@/test/roleCaps")).accessMock(() => "owner") }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/dashboard/leads" }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
@@ -45,6 +45,7 @@ function route() {
     const stages = { general_enquiry: { count: 4 }, active: { count: 2 }, sold: { count: 5 }, lost: { count: 3 }, unqualified: { count: 7 } };
     const page = (leads: unknown[], total = leads.length) => Promise.resolve({ data: { total, page: 1, page_size: 30, stages, leads } });
     if (p.assigned_to === "unassigned") return page([], 6);
+    if (p.view === "new") return page([lead("n", "Meera"), lead("m", "Vikram", { stage_key: "active" })], 2);
     if (p.ids === "a,b,c") return page([lead("a", "Rohan"), lead("b", "Sara"), lead("c", "Arjun", { assigned_agent_name: "Asha Agent" })]);
     if (p.ids === "a,b") return page([lead("a", "Rohan"), lead("b", "Sara")]);
     if (p.stage === "general_enquiry") return page([lead("a", "Rohan"), lead("d", "Diya", { assigned_agent_name: "Asha Agent", check_out: null })], 4);
@@ -58,14 +59,14 @@ function renderIt() {
   return render(<QueryClientProvider client={client}><LeadsQueue /></QueryClientProvider>);
 }
 
-beforeEach(() => { cleanup(); localStorage.clear(); get.mockReset(); patch.mockReset(); toast.mockReset(); push.mockReset(); route(); });
+beforeEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); get.mockReset(); patch.mockReset(); toast.mockReset(); push.mockReset(); route(); });
 
 describe("Leads list (desktop)", () => {
   it("says whose leads, how many are late and open, and groups the stage Late / Due now / On track", async () => {
     renderIt();
     expect(await screen.findByRole("heading", { name: "Team leads" })).toBeTruthy();
-    const sum = (await screen.findByText(/6 open/)).closest("span")!;                  // open stages only: 4 + 2, Sold left out
-    expect(sum.textContent).toBe("2 late · 2 due today · 6 open");                                                // open stages only: 4 + 2, Sold left out
+    const sum = (await screen.findByText(/8 open/)).closest("span")!;
+    expect(sum.textContent).toBe("2 late · 2 due today · 8 open");      // open stages 4 + 2 (Sold left out) + 2 new, not attended
     const strip = screen.getByRole("tablist", { name: "Stages and quick lists" });
     const ge = within(strip).getByRole("tab", { name: /General Enquiry/ });
     expect(ge.getAttribute("aria-selected")).toBe("true");
@@ -85,6 +86,29 @@ describe("Leads list (desktop)", () => {
     expect(await screen.findByRole("region", { name: "General Enquiry, 2" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /Rohan/ }));
     expect(push).toHaveBeenCalledWith("/dashboard/leads/a");
+  });
+
+  it("shows the leads nobody has attended yet as the first quick list", async () => {
+    renderIt();
+    const strip = await screen.findByRole("tablist", { name: "Stages and quick lists" });
+    const tab = await within(strip).findByRole("tab", { name: /New, not attended/ });
+    await waitFor(() => expect(tab.textContent).toContain("2"));
+    await userEvent.click(tab);
+    expect(await screen.findByText(/nobody from the team has replied or called yet/)).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "General Enquiry, 1" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Active, 1" })).toBeTruthy();
+    expect(get.mock.calls.some(([u, c]) => u === "/leads" && c?.params?.view === "new" && c?.params?.page_size === 50)).toBe(true);
+  });
+
+  it("keeps the picked list and filters after opening a lead and coming back", async () => {
+    renderIt();
+    await userEvent.click(await screen.findByRole("tab", { name: /Late now/ }));
+    expect(await screen.findByText("Past the time you promise to reply or call.")).toBeTruthy();
+    cleanup();                                                                           // went to the lead page
+    renderIt();                                                                          // and came back
+    const tab = await screen.findByRole("tab", { name: /Late now/ });
+    await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
+    expect(await screen.findByText("Past the time you promise to reply or call.")).toBeTruthy();
   });
 
   it("assigns the ticked leads one PATCH each", async () => {
@@ -118,6 +142,13 @@ describe("Leads list (desktop)", () => {
     expect(await screen.findByRole("region", { name: "General Enquiry" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Active" })).toBeTruthy();
     expect(await screen.findByText("Kavya")).toBeTruthy();
+    // New, not attended is the first column; the stage columns ask for everyone else, so each lead shows once
+    const columns = screen.getAllByRole("region").map(r => r.getAttribute("aria-label"));
+    expect(columns.slice(0, 3)).toEqual(["New, not attended", "General Enquiry", "Active"]);
+    expect(await within(screen.getByRole("region", { name: "New, not attended" })).findByText("Vikram")).toBeTruthy();
+    const stageCalls = get.mock.calls.filter(([u, c]) => u === "/leads" && c?.params?.stage);
+    expect(stageCalls.length).toBeGreaterThan(0);
+    expect(stageCalls.every(([, c]) => c.params.view === "attended")).toBe(true);
   });
 
   it("says when a stage could not load", async () => {

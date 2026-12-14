@@ -717,14 +717,18 @@ def build(db: Session, tenant: Tenant, scope_user_id: Optional[str], kinds: Opti
 
 
 def new_lead_inquiry_ids(db: Session, tenant_id: str) -> set[str]:
-    """The Leads "New" view: the same people as My day's ``new_lead`` (no person has contacted them since their number
-    arrived, not noise, not a partner / vendor, not already booked), as their open enquiry ids. Team-wide: the list applies
-    its own visibility scope. shortcut: inherits LEAD_WINDOW (14 days), like My day; widen both together if ever needed."""
+    """The Leads "New, not attended" list: My day's ``new_lead`` people (no person has contacted them since their number
+    arrived, not noise, not a partner / vendor, not already booked) whom nobody on the team has CALLED either, as their open
+    enquiry ids. Owner rule (14 Dec 2026): an agent's call is attending the lead even when the guest does not pick up; a guest
+    who called and got no answer is still not attended. My day keeps the called-no-answer ones ("Tried 1x, no answer") as a
+    retry. Team-wide: the list applies its own visibility scope. shortcut: inherits LEAD_WINDOW (14 days), like My day;
+    widen both together if ever needed."""
     by_kind = {"new_lead": _new_leads(db, tenant_id, None, _now())}
     _drop_noise(db, tenant_id, by_kind)
     booked = work_queue_signals.booked_guests(db, tenant_id, [i.guest_id for i in by_kind["new_lead"]],
                                               datetime.now(IST).date())
-    return {i.inquiry_id for i in by_kind["new_lead"] if i.inquiry_id and i.guest_id not in booked}
+    return {i.inquiry_id for i in by_kind["new_lead"]
+            if i.inquiry_id and i.guest_id not in booked and not i.attempts}
 
 
 def counts(db: Session, tenant: Tenant, scope_user_id: Optional[str]) -> dict:

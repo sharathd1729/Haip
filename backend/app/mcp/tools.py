@@ -600,7 +600,7 @@ TOOLS: list[dict] = [
                 "date_to": {"type": "string", "description": "Enquiry date YYYY-MM-DD, with enquiry_date_preset=custom"},
                 "checkin_date_preset": {
                     "type": "string",
-                    "enum": ["next_7d", "next_14d", "last_7d", "last_14d", "this_month", "custom"],
+                    "enum": ["next_7d", "next_14d", "next_30d", "last_7d", "last_14d", "this_month", "custom"],
                 },
                 "checkin_date_from": {"type": "string", "description": "YYYY-MM-DD, with checkin_date_preset=custom"},
                 "checkin_date_to": {"type": "string", "description": "YYYY-MM-DD, with checkin_date_preset=custom"},

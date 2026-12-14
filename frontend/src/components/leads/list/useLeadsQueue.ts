@@ -11,7 +11,7 @@ import type { LeadCard } from "@/components/leads/LeadCard";
 import type { LeadsApiPage, StageMetaEntry } from "./FlatLeadsTable";
 import type { Attention } from "./LeadsQueueParts";
 
-export type QuickKey = "late" | "unassigned" | "soon" | "came_back" | "igads";
+export type QuickKey = "new" | "late" | "unassigned" | "soon" | "came_back" | "igads";
 export type Params = Record<string, string | undefined>;
 export interface QuickList { key: QuickKey; name: string; rule: string; dot: string; count?: number; params: Params; waiting: boolean; keep?: (l: LeadCard) => boolean }
 
@@ -35,7 +35,7 @@ const count = (key: string, params: Params) => ({
   staleTime: 30_000,
 });
 
-/** Stages, counts, how many are late, and the five quick lists, for whoever is looking (`mine` = only their own leads). */
+/** Stages, counts, how many are late, and the six quick lists, for whoever is looking (`mine` = only their own leads). */
 export function useLeadsQueue(base: Params, mine: boolean) {
   const seg = useSegment();
   const { data: stages = [], isPending: stagesPending } = usePipelineStages();
@@ -48,7 +48,13 @@ export function useLeadsQueue(base: Params, mine: boolean) {
     queryFn: () => api.get("/leads/attention", { params: mine ? { mine: true } : {} }).then(r => r.data),
     refetchInterval: 30_000, staleTime: 10_000,
   }).data;
-  const summary = useQuery({ ...count("summary", base), refetchInterval: 30_000, staleTime: 10_000 });
+  // A lead nobody has attended yet shows once, under New, and joins its stage once a person replies or calls (owner,
+  // 14 Dec 2026): every stage count, list and board column asks for view "attended" = everyone else.
+  const stageBase = useMemo<Params>(() => ({ ...base, view: "attended" }), [base]);
+  const summary = useQuery({ ...count("summary", stageBase), refetchInterval: 30_000, staleTime: 10_000 });
+  // Not attended (owner rule, 14 Dec 2026): nobody from the team has replied or called yet. An agent's call that the guest did
+  // not pick up counts as attended; a guest who called and got no answer is still here (backend new_lead_inquiry_ids).
+  const fresh = useQuery({ ...count("count-new", { ...base, view: "new" }), refetchInterval: 30_000 });
   const unassigned = useQuery(count("count-unassigned", { ...base, assigned_to: "unassigned" }));
   const igads = useQuery(count("count-ig", { ...base, source: "meta_ig", came_from: "paid" }));
   const soon = useQuery({
@@ -60,6 +66,8 @@ export function useLeadsQueue(base: Params, mine: boolean) {
   const meta: Record<string, StageMetaEntry> = summary.data?.stages ?? {};
 
   const quick: QuickList[] = [
+    { key: "new", name: "New, not attended", rule: "Shared a number and nobody from the team has replied or called yet. A guest who called and got no answer is here too.",
+      dot: "var(--haip-accent-ink)", count: fresh.data?.total, params: { ...base, view: "new" }, waiting: false },
     { key: "late", name: "Late now", rule: "Past the time you promise to reply or call.", dot: "var(--haip-accent-ink)",
       count: att?.lists.late.length, params: { ...base, ids: (att?.lists.late ?? []).join(",") }, waiting: !att },
     { key: "unassigned", name: "Not assigned", rule: "Nobody owns these yet.", dot: "var(--haip-accent-ink)",
@@ -71,8 +79,10 @@ export function useLeadsQueue(base: Params, mine: boolean) {
     { key: "igads", name: "From Instagram ads", rule: "First reached you through an Instagram ad.", dot: "var(--haip-fg-subtle)",
       count: igads.data?.total, params: { ...base, source: "meta_ig", came_from: "paid" }, waiting: false },
   ];
-  const open = summary.data ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), 0) : undefined;
-  return { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, open, unassignedCount: unassigned.data?.total };
+  const open = summary.data && fresh.data
+    ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), fresh.data.total) : undefined;
+  return { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, open, stageBase,
+    unassignedCount: unassigned.data?.total };
 }
 
 /** One stage's leads: the ones the work queue says need a person first (whatever page they are on), then the rest. */

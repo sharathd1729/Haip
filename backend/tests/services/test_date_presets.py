@@ -17,6 +17,13 @@ def test_next_14d_inclusive_of_today():
     assert d_to == today + timedelta(days=13)
 
 
+def test_next_30d_inclusive_of_today():
+    d_from, d_to = resolve_preset("next_30d")
+    today = today_ist()
+    assert d_from == today
+    assert d_to == today + timedelta(days=29)
+
+
 def test_custom_and_none_return_none():
     assert resolve_preset(None) == (None, None)
     assert resolve_preset("custom") == (None, None)
