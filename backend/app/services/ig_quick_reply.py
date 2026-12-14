@@ -41,6 +41,18 @@ def dispatch_quick_reply(
     from app.services import ig_automation
 
     delay = int((rule.action_config or {}).get("delay_seconds") or 0)
+    from app.services import ig_send_guard
+
+    if not delayed and comment_id and not ig_send_guard.blocked_reason(db, tenant_id):
+        # Answers to comments go out one by one with a random gap (ig_send_guard): a burst of identical replies is what
+        # makes Instagram restrict an account. (Blocked = start() below skips it and says why, nothing is queued.)
+        spaced = ig_send_guard.comment_delay(tenant_id)
+        if spaced is None:
+            ig_automation.log_event(db, tenant_id, rule.id, "skipped", guest_id, media_id, "workspace_busy")
+            db.commit()
+            logger.warning("ig_comment_answer_skipped_busy tenant=%s rule=%s", tenant_id, rule.id)
+            return False
+        delay = max(delay, spaced)
     if delay > 0 and not delayed:  # "Reply time": the whole answer waits (a comment's private reply has 7 days)
         from app.workers.tasks.ig_automation_tasks import start_delayed
 
@@ -103,9 +115,14 @@ def send_follow_up(db: Session, tenant_id: str, rule_id: str, recipient_id: str,
                  detail="Follow-up not sent: Instagram integration not connected")
         return "failed: not connected"
     creds = decrypt_credentials(integration.credentials_kms_blob)
-    from app.adapters.instagram.meta_graph import InstagramGraphAdapter
-    adapter = InstagramGraphAdapter(access_token=creds.get("access_token", ""),
-                                    ig_account_id=(integration.config or {}).get("instagram_business_account_id", ""))
+    from app.services import ig_send_guard
+    blocked = ig_send_guard.blocked_reason(db, tenant_id)
+    if blocked:
+        _log_run(db, tenant_id, rule, conversation_id, guest_id, None, status="skipped",
+                 detail=f"Follow-up not sent: {blocked}")
+        return f"skipped: {blocked}"
+    adapter = ig_send_guard.adapter_for(tenant_id, creds.get("access_token", ""),
+                                        (integration.config or {}).get("instagram_business_account_id", ""), db=db)
     text, _changes = copy_rules.prepare_dm(text, keep_words(db.query(Tenant).filter_by(id=tenant_id).first()))
     try:
         result = adapter.send_text(recipient_id=recipient_id, text=text)

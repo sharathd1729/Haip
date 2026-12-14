@@ -11,6 +11,7 @@ from app.models.guest import Guest
 from app.models.integration import Integration
 from app.models.tenant import Tenant
 from app.models.user import UserRole
+from app.services import ig_automation
 from app.services import ig_automation_copy as rules
 from app.services import ig_quick_reply as qr
 from tests.test_marketing_studio_content import make_user, ws  # noqa: F401  (fixture)
@@ -77,7 +78,8 @@ def test_dm_is_humanized_ack_replaced_and_one_follow_up_queued(db, ws):
     with patch("app.adapters.instagram.meta_graph.InstagramGraphAdapter", return_value=adapter), \
             patch("app.workers.tasks.ig_follow_up.send_follow_up.apply_async") as queued:
         qr.dispatch_quick_reply(db, tid, rule, "igsid-2", other.id, c.id, comment_id="cmt-1")
-    assert adapter.reply_to_comment.call_args.args[1] == rules.SAFE_PUBLIC_REPLY     # selling ack never posted
+    posted = adapter.reply_to_comment.call_args.args[1]                              # selling ack never posted: it is
+    assert "9,000" not in posted and posted in {rules.SAFE_PUBLIC_REPLY, *ig_automation.DEFAULT_ACKS}  # replaced or a default
     queued.assert_not_called()                                                       # no follow-up after a comment
 
 

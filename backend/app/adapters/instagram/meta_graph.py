@@ -144,6 +144,30 @@ def _meta_error(resp: httpx.Response) -> str:
     return " ".join(p for p in parts if p) or resp.text[:200]
 
 
+# Meta's rate-limit codes (4 app, 17 user, 32 page, 613 call rate) and 368 ("temporarily blocked for policy reasons").
+LIMIT_CODES = {4, 17, 32, 368, 613}
+LIMIT_PHRASES = ("limit how often", "temporarily blocked", "rate limit", "spam", "abusive")
+
+
+def limit_reason(exc_or_response) -> str | None:
+    """Plain words when Instagram's error answer means "slow down" or "blocked", else None (outside the 24 h window,
+    a bad parameter, a person who left: those are not limits)."""
+    resp = getattr(exc_or_response, "response", exc_or_response)
+    status = getattr(resp, "status_code", None)
+    if status is None or status < 400:
+        return None
+    try:
+        err = (resp.json() or {}).get("error") or {}
+    except Exception:  # noqa: BLE001 -- not JSON: only the status can tell
+        err = {}
+    code = err.get("code")
+    message = str(err.get("message") or "").strip()
+    if status == 429 or code in LIMIT_CODES or any(p in message.lower() for p in LIMIT_PHRASES):
+        said = f": {message[:160]}" if message else ""
+        return f"Instagram limited this account (Meta code {code if code is not None else status}){said}"
+    return None
+
+
 def _raise_for_status(resp: httpx.Response, method: str, path: str) -> None:
     """Like raise_for_status (callers still catch httpx.HTTPStatusError and read .response), but the message is
     Meta's reason and the path, never the full URL."""
@@ -157,7 +181,17 @@ def _raise_for_status(resp: httpx.Response, method: str, path: str) -> None:
         ) from None
 
 
+class InstagramSendPaused(Exception):
+    """A message send refused before calling Meta: the workspace's Instagram automations are paused because Instagram
+    limited the account (services/ig_send_guard.py)."""
+
+
 class InstagramGraphAdapter:
+    # services/ig_send_guard.adapter_for sets these: on_limit(reason) when Meta answers a POST with a rate-limit or
+    # block error; paused() -> reason while the automatic pause lasts (a message send then raises InstagramSendPaused).
+    on_limit = None
+    paused = None
+
     def __init__(self, access_token: str, ig_account_id: str):
         self._token = access_token
         self._account_id = ig_account_id
@@ -171,8 +205,20 @@ class InstagramGraphAdapter:
         return {"Authorization": f"Bearer {self._token}"}
 
     def _post(self, path: str, payload: dict) -> dict:
+        sends = "message" in payload or path.rstrip("/").endswith("/replies")  # a DM or a public comment reply
+        if sends and self.paused is not None:
+            reason = self.paused()
+            if reason:
+                raise InstagramSendPaused(f"Not sent: Instagram automations are paused. {reason}")
         url = f"{self._base}/{path.lstrip('/')}"
         resp = httpx.post(url, json=payload, headers=self._headers(), timeout=15)
+        if resp.status_code >= 400 and self.on_limit is not None:
+            reason = limit_reason(resp)
+            if reason:
+                try:
+                    self.on_limit(reason)
+                except Exception:  # noqa: BLE001 -- the send's own error below is what the caller needs
+                    logger.exception("instagram_on_limit_failed")
         _raise_for_status(resp, "POST", path)
         return resp.json()
 

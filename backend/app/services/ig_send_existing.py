@@ -2,13 +2,16 @@
 parity, Nov 2026). Instagram allows a comment's private reply for 7 days, so only comments from the last 7 days count.
 
 For each comment the rule matches (its own keywords / @mention / exclusions, ig_keyword_match.rule_matches):
-  * HAIP already has the comment (the webhook stored it): run the rule for that person (ig_automation.start). start()
+  * HAIP already has the comment (the webhook stored it): run the rule for that person (ig_quick_reply.dispatch_quick_reply
+    -> ig_automation.start). start()
     answers a comment at most once (Redis key per comment), so a comment the automation already answered is skipped, and
     one a person answered privately comes back from Instagram as "already has a reply" (also skipped);
   * HAIP never saw it (before the account was connected): feed it to the normal comment intake with backfill=True (no
     "new comment" push), which stores it, matches and answers it like a live comment.
 
-The workspace's hourly cap (ig_automation.TENANT_HOURLY_CAP) still applies; what it stops is reported as skipped.
+Both paths go through the comment spacing (ig_send_guard): each answer takes the workspace's next send slot, so the
+answers go out one by one with a random gap instead of all at once (a burst is what gets an account restricted). The
+workspace's hourly and daily limits and the automatic pause still apply; what they stop is reported as skipped.
 """
 
 from __future__ import annotations
@@ -60,6 +63,7 @@ def run(db: Session, tenant_id: str, rule_id: str, now: datetime | None = None) 
     from app.models.guest import Guest
     from app.services import ig_automation
     from app.services.ig_keyword_match import rule_matches
+    from app.services.ig_quick_reply import dispatch_quick_reply
     from app.workers.tasks.process_instagram_comment import process_instagram_comment
 
     out = {"read": 0, "matched": 0, "answered": 0, "queued": 0, "skipped": 0}
@@ -97,9 +101,10 @@ def run(db: Session, tenant_id: str, rule_id: str, now: datetime | None = None) 
                     continue
                 conv = db.query(Conversation).filter_by(id=stored.conversation_id, tenant_id=tenant_id).first()
                 guest = db.query(Guest).filter_by(id=conv.guest_id, tenant_id=tenant_id).first() if conv else None
-                sent = ig_automation.start(db, tenant_id, rule, recipient_id=author, guest_id=guest.id if guest else None,
-                                           conversation_id=conv.id if conv else None, comment_id=c["id"],
-                                           media_id=media_id, guest=guest)
+                sent = dispatch_quick_reply(db, tenant_id, rule, recipient_id=author,
+                                            guest_id=guest.id if guest else None,
+                                            conversation_id=conv.id if conv else None, comment_id=c["id"],
+                                            media_id=media_id)
                 out["answered" if sent else "skipped"] += 1
             if not after or (comments and (_when(comments[-1].get("timestamp")) or now) < since):
                 break  # newest first: past the 7-day window, the rest are older

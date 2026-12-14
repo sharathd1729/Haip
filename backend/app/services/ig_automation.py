@@ -14,7 +14,9 @@ ig_keyword_match. This module runs a matched rule for one person:
    Meta refuses the template.
 
 Every send writes an outbound Message (sender_kind "automation", never counted as a person's contact) and an
-ig_automation_events row; the events drive once-per-person, the hourly caps and the stats.
+ig_automation_events row; the events drive once-per-person, the per-person cap and the stats. The workspace's hourly and
+daily limits, the automatic pause after Instagram says stop and the spacing of comment answers live in ig_send_guard
+(13 Dec 2026: Instagram restricted two accounts).
 """
 
 from __future__ import annotations
@@ -34,9 +36,13 @@ logger = logging.getLogger(__name__)
 
 PAYLOAD_PREFIX = "igauto:"
 SENT_KINDS = ("dm_sent", "link_sent", "gate_asked")
-TENANT_HOURLY_CAP = 200  # automated sends per workspace per hour (Meta rate limits)
-GUEST_HOURLY_CAP = 5  # automated sends per person per hour
-DEFAULT_ACK = "Check your DMs! 📥"
+GUEST_HOURLY_CAP = 5  # automated sends per person per hour (the workspace's limits: ig_send_guard)
+# Several plain public replies, no emoji: one line repeated under many comments reads as a bot to Instagram. A rule with
+# fewer than MIN_ACK_VARIETY replies of its own is topped up from these, and the reply just used is not used again next.
+DEFAULT_ACKS = ("Sent you a DM.", "Check your DMs.", "Just messaged you.", "Replied in your DMs.",
+                "Sent the details to your inbox.")
+PUBLIC_ONLY_ACKS = ("Thank you!", "Thanks for the love!", "So glad you like it!", "Thank you for this!")
+MIN_ACK_VARIETY = 3
 ALREADY_REPLIED = "2534023"  # Meta error_subcode: "The comment you are trying to reply to already has a reply"
 
 
@@ -55,6 +61,23 @@ def log_event(db: Session, tenant_id: str, rule_id: str, kind: str, guest_id: st
             detail=(detail or None) and detail[:300],
         )
     )
+
+
+def pick_ack(db: Session, tenant_id: str, rule: AutomationRule) -> str:
+    """The public reply for this comment: the rule's own replies, topped up to MIN_ACK_VARIETY from the plain defaults,
+    never the one this rule posted last time."""
+    cfg = rule.action_config or {}
+    pool = list(dict.fromkeys(a.strip() for a in (cfg.get("public_ack_pool") or []) if isinstance(a, str) and a.strip()))
+    for extra in DEFAULT_ACKS if cfg.get("send_dm", True) else PUBLIC_ONLY_ACKS:
+        if len(pool) >= MIN_ACK_VARIETY:
+            break
+        if extra not in pool:
+            pool.append(extra)
+    last = (db.query(IgAutomationEvent.detail)
+            .filter(IgAutomationEvent.tenant_id == tenant_id, IgAutomationEvent.rule_id == rule.id,
+                    IgAutomationEvent.kind == "public_reply")
+            .order_by(IgAutomationEvent.created_at.desc()).limit(1).scalar())
+    return random.choice([a for a in pool if a[:300] != last] or pool)
 
 
 IN_CHAT_DAYS = 7  # a DM automation opens a chat; it stays out of one we (a person, an automation) answered this recently
@@ -141,7 +164,11 @@ def _adapter(db: Session, tenant_id: str):
     creds = decrypt_credentials(integ.credentials_kms_blob)
     token = creds.get("access_token", "")
     account = (integ.config or {}).get("instagram_business_account_id", "")
-    return InstagramGraphAdapter(access_token=token, ig_account_id=account) if token and account else None
+    if not token or not account:
+        return None
+    from app.services.ig_send_guard import adapter_for
+
+    return adapter_for(tenant_id, token, account, db=db)
 
 
 def _keep_words(db: Session, tenant_id: str):
@@ -184,9 +211,12 @@ def skip_reason(
 
     if paused_until(db, tenant_id):
         return "all_automations_paused"
+    from app.services.ig_send_guard import blocked_reason
+
+    blocked = blocked_reason(db, tenant_id)  # Instagram's automatic pause, the workspace's hourly / daily limit
+    if blocked:
+        return blocked
     hour = datetime.now(UTC) - timedelta(hours=1)
-    if _count(db, tenant_id, since=hour) >= TENANT_HOURLY_CAP:
-        return "workspace_hourly_cap"
     if guest_id and _count(db, tenant_id, guest_id=guest_id, since=hour) >= GUEST_HOURLY_CAP:
         return "person_hourly_cap"
     cfg = rule.action_config or {}
@@ -295,13 +325,13 @@ def start(db: Session, tenant_id: str, rule: AutomationRule, *, recipient_id: st
 
     replied = False
     if comment_id:
-        ack = random.choice(cfg.get("public_ack_pool") or [DEFAULT_ACK])
-        ack, _changes, replaced = copy_rules.prepare_public(ack, keep)
+        picked = pick_ack(db, tenant_id, rule)
+        ack, _changes, replaced = copy_rules.prepare_public(picked, keep)
         if replaced:
             notes.append(f"public reply replaced: {replaced}")
         try:
             adapter.reply_to_comment(comment_id, ack)
-            log_event(db, tenant_id, rule.id, "public_reply", guest_id, media_id)
+            log_event(db, tenant_id, rule.id, "public_reply", guest_id, media_id, picked)
             replied = True
         except Exception as exc:  # noqa: BLE001 -- best effort; the DM is what answers the person
             logger.warning("ig_automation_public_reply_failed rule=%s: %s", rule.id, exc)
@@ -451,7 +481,7 @@ def handle_payload(
         else:
             asked = _count(db, tenant_id, rule_id=rule.id, guest_id=guest_id, kinds=("gate_asked",)) if guest_id else 0
             if asked < int(gate.get("max_asks") or 3):
-                text = _render(gate.get("ask_text") or "Please follow us first, then tap below 👇", guest)
+                text = _render(gate.get("ask_text") or "Please follow us first, then tap below.", guest)
                 try:
                     result = adapter.send_quick_replies(
                         recipient_id, text, _quick(gate.get("button_title") or "I'm following", rule.id, "followed")
