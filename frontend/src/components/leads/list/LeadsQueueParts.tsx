@@ -13,7 +13,9 @@ export interface Attention {
   scope: "team" | "mine";
   totals: { late: number; due_now: number; due_today: number };
   by_stage: Record<string, { late: number; due: number }>;
-  leads: Record<string, { band: Exclude<Band, "ok">; kind?: string | null; since?: string | null; stage_key?: string | null }>;
+  // Leads nobody has attended yet count here, not in their stage (they show once, under New).
+  new?: { late: number; due: number };
+  leads: Record<string, { band: Exclude<Band, "ok">; kind?: string | null; since?: string | null; stage_key?: string | null; new?: boolean }>;
   lists: { late: string[]; came_back: string[] };
 }
 

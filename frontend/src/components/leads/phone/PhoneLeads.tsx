@@ -53,7 +53,7 @@ export function PhoneLeads() {
 
   const mine = seesAll && !team;
   const base = useMemo<Params>(() => ({ ...(filters as Params), ...(mine && meId ? { assigned_to: meId } : {}) }), [filters, mine, meId]);
-  const { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, unassignedCount } = useLeadsQueue(base, mine);
+  const { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, unassignedCount, stageBase } = useLeadsQueue(base, mine);
   const stageKey = sel.kind === "stage" ? (sel.key ?? mainStages[0]?.key ?? null) : null;
   const stage = stageKey ? stageByKey[stageKey] : undefined;
   const list = sel.kind === "quick" ? quick.find(x => x.key === sel.key) : undefined;
@@ -127,7 +127,7 @@ export function PhoneLeads() {
 
         {sel.kind === "view" ? <ViewRows view={sel.view} base={base} meId={meId} q={q} att={att} onOpen={openLead} />
           : list ? <QuickRows list={list} stages={stages} q={q} att={att} onOpen={openLead} />
-            : stage ? <StageRows stage={stage} base={base} q={q} att={att} mine={mine} onOpen={openLead} />
+            : stage ? <StageRows stage={stage} base={stageBase} q={q} att={att} mine={mine} onOpen={openLead} />
               : stagesPending ? <Loading />
                 : <EmptyState title="No stages yet" hint="Set up your pipeline stages to see leads here." />}
       </div>

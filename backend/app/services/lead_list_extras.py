@@ -12,6 +12,8 @@
   ?view=          the Leads page's saved views that no older filter covers (Leads restructure, spec 3.3):
                   new       not attended: My day's new leads whom nobody on the team has called either (an agent's
                             unanswered call = attended, a guest's missed call = not; work_queue_service.new_lead_inquiry_ids)
+                  attended  every lead EXCEPT those: the stage columns and counts ask for it, so a lead nobody has attended
+                            shows once, under New, and joins its stage once a person replies or calls (owner, 14 Dec 2026)
                   booked    booked / past guests: a closed-won stage, or the person holds a booking that was not cancelled
                   business  partners: contact type partner, an enquiry typed partner, or a lead in a marketing
                             (collaboration) stage; phone or not. Vendors / other are in no view at all (apply_filters).
@@ -55,12 +57,12 @@ def check_people(value: Optional[str]) -> str:
     return value or "leads"
 
 
-VIEWS = ("new", "booked", "business")
+VIEWS = ("new", "attended", "booked", "business")
 
 
 def check_view(value: Optional[str]) -> Optional[str]:
     if value and value not in VIEWS:
-        raise ValueError("view must be new, booked or business")
+        raise ValueError("view must be new, attended, booked or business")
     return value or None
 
 
@@ -69,6 +71,10 @@ def _apply_view(db: Session, q, tenant_id: str, view: str, model):
     if view == "new":
         from app.services.work_queue_service import new_lead_inquiry_ids
         return q.filter(model.id.in_(list(new_lead_inquiry_ids(db, tenant_id)) or ["-"]))
+    if view == "attended":
+        from app.services.work_queue_service import new_lead_inquiry_ids
+        fresh = list(new_lead_inquiry_ids(db, tenant_id))
+        return q.filter(model.id.notin_(fresh)) if fresh else q
     if view == "booked":
         from app.models.property import Stay
         from app.services.kpi_metrics import OCCUPYING_STATUSES

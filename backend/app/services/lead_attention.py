@@ -2,7 +2,8 @@
 
 Each lead on the list sits in a band: ``late`` (past the time we promise to reply or call), ``due_now`` (on time, but a
 person should act now), ``due_today`` (on time, later today), or on track (not in the queue). The stage chips show how many
-of their leads are late. Everything is read from ``work_queue_service.build``, the ONE "what to do now" source behind My
+of their leads are late. A lead nobody has attended yet (the "New, not attended" list) counts under ``new``, not its stage,
+because the stage columns leave it out until a person replies or calls (lead_list_extras view ``attended``). Everything is read from ``work_queue_service.build``, the ONE "what to do now" source behind My
 day: this file only joins its items to the enquiries' stages (one query). No writes, no AI.
 """
 
@@ -52,7 +53,9 @@ def summary(db: Session, tenant: Tenant, scope_user_id: str | None) -> dict:
             q = q.filter(or_(Inquiry.assigned_to == scope_user_id, Inquiry.assigned_to.is_(None)))
         stage_of = {r[0]: r[1] for r in q.all()}
 
+    fresh = work_queue_service.new_lead_inquiry_ids(db, tenant.id) if leads else set()
     by_stage: dict[str, dict[str, int]] = {}
+    new = {"late": 0, "due": 0}
     totals = {b: 0 for b in BANDS}
     for inquiry_id, info in leads.items():
         if inquiry_id not in stage_of:  # another person's lead, or not this workspace's (never trust the join)
@@ -60,7 +63,10 @@ def summary(db: Session, tenant: Tenant, scope_user_id: str | None) -> dict:
         info["stage_key"] = stage_of[inquiry_id]
         totals[info["band"]] += 1
         key = stage_of[inquiry_id]
-        if key:
+        if inquiry_id in fresh:
+            info["new"] = True
+            new["late" if info["band"] == "late" else "due"] += 1
+        elif key:
             row = by_stage.setdefault(key, {"late": 0, "due": 0})
             row["late" if info["band"] == "late" else "due"] += 1
     leads = {k: v for k, v in leads.items() if k in stage_of}
@@ -69,6 +75,7 @@ def summary(db: Session, tenant: Tenant, scope_user_id: str | None) -> dict:
         "scope": "mine" if scope_user_id else "team",
         "totals": totals,
         "by_stage": by_stage,
+        "new": new,
         "leads": leads,
         "lists": {
             "late": [k for k, v in leads.items() if v["band"] == "late"],

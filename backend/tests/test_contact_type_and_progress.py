@@ -235,6 +235,10 @@ def test_new_not_attended_counts_an_agents_call_but_not_a_guests_missed_call(cli
     r = client.get("/api/v1/leads?view=new", headers=_headers(owner))
     assert r.status_code == 200, r.text
     assert {c["display_name"] for c in r.json()["leads"]} == {"Fresh", "Missed"}
+    # The stage columns ask for everyone else, so each person shows once (owner, 14 Dec 2026: New is its own board column).
+    r = client.get("/api/v1/leads?view=attended", headers=_headers(owner))
+    assert r.status_code == 200, r.text
+    assert {c["display_name"] for c in r.json()["leads"]} == {"Tried"}
 
 
 # ── a shop's auto-reply is a vendor; reports and dashboards never count one ──────────────────────────────────

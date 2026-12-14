@@ -84,7 +84,10 @@ export function LeadsQueue() {
   const base = useMemo<Params>(() => ({
     ...(filters as Params), ...(mine && meId ? { assigned_to: meId } : {}),
   }), [filters, mine, meId]);
-  const { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick: QUICK, open } = useLeadsQueue(base, mine);
+  const { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick: QUICK, open, stageBase } = useLeadsQueue(base, mine);
+  // New comes first, before the stages: those leads are in no stage column until someone attends them.
+  const NEW = QUICK.find(q => q.key === "new");
+  const LISTS = QUICK.filter(q => q.key !== "new");
 
   const stageKey = sel.kind === "stage" ? (sel.key ?? mainStages[0]?.key ?? null) : null;
   const quick = sel.kind === "quick" ? QUICK.find(q => q.key === sel.key) : undefined;
@@ -141,13 +144,17 @@ export function LeadsQueue() {
       <div className="mx-auto mt-2 flex w-full max-w-[1400px] items-center gap-2 border-b border-[var(--haip-border)] px-4 pb-2 md:px-6">
         <div role="tablist" aria-label="Stages and quick lists" className="haip-scrollbar-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-px">
           {stagesPending && <span className="text-[13px] text-[var(--haip-fg-subtle)]">Loading stages…</span>}
+          {NEW && (
+            <StripChip on={sel.kind === "quick" && sel.key === "new"} label={NEW.name} dot={NEW.dot} title={NEW.rule}
+              count={NEW.count ?? null} late={att?.new?.late} onClick={() => pick({ kind: "quick", key: "new" })} />
+          )}
           {mainStages.map(s => (
             <StripChip key={s.key} on={sel.kind === "stage" && stageKey === s.key} label={s.label} dot={s.color}
               count={summary.data ? meta[s.key]?.count ?? 0 : null} late={att?.by_stage[s.key]?.late}
               onClick={() => pick({ kind: "stage", key: s.key })} />
           ))}
           <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-[var(--haip-border)]" />
-          {QUICK.map(q => (
+          {LISTS.map(q => (
             <StripChip key={q.key} on={sel.kind === "quick" && sel.key === q.key} label={q.name} dot={q.dot} title={q.rule}
               count={q.count ?? null} onClick={() => pick({ kind: "quick", key: q.key })} />
           ))}
@@ -195,12 +202,12 @@ export function LeadsQueue() {
         {sel.kind === "view" ? (
           <FlatLeadsTable view={sel.view} filters={{ ...filters, ...viewParams(sel.view, meId) }} stages={stages} onStagesMeta={() => {}} />
         ) : layout === "board" && sel.kind === "stage" ? (
-          <Board stages={mainStages} base={base} att={att} onOpen={openLead} />
+          <Board stages={mainStages} base={base} stageBase={stageBase} att={att} onOpen={openLead} />
         ) : sel.kind === "quick" && quick ? (
           <QuickRows list={quick} att={att} stages={stages}
             canPick={seesAll} picked={picked} onPick={togglePick} onOpen={openLead} startEnd={`${cap(seg.start)} → ${seg.end}`} />
         ) : stageKey ? (
-          <StageList stage={stageByKey[stageKey]} base={base} att={att} canPick={seesAll} picked={picked} onPick={togglePick} onOpen={openLead}
+          <StageList stage={stageByKey[stageKey]} base={stageBase} att={att} canPick={seesAll} picked={picked} onPick={togglePick} onOpen={openLead}
             startEnd={`${cap(seg.start)} → ${seg.end}`} mine={mine} />
         ) : !stagesPending ? (
           <EmptyState title="No stages yet" hint="Set up your pipeline stages to see leads here." />
@@ -306,29 +313,34 @@ function QuickRows({ list, att, stages, canPick, picked, onPick, onOpen, startEn
   );
 }
 
-function Board({ stages, base, att, onOpen }: { stages: PipelineStageRow[]; base: Params; att?: Attention; onOpen: (id: string) => void }) {
+function Board({ stages, base, stageBase, att, onOpen }: { stages: PipelineStageRow[]; base: Params; stageBase: Params; att?: Attention; onOpen: (id: string) => void }) {
   return (
     <div className="haip-scrollbar-x -mx-4 min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 md:-mx-6 md:px-6">
       {/* Every column as tall as the longest one, so even a short column's heading stays pinned while the board scrolls. */}
       <div className="flex min-h-full w-max gap-3">
-        {stages.map(s => <BoardColumn key={s.key} stage={s} base={base} att={att} onOpen={onOpen} />)}
+        {/* New first: leads nobody has replied to or called yet, whatever stage they landed in (owner, 14 Dec 2026). */}
+        <BoardColumn id="new" label="New, not attended" color="var(--haip-accent-ink)" params={{ ...base, view: "new" }}
+          late={att?.new?.late ?? 0} att={att} onOpen={onOpen} />
+        {stages.map(s => <BoardColumn key={s.key} id={s.key} label={s.label} color={s.color} params={{ ...stageBase, stage: s.key }}
+          late={att?.by_stage[s.key]?.late ?? 0} att={att} onOpen={onOpen} />)}
       </div>
     </div>
   );
 }
 
-function BoardColumn({ stage, base, att, onOpen }: { stage: PipelineStageRow; base: Params; att?: Attention; onOpen: (id: string) => void }) {
-  const q = useLeadsPages(["board", stage.key], { ...base, stage: stage.key });
+function BoardColumn({ id, label, color, params, late, att, onOpen }: {
+  id: string; label: string; color?: string | null; params: Params; late: number; att?: Attention; onOpen: (id: string) => void;
+}) {
+  const q = useLeadsPages(["board", id], params);
   const rows = q.data?.pages.flatMap(p => p.leads) ?? [];
   const total = q.data?.pages[0]?.total;
-  const late = att?.by_stage[stage.key]?.late ?? 0;
   const sorted = bandLeads(rows, att).flatMap(g => g.leads);
   return (
-    <section aria-label={stage.label} className="flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-[var(--haip-surface)] px-2 pb-2">
+    <section aria-label={label} className="flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-[var(--haip-surface)] px-2 pb-2">
       {/* Pinned to the top of the board while the column's cards scroll under it. */}
       <div className="sticky top-0 z-10 -mx-2 flex items-center gap-2 rounded-t-2xl bg-[var(--haip-surface)] px-3.5 pb-1.5 pt-3">
-        <span aria-hidden className="size-2 rounded-full" style={{ background: stage.color }} />
-        <h2 className="min-w-0 truncate text-[14px] font-bold text-[var(--haip-fg)]">{stage.label}</h2>
+        <span aria-hidden className="size-2 rounded-full" style={{ background: color ?? undefined }} />
+        <h2 className="min-w-0 truncate text-[14px] font-bold text-[var(--haip-fg)]">{label}</h2>
         <span className="tabular-nums text-[13px] text-[var(--haip-fg-subtle)]">{total ?? ""}</span>
         {late > 0 && <span className="ml-auto rounded-full bg-[var(--haip-accent-light)] px-1.5 text-[11.5px] font-bold leading-5 text-[var(--haip-accent-ink)]">{late} late</span>}
       </div>

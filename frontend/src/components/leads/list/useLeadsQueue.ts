@@ -48,7 +48,10 @@ export function useLeadsQueue(base: Params, mine: boolean) {
     queryFn: () => api.get("/leads/attention", { params: mine ? { mine: true } : {} }).then(r => r.data),
     refetchInterval: 30_000, staleTime: 10_000,
   }).data;
-  const summary = useQuery({ ...count("summary", base), refetchInterval: 30_000, staleTime: 10_000 });
+  // A lead nobody has attended yet shows once, under New, and joins its stage once a person replies or calls (owner,
+  // 14 Dec 2026): every stage count, list and board column asks for view "attended" = everyone else.
+  const stageBase = useMemo<Params>(() => ({ ...base, view: "attended" }), [base]);
+  const summary = useQuery({ ...count("summary", stageBase), refetchInterval: 30_000, staleTime: 10_000 });
   // Not attended (owner rule, 14 Dec 2026): nobody from the team has replied or called yet. An agent's call that the guest did
   // not pick up counts as attended; a guest who called and got no answer is still here (backend new_lead_inquiry_ids).
   const fresh = useQuery({ ...count("count-new", { ...base, view: "new" }), refetchInterval: 30_000 });
@@ -76,8 +79,10 @@ export function useLeadsQueue(base: Params, mine: boolean) {
     { key: "igads", name: "From Instagram ads", rule: "First reached you through an Instagram ad.", dot: "var(--haip-fg-subtle)",
       count: igads.data?.total, params: { ...base, source: "meta_ig", came_from: "paid" }, waiting: false },
   ];
-  const open = summary.data ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), 0) : undefined;
-  return { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, open, unassignedCount: unassigned.data?.total };
+  const open = summary.data && fresh.data
+    ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), fresh.data.total) : undefined;
+  return { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, open, stageBase,
+    unassignedCount: unassigned.data?.total };
 }
 
 /** One stage's leads: the ones the work queue says need a person first (whatever page they are on), then the rest. */

@@ -65,8 +65,8 @@ describe("Leads list (desktop)", () => {
   it("says whose leads, how many are late and open, and groups the stage Late / Due now / On track", async () => {
     renderIt();
     expect(await screen.findByRole("heading", { name: "Team leads" })).toBeTruthy();
-    const sum = (await screen.findByText(/6 open/)).closest("span")!;                  // open stages only: 4 + 2, Sold left out
-    expect(sum.textContent).toBe("2 late · 2 due today · 6 open");                                                // open stages only: 4 + 2, Sold left out
+    const sum = (await screen.findByText(/8 open/)).closest("span")!;
+    expect(sum.textContent).toBe("2 late · 2 due today · 8 open");      // open stages 4 + 2 (Sold left out) + 2 new, not attended
     const strip = screen.getByRole("tablist", { name: "Stages and quick lists" });
     const ge = within(strip).getByRole("tab", { name: /General Enquiry/ });
     expect(ge.getAttribute("aria-selected")).toBe("true");
@@ -142,6 +142,13 @@ describe("Leads list (desktop)", () => {
     expect(await screen.findByRole("region", { name: "General Enquiry" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Active" })).toBeTruthy();
     expect(await screen.findByText("Kavya")).toBeTruthy();
+    // New, not attended is the first column; the stage columns ask for everyone else, so each lead shows once
+    const columns = screen.getAllByRole("region").map(r => r.getAttribute("aria-label"));
+    expect(columns.slice(0, 3)).toEqual(["New, not attended", "General Enquiry", "Active"]);
+    expect(await within(screen.getByRole("region", { name: "New, not attended" })).findByText("Vikram")).toBeTruthy();
+    const stageCalls = get.mock.calls.filter(([u, c]) => u === "/leads" && c?.params?.stage);
+    expect(stageCalls.length).toBeGreaterThan(0);
+    expect(stageCalls.every(([, c]) => c.params.view === "attended")).toBe(true);
   });
 
   it("says when a stage could not load", async () => {
