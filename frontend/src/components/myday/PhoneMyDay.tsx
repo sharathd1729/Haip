@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { GuestAvatar } from "@/components/crm/GuestAvatar";
 import { CalendarClashes } from "@/components/dashboard/today/CalendarClashes";
 import { ConsultsPanel } from "@/components/consults/ConsultsPanel";
+import { NumberChecksPanel } from "@/components/leads/NumberCheck";
 import {
   BottomSheet, CompactRow, EmptyState, RowAction, RowList, RowSection, RowTag, Tabs,
 } from "@/components/ui/kit";
@@ -179,6 +180,7 @@ export function PhoneMyDay() {
           </button>
         </div>
         <ConsultsPanel />
+        <NumberChecksPanel mineOnly={!isOwnerView || mine} />
         {(flag || moreOn) && (
           <p className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--haip-fg-2)]">
             Showing only: <RowTag tone="brand">{flag ? FLAG_LABEL[flag] : MORE.find(m => m.value === chip)?.label}</RowTag>

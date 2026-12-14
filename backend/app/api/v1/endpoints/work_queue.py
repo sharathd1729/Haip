@@ -55,6 +55,20 @@ def get_work_queue(
     )
 
 
+@router.get("/number-checks")
+def get_number_checks(
+    mine_only: Optional[bool] = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """New numbers whose calls all went unanswered: "is this a lead?" for a person (call_lead_check). Answered on the lead
+    with PUT /leads/{inquiry_id}/contact-type. Until then they count as leads."""
+    from app.services import call_lead_check
+
+    items = call_lead_check.pending(db, current_user.tenant_id, scope_user_id=_scope(db, current_user, mine_only))
+    return {"count": len(items), "items": items}
+
+
 @router.get("/counts")
 def get_work_queue_counts(
     mine_only: Optional[bool] = Query(default=None),

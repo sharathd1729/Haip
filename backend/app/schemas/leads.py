@@ -205,6 +205,9 @@ class LeadDetailSchema(LeadCardSchema):
     contact_type_suggestion: Optional[dict] = None
     # {kind, label, reason, at} when HAIP's AI guest check set the current contact type (contact_kind.note); a person undoes it.
     contact_type_ai: Optional[dict] = None
+    # Set while nobody has decided whether this new number is a lead: every call with them went unanswered, so there is no
+    # transcript to read (call_lead_check.pending). {direction, last_call_at, calls, ...}; answered with PUT contact-type.
+    number_check: Optional[dict] = None
     # Set when this card was folded into the person's main card (two records found to be one person, identity_resolution
     # ._fold_open_inquiries): the lead page links there. Undoing that merge clears it.
     folded_into_id: Optional[str] = None

@@ -1228,8 +1228,9 @@ def _person_extras(db: Session, tenant_id: str, inquiry: Inquiry) -> dict:
         from app.services import contact_types
         if inquiry.guest is not None:
             out["contact_type_suggestion"] = contact_types.suggestion(db, tenant_id, inquiry.guest)
-            from app.services import contact_kind
+            from app.services import call_lead_check, contact_kind
             out["contact_type_ai"] = contact_kind.note(db, tenant_id, inquiry.guest)
+            out["number_check"] = call_lead_check.for_guest(db, tenant_id, inquiry.guest.id)
         if inquiry.guest_id:
             from app.services.work_queue_service import _done_stage_ids
             done = set(_done_stage_ids(db, tenant_id))
