@@ -142,7 +142,7 @@ export default function InstagramAutomationsPage() {
           action={<button type="button" onClick={() => rules.refetch()} className="min-h-11 rounded-full border border-[var(--haip-border)] px-4 text-[14px] font-medium">Try again</button>} /></Card>
       ) : ig.length === 0 ? (
         <Card><EmptyState title="No Instagram automations yet"
-          hint="Example: when someone comments PRICE on your reel, reply “Sent you a DM 📩” and DM them your packages with a link."
+          hint="Example: when someone comments PRICE on your reel, reply “Sent you a DM.” and DM them your packages with a link."
           action={<button type="button" onClick={openNew} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-[14px] font-semibold text-primary-foreground"><Plus size={15} /> Create the first one</button>} /></Card>
       ) : (
         <div className="grid gap-3">

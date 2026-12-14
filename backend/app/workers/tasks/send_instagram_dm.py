@@ -8,6 +8,7 @@ has been approved (or autonomous mode with confidence >= threshold).
 from __future__ import annotations
 import logging
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy.orm import Session
 
@@ -190,11 +191,16 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
             _mark_failed(db, message, "Missing access_token or instagram_business_account_id in integration config")
             return {"status": "error", "reason": "missing access_token or ig_account_id"}
 
-        from app.adapters.instagram.meta_graph import InstagramGraphAdapter
-        adapter = InstagramGraphAdapter(
-            access_token=access_token,
-            ig_account_id=ig_account_id,
-        )
+        # Instagram limited the account (ig_send_guard): HAIP's own replies wait; a person's send still goes.
+        from app.services import ig_send_guard
+        automated = bool(message.sent_autonomously) or message.sender_kind in ig_send_guard.AUTOMATED_KINDS
+        paused = ig_send_guard.auto_pause(db, tenant_id) if automated else None
+        if paused:
+            until = paused["until"].astimezone(ZoneInfo("Asia/Kolkata")).strftime("%d %b, %I:%M %p")
+            _mark_failed(db, message, f"Not sent: Instagram limited this account, so HAIP paused automatic Instagram "
+                                      f"messages until {until}. Send it yourself if it is needed.")
+            return {"status": "error", "reason": "instagram_limited"}
+        adapter = ig_send_guard.adapter_for(tenant_id, access_token, ig_account_id)
 
         # Send — typing indicator and mark_seen are cosmetic, not required for
         # delivery, so they're dispatched as fire-and-forget tasks below instead
@@ -272,6 +278,20 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
             except Exception:
                 pass
             return {"status": "error", "reason": "outside_24h_window"}
+
+        from app.services.ig_send_guard import limit_reason
+        limited = limit_reason(exc)
+        if limited:
+            # Retrying into a limit makes it last longer: fail now, in words (the adapter already started the pause).
+            # No rollback, as above: the error comes from the HTTP call, before anything here was written.
+            try:
+                msg = db.query(Message).filter_by(id=message_id, tenant_id=tenant_id).first()
+                if msg:
+                    _mark_failed(db, msg, f"Not sent: {limited}. HAIP paused automatic Instagram messages for "
+                                          "24 hours. Try again later.")
+            except Exception:
+                pass
+            return {"status": "error", "reason": "instagram_limited"}
 
         if self.request.retries >= self.max_retries:
             try:

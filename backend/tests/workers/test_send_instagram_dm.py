@@ -172,6 +172,7 @@ def _add_inbound(db, conv, *, comment_id=None, age=timedelta(minutes=1)):
 
 def _ok_response(mid="mid.1"):
     resp = MagicMock()
+    resp.status_code = 200
     resp.raise_for_status.return_value = None
     resp.json.return_value = {"message_id": mid}
     return resp

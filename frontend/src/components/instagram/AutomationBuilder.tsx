@@ -173,9 +173,9 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
   const [message, setMessage] = useState(ac0.message ?? "");
   const [withButton, setWithButton] = useState(!!ac0.button?.url);
   const [button, setButton] = useState({ title: ac0.button?.title ?? "See details", url: ac0.button?.url ?? "" });
-  const [opener, setOpener] = useState(ac0.opener ?? "Hi {first_name}! Tap below and I'll send it over 👇");
+  const [opener, setOpener] = useState(ac0.opener ?? "Hi {first_name}! Tap below and I'll send it over.");
   const [openerButton, setOpenerButton] = useState(ac0.opener_button ?? "Send it");
-  const [gate, setGate] = useState({ enabled: false, ask_text: "Please follow us first, then tap the button below 👇", button_title: "I'm following", max_asks: 3, send_anyway: true, ...(ac0.follow_gate ?? {}) });
+  const [gate, setGate] = useState({ enabled: false, ask_text: "Please follow us first, then tap the button below.", button_title: "I'm following", max_asks: 3, send_anyway: true, ...(ac0.follow_gate ?? {}) });
   const [once, setOnce] = useState(ac0.once_per_person ?? true);
   const [form, setForm] = useState<IgForm>(ac0.form?.questions?.length ? ac0.form : DEFAULT_FORM);
   const [sequence, setSequence] = useState<IgSequenceStep[]>(ac0.sequence ?? []);
@@ -355,7 +355,7 @@ export function AutomationBuilder({ open, onOpenChange, initial, preset, copyFro
 
           <Step n={2} title="Message" hint={dm ? "What they see. Use {first_name} for their name." : "Only the public reply goes out."}>
             {isComment && (
-              <Group label="Public reply under the comment" hint="One is picked at random, so replies don't look copy-pasted.">
+              <Group label="Public reply under the comment" hint="Add at least 3 different replies. One is picked at random and never the same twice in a row: identical replies make Instagram limit the account.">
                 {acks.map((a, i) => (
                   <div key={i} className="flex gap-2">
                     <input className={field} value={a} maxLength={300} aria-label={`Public reply ${i + 1}`} onChange={e => setAcks(acks.map((x, j) => (j === i ? e.target.value : x)))} />

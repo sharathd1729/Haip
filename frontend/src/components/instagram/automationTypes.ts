@@ -169,4 +169,5 @@ export interface IgRuleStats {
 
 export const isIgRule = (r: { trigger: string; action: string }) => r.action === IG_ACTION && r.trigger.startsWith("ig_");
 
-export const DEFAULT_ACKS = ["Sent you a DM 📩", "Check your DMs! 📥", "Just messaged you 😊"];
+// Plain, no emoji, several of them: the same line under many comments reads as a bot to Instagram (backend ig_automation.DEFAULT_ACKS).
+export const DEFAULT_ACKS = ["Sent you a DM.", "Check your DMs.", "Just messaged you."];

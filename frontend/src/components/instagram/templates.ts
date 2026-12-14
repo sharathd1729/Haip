@@ -34,20 +34,20 @@ export const TEMPLATES: IgTemplate[] = [
   {
     key: "location", label: "LOCATION", hint: "Send directions with a map link",
     trigger: "ig_dm_received", name: "Location", keywords: ["location", "address", "directions"],
-    message: "Hi {first_name}! Here's how to reach us. Tap below for directions 👇",
+    message: "Hi {first_name}! Here's how to reach us. Tap below for directions.",
     button: { title: "Open the map", url: "" },
     sequence: [{ text: "Planning a visit? Tell us your dates and we'll check availability for you.", after_minutes: 180 }],
   },
   {
     key: "menu", label: "MENU", hint: "Share your food menu",
     trigger: "ig_comment_received", name: "Menu", keywords: ["menu", "food"], acks: DEFAULT_ACKS,
-    message: "Hi {first_name}! Here's our menu 👇 Our chefs can also make something special on request.",
+    message: "Hi {first_name}! Here's our menu. Our chefs can also make something special on request.",
     button: { title: "See the menu", url: "" },
   },
   {
     key: "offer", label: "OFFER", hint: "Share this month's offer, then one gentle follow-up",
     trigger: "ig_comment_received", name: "Offer", keywords: ["offer", "deal", "discount"], acks: DEFAULT_ACKS,
-    message: "Thanks {first_name}! Here are this month's offers 👇",
+    message: "Thanks {first_name}! Here are this month's offers.",
     button: { title: "See the offers", url: "" },
     sequence: [{ text: "Want us to check your dates for this offer? Just reply here.", after_minutes: 180 }],
     suggest: true,

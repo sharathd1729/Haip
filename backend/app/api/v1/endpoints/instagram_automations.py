@@ -369,10 +369,16 @@ def get_pause(
     current_user: User = Depends(require_capability("ig_automations.read")),
     db: Session = Depends(get_db),
 ):
+    return _pause_view(db, current_user.tenant_id)
+
+
+def _pause_view(db: Session, tenant_id: str) -> dict:
+    """The owner's pause + Instagram's automatic pause and the sending limits (ig_send_guard)."""
+    from app.services import ig_send_guard
     from app.services.ig_automation_extras import paused_until
 
-    until = paused_until(db, current_user.tenant_id)
-    return {"paused_until": until.isoformat() if until else None}
+    until = paused_until(db, tenant_id)
+    return {"paused_until": until.isoformat() if until else None, **ig_send_guard.status(db, tenant_id)}
 
 
 @router.put("/instagram/automations/pause")
@@ -381,7 +387,8 @@ def set_pause(
     current_user: User = Depends(require_capability("ig_automations.manage")),
     db: Session = Depends(get_db),
 ):
-    """Pause every Instagram automation for `hours` (1, 4, 24, 72 or 168), or resume with hours = null. Audited."""
+    """Pause every Instagram automation for `hours` (1, 4, 24, 72 or 168), or resume with hours = null (also ends
+    the automatic pause Instagram's limit started; the slower warm-up limits stay for a week). Audited."""
     from sqlalchemy.orm.attributes import flag_modified
 
     from app.core.audit import append_audit
@@ -392,14 +399,20 @@ def set_pause(
     tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
     until = datetime.now(UTC) + timedelta(hours=hours) if hours else None
     bc = dict(tenant.brand_config or {})
-    bc["ig_automations"] = {**(bc.get("ig_automations") or {}), "paused_until": until.isoformat() if until else None}
+    from app.services import ig_send_guard
+
+    cfg = {**(bc.get("ig_automations") or {}), "paused_until": until.isoformat() if until else None}
+    was_auto = bool(ig_send_guard.auto_pause(db, tenant.id))
+    if not until:
+        cfg = ig_send_guard.resume(cfg)
+    bc["ig_automations"] = cfg
     tenant.brand_config = bc
     flag_modified(tenant, "brand_config")
     append_audit(db, tenant_id=tenant.id, actor_user_id=current_user.id,
                  action="ig_automation.paused" if until else "ig_automation.resumed", target_type="tenant",
-                 target_id=tenant.id, payload={"hours": hours})
+                 target_id=tenant.id, payload={"hours": hours, "ended_auto_pause": bool(not until and was_auto)})
     db.commit()
-    return {"paused_until": until.isoformat() if until else None}
+    return _pause_view(db, tenant.id)
 
 
 @router.get("/instagram/card-library")

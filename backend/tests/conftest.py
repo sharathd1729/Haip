@@ -58,6 +58,13 @@ def _no_llm_meter_writes(monkeypatch):
     monkeypatch.setattr("app.adapters.llm.metered.write_rows", lambda rows: None)
 
 
+@pytest.fixture(autouse=True)
+def _no_ig_comment_spacing(monkeypatch):
+    """In production an automated answer to an Instagram comment waits for the workspace's next send slot
+    (ig_send_guard.comment_delay); tests answer at once. tests/test_ig_send_guard.py turns it back on."""
+    monkeypatch.setattr("app.services.ig_send_guard.SPACING", False)
+
+
 @pytest.fixture()
 def db():
     """Per-test DB session, rolled back after each test."""
