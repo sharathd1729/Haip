@@ -59,6 +59,7 @@ class Graph:
 
     def __init__(self, leads=None, permissions=PERMS):
         self.leads, self.permissions, self.calls = leads if leads is not None else [lead()], permissions, []
+        self.count = None  # the live form's leads_count; None = Meta sent none
 
     def __call__(self, url, params=None, token=None):
         self.calls.append(url)
@@ -73,12 +74,10 @@ class Graph:
             return {"data": [{"id": "147", "name": "Jade Page", "access_token": "PAGE-TOKEN"}]}
         assert token == "PAGE-TOKEN", "forms and leads are read with the page's own token"
         if url.endswith("/147/leadgen_forms"):
-            return {
-                "data": [
-                    {"id": "f1", "name": "Villa enquiry", "status": "ACTIVE"},
-                    {"id": "f2", "name": "Old", "status": "ARCHIVED"},
-                ]
-            }
+            live = {"id": "f1", "name": "Villa enquiry", "status": "ACTIVE"}
+            if self.count is not None:
+                live["leads_count"] = self.count
+            return {"data": [live, {"id": "f2", "name": "Old", "status": "ARCHIVED"}]}
         if url.endswith("/f1/leads"):
             return {"data": self.leads}
         if url.endswith("/f2/leads"):
@@ -178,6 +177,43 @@ def test_a_submission_becomes_one_lead_with_its_ad(db, tenant_and_user, graph):
         and [f["id"] for f in st["forms"]] == ["f1", "f2"]
         and st["last_error"] is None
     )
+
+
+def test_a_form_is_opened_only_when_its_count_moves_and_every_hour(db, tenant_and_user, graph, monkeypatch):
+    tenant = tenant_and_user["tenant"]
+    _on(db, tenant.id)
+
+    def opened():
+        return sum(u.endswith("/f1/leads") for u in graph.calls)
+
+    graph.count = 1
+    assert svc.sync(db, tenant.id)["created"] == 1 and opened() == 1  # no count stored yet: read
+    assert svc.sync(db, tenant.id) == {"created": 0, "attached": 0, "no_contact": 0, "duplicate": 0, "failed": 0}
+    assert opened() == 1  # same count: the form is not opened
+    assert not any(u.endswith("/f2/leads") for u in graph.calls)  # an archived form never is
+
+    graph.count, graph.leads = 2, [lead("L2", phone="+917349012877", email="")]
+    assert svc.sync(db, tenant.id)["created"] == 1 and opened() == 2  # one more submission: read
+
+    # The count stays at 2 (an old submission expired as a new one came in): the hourly read still finds it.
+    graph.leads = [lead("L3", phone="+917349012878", email="")]
+    svc._save(db, tenant.id, full_read_at=int(svc.time.time()) - svc.FULL_READ_EVERY_S - 1)
+    db.commit()
+    assert svc.sync(db, tenant.id)["created"] == 1 and opened() == 3
+    assert svc.sync(db, tenant.id)["created"] == 0 and opened() == 3  # and not again until the next hour
+    assert [set(f) for f in biz.status(db, tenant.id)["lead_forms"]["forms"]] == [{"id", "name", "status"}] * 2
+
+
+def test_a_submission_that_failed_is_read_again_though_the_count_stays(db, tenant_and_user, graph, monkeypatch):
+    tenant = tenant_and_user["tenant"]
+    _on(db, tenant.id)
+    graph.count = 1
+    real = svc.ingest
+    monkeypatch.setattr(db, "rollback", lambda: None)  # on SQLite the code's rollback would erase this test's rows
+    monkeypatch.setattr(svc, "ingest", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db hiccup")))
+    assert svc.sync(db, tenant.id)["failed"] == 1
+    monkeypatch.setattr(svc, "ingest", real)
+    assert svc.sync(db, tenant.id)["created"] == 1  # the form kept its old count and cursor, so it is opened again
 
 
 def test_a_known_person_with_an_open_lead_gets_no_second_lead(db, tenant_and_user, graph):
