@@ -12,13 +12,13 @@ and in each into Valid / Invalid, plus a "# Leads" total and a Total row. The ow
 Settings ``brand_config.reports.lead_source`` {groups, paid_to_campaign}: the CLIENT's choice, changed only through
 PUT /reports/lead-source-daily/settings (owner / manager, audited ``reports.lead_source_changed``). No guest data anywhere.
 """
+
 from __future__ import annotations
 
 import io
 from calendar import monthrange
 from collections import Counter
-from datetime import date, datetime, timezone
-from typing import Optional
+from datetime import UTC, date, datetime
 
 from sqlalchemy.orm import Session, load_only
 from sqlalchemy.orm.attributes import flag_modified
@@ -30,22 +30,55 @@ SECTION, KEY = "reports", "lead_source"
 GROUPS = ("campaign", "portals", "organic", "social")
 GROUP_LABELS = {"campaign": "Campaign", "portals": "Portals", "organic": "Organic", "social": "Social media"}
 DEFAULT_GROUPS = {
-    "website": "campaign", "google": "campaign", "email": "campaign", "click_to_wa": "campaign", "inbound_call": "campaign",
-    "phone": "campaign", "web_chat": "campaign",
-    "ota_airbnb": "portals", "ota_booking": "portals", "ota_vrbo": "portals", "ota_mmt": "portals", "ota_goibibo": "portals",
-    "channel_manager": "portals", "travel_agent": "portals",
-    "organic_call": "organic", "outbound_call": "organic", "wa_direct": "organic", "referral": "organic", "walk_in": "organic",
-    "meta_ig": "social", "meta_fb": "social",
+    "website": "campaign",
+    "google": "campaign",
+    "email": "campaign",
+    "click_to_wa": "campaign",
+    "inbound_call": "campaign",
+    "phone": "campaign",
+    "web_chat": "campaign",
+    "ota_airbnb": "portals",
+    "ota_booking": "portals",
+    "ota_vrbo": "portals",
+    "ota_mmt": "portals",
+    "ota_goibibo": "portals",
+    "channel_manager": "portals",
+    "travel_agent": "portals",
+    "organic_call": "organic",
+    "outbound_call": "organic",
+    "wa_direct": "organic",
+    "referral": "organic",
+    "walk_in": "organic",
+    "meta_ig": "social",
+    "meta_fb": "social",
 }
 SOURCE_LABELS = {
-    "website": "Website", "google": "Google", "email": "Email", "click_to_wa": "Click-to-WhatsApp", "inbound_call": "IVR calls",
-    "phone": "Phone", "web_chat": "Website chat", "ota_airbnb": "Airbnb", "ota_booking": "Booking.com", "ota_vrbo": "Vrbo",
-    "ota_mmt": "MakeMyTrip", "ota_goibibo": "Goibibo", "channel_manager": "Channel manager", "travel_agent": "Travel agents",
-    "organic_call": "Organic calls", "outbound_call": "Calls our team made", "wa_direct": "WhatsApp to our number",
-    "referral": "Client reference", "walk_in": "Walk-in", "meta_ig": "Instagram", "meta_fb": "Facebook",
+    "website": "Website",
+    "google": "Google",
+    "email": "Email",
+    "click_to_wa": "Click-to-WhatsApp",
+    "inbound_call": "IVR calls",
+    "phone": "Phone",
+    "web_chat": "Website chat",
+    "ota_airbnb": "Airbnb",
+    "ota_booking": "Booking.com",
+    "ota_vrbo": "Vrbo",
+    "ota_mmt": "MakeMyTrip",
+    "ota_goibibo": "Goibibo",
+    "channel_manager": "Channel manager",
+    "travel_agent": "Travel agents",
+    "organic_call": "Organic calls",
+    "outbound_call": "Calls our team made",
+    "wa_direct": "WhatsApp to our number",
+    "referral": "Client reference",
+    "walk_in": "Walk-in",
+    "meta_ig": "Instagram",
+    "meta_fb": "Facebook",
 }
-UNKNOWN_GROUP = "organic"   # a lead with no source on record
-assert set(DEFAULT_GROUPS) == {s.value for s in InquirySource} == set(SOURCE_LABELS), "every source needs a group and a label"
+UNKNOWN_GROUP = "organic"  # a lead with no source on record
+assert set(DEFAULT_GROUPS) == {s.value for s in InquirySource} == set(SOURCE_LABELS), (
+    "every source needs a group and a label"
+)
 
 
 def _raw(tenant) -> dict:
@@ -54,11 +87,14 @@ def _raw(tenant) -> dict:
 
 def settings_of(tenant) -> dict:
     raw = _raw(tenant)
-    groups = {**DEFAULT_GROUPS, **{k: v for k, v in (raw.get("groups") or {}).items() if k in DEFAULT_GROUPS and v in GROUPS}}
+    groups = {
+        **DEFAULT_GROUPS,
+        **{k: v for k, v in (raw.get("groups") or {}).items() if k in DEFAULT_GROUPS and v in GROUPS},
+    }
     return {"groups": groups, "paid_to_campaign": bool(raw.get("paid_to_campaign", True))}
 
 
-def check_settings(body: dict) -> Optional[str]:
+def check_settings(body: dict) -> str | None:
     """A problem in plain words, else None."""
     for k, v in (body.get("groups") or {}).items():
         if k not in DEFAULT_GROUPS:
@@ -70,10 +106,13 @@ def check_settings(body: dict) -> Optional[str]:
 
 def put_settings(db: Session, tenant, user, body: dict) -> dict:
     from app.core.audit import append_audit
+
     before = settings_of(tenant)
     raw = _raw(tenant)
     if body.get("groups") is not None:
-        raw["groups"] = {k: v for k, v in {**settings_of(tenant)["groups"], **body["groups"]}.items() if DEFAULT_GROUPS[k] != v}
+        raw["groups"] = {
+            k: v for k, v in {**settings_of(tenant)["groups"], **body["groups"]}.items() if DEFAULT_GROUPS[k] != v
+        }
     if body.get("paid_to_campaign") is not None:
         raw["paid_to_campaign"] = bool(body["paid_to_campaign"])
     cfg = dict(tenant.brand_config or {})
@@ -83,14 +122,22 @@ def put_settings(db: Session, tenant, user, body: dict) -> dict:
     tenant.brand_config = cfg
     flag_modified(tenant, "brand_config")
     after = settings_of(tenant)
-    append_audit(db, tenant_id=tenant.id, action="reports.lead_source_changed", actor_user_id=getattr(user, "id", None),
-                 target_type="tenant", target_id=tenant.id,
-                 payload={"changed": sorted(k for k in after["groups"] if after["groups"][k] != before["groups"][k]),
-                          "paid_to_campaign": [before["paid_to_campaign"], after["paid_to_campaign"]]})
+    append_audit(
+        db,
+        tenant_id=tenant.id,
+        action="reports.lead_source_changed",
+        actor_user_id=getattr(user, "id", None),
+        target_type="tenant",
+        target_id=tenant.id,
+        payload={
+            "changed": sorted(k for k in after["groups"] if after["groups"][k] != before["groups"][k]),
+            "paid_to_campaign": [before["paid_to_campaign"], after["paid_to_campaign"]],
+        },
+    )
     return after
 
 
-def parse_month(value: Optional[str], today: date) -> date:
+def parse_month(value: str | None, today: date) -> date:
     if not value:
         return today.replace(day=1)
     return datetime.strptime(value[:7], "%Y-%m").date()
@@ -98,7 +145,7 @@ def parse_month(value: Optional[str], today: date) -> date:
 
 def _ist_day(ts: datetime) -> date:
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+        ts = ts.replace(tzinfo=UTC)
     return ts.astimezone(IST).date()
 
 
@@ -113,9 +160,16 @@ def build(db: Session, tenant, month: date, today: date) -> dict:
     totals = {g: {"valid": 0, "invalid": 0} for g in GROUPS}
     if end_day >= month:
         _, _, start, end = ist_range_to_utc(month.isoformat(), end_day.isoformat())
-        q = (db.query(Inquiry).options(load_only(Inquiry.id, Inquiry.guest_id, Inquiry.source, Inquiry.created_at))
-             .filter(Inquiry.tenant_id == tenant.id, Inquiry.created_at >= start, Inquiry.created_at <= end,
-                     Inquiry.folded_into_id.is_(None)))
+        q = (
+            db.query(Inquiry)
+            .options(load_only(Inquiry.id, Inquiry.guest_id, Inquiry.source, Inquiry.created_at))
+            .filter(
+                Inquiry.tenant_id == tenant.id,
+                Inquiry.created_at >= start,
+                Inquiry.created_at <= end,
+                Inquiry.folded_into_id.is_(None),
+            )
+        )
         inqs = lead_list_extras.apply_filters(db, q, tenant.id, people="leads").all()
     else:
         inqs = []
@@ -140,17 +194,26 @@ def build(db: Session, tenant, month: date, today: date) -> dict:
         for g in GROUPS:
             for k in ("valid", "invalid"):
                 totals[g][k] += row[g][k]
-        days.append({"date": day.isoformat(), "groups": row, "leads": sum(v["valid"] + v["invalid"] for v in row.values())})
+        days.append(
+            {"date": day.isoformat(), "groups": row, "leads": sum(v["valid"] + v["invalid"] for v in row.values())}
+        )
     legend = {g: [SOURCE_LABELS[s] for s, grp in cfg["groups"].items() if grp == g] for g in GROUPS}
     if cfg["paid_to_campaign"]:
         legend["campaign"].insert(0, "Leads from an ad")
     return {
-        "month": month.strftime("%Y-%m"), "label": month.strftime("%B %Y"), "data_through": end_day.isoformat() if end_day >= month else None,
+        "month": month.strftime("%Y-%m"),
+        "label": month.strftime("%B %Y"),
+        "data_through": end_day.isoformat() if end_day >= month else None,
         "groups": [{"key": g, "label": GROUP_LABELS[g], "sources": legend[g]} for g in GROUPS],
-        "days": days, "totals": totals, "leads": sum(v["valid"] + v["invalid"] for v in totals.values()),
-        "valid": sum(v["valid"] for v in totals.values()), "invalid": sum(v["invalid"] for v in totals.values()),
+        "days": days,
+        "totals": totals,
+        "leads": sum(v["valid"] + v["invalid"] for v in totals.values()),
+        "valid": sum(v["valid"] for v in totals.values()),
+        "invalid": sum(v["invalid"] for v in totals.values()),
         "settings": cfg,
-        "by_ad": sorted(({"ad": k, **v, "leads": v["valid"] + v["invalid"]} for k, v in by_ad.items()), key=lambda x: -x["leads"]),
+        "by_ad": sorted(
+            ({"ad": k, **v, "leads": v["valid"] + v["invalid"]} for k, v in by_ad.items()), key=lambda x: -x["leads"]
+        ),
         "notes": [
             "Valid / Invalid: the workspace's valid-lead rule (Settings > Lead rules), or a person's review of the lead.",
             "Unsuitable and repeat leads count as valid when they meet the rule.",
@@ -165,17 +228,31 @@ def _ads_for(db: Session, tenant_id: str, inqs: list) -> dict:
     from app.models.ad_entity import AdEntity
     from app.models.lead_attribution import LeadAttribution
     from app.services.lead_paid import ad_attribution_sql
+
     if not inqs:
         return {}
     ids, gids = [i.id for i in inqs], [i.guest_id for i in inqs if i.guest_id]
-    rows = (db.query(LeadAttribution.inquiry_id, LeadAttribution.guest_id, LeadAttribution.ad_id, LeadAttribution.headline)
-            .filter(LeadAttribution.tenant_id == tenant_id, ad_attribution_sql(),
-                    (LeadAttribution.inquiry_id.in_(ids)) | (LeadAttribution.guest_id.in_(gids))).all())
+    rows = (
+        db.query(LeadAttribution.inquiry_id, LeadAttribution.guest_id, LeadAttribution.ad_id, LeadAttribution.headline)
+        .filter(
+            LeadAttribution.tenant_id == tenant_id,
+            ad_attribution_sql(),
+            (LeadAttribution.inquiry_id.in_(ids)) | (LeadAttribution.guest_id.in_(gids)),
+        )
+        .all()
+    )
     by_inq = {r.inquiry_id: r for r in rows if r.inquiry_id}
     by_guest = {r.guest_id: r for r in rows if not r.inquiry_id}
     ad_ids = {r.ad_id for r in rows if r.ad_id}
-    names = dict(db.query(AdEntity.entity_id, AdEntity.name).filter(
-        AdEntity.tenant_id == tenant_id, AdEntity.level == "ad", AdEntity.entity_id.in_(ad_ids)).all()) if ad_ids else {}
+    names = (
+        dict(
+            db.query(AdEntity.entity_id, AdEntity.name)
+            .filter(AdEntity.tenant_id == tenant_id, AdEntity.level == "ad", AdEntity.entity_id.in_(ad_ids))
+            .all()
+        )
+        if ad_ids
+        else {}
+    )
     out = {}
     for i in inqs:
         r = by_inq.get(i.id) or by_guest.get(i.guest_id)
@@ -192,7 +269,11 @@ def to_xlsx(report: dict, workspace: str) -> bytes:
     fill = lambda c: PatternFill("solid", fgColor=c)  # noqa: E731
     title_f, head_f, sub_f, sum_f = fill("F8CBAD"), fill("FFE699"), fill("BDD7EE"), fill("C6E0B4")
     side = Side(style="thin", color="808080")
-    box, center, bold = Border(left=side, right=side, top=side, bottom=side), Alignment(horizontal="center", vertical="center"), Font(bold=True)
+    box, center, bold = (
+        Border(left=side, right=side, top=side, bottom=side),
+        Alignment(horizontal="center", vertical="center"),
+        Font(bold=True),
+    )
     wb = Workbook()
     ws = wb.active
     ws.title = report["label"][:31]
@@ -264,19 +345,36 @@ def to_xlsx(report: dict, workspace: str) -> bytes:
 def email_html(report: dict) -> str:
     """The month so far as an HTML table for the daily lead email (counts only)."""
     import html
+
     th = "padding:3px 6px;border:1px solid #999"
-    head1 = "".join(f"<th colspan='2' style='{th};background:#FFE699'>{html.escape(g['label'])}</th>" for g in report["groups"])
-    head2 = "<th style='{0};background:#BDD7EE'>Valid</th><th style='{0};background:#BDD7EE'>Invalid</th>".format(th) * len(GROUPS)
+    head1 = "".join(
+        f"<th colspan='2' style='{th};background:#FFE699'>{html.escape(g['label'])}</th>" for g in report["groups"]
+    )
+    head2 = f"<th style='{th};background:#BDD7EE'>Valid</th><th style='{th};background:#BDD7EE'>Invalid</th>" * len(
+        GROUPS
+    )
     rows = []
     for d in report["days"]:
         if d["groups"] is None:
             continue
-        cells = "".join(f"<td align='right' style='{th}'>{d['groups'][g][k]}</td>" for g in GROUPS for k in ("valid", "invalid"))
-        rows.append(f"<tr><td style='{th}'>{date.fromisoformat(d['date']).strftime('%-d %b')}</td>{cells}"
-                    f"<td align='right' style='{th};background:#C6E0B4'><b>{d['leads']}</b></td></tr>")
-    tot = "".join(f"<td align='right' style='{th}'><b>{report['totals'][g][k]}</b></td>" for g in GROUPS for k in ("valid", "invalid"))
-    rows.append(f"<tr><td style='{th}'><b>Total</b></td>{tot}<td align='right' style='{th};background:#C6E0B4'><b>{report['leads']}</b></td></tr>")
-    return (f"<h3 style='margin:16px 0 6px'>Lead source, {html.escape(report['label'])} so far</h3>"
-            f"<table style='border-collapse:collapse;font-size:13px'><tr><th rowspan='2' style='{th};background:#BDD7EE'>Lead date</th>"
-            f"{head1}<th rowspan='2' style='{th};background:#C6E0B4'># Leads</th></tr><tr>{head2}</tr>{''.join(rows)}</table>"
-            f"<p style='font-size:12px;color:#555'>{' '.join(html.escape(n) for n in report['notes'][:1])} The Excel copy is attached.</p>")
+        cells = "".join(
+            f"<td align='right' style='{th}'>{d['groups'][g][k]}</td>" for g in GROUPS for k in ("valid", "invalid")
+        )
+        rows.append(
+            f"<tr><td style='{th}'>{date.fromisoformat(d['date']).strftime('%-d %b')}</td>{cells}"
+            f"<td align='right' style='{th};background:#C6E0B4'><b>{d['leads']}</b></td></tr>"
+        )
+    tot = "".join(
+        f"<td align='right' style='{th}'><b>{report['totals'][g][k]}</b></td>"
+        for g in GROUPS
+        for k in ("valid", "invalid")
+    )
+    rows.append(
+        f"<tr><td style='{th}'><b>Total</b></td>{tot}<td align='right' style='{th};background:#C6E0B4'><b>{report['leads']}</b></td></tr>"
+    )
+    return (
+        f"<h3 style='margin:16px 0 6px'>Lead source, {html.escape(report['label'])} so far</h3>"
+        f"<table style='border-collapse:collapse;font-size:13px'><tr><th rowspan='2' style='{th};background:#BDD7EE'>Lead date</th>"
+        f"{head1}<th rowspan='2' style='{th};background:#C6E0B4'># Leads</th></tr><tr>{head2}</tr>{''.join(rows)}</table>"
+        f"<p style='font-size:12px;color:#555'>{' '.join(html.escape(n) for n in report['notes'][:1])} The Excel copy is attached.</p>"
+    )

@@ -34,6 +34,10 @@ from app.services import meta_business_service as biz
 log = structlog.get_logger()
 
 OVERLAP_S = 600  # re-read the last 10 minutes each run; the unique key drops what was already imported
+# A live form is opened only when its submission count moved (Meta gives `leads_count` with the form list), and every live
+# form once an hour whatever the count says (an expired submission can hide a new one). A page with ~117 live forms cost
+# ~1,400 Graph calls an hour when each was opened every 5 minutes (Dec 2026); each form keeps its own cursor.
+FULL_READ_EVERY_S = 3600
 MAX_IMPORT_DAYS = 90  # Meta keeps a form's leads for 90 days
 _NAME = ("full_name",)
 _PHONE = ("phone_number", "phone", "work_phone_number")
@@ -333,6 +337,12 @@ def ingest(db: Session, tenant_id: str, raw: dict, form: dict, page_id: str) -> 
     return rec.status
 
 
+def _count_moved(form: dict, kept: dict) -> bool:
+    """True when the form's submission count is unknown or differs from the one stored after its last read."""
+    now, then = form.get("leads_count"), kept.get("count")
+    return now is None or then is None or now != then
+
+
 def sync(db: Session, tenant_id: str, *, since_days: int | None = None) -> dict:
     """Read new submissions (or the last `since_days` for an import) and ingest them. Returns counts by result."""
     row = biz.get_row(db, tenant_id)
@@ -343,20 +353,28 @@ def sync(db: Session, tenant_id: str, *, since_days: int | None = None) -> dict:
     page_id = (row.config or {}).get("page_id")
     started = int(time.time())
     importing = since_days is not None
-    since = (
-        started - min(int(since_days), MAX_IMPORT_DAYS) * 86400
-        if importing
-        else int(block.get("since") or started) - OVERLAP_S
-    )
+    import_since = started - min(int(since_days or 0), MAX_IMPORT_DAYS) * 86400
+    cursor = int(block.get("since") or started)  # forms with no cursor of their own (new, or stored before 15 Dec 2026)
+    full = importing or started - int(block.get("full_read_at") or 0) >= FULL_READ_EVERY_S
+    prev = {str(f.get("id")): f for f in block.get("forms") or [] if f.get("id")}
     counts: Counter = Counter()
+    kept: dict[str, dict] = {}
+    opened = 0
     try:
         page_access = meta_business.page_token(token, page_id) if page_id else None
         if not page_access:
             raise MetaAdsError("The token can no longer see the chosen Facebook page.")
         forms = meta_business.list_lead_forms(page_access, page_id)
         for form in forms:
+            old = prev.get(form["id"]) or {}
+            kept[form["id"]] = {"count": old.get("count"), "since": old.get("since")}
             if not importing and form["status"] not in ("ACTIVE", ""):
                 continue  # only a live form gets new leads; an import reads every form
+            if not full and not _count_moved(form, old):
+                continue  # same number of submissions as after its last read: nothing new to fetch
+            since = import_since if importing else int(old.get("since") or cursor) - OVERLAP_S
+            opened += 1
+            failed_before = counts["failed"]
             for raw in meta_business.fetch_leads(page_access, form["id"], since):
                 try:
                     counts[ingest(db, tenant_id, raw, form, page_id)] += 1
@@ -370,21 +388,25 @@ def sync(db: Session, tenant_id: str, *, since_days: int | None = None) -> dict:
                         error=type(exc).__name__,
                     )
                 set_tenant_context(db, tenant_id)
+            if not importing and counts["failed"] == failed_before:
+                kept[form["id"]] = {"count": form.get("leads_count"), "since": started}  # a failed one is read again
     except MetaAdsError as exc:  # every submission before this point is already committed or rolled back
         _save(db, tenant_id, last_error=str(exc)[:200], last_run_at=_now_iso())
         db.commit()
         raise
     changes = {
-        "forms": [{"id": f["id"], "name": f["name"], "status": f["status"]} for f in forms],
+        "forms": [{"id": f["id"], "name": f["name"], "status": f["status"], **kept[f["id"]]} for f in forms],
         "last_run_at": _now_iso(),
         "last_error": None,
     }
     if not importing and not counts["failed"]:
         changes["since"] = started  # the cursor moves only when every submission was handled
+    if full and not importing:
+        changes["full_read_at"] = started
     _save(db, tenant_id, **changes)
     db.commit()
     result = {k: counts[k] for k in ("created", "attached", "no_contact", "duplicate", "failed")}
-    log.info("meta_lead_forms_synced", tenant_id=tenant_id, importing=importing, **result)
+    log.info("meta_lead_forms_synced", tenant_id=tenant_id, importing=importing, forms_opened=opened, **result)
     return result
 
 
@@ -397,7 +419,7 @@ def status_block(db: Session, tenant_id: str, cfg: dict) -> dict:
     )
     return {
         "enabled": bool(block.get("enabled")),
-        "forms": block.get("forms") or [],
+        "forms": [{k: f.get(k) for k in ("id", "name", "status")} for f in block.get("forms") or []],
         "last_run_at": block.get("last_run_at"),
         "last_error": block.get("last_error"),
         "imported": int(imported or 0),
