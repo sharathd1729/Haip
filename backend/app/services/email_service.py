@@ -19,7 +19,7 @@ RESEND_API_URL = "https://api.resend.com/emails"
 
 
 async def _send(to: str, subject: str, html: str, text: str | None = None, headers: dict | None = None,
-                log_to: bool = True) -> bool:
+                log_to: bool = True, attachments: list[dict] | None = None) -> bool:
     """Send via Resend when key is set, otherwise log to console. `headers` are extra email headers (e.g.
     List-Unsubscribe); `log_to=False` keeps a guest's address out of the logs (marketing newsletters)."""
     who = to if log_to else "guest"
@@ -55,6 +55,8 @@ async def _send(to: str, subject: str, html: str, text: str | None = None, heade
                     "html": html,
                     **({"text": text} if text else {}),   # plain-text part: better deliverability, readable anywhere
                     **({"headers": headers} if headers else {}),
+                    # Resend attachments: [{"filename": ..., "content": <base64 str>}]
+                    **({"attachments": attachments} if attachments else {}),
                 },
             )
             if resp.status_code in (200, 201):

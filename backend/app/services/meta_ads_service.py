@@ -333,8 +333,11 @@ def summary(db: Session, tenant_id: str, days: int = 30) -> dict:
         AdMetric.tenant_id == tenant_id).distinct()}
 
     since_dt = datetime.combine(since, datetime.min.time(), tzinfo=timezone.utc)
+    from sqlalchemy import or_
+    from app.services.lead_paid import ad_attribution_sql   # comment / story / post sources are not ad chats
     atts = db.query(LeadAttribution).filter(
-        LeadAttribution.tenant_id == tenant_id, LeadAttribution.created_at >= since_dt).all()
+        LeadAttribution.tenant_id == tenant_id, LeadAttribution.created_at >= since_dt,
+        or_(ad_attribution_sql(), LeadAttribution.campaign_id.isnot(None))).all()
     # The link from an ad record to its lead is written only when the lead is created in the same request. When
     # the lead already existed it stays empty, so fall back to the lead the conversation itself points at.
     missing = [a.conversation_id for a in atts if not a.inquiry_id]

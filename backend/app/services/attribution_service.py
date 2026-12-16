@@ -33,7 +33,7 @@ def record_referral_attribution(
     first_message_at: Optional[datetime] = None,
 ) -> Optional[LeadAttribution]:
     """
-    Idempotent on (tenant_id, conversation_id) -- Meta sends the referral
+    One row per (tenant_id, conversation_id); a later AD replaces a non-ad source (see below). Meta sends the referral
     object exactly once, on a thread's first inbound message, but webhook
     retries/replays must never create a second row for the same
     conversation. Returns the existing row (unmodified) on replay, or the
@@ -43,6 +43,13 @@ def record_referral_attribution(
         tenant_id=tenant_id, conversation_id=conversation_id,
     ).first()
     if existing:
+        # An ad beats a post / story / comment (16 Dec 2026): someone who commented on a reel and later tapped an ad
+        # came from the ad. Never the other way round; the first moment (first_message_at) is kept.
+        if source_type == "ad" and ad_id and existing.source_type != "ad":
+            existing.ad_id, existing.source_type, existing.headline = ad_id, "ad", headline or existing.headline
+            existing.source_url, existing.media_type = source_url or existing.source_url, media_type or existing.media_type
+            existing.raw_referral = raw_referral or existing.raw_referral
+            db.flush()
         return existing
 
     row = LeadAttribution(
@@ -116,6 +123,7 @@ def link_attribution_to_inquiry(db: Session, tenant_id: str, conversation_id: st
 def get_channel_attribution(db: Session, tenant_id: str, days: int = 30) -> ChannelAttributionResponse:
     """Lead count per destination channel, with distinct-ad counts -- the
     breakdown backing the Owner Daily 'leads by ad x destination' tile."""
+    from app.services.lead_paid import ad_attribution_sql
     since = datetime.now(timezone.utc) - timedelta(days=days)
     rows = (
         db.query(
@@ -126,6 +134,7 @@ def get_channel_attribution(db: Session, tenant_id: str, days: int = 30) -> Chan
         .filter(
             LeadAttribution.tenant_id == tenant_id,
             LeadAttribution.first_message_at >= since,
+            ad_attribution_sql(),   # the 'leads by ad' tile: comment / story / post sources left out
         )
         .group_by(LeadAttribution.destination_channel)
         .all()

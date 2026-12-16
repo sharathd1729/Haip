@@ -44,6 +44,8 @@ def report_tabs(
     caps = get_capabilities(db, current_user)
     wide = "reports.scope.all" in caps
     tabs = [t for t, c in TAB_CAPABILITY.items() if c in caps and (wide or t not in WORKSPACE_ONLY)]
+    if wide and "reports.business" in caps:
+        tabs.append("lead_source")   # Daily lead report, lead-source wise (reports_crm /reports/lead-source-daily)
     return {
         "tabs": tabs,
         "scope": "workspace" if wide else "own",

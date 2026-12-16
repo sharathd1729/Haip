@@ -287,6 +287,23 @@ def process_instagram_dm(self, payload: dict) -> dict:
             except Exception as exc:
                 db.rollback()
                 logger.warning("ig_attribution_capture_failed: %s", exc)
+        else:
+            # No ad: still record where the DM began when Instagram says so (16 Dec 2026): a reply to a story, or a
+            # shared post / reel. A plain typed DM or a chat-menu tap carries no source; nothing is invented for it.
+            story = ((payload.get("reply_to") or {}).get("story")) or {}
+            if story or shared_post_url:
+                try:
+                    from app.services.attribution_service import record_referral_attribution
+                    record_referral_attribution(
+                        db, tenant_id, conversation_id=conversation.id, guest_id=guest_id, destination_channel="instagram",
+                        source_type="story" if story else "post", source_url=story.get("url") or shared_post_url,
+                        raw_referral={"via": "story_reply" if story else "shared_post", "story_id": story.get("id")},
+                        first_message_at=message.created_at,
+                    )
+                    db.commit()
+                except Exception as exc:
+                    db.rollback()
+                    logger.warning("ig_attribution_capture_failed: %s", exc)
 
         # Leads360 chat auto-create. Real bug, reported live: this used to
         # gate on is_new_conversation, which is True exactly once -- on the
@@ -319,9 +336,9 @@ def process_instagram_dm(self, payload: dict) -> dict:
                     db, tenant_id, guest_id, source=InquirySource.META_IG.value, message_text=body,
                 )
                 conversation.inquiry_id = lead_inquiry.id
-                if referral:
-                    from app.services.attribution_service import link_attribution_to_inquiry
-                    link_attribution_to_inquiry(db, tenant_id, conversation.id, lead_inquiry.id)
+                # Always: the source may have come from a comment or a separate referral event, not this message.
+                from app.services.attribution_service import link_attribution_to_inquiry
+                link_attribution_to_inquiry(db, tenant_id, conversation.id, lead_inquiry.id)
                 db.commit()
             except Exception as exc:
                 db.rollback()

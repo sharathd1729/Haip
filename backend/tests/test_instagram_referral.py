@@ -89,6 +89,30 @@ def test_a_message_that_carries_its_referral_still_goes_to_the_dm_worker():
     assert dm_task.call_count == 1 and ref_task.call_count == 0
 
 
+def test_a_referral_nested_inside_the_message_reaches_the_dm_worker():
+    """Meta's documented Click-to-Instagram-Direct shape: message.referral, not a sibling of message."""
+    from app.api.v1.endpoints import webhooks_instagram as wh
+    ev = {"sender": {"id": SENDER}, "message": {"mid": "m2", "text": "Can I get more info?", "referral": REFERRAL}}
+    with patch("app.workers.tasks.process_instagram_dm.process_instagram_dm.delay") as dm_task:
+        wh._handle_messaging_event(IG_ACCOUNT, ev)
+    assert dm_task.call_args.args[0]["referral"]["ad_id"] == "ad-123"
+
+
+def test_an_ad_replaces_a_comment_source_never_the_reverse(db, tenant_and_user, fake_redis):
+    """Owner, 16 Dec 2026: track every comment and DM; a person who commented on a reel and then tapped an ad came from the ad."""
+    tid = tenant_and_user["tenant"].id
+    guest_id, conv, _ = _setup(db, tid)
+    svc.record_referral_attribution(db, tid, conversation_id=conv.id, guest_id=guest_id, destination_channel="instagram",
+                                    source_type="comment", raw_referral={"via": "comment", "media_id": "m1"})
+    row = svc.record_referral_attribution(db, tid, conversation_id=conv.id, guest_id=guest_id, destination_channel="instagram",
+                                          ad_id="ad-9", source_type="ad", headline="Winter trips")
+    assert (row.source_type, row.ad_id, row.headline) == ("ad", "ad-9", "Winter trips")
+    again = svc.record_referral_attribution(db, tid, conversation_id=conv.id, guest_id=guest_id, destination_channel="instagram",
+                                            source_type="story", source_url="https://x")
+    assert (again.source_type, again.ad_id) == ("ad", "ad-9")
+    assert db.query(LeadAttribution).filter_by(tenant_id=tid, conversation_id=conv.id).count() == 1
+
+
 # ── the task ─────────────────────────────────────────────────────────────────
 
 def test_referral_for_an_existing_chat_is_recorded_and_linked_to_its_lead(db, tenant_and_user, fake_redis):

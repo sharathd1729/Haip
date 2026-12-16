@@ -188,8 +188,9 @@ def meta_detail(db: Session, p: Params) -> dict:
     ad_campaign = dict(db.query(AdMetric.ad_id, AdMetric.campaign_id).filter(AdMetric.tenant_id == p.tid).distinct().all())
     start_dt, end_dt = ist_range_to_utc(p.d_from, p.d_to)[2:]
     verified: dict[str, set] = defaultdict(set)
+    from app.services.lead_paid import ad_attribution_sql   # comment / story / post sources are not ad chats
     for a in db.query(LeadAttribution).filter(LeadAttribution.tenant_id == p.tid, LeadAttribution.created_at >= start_dt,
-                                              LeadAttribution.created_at <= end_dt).all():
+                                              LeadAttribution.created_at <= end_dt, ad_attribution_sql()).all():
         cid = a.campaign_id or ad_campaign.get(a.ad_id or "", "")
         verified[cid].add(a.conversation_id)
     campaigns = [

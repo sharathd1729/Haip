@@ -176,7 +176,9 @@ def process_instagram_comment(self, payload: dict) -> dict:
         # the DM/WhatsApp paths, this flow doesn't auto-create a lead, so
         # inquiry_id stays null until/unless a later message on the same
         # conversation creates one (out of scope to backfill retroactively).
-        if media_ad_id:
+        # Every comment records where it was made (16 Dec 2026, owner: track each comment and DM): the ad, else the
+        # post / reel (media id; no extra Graph call). One row per conversation; an ad later replaces a post.
+        if media_ad_id or media_id:
             try:
                 from app.services.attribution_service import record_referral_attribution
                 record_referral_attribution(
@@ -184,10 +186,10 @@ def process_instagram_comment(self, payload: dict) -> dict:
                     conversation_id=conversation.id,
                     guest_id=guest_id,
                     destination_channel="instagram",
-                    ad_id=media_ad_id,
-                    source_type="ad",
-                    headline=media_ad_title,
-                    raw_referral={"media_ad_id": media_ad_id, "media_ad_title": media_ad_title, "media_id": media_id},
+                    ad_id=media_ad_id or None,
+                    source_type="ad" if media_ad_id else "comment",
+                    headline=media_ad_title or None,
+                    raw_referral={"via": "comment", "media_ad_id": media_ad_id, "media_ad_title": media_ad_title, "media_id": media_id},
                     first_message_at=message.created_at,
                 )
                 db.commit()

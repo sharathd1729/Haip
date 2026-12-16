@@ -9,7 +9,7 @@ import { Loader2 } from "@/lib/icons";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardBody, CardHeader } from "@/components/ui/kit";
 
-interface Cfg { enabled: boolean; hour: number; minute: number; reminder: boolean; last_sent?: string | null }
+interface Cfg { enabled: boolean; hour: number; minute: number; reminder: boolean; lead_source: boolean; last_sent?: string | null }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -20,7 +20,7 @@ export function DailyLeadEmailCard() {
   const [cfg, setCfg] = useState<Cfg | null>(null);
   useEffect(() => { if (q.data) setCfg(q.data); }, [q.data]);
   const save = useMutation({
-    mutationFn: () => api.put("/reports/daily-lead-email/settings", { enabled: cfg!.enabled, hour: cfg!.hour, minute: cfg!.minute, reminder: cfg!.reminder }).then(r => r.data as Cfg),
+    mutationFn: () => api.put("/reports/daily-lead-email/settings", { enabled: cfg!.enabled, hour: cfg!.hour, minute: cfg!.minute, reminder: cfg!.reminder, lead_source: cfg!.lead_source }).then(r => r.data as Cfg),
     onSuccess: d => { qc.setQueryData(["daily-lead-email"], d); toast({ variant: "success", title: "Saved · logged" }); },
     onError: () => toast({ variant: "error", title: "Not saved", description: "Try again." }),
   });
@@ -49,6 +49,12 @@ export function DailyLeadEmailCard() {
                 onChange={e => setCfg({ ...cfg, reminder: e.target.checked })} />
               <span><span className="block font-semibold">Remind the team 30 minutes before</span>
                 <span className="block text-[12.5px] text-[var(--haip-fg-subtle)]">Reservations and concierge get “Update your leads before {pad(cfg.hour)}:{pad(cfg.minute)}”.</span></span>
+            </label>
+            <label className="flex min-h-11 items-start gap-2.5 text-[14px] text-[var(--haip-fg)]">
+              <input type="checkbox" className="mt-0.5 size-5 accent-[var(--primary)]" disabled={!cfg.enabled} checked={cfg.lead_source}
+                onChange={e => setCfg({ ...cfg, lead_source: e.target.checked })} />
+              <span><span className="block font-semibold">Add the lead source table</span>
+                <span className="block text-[12.5px] text-[var(--haip-fg-subtle)]">This month so far: Campaign, Portals, Organic and Social media, valid and invalid per day, with the Excel attached.</span></span>
             </label>
             {cfg.last_sent && <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Last sent {cfg.last_sent}.</p>}
             <button type="button" disabled={save.isPending} onClick={() => save.mutate()}
