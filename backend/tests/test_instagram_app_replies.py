@@ -354,6 +354,31 @@ def test_a_rate_limit_answer_pauses_the_workspace_for_an_hour(db):
     assert _sync(db, t, meta, redis)["status"] == "paused_rate_limited" and meta.read == []
 
 
+def test_no_reply_check_while_instagram_limits_the_account_then_it_catches_up(db):
+    limited = _workspace(db, "ig-biz-a")
+    other = _workspace(db, "ig-biz-b")
+    conv = _chat(db, limited)
+    _chat(db, other, ig_id="igsid-of-b-only")
+    limited.brand_config = {
+        "ig_automations": {"auto_paused_until": (datetime.now(UTC) + timedelta(hours=20)).isoformat()}
+    }
+    db.commit()
+    meta = _Meta({GUEST_IG: _thread("ig-biz-a", ("mid-app-1", REPLY, 30))})
+    redis = _Redis()
+
+    out = _sync(db, limited, meta, redis)
+    assert out["status"] == "paused_instagram_limited" and out["filed"] == 0 and meta.read == []
+    assert conv.id in _needs_you(db, limited)
+    assert _sync(db, other, meta, redis)["status"] == "ok" and meta.read == ["igsid-of-b-only"]  # only that workspace
+
+    limited.brand_config = {
+        "ig_automations": {"auto_paused_until": (datetime.now(UTC) - timedelta(minutes=1)).isoformat()}
+    }
+    db.commit()
+    assert _sync(db, limited, meta, redis)["filed"] == 1  # the reply typed in the app during the pause is filed now
+    assert conv.id not in _needs_you(db, limited)
+
+
 def test_it_still_runs_capped_when_redis_is_down(db):
     t = _workspace(db, "ig-biz-a")
     _chat(db, t)

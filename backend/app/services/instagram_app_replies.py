@@ -343,6 +343,14 @@ def sync_waiting(
             return out
     except Exception:  # noqa: BLE001
         r = None
+    from app.services import ig_send_guard
+
+    if ig_send_guard.auto_pause(db, tenant_id):
+        # Instagram limited the account (owner, 15 Dec 2026): no read-backs either until the pause ends. Nothing is lost:
+        # the first round after it reads each waiting chat back over WAITING_LOOK_BACK and files what was typed meanwhile.
+        out["status"] = "paused_instagram_limited"
+        out.pop("conversation_ids")
+        return out
     account, adapter = _connection(db, tenant_id, adapter)
     if not account:
         out["status"] = "not_connected"
