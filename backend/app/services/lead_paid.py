@@ -29,6 +29,10 @@ VALUES = (PAID, ORGANIC, UNKNOWN)
 ORGANIC_SOURCES = {"wa_direct", "website", "google", "walk_in", "referral", "email", "organic_call", "meta_ig", "meta_fb", "web_chat"}
 
 
+# Enquiries that start in a chat an ad opens: the ad may sit on the person's chat rather than on the enquiry.
+GUEST_AD_SOURCES = {"click_to_wa", "meta_ig", "meta_fb"}
+
+
 def ad_attribution_sql():
     return or_(LeadAttribution.source_type == "ad",
                and_(LeadAttribution.source_type.is_(None), LeadAttribution.ad_id.isnot(None)))
@@ -63,8 +67,8 @@ def classify(db: Session, tenant_id: str, inquiries: Iterable[Inquiry]) -> dict[
     out = {}
     for i in inqs:
         kinds = by_inq.get(i.id)
-        if not kinds and _src(i) == InquirySource.CLICK_TO_WA.value and PAID in by_guest.get(i.guest_id, set()):
-            kinds = {PAID}   # a Click-to-WhatsApp enquiry whose ad referral landed on the guest's chat before the lead existed
+        if not kinds and _src(i) in GUEST_AD_SOURCES and PAID in by_guest.get(i.guest_id, set()):
+            kinds = {PAID}   # a chat-ad enquiry whose ad referral landed on the guest's chat before the lead existed
         if kinds:
             out[i.id] = PAID if PAID in kinds else ORGANIC
         elif _src(i) in ORGANIC_SOURCES:
@@ -79,7 +83,7 @@ def filter_sql(db: Session, tenant_id: str, value: str):
     from sqlalchemy import exists, select
     ad = exists(select(LeadAttribution.id).where(LeadAttribution.tenant_id == tenant_id, LeadAttribution.inquiry_id == Inquiry.id,
                                                   ad_attribution_sql()))
-    ad_guest = and_(Inquiry.source == InquirySource.CLICK_TO_WA, exists(select(LeadAttribution.id).where(
+    ad_guest = and_(Inquiry.source.in_([s for s in InquirySource if s.value in GUEST_AD_SOURCES]), exists(select(LeadAttribution.id).where(
         LeadAttribution.tenant_id == tenant_id, LeadAttribution.inquiry_id.is_(None), LeadAttribution.guest_id == Inquiry.guest_id,
         ad_attribution_sql())))
     any_row = exists(select(LeadAttribution.id).where(LeadAttribution.tenant_id == tenant_id, LeadAttribution.inquiry_id == Inquiry.id))

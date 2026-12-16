@@ -82,8 +82,9 @@ def _spend(db: Session, tenant_id: str, a: date, b: date) -> tuple[float, int]:
 
 def _traced_chats(db: Session, tenant_id: str, a: date, b: date) -> int:
     lo, hi = _day_bounds(a, b)
+    from app.services.lead_paid import ad_attribution_sql   # compared with Meta's ad chats: ad sources only
     return db.query(LeadAttribution).filter(LeadAttribution.tenant_id == tenant_id, LeadAttribution.created_at >= lo,
-                                            LeadAttribution.created_at <= hi).count()
+                                            LeadAttribution.created_at <= hi, ad_attribution_sql()).count()
 
 
 def _published(db: Session, tenant_id: str, a: date, b: date) -> int:

@@ -213,7 +213,8 @@ def test_instagram_comment_on_ad_creates_attribution(db):
     assert row.headline == "Villa Sale"
 
 
-def test_instagram_comment_without_ad_creates_no_attribution(db):
+def test_instagram_comment_without_ad_records_the_post_not_an_ad(db):
+    """Owner, 16 Dec 2026: track every comment. A comment on a plain post is recorded as "comment" (never an ad)."""
     tenant = _make_tenant(db)
     _make_ig_integration(db, tenant.id)
     db.commit()
@@ -223,7 +224,10 @@ def test_instagram_comment_without_ad_creates_no_attribution(db):
         mock_backfill.apply_async.return_value = None
         comment_mod.process_instagram_comment.run(_comment_payload())
 
-    assert db.query(LeadAttribution).filter_by(tenant_id=tenant.id).count() == 0
+    rows = db.query(LeadAttribution).filter_by(tenant_id=tenant.id).all()
+    assert [(r.source_type, r.ad_id) for r in rows] == [("comment", None)]
+    from app.services.attribution_service import get_channel_attribution
+    assert get_channel_attribution(db, tenant.id).total_attributed_leads == 0
 
 
 # ── Destination split + cross-tenant isolation ────────────────────────────────

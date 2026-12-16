@@ -231,10 +231,9 @@ def _handle_inbound_dm(ig_account_id: str, sender_id: str, event: dict):
         "reply_to": message.get("reply_to", {}),
         # A tap on a quick reply / button: its payload (igauto:... = one of our automations, services/ig_automation.py).
         "quick_reply_payload": (message.get("quick_reply") or {}).get("payload", ""),
-        # T0.3: ad attribution -- present when the DM originated from a
-        # Click-to-Instagram ad. Sibling of "message" in the messaging event,
-        # not nested inside it.
-        "referral": event.get("referral", {}),
+        # T0.3: ad attribution for a Click-to-Instagram-Direct ad. Meta's documented shape nests it in
+        # "message" (message.referral); only the sibling was read, so every ad chat landed as organic (Dec 2026).
+        "referral": message.get("referral") or event.get("referral") or {},
     }
 
     try:

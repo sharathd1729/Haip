@@ -12,6 +12,11 @@ GET /reports/outcome-reasons?from=&to=&basis=     "Why we win / lose": won and l
 GET /reports/checkin-months?months=6&start=YYYY-MM per check-in month: enquiries, valid, won, lost (+ top reasons), open,
                                                   booked revenue (revenue.read, else restricted) + a "Date not given yet"
                                                   row. Default start: two months before this one (IST). checkin_month_report.
+GET /reports/lead-source-daily?month=YYYY-MM     Daily lead report, lead-source wise (lead_source_daily): per IST day, Campaign /
+                                                  Portals / Organic / Social media x Valid / Invalid + # Leads. Default this month.
+GET /reports/lead-source-daily.xlsx?month=        the same in the owner's Excel layout (also reports.export)
+GET/PUT /reports/lead-source-daily/settings       which source counts in which group + "a lead from an ad is Campaign" (owner /
+                                                  manager; audited reports.lead_source_changed)
 GET/PUT /reports/daily-lead-email/settings        the 11:00 IST daily lead report email + 10:30 reminder (lead_report_email;
                                                   owner/manager; audited reports.daily_lead_email_changed)
 """
@@ -91,11 +96,69 @@ def checkin_months(months: int = Query(6, ge=1, le=12), start: Optional[str] = Q
     return checkin_month_report.build(db, tenant, first, months, money=has_capability(db, current_user, "revenue.read"))
 
 
+def _tenant(db: Session, user: User):
+    from app.models.tenant import Tenant
+    return db.query(Tenant).filter_by(id=user.tenant_id).first()
+
+
+def _lead_source(db: Session, user: User, month: Optional[str]) -> tuple:
+    from app.services import lead_source_daily
+    try:
+        first = lead_source_daily.parse_month(month, _today())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid month: use YYYY-MM")
+    tenant = _tenant(db, user)
+    return tenant, lead_source_daily.build(db, tenant, first, _today())
+
+
+@router.get("/lead-source-daily")
+def lead_source_daily_report(month: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}$"), current_user: User = Depends(_OWNERS),
+                             _c=Depends(require_capability("analytics.read")), db: Session = Depends(get_db)) -> dict:
+    return _lead_source(db, current_user, month)[1]
+
+
+@router.get("/lead-source-daily.xlsx")
+def lead_source_daily_xlsx(month: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}$"), current_user: User = Depends(_OWNERS),
+                           _c=Depends(require_capability("analytics.read")), _e=Depends(require_capability("reports.export")),
+                           db: Session = Depends(get_db)):
+    from fastapi.responses import Response
+    from app.services import lead_source_daily
+    tenant, report = _lead_source(db, current_user, month)
+    body = lead_source_daily.to_xlsx(report, tenant.brand_name or tenant.name)
+    return Response(content=body, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="lead-source-{report["month"]}.xlsx"'})
+
+
+class LeadSourceSettingsIn(BaseModel):
+    groups: Optional[dict[str, str]] = None
+    paid_to_campaign: Optional[bool] = None
+
+
+@router.get("/lead-source-daily/settings")
+def get_lead_source_settings(current_user: User = Depends(_OWNERS), db: Session = Depends(get_db)) -> dict:
+    from app.services import lead_source_daily
+    return {**lead_source_daily.settings_of(_tenant(db, current_user)), "labels": lead_source_daily.SOURCE_LABELS,
+            "group_labels": lead_source_daily.GROUP_LABELS}
+
+
+@router.put("/lead-source-daily/settings")
+def put_lead_source_settings(body: LeadSourceSettingsIn, current_user: User = Depends(_OWNERS), db: Session = Depends(get_db)) -> dict:
+    from app.services import lead_source_daily
+    data = body.model_dump(exclude_none=True)
+    problem = lead_source_daily.check_settings(data)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    out = lead_source_daily.put_settings(db, _tenant(db, current_user), current_user, data)
+    db.commit()
+    return out
+
+
 class DailyLeadEmailIn(BaseModel):
     enabled: Optional[bool] = None
     hour: Optional[int] = Field(default=None, ge=0, le=23)
     minute: Optional[int] = Field(default=None, ge=0, le=59)
     reminder: Optional[bool] = None
+    lead_source: Optional[bool] = None
 
 
 @router.get("/daily-lead-email/settings")

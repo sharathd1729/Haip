@@ -28,7 +28,7 @@ from app.services.date_presets import IST
 log = structlog.get_logger()
 
 SECTION, KEY = "reports", "daily_lead_email"
-DEFAULTS = {"enabled": False, "hour": 11, "minute": 0, "reminder": True}
+DEFAULTS = {"enabled": False, "hour": 11, "minute": 0, "reminder": True, "lead_source": True}
 EDITABLE = tuple(DEFAULTS)
 REMINDER_BEFORE = timedelta(minutes=30)
 SEND_WINDOW = timedelta(hours=3)
@@ -42,7 +42,7 @@ def _raw(tenant) -> dict:
 def settings_of(tenant) -> dict:
     raw = _raw(tenant)
     out = {**DEFAULTS, **{k: raw[k] for k in EDITABLE if k in raw}}
-    out["enabled"], out["reminder"] = bool(out["enabled"]), bool(out["reminder"])
+    out["enabled"], out["reminder"], out["lead_source"] = bool(out["enabled"]), bool(out["reminder"]), bool(out["lead_source"])
     out["hour"] = min(max(int(out["hour"]), 0), 23)
     out["minute"] = min(max(int(out["minute"]), 0), 59)
     out["last_sent"], out["last_reminder"] = raw.get("last_sent"), raw.get("last_reminder")
@@ -94,6 +94,25 @@ def render(report: dict, tenant_name: str, app_url: str) -> tuple[str, str, str]
             + (f"<p><a href='{html.escape(link)}'>Open Reports in HAIP</a></p>" if link else "") + "</div>")
     text = f"Daily lead report for {day} (IST)\n" + "\n".join(text_rows) + (f"\n{link}" if link else "")
     return subject, body, text
+
+
+def _with_lead_source(db: Session, tenant, day: date, body: str, text: str) -> tuple[str, str, Optional[list]]:
+    """Add the lead-source table for the month up to ``day`` (yesterday). A failure keeps the plain email."""
+    import base64
+
+    from app.services import lead_source_daily
+    try:
+        report = lead_source_daily.build(db, tenant, day.replace(day=1), day)
+        xlsx = lead_source_daily.to_xlsx(report, tenant.brand_name or tenant.name)
+    except Exception as exc:  # noqa: BLE001 -- the daily email must still go
+        log.warning("lead_source_email_part_failed", tenant_id=tenant.id, error=str(exc)[:200])
+        return body, text, None
+    text += (f"\nLead source, {report['label']} so far: {report['leads']} leads, {report['valid']} valid, "
+             f"{report['invalid']} invalid (" + ", ".join(
+                 f"{g['label']} {report['totals'][g['key']]['valid']}/{report['totals'][g['key']]['invalid']}" for g in report["groups"]) + ")")
+    attach = [{"filename": f"lead-source-{report['month']}.xlsx", "content": base64.b64encode(xlsx).decode()}]
+    head, _, tail = body.rpartition("</div>")
+    return f"{head}{lead_source_daily.email_html(report)}</div>{tail}", text, attach
 
 
 def _remind(db: Session, tenant, send_at: datetime, pusher: Optional[Callable] = None) -> int:
@@ -150,6 +169,9 @@ def tick(db: Session, tenant, *, now: Optional[datetime] = None, sender: Optiona
         day = today - timedelta(days=1)
         report = lead_daily_report.build(db, tenant.id, day)
         subject, body, text = render(report, tenant.brand_name or tenant.name, app_url)
+        attachments = None
+        if cfg["lead_source"]:   # the month so far, lead-source wise (lead_source_daily), + the Excel copy
+            body, text, attachments = _with_lead_source(db, tenant, day, body, text)
         if sender is None:
             from app.services import email_service
 
@@ -163,7 +185,8 @@ def tick(db: Session, tenant, *, now: Optional[datetime] = None, sender: Optiona
             if "@" not in (u.email or ""):
                 continue
             try:
-                sent += 1 if send(to=u.email, subject=subject, html=body, text=text) else 0
+                sent += 1 if send(to=u.email, subject=subject, html=body, text=text,
+                                  **({"attachments": attachments} if attachments else {})) else 0
             except Exception as exc:  # noqa: BLE001 -- one address failing must not stop the others
                 log.warning("daily_lead_email_failed", tenant_id=tenant.id, user_id=u.id, error=str(exc)[:200])
         _write(tenant, {"last_sent": today.isoformat()})
