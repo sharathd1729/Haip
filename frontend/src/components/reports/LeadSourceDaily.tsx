@@ -19,7 +19,17 @@ export interface LeadSourceReport {
   groups: { key: GroupKey; label: string; sources: string[] }[]; leads: number; valid: number; invalid: number; notes: string[];
   by_ad?: { ad: string; valid: number; invalid: number; leads: number }[];
 }
-interface Settings { groups: Record<string, GroupKey>; paid_to_campaign: boolean; labels: Record<string, string>; group_labels: Record<GroupKey, string> }
+interface Settings {
+  groups: Record<string, GroupKey>; paid_to_campaign: boolean; labels: Record<string, string>; group_labels: Record<GroupKey, string>;
+  ad_lines: string[]; ad_line_suggestions?: { text: string; chats: number }[];
+}
+type SettingsBody = Partial<Pick<Settings, "groups" | "paid_to_campaign" | "ad_lines">>;
+
+/** What saving the opening lines did, in words. */
+export function adLinesResult(tagged: number, untagged: number): string {
+  const n = (k: number, verb: string) => `${k} past chat${k === 1 ? ` ${verb}s` : `s ${verb}`}`;
+  return [tagged ? `${n(tagged, "now count")} as ad leads.` : "", untagged ? `${n(untagged, "no longer count")} as ad leads.` : ""].filter(Boolean).join(" ");
+}
 
 /** "2026-12" moved by n months. */
 export function shiftMonth(ym: string, n: number): string {
@@ -37,12 +47,18 @@ function SourcesSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const qc = useQueryClient();
   const { toast } = useToast();
   const q = useQuery<Settings>({ queryKey: ["lead-source-settings"], queryFn: () => api.get("/reports/lead-source-daily/settings").then(r => r.data), enabled: open });
+  const [line, setLine] = useState("");
   const save = useMutation({
-    mutationFn: (body: Partial<Pick<Settings, "groups" | "paid_to_campaign">>) => api.put("/reports/lead-source-daily/settings", body).then(r => r.data),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["lead-source-settings"] }); qc.invalidateQueries({ queryKey: ["report-lead-source"] }); },
-    onError: () => toast({ title: "Not saved", description: "Please try again.", variant: "error" }),
+    mutationFn: (body: SettingsBody) => api.put("/reports/lead-source-daily/settings", body).then(r => r.data),
+    onSuccess: (out: { chats_tagged?: number; chats_untagged?: number }) => {
+      qc.invalidateQueries({ queryKey: ["lead-source-settings"] }); qc.invalidateQueries({ queryKey: ["report-lead-source"] });
+      if (out?.chats_tagged || out?.chats_untagged) toast({ title: "Saved", description: adLinesResult(out.chats_tagged ?? 0, out.chats_untagged ?? 0) });
+    },
+    onError: (e: { response?: { data?: { detail?: string } } }) =>
+      toast({ title: "Not saved", description: typeof e?.response?.data?.detail === "string" ? e.response.data.detail : "Please try again.", variant: "error" }),
   });
   const s = q.data;
+  const setLines = (lines: string[]) => save.mutate({ ad_lines: lines }, { onSuccess: () => setLine("") });
   return (
     <Drawer open={open} onOpenChange={onOpenChange} title="Which source counts where" description="Each change saves at once and applies to every month.">
       {!s ? <p className="text-sm text-[var(--haip-fg-muted)]">{q.isError ? "Couldn't load the settings." : "Loading…"}</p> : (
@@ -64,6 +80,41 @@ function SourcesSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
               </li>
             ))}
           </ul>
+          <section className="grid gap-2 border-t border-[var(--haip-border)] pt-3" aria-labelledby="ad-lines-title">
+            <h3 id="ad-lines-title" className="text-[14px] font-semibold text-[var(--haip-fg)]">Instagram ad opening lines</h3>
+            <p className="text-[13px] text-[var(--haip-fg-muted)]">
+              Your Instagram ads put a ready-made first message in the guest&apos;s box. A chat that starts with one of these lines
+              counts as a lead from an ad, for past chats too (last 4 months).
+            </p>
+            {s.ad_lines.length > 0 && (
+              <ul className="grid gap-1.5">
+                {s.ad_lines.map(l => (
+                  <li key={l} className="flex items-center justify-between gap-3 rounded-xl bg-[var(--haip-surface)] px-3 py-2">
+                    <span className="text-[14px] text-[var(--haip-fg)]">{l}</span>
+                    <button type="button" className={btn} disabled={save.isPending} onClick={() => setLines(s.ad_lines.filter(x => x !== l))}
+                      aria-label={`Remove ${l}`}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (line.trim()) setLines([...s.ad_lines, line.trim()]); }}>
+              <input value={line} onChange={e => setLine(e.target.value)} placeholder="e.g. Can I know more about this trip?"
+                aria-label="Ad opening line" maxLength={200}
+                className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px]" />
+              <button type="submit" className={btn} disabled={save.isPending || !line.trim()}>Add</button>
+            </form>
+            {!!s.ad_line_suggestions?.length && (
+              <div className="grid gap-1.5">
+                <p className="text-[13px] font-semibold text-[var(--haip-fg-2)]">Chats often start with</p>
+                {s.ad_line_suggestions.map(sg => (
+                  <div key={sg.text} className="flex items-center justify-between gap-3">
+                    <span className="text-[14px] text-[var(--haip-fg-2)]">&ldquo;{sg.text}&rdquo; <span className="text-[var(--haip-fg-muted)]">· {sg.chats} chats</span></span>
+                    <button type="button" className={btn} disabled={save.isPending} onClick={() => setLines([...s.ad_lines, sg.text])}>Add</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
     </Drawer>

@@ -7,7 +7,7 @@ const get = vi.fn();
 vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), put: vi.fn() } }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
-import { LeadSourceDaily, shiftMonth, type LeadSourceReport } from "./LeadSourceDaily";
+import { LeadSourceDaily, adLinesResult, shiftMonth, type LeadSourceReport } from "./LeadSourceDaily";
 
 const cell = (v: number, i: number) => ({ valid: v, invalid: i });
 const report: LeadSourceReport = {
@@ -34,6 +34,13 @@ function wrap(ui: React.ReactNode) {
 }
 
 afterEach(cleanup);
+
+describe("adLinesResult", () => {
+  it("says what saving the ad opening lines did", () => {
+    expect(adLinesResult(1, 0)).toBe("1 past chat now counts as ad leads.");
+    expect(adLinesResult(12, 3)).toBe("12 past chats now count as ad leads. 3 past chats no longer count as ad leads.");
+  });
+});
 
 describe("shiftMonth", () => {
   it("crosses the year both ways", () => {

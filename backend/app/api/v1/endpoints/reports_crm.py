@@ -132,13 +132,16 @@ def lead_source_daily_xlsx(month: Optional[str] = Query(None, pattern=r"^\d{4}-\
 class LeadSourceSettingsIn(BaseModel):
     groups: Optional[dict[str, str]] = None
     paid_to_campaign: Optional[bool] = None
+    ad_lines: Optional[list[str]] = None   # Instagram ads' ready-made first messages (ad_opening_lines)
 
 
 @router.get("/lead-source-daily/settings")
 def get_lead_source_settings(current_user: User = Depends(_OWNERS), db: Session = Depends(get_db)) -> dict:
-    from app.services import lead_source_daily
-    return {**lead_source_daily.settings_of(_tenant(db, current_user)), "labels": lead_source_daily.SOURCE_LABELS,
-            "group_labels": lead_source_daily.GROUP_LABELS}
+    from app.services import ad_opening_lines, lead_source_daily
+    tenant = _tenant(db, current_user)
+    cfg = lead_source_daily.settings_of(tenant)
+    return {**cfg, "labels": lead_source_daily.SOURCE_LABELS, "group_labels": lead_source_daily.GROUP_LABELS,
+            "ad_line_suggestions": ad_opening_lines.suggestions(db, tenant.id, cfg["ad_lines"])}
 
 
 @router.put("/lead-source-daily/settings")
