@@ -91,7 +91,13 @@ def settings_of(tenant) -> dict:
         **DEFAULT_GROUPS,
         **{k: v for k, v in (raw.get("groups") or {}).items() if k in DEFAULT_GROUPS and v in GROUPS},
     }
-    return {"groups": groups, "paid_to_campaign": bool(raw.get("paid_to_campaign", True))}
+    from app.services import ad_opening_lines
+
+    return {
+        "groups": groups,
+        "paid_to_campaign": bool(raw.get("paid_to_campaign", True)),
+        "ad_lines": ad_opening_lines.clean_lines(raw.get("ad_lines")),
+    }
 
 
 def check_settings(body: dict) -> str | None:
@@ -101,6 +107,15 @@ def check_settings(body: dict) -> str | None:
             return f"Unknown source: {k}"
         if v not in GROUPS:
             return f"Unknown group for {SOURCE_LABELS[k]}: {v}"
+    from app.services import ad_opening_lines as aol
+
+    lines = body.get("ad_lines")
+    if lines is not None:
+        if len(lines) > aol.MAX_LINES:
+            return f"At most {aol.MAX_LINES} opening lines."
+        for line in lines:
+            if len(aol.norm(line)) < aol.MIN_CHARS:
+                return f"An opening line needs at least {aol.MIN_CHARS} letters: {line!r} is too short to tell apart."
     return None
 
 
@@ -115,6 +130,10 @@ def put_settings(db: Session, tenant, user, body: dict) -> dict:
         }
     if body.get("paid_to_campaign") is not None:
         raw["paid_to_campaign"] = bool(body["paid_to_campaign"])
+    if body.get("ad_lines") is not None:
+        from app.services import ad_opening_lines
+
+        raw["ad_lines"] = ad_opening_lines.clean_lines(body["ad_lines"])
     cfg = dict(tenant.brand_config or {})
     section = dict(cfg.get(SECTION) or {})
     section[KEY] = raw
@@ -122,6 +141,12 @@ def put_settings(db: Session, tenant, user, body: dict) -> dict:
     tenant.brand_config = cfg
     flag_modified(tenant, "brand_config")
     after = settings_of(tenant)
+    tagged = untagged = 0
+    if after["ad_lines"] != before["ad_lines"]:
+        from app.services import ad_opening_lines
+
+        untagged = ad_opening_lines.untag(db, tenant.id, after["ad_lines"])
+        tagged = ad_opening_lines.tag_past(db, tenant.id, after["ad_lines"])
     append_audit(
         db,
         tenant_id=tenant.id,
@@ -132,9 +157,12 @@ def put_settings(db: Session, tenant, user, body: dict) -> dict:
         payload={
             "changed": sorted(k for k in after["groups"] if after["groups"][k] != before["groups"][k]),
             "paid_to_campaign": [before["paid_to_campaign"], after["paid_to_campaign"]],
+            "ad_lines": [len(before["ad_lines"]), len(after["ad_lines"])],
+            "chats_tagged": tagged,
+            "chats_untagged": untagged,
         },
     )
-    return after
+    return {**after, "chats_tagged": tagged, "chats_untagged": untagged}
 
 
 def parse_month(value: str | None, today: date) -> date:

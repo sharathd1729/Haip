@@ -304,6 +304,17 @@ def process_instagram_dm(self, payload: dict) -> dict:
                 except Exception as exc:
                     db.rollback()
                     logger.warning("ig_attribution_capture_failed: %s", exc)
+            # No ad details from Meta: a first message that is one of the client's ad opening lines is an ad lead (17 Dec).
+            if body and not body.startswith("["):
+                try:
+                    from app.services import ad_opening_lines, lead_source_daily
+                    from app.models.tenant import Tenant
+                    lines = lead_source_daily.settings_of(db.get(Tenant, tenant_id))["ad_lines"]
+                    if ad_opening_lines.tag_conversation(db, tenant_id, conversation.id, lines):
+                        db.commit()
+                except Exception as exc:
+                    db.rollback()
+                    logger.warning("ig_ad_line_capture_failed: %s", exc)
 
         # Leads360 chat auto-create. Real bug, reported live: this used to
         # gate on is_new_conversation, which is True exactly once -- on the
