@@ -349,13 +349,6 @@ class InstagramGraphAdapter:
         """Post a public reply to a comment (T2.3 — comment-sourced quick replies)."""
         return self._post(f"/{comment_id}/replies", {"message": message})
 
-    def mark_seen(self, sender_id: str) -> dict:
-        """Send 'seen' receipt to a user."""
-        return self._post(f"/{self._inbox}/messages", {
-            "recipient": {"id": sender_id},
-            "sender_action": "mark_seen",
-        })
-
     def typing_on(self, sender_id: str) -> dict:
         return self._post(f"/{self._inbox}/messages", {
             "recipient": {"id": sender_id},

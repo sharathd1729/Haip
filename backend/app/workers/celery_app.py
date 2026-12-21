@@ -232,7 +232,6 @@ celery_app.conf.update(
         "process_instagram_echo":                    {"queue": "whatsapp"},
         "sync_instagram_thread":                     {"queue": "whatsapp"},
         "send_instagram_dm":                        {"queue": "replies"},
-        "instagram_mark_seen":                       {"queue": "whatsapp"},
         "backfill_instagram_guest_name":             {"queue": "whatsapp"},
         "tasks.flow_engine.drain_pending":           {"queue": "whatsapp"},
         "tasks.flow_engine.resume_execution":        {"queue": "whatsapp"},
