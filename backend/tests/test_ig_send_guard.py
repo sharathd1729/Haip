@@ -116,9 +116,6 @@ def test_adapter_refuses_sends_while_paused_and_reports_limits():
         with pytest.raises(InstagramSendPaused):
             a.reply_to_comment("c-1", "Sent you a DM.")
         post.assert_not_called()
-    with patch("httpx.post", return_value=_meta(200, {})) as post:
-        a.mark_seen("u-1")                                                    # not a message: still allowed
-        assert post.call_count == 1
     a.paused, seen = None, []
     a.on_limit = seen.append
     with patch("httpx.post", return_value=_err(613, "rate limit")):
@@ -314,7 +311,7 @@ def test_send_task_holds_automatic_replies_while_paused_but_sends_a_persons(db, 
     ok = MagicMock(status_code=200)
     ok.json.return_value = {"message_id": "mid.1"}
     with patch("app.workers.tasks.send_instagram_dm.SessionLocal", return_value=db), \
-            patch("app.workers.tasks.send_instagram_dm.instagram_mark_seen"), patch("httpx.post", return_value=ok):
+            patch("httpx.post", return_value=ok):
         assert send_instagram_dm.run(message_id=person_id, tenant_id=tid)["status"] == "sent"
 
 

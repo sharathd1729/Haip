@@ -202,9 +202,8 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
             return {"status": "error", "reason": "instagram_limited"}
         adapter = ig_send_guard.adapter_for(tenant_id, access_token, ig_account_id)
 
-        # Send — typing indicator and mark_seen are cosmetic, not required for
-        # delivery, so they're dispatched as fire-and-forget tasks below instead
-        # of blocking the critical path with two extra Meta API round trips.
+        # Never send Meta's "mark_seen": Instagram marks what we answered as read when the reply arrives. mark_seen applies to
+        # the guest's LATEST message, so one written just after our reply showed "Seen" with no answer (owner, 22 Dec 2026).
         try:
             comment_id = _private_reply_target(db, message)
         except _CommentReplyBlocked as blocked:
@@ -243,13 +242,6 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
             _r.close()
         except Exception as _sse_exc:
             logger.warning("sse_publish_failed: %s", _sse_exc)
-
-        # "Seen" only for a DM we just answered. A private reply to a COMMENT is not an answer to their DMs: marking the chat
-        # seen there left unanswered DMs (a collab ask, a post with no automation) on "Seen" with no reply (Jade, Dec 2026).
-        if not comment_id:
-            instagram_mark_seen.delay(
-                access_token=access_token, ig_account_id=ig_account_id, sender_id=sender_id,
-            )
 
         logger.info("Sent Instagram DM: ig_mid=%s to=%s guest=%s", ig_message_id, sender_id, guest.id)
         return {"status": "sent", "ig_message_id": ig_message_id}
@@ -304,13 +296,3 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
         raise self.retry(exc=exc)
     finally:
         db.close()
-
-
-@celery_app.task(name="instagram_mark_seen")
-def instagram_mark_seen(access_token: str, ig_account_id: str, sender_id: str) -> None:
-    """Fire-and-forget 'seen' receipt — cosmetic, never blocks the send path."""
-    from app.adapters.instagram.meta_graph import InstagramGraphAdapter
-    try:
-        InstagramGraphAdapter(access_token=access_token, ig_account_id=ig_account_id).mark_seen(sender_id)
-    except Exception as exc:
-        logger.warning("instagram_mark_seen failed: %s", exc)
