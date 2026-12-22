@@ -59,6 +59,13 @@ def _no_llm_meter_writes(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_second_who_is_this_call(monkeypatch):
+    """The lead summary asks who the chat is from in a second AI call when its own reply leaves that out. Tests that fake the
+    summary's model must not reach a real one for it."""
+    monkeypatch.setattr("app.workers.tasks.generate_ai_summary._ask_who", lambda texts: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_ig_comment_spacing(monkeypatch):
     """In production an automated answer to an Instagram comment waits for the workspace's next send slot
     (ig_send_guard.comment_delay); tests answer at once. tests/test_ig_send_guard.py turns it back on."""

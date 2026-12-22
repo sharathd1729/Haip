@@ -72,3 +72,54 @@ def test_the_cleanup_and_its_dry_run(db):
     db.commit()
     assert db.get(Guest, missed.id).lead_hold == "missed" and db.get(Guest, supplier.id).contact_type == "vendor"
     assert [i.guest_id for i in script.open_leads(db, t.id) if i.guest_id == unread.id]
+
+
+def _ai(monkeypatch, answer):
+    asked = []
+
+    class Fake:
+        async def complete(self, **kw):
+            asked.append(kw)
+            return {"content": "", "tool_use": answer}
+
+    monkeypatch.setattr("app.adapters.llm.get_llm", lambda *a, **k: Fake())
+    return asked
+
+
+def test_reading_asks_about_each_unjudged_chat_and_stores_the_answer(db, monkeypatch):
+    t = _tenant(db)
+    g = _person(db, t, source="whatsapp_personal")
+    _card(db, t, g)
+    _wrote(db, t, g, "We supply tyres for your caravans", {"source": "personal_bridge"})
+    asked = _ai(monkeypatch, {"kind": "vendor", "reason": "Sells tyres", "quote": "We supply tyres"})
+
+    assert script.read_chats(db, t.id) == (1, 1)
+    assert "tyres" in asked[0]["user_message"]
+    assert asked[0]["tools"][0]["input_schema"]["required"] == ["kind"]
+    assert db.query(Inquiry).filter_by(guest_id=g.id).one().ai_analysis["contact_kind"]["kind"] == "vendor"
+    assert script.read_chats(db, t.id) == (0, 0)  # judged once, never asked (or paid for) again
+
+
+def test_an_unusable_answer_or_a_failed_call_judges_nobody(monkeypatch):
+    _ai(monkeypatch, None)
+    assert contact_kind.read(["hello"]) is None
+    assert contact_kind.read([]) is None
+    monkeypatch.setattr("app.adapters.llm.get_llm", lambda *a, **k: 1 / 0)
+    assert contact_kind.read(["hello"]) is None
+
+
+def test_the_summary_asks_again_when_its_reply_has_no_verdict(db, monkeypatch):
+    from tests.test_ai_guest_check import _person as _lead, _summary_run, _tenant as _guest_tenant
+
+    t = _guest_tenant(db)
+    _, inq = _lead(db, t.id)
+    asked = []
+    monkeypatch.setattr(
+        "app.workers.tasks.generate_ai_summary._ask_who",
+        lambda texts: asked.append(texts) or {"kind": "guest", "reason": "Asks about a stay", "quote": None},
+    )
+
+    _summary_run(db, t.id, inq.id, None)  # the summary's reply leaves contact_kind out, as the live model does
+
+    assert len(asked) == 1
+    assert db.query(Inquiry).filter_by(id=inq.id).one().ai_analysis["contact_kind"]["kind"] == "guest"

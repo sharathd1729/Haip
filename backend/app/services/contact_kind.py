@@ -30,9 +30,11 @@ does, with the contact type control on the lead page. With the switch OFF the an
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 
+import structlog
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -42,6 +44,9 @@ KEY = "ai_guest_check"  # brand_config key
 FIELD = "ai_contact_kind"  # inquiries.custom_fields key
 
 GUEST, TRAVEL_AGENT, UNCLEAR = "guest", "travel_agent", "unclear"
+
+log = structlog.get_logger()
+
 KINDS = (GUEST, TRAVEL_AGENT, "vendor", "collaboration", "colleague", "personal", "wrong_number", UNCLEAR)
 TO_TYPE = {
     "vendor": contact_types.VENDOR,
@@ -75,6 +80,36 @@ SCHEMA = {
     "type": "object",
     "properties": {"kind": {"type": "string"}, "reason": {"type": "string"}, "quote": {"type": "string"}},
 }
+
+# The same question asked on its own. The lead summary asks it as one field of a long reply and the small model there leaves
+# it out (22 Dec 2026: not one of the 1,030 cards had it), so it is asked again here with the answer required.
+TASK = "contact_check"
+PROMPT = (
+    "You are given only what one person wrote to a hospitality business (stays and trips), newest first. "
+    "Say who they are by calling who_is_this.\n\n" + RULES
+)
+TOOL = {
+    "name": "who_is_this",
+    "description": "Say who this person is to the business",
+    "input_schema": {**SCHEMA, "required": ["kind"]},
+}
+
+
+def read(lines: list[str]) -> dict | None:
+    """One small AI question about THEIR words -> a verdict (``clean``), or None: nothing to read, or no usable answer. Never
+    raises; the next message asks again. The caller has the AI scope (whose call this is)."""
+    from app.adapters.llm import get_llm
+
+    text = "\n".join(t for t in lines if t)[:6000]
+    if not text.strip():
+        return None
+    try:
+        out = asyncio.run(get_llm(TASK).complete(system_prompt=PROMPT, user_message=text, tools=[TOOL], max_tokens=512))
+    except Exception as exc:  # noqa: BLE001 -- never loses the summary that asked
+        log.warning("contact_check_failed", error=type(exc).__name__)
+        return None
+    return clean(out.get("tool_use"), text)
+
 
 _WORD = re.compile(r"[\w']+", re.UNICODE)
 

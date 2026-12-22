@@ -565,6 +565,11 @@ def worth_summarising(db, tenant_id: str, inquiry) -> bool:
     return db.query(InquiryQuote.id).filter_by(tenant_id=tenant_id, inquiry_id=inquiry.id).first() is not None
 
 
+def _ask_who(guest_texts: list[str]):
+    """The verdict asked on its own when the summary left it out (contact_kind.read)."""
+    return _contact_kind.read(guest_texts)
+
+
 def _run_async(coro):
     loop = asyncio.new_event_loop()
     try:
@@ -759,6 +764,7 @@ def generate_ai_summary(self, inquiry_id: str, tenant_id: str, force: bool = Fal
             analysis["ai_tags"] = new_tags
             # Who this person is (the AI guest check, contact_kind.py): only the guest's own lines and call notes count.
             contact_verdict = _contact_kind.clean(analysis.pop("contact_kind", None), "\n".join(guest_texts))
+            contact_verdict = contact_verdict or _ask_who(guest_texts)
             if contact_verdict:
                 analysis["contact_kind"] = contact_verdict
             inquiry.ai_analysis = analysis
