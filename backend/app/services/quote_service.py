@@ -50,6 +50,13 @@ def _hash(quote: PackageQuote, meta: Optional[dict]) -> str:
 _UNHASHED_META = ("next_step_at",)
 
 
+def _count_as_lead(db: Session, tenant_id: str, inquiry_id: str) -> None:
+    """A quote settles the lead check for a held person (services/lead_check.py)."""
+    from app.services import lead_check
+    guest_id = db.query(Inquiry.guest_id).filter(Inquiry.id == inquiry_id, Inquiry.tenant_id == tenant_id).scalar()
+    lead_check.settle_quietly(db, tenant_id, guest_id)
+
+
 def issue_quote(
     db: Session, tenant_id: str, inquiry_id: str, quote: PackageQuote, actor_id: Optional[str] = None, *,
     option_rank: int = 1, option_group_id: Optional[str] = None, meta: Optional[dict] = None,
@@ -94,6 +101,7 @@ def issue_quote(
     )
     db.add(row)
     db.flush()
+    _count_as_lead(db, tenant_id, inquiry_id)
     if option_rank == 1:
         row.option_group_id = row.id
         db.flush()
@@ -190,6 +198,7 @@ def issue_calculated(
     )
     db.add(row)
     db.flush()
+    _count_as_lead(db, tenant_id, inquiry_id)
     row.option_group_id = row.id
     db.flush()
     append_audit(

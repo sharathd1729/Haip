@@ -170,14 +170,15 @@ def test_calls_answer_rate_recovery_and_own_row(client, db):
     db.commit()
 
     body = client.get(f"{URL}/calls", params=Q, headers=h_owner).json()
-    assert _metric(body, "calls.answer_rate")["value"] == 50
+    assert _metric(body, "calls.missed")["value"] == 1
     assert _metric(body, "calls.recovered_24h")["value"] == 100.0
-    assert _metric(body, "calls.talk_time")["value"] == 180
+    keys = {m["key"] for m in body["metrics"]}
+    assert not keys & {"calls.total", "calls.answer_rate", "calls.talk_time", "calls.avg_length"}   # owner: judges nobody fairly
     assert body["scorecard"]["scope"] == "workspace"
 
     mine = client.get(f"{URL}/calls", params=Q, headers=h_agent).json()
     assert mine["scope"] == "own"
-    assert _metric(mine, "calls.total")["value"] == 2
+    assert _metric(mine, "calls.missed")["value"] == 1
     assert [r["agent_id"] for r in mine["scorecard"]["rows"]] in ([agent.id], [])
     assert "Ravi" not in str(mine)
 

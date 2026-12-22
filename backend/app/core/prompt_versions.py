@@ -102,7 +102,7 @@ PROMPT_VERSIONS: dict[str, str] = {
     # lines after <<<CONCIERGE_CONTEXT>>> (the user message; concierge_draft.split_prompt).
     "concierge_reply": "concierge-reply-v22",   # concierge_reply.jinja
     "lost_reason":     "lost-reason-v1",        # lost_reason.jinja
-    "agent_performance_narrative": "agent-performance-narrative-v1",  # agent_performance_narrative.jinja
+    "agent_performance_narrative": "agent-performance-narrative-v2",  # agent_performance_narrative.jinja
     "agent_leads_feedback": "agent-leads-feedback-v1",  # agent_leads_feedback.jinja
 
     # Inline prompts built in Python

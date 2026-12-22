@@ -23,6 +23,10 @@ class Guest(Base, TimestampMixin, TenantMixin, SoftDeleteMixin):
     # e.g. an Instagram DM with no number: it is a conversation, not a lead. Set once, never moved later.
     lead_identified_at = Column(DateTime(timezone=True), nullable=True, index=True)
     lead_identified_via = Column(String(30), nullable=True)      # channel that gave the number: whatsapp / call / instagram ...
+    # Lead check (migration 235, services/lead_check.py): why a new number is not counted as a lead yet: reading | unclear |
+    # missed (NULL = not held), and since when. Never set together with lead_identified_at.
+    lead_hold = Column(String(20), nullable=True)
+    lead_held_at = Column(DateTime(timezone=True), nullable=True)
     # First touch: how and when HAIP first heard from this person. Written once at creation; NULL channel = unknown (not guessed).
     first_touch_channel = Column(String(30), nullable=True)
     first_touch_at = Column(DateTime(timezone=True), nullable=True)
@@ -66,6 +70,7 @@ class Guest(Base, TimestampMixin, TenantMixin, SoftDeleteMixin):
     # Index on phone retained for fast call/WhatsApp lookup.
     __table_args__ = (
         Index("ix_guests_tenant_contact_type", "tenant_id", "contact_type"),
+        Index("ix_guests_tenant_lead_hold", "tenant_id", "lead_hold"),
         {"schema": None},
     )
 

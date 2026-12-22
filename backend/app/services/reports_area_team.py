@@ -1,6 +1,7 @@
 """Reports area (spec 3.6): Calls & team and AI Concierge tabs. Shapes and helpers come from reports_area_service.
 
-Calls & team composes calls_summary (the Calls page numbers), impact_metrics.missed_calls (calls.missed_returned) and the Business
+Calls & team shows no call volume or talk time (owner, 22 Dec 2026: a staff phone also rings suppliers, colleagues and family,
+so those counts judged nobody fairly). It composes calls_summary (missed, QA), impact_metrics.missed_calls (calls.missed_returned) and the Business
 Overview agent table (the per-agent scorecard). A viewer without users.read sees only their own row and their rank.
 
 AI Concierge counts per CONVERSATION, from the AI drafts the bot wrote in the period (Message.is_ai_generated, outbound):
@@ -55,8 +56,6 @@ def _scorecard(db: Session, p: Params, viewer_id: str, tenant_wide: bool) -> dic
     keys = (
         "leads",
         "bookings",
-        "calls_answered",
-        "calls_missed",
         "messages_sent",
         "followups_completed",
         "avg_call_score",
@@ -119,24 +118,6 @@ def calls_team(db: Session, p: Params, tenant, *, viewer_id: str, tenant_wide: b
     )
     metrics = [
         metric(
-            "calls.total",
-            "Calls",
-            cur["total"],
-            prev["total"],
-            "count",
-            _calls_href(p),
-            "Inbound and outbound calls in the period",
-        ),
-        metric(
-            "calls.answer_rate",
-            "Answer rate",
-            cur["answer_rate"],
-            prev["answer_rate"],
-            "pct",
-            _calls_href(p, tab="incoming"),
-            "(incoming - missed) / incoming",
-        ),
-        metric(
             "calls.missed",
             "Missed",
             cur["missed"],
@@ -154,24 +135,6 @@ def calls_team(db: Session, p: Params, tenant, *, viewer_id: str, tenant_wide: b
             "pct",
             _calls_href(p, tab="callback"),
             f"{miss['recovered_24h']} of {miss['missed']} missed calls got a callback that reached the guest within 24 h",
-        ),
-        metric(
-            "calls.talk_time",
-            "Talk time",
-            cur["talk_seconds"],
-            prev["talk_seconds"],
-            "seconds",
-            _calls_href(p),
-            f"Total length of {cur['answered']} answered calls",
-        ),
-        metric(
-            "calls.avg_length",
-            "Average call",
-            cur["avg_answered_seconds"],
-            prev["avg_answered_seconds"],
-            "seconds",
-            _calls_href(p),
-            "Average length of an answered call",
         ),
     ]
     if can_qa:

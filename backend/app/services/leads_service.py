@@ -248,6 +248,7 @@ def _batch_response_time(
             # was an unsent draft never showed as waiting. Auto-sent and
             # approved AI replies carry was_approved=True.
             or_(Message.is_ai_generated.isnot(True), Message.was_approved.is_(True)),
+            or_(Message.sender_kind.is_(None), Message.sender_kind != "automation_away"),
         )
         .group_by(Message.conversation_id)
         .all()

@@ -559,8 +559,8 @@ def worth_summarising(db, tenant_id: str, inquiry) -> bool:
     if inquiry.check_in or inquiry.adults or inquiry.quoted_amount:
         return True
     guest = inquiry.guest
-    if guest is not None and guest.lead_identified_at is not None:
-        return True
+    if guest is not None and (guest.lead_identified_at is not None or guest.lead_hold):
+        return True          # a lead, or a new number the lead check is waiting to read (services/lead_check.py)
     from app.models.inquiry_360 import InquiryQuote
     return db.query(InquiryQuote.id).filter_by(tenant_id=tenant_id, inquiry_id=inquiry.id).first() is not None
 
@@ -787,6 +787,9 @@ def generate_ai_summary(self, inquiry_id: str, tenant_id: str, force: bool = Fal
                     log.info("contact_kind_recorded", inquiry_id=inquiry_id, kind=contact_verdict["kind"], outcome=outcome)
             except Exception as exc:  # noqa: BLE001
                 log.warning("contact_kind_record_failed", inquiry_id=inquiry_id, error=str(exc)[:200])
+        if inquiry.guest_id:
+            from app.services import lead_check
+            lead_check.settle_quietly(db, tenant_id, inquiry.guest_id)      # read: a guest becomes a lead now
         db.commit()
 
         log.info(
