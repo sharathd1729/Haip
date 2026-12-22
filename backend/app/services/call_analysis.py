@@ -122,6 +122,8 @@ CALL_ANALYSIS_TOOL = {
             "conversion_probability": _NUM,
             "lost_reason": _STR,
             "guest_name": _STR,
+            # the transcript's labels are a guess (who spoke first); true = swap them (_swap_speakers)
+            "speakers_swapped": {"type": "boolean"},
             # Part 4: trip facts stated on the call, each with the transcript second it was said at (clean_from_call)
             "from_call": {
                 "type": "array",
@@ -140,6 +142,7 @@ CALL_ANALYSIS_TOOL = {
             "outcome",
             "language",
             "guest_name",
+            "speakers_swapped",
         ],
     },
 }
@@ -366,6 +369,18 @@ def clean_from_call(raw: Any, turns: list) -> list[dict]:
     return [found[f] for f in FROM_CALL_FIELDS if f in found]
 
 
+def _swap_speakers(db, tenant_id: str, call_id: str) -> None:
+    """The read heard the two sides labelled the wrong way round: turn the stored labels over. The caller commits."""
+    from app.models.transcript import Transcript
+
+    row = db.query(Transcript).filter_by(call_id=call_id, tenant_id=tenant_id).first()
+    if row is None:
+        return
+    other = {"agent": "guest", "guest": "agent"}
+    turns = [{**t, "speaker": other.get(t.get("speaker"), t.get("speaker"))} for t in json.loads(row.turns or "[]")]
+    row.turns = json.dumps(turns)
+
+
 def apply_result(db, *, call, tenant_id: str, rubric, result: dict, turns: list | None = None) -> str:
     """Write the read onto the call, the guest's name (only when unnamed) and ONE call_scores row for this version.
     Does not commit. Returns the normalised disposition string (for the automation trigger)."""
@@ -426,6 +441,13 @@ def apply_result(db, *, call, tenant_id: str, rubric, result: dict, turns: list 
     verdict = contact_kind.clean(result.get("contact_kind"), transcript_text(turns or []))
     if verdict:
         insights = {**(insights or {}), "contact_kind": verdict}
+    # Once per call: a later read of the corrected transcript never turns the labels back.
+    swapped = bool(isinstance(call.ai_insights, dict) and call.ai_insights.get("speakers_swapped"))
+    if not swapped and coerce_bool(result.get("speakers_swapped"), False):
+        _swap_speakers(db, tenant_id, call.id)
+        swapped = True
+    if swapped:
+        insights = {**(insights or {}), "speakers_swapped": True}
     call.ai_insights = insights
     if verdict and call.guest_id:
         try:
