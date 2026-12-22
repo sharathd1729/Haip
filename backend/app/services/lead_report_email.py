@@ -109,7 +109,7 @@ def _with_lead_source(db: Session, tenant, day: date, body: str, text: str) -> t
         return body, text, None
     text += (f"\nLead source, {report['label']} so far: {report['leads']} leads, {report['valid']} valid, "
              f"{report['invalid']} invalid (" + ", ".join(
-                 f"{g['label']} {report['totals'][g['key']]['valid']}/{report['totals'][g['key']]['invalid']}" for g in report["groups"]) + ")")
+                 f"{g['name']} {report['totals'][g['key']]['valid']}/{report['totals'][g['key']]['invalid']}" for g in report["sources"]) + ")")
     attach = [{"filename": f"lead-source-{report['month']}.xlsx", "content": base64.b64encode(xlsx).decode()}]
     head, _, tail = body.rpartition("</div>")
     return f"{head}{lead_source_daily.email_html(report)}</div>{tail}", text, attach

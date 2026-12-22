@@ -27,6 +27,7 @@ import { useTripsNext7 } from "@/components/dashboard/phone/PhoneHome";
 import { ArrivalsList, OverviewTiles, WaitingList, WaitingStrip } from "@/components/dashboard/overview/OverviewParts";
 import { MODULES, todayBlocks, todayLists, type TodayBlock } from "./blocks";
 import { CampaignsCard, InstagramCard, OpsCard, StaysCard } from "./ModuleCards";
+import { Home } from "./Home";
 
 function KpiBlock({ period }: { period: PeriodValue }) {
   const overview = useBusinessOverview({ preset: period, customFrom: "", customTo: "", channel: "", propertyId: "", agentId: "", trend: "day" });
@@ -87,10 +88,12 @@ export function TodayPage() {
   }
 
   const has = (b: TodayBlock) => blocks.includes(b);
-  const periodMatters = has("kpis") || has("instagram");
-  const lists = todayLists(blocks, phone);
+  // People who work leads get the lead-first Home (owner, 22 Dec); the module cards below it stay for their other work.
+  const home = has("queue") && can(["leads.read"]);
+  const periodMatters = home || has("kpis") || has("instagram");
+  const lists = home ? { queue: 0, arrivals: 0 } : todayLists(blocks, phone);
   const date = hydrated ? new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }) : "";
-  const modules = blocks.filter(b => MODULES.includes(b));
+  const modules = blocks.filter(b => MODULES.includes(b) && !(home && b === "stays"));
 
   return (
     <div className="h-full overflow-y-auto overscroll-contain bg-[var(--haip-bg,var(--background))]">
@@ -107,15 +110,16 @@ export function TodayPage() {
           <p className="flex min-h-11 items-center text-[14px] font-semibold text-[var(--haip-fg-2)]">{date}</p>
         )}
 
-        {has("queue") && <WaitingStrip wide={!phone} />}
-        {has("kpis") && <KpiBlock period={period} />}
+        {home && <Home preset={period} phone={phone} money={can(["money.read"])} />}
+        {!home && has("queue") && <WaitingStrip wide={!phone} />}
+        {!home && has("kpis") && <KpiBlock period={period} />}
 
         {modules.length > 0 && (
           // Four cards sit 2 x 2 until there is room for four abreast; fewer share one row. On a phone with three or more
           // cards (data-compact) note lines go and a warning moves into its card's header, so the day still fits one screen.
           <div data-compact={phone && modules.length >= 3 ? "" : undefined} className={cn("group/mods grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3",
             modules.length === 4 ? "2xl:grid-cols-4" : "xl:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]")}>
-            {has("stays") && <StaysCard many={seg.booking.many} Many={seg.booking.Many} money={can(["money.read"])} />}
+            {!home && has("stays") && <StaysCard many={seg.booking.many} Many={seg.booking.Many} money={can(["money.read"])} />}
             {has("ops") && <OpsCard files={seg.booking.Many} />}
             {has("instagram") && <InstagramCard period={period} />}
             {has("campaigns") && <CampaignsCard />}

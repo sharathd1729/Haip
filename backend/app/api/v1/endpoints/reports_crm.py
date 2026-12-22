@@ -12,11 +12,14 @@ GET /reports/outcome-reasons?from=&to=&basis=     "Why we win / lose": won and l
 GET /reports/checkin-months?months=6&start=YYYY-MM per check-in month: enquiries, valid, won, lost (+ top reasons), open,
                                                   booked revenue (revenue.read, else restricted) + a "Date not given yet"
                                                   row. Default start: two months before this one (IST). checkin_month_report.
-GET /reports/lead-source-daily?month=YYYY-MM     Daily lead report, lead-source wise (lead_source_daily): per IST day, Campaign /
-                                                  Portals / Organic / Social media x Valid / Invalid + # Leads. Default this month.
-GET /reports/lead-source-daily.xlsx?month=        the same in the owner's Excel layout (also reports.export)
-GET/PUT /reports/lead-source-daily/settings       which source counts in which group + "a lead from an ad is Campaign" (owner /
-                                                  manager; audited reports.lead_source_changed)
+GET /reports/leads?preset=|from=&to=              the Leads tab: how many, valid / invalid and why, waiting, where from
+                                                  (the workspace's own sources), each day of the month. lead_source_daily.
+GET /reports/lead-source-daily?month=YYYY-MM     Daily report: per IST day x source, valid / invalid + # leads
+GET /reports/lead-source-daily/day?date=          the people behind one day
+GET /reports/lead-source-daily.xlsx?month=        the month in Excel (also reports.export)
+GET/PUT /reports/lead-source-daily/settings       the workspace's sources (lead_sources) + ad opening lines (owner / manager,
+                                                  audited reports.lead_source_changed)
+POST /reports/lead-source-daily/preview           what a changed list would do to this month (no writes)
 GET/PUT /reports/daily-lead-email/settings        the 11:00 IST daily lead report email + 10:30 reminder (lead_report_email;
                                                   owner/manager; audited reports.daily_lead_email_changed)
 """
@@ -117,6 +120,28 @@ def lead_source_daily_report(month: Optional[str] = Query(None, pattern=r"^\d{4}
     return _lead_source(db, current_user, month)[1]
 
 
+@router.get("/leads")
+def leads_summary(preset: str = Query("today", pattern="^(today|yesterday|last_7d|this_month|last_month)$"),
+                  d_from: Optional[str] = Query(None, alias="from"), d_to: Optional[str] = Query(None, alias="to"),
+                  current_user: User = Depends(_OWNERS), _c=Depends(require_capability("analytics.read")),
+                  db: Session = Depends(get_db)) -> dict:
+    from app.services import lead_source_daily
+    from app.services.date_presets import resolve_preset
+    start, end = _day(d_from, "from"), _day(d_to, "to")
+    if not (start and end):
+        start, end = resolve_preset(preset)
+    if end < start or (end - start).days > 92:
+        raise HTTPException(status_code=422, detail="Pick at most three months, start before end.")
+    return lead_source_daily.summary(db, _tenant(db, current_user), start, min(end, _today()))
+
+
+@router.get("/lead-source-daily/day")
+def lead_source_day(day: str = Query(..., alias="date"), current_user: User = Depends(_OWNERS),
+                    _c=Depends(require_capability("analytics.read")), db: Session = Depends(get_db)) -> dict:
+    from app.services import lead_source_daily
+    return lead_source_daily.day_detail(db, _tenant(db, current_user), _day(day, "date"))
+
+
 @router.get("/lead-source-daily.xlsx")
 def lead_source_daily_xlsx(month: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}$"), current_user: User = Depends(_OWNERS),
                            _c=Depends(require_capability("analytics.read")), _e=Depends(require_capability("reports.export")),
@@ -129,31 +154,47 @@ def lead_source_daily_xlsx(month: Optional[str] = Query(None, pattern=r"^\d{4}-\
                     headers={"Content-Disposition": f'attachment; filename="lead-source-{report["month"]}.xlsx"'})
 
 
+class LeadSourceIn(BaseModel):
+    key: Optional[str] = Field(default=None, max_length=40)
+    name: str = Field(max_length=80)
+    rules: list[str] = Field(max_length=12)
+
+
 class LeadSourceSettingsIn(BaseModel):
-    groups: Optional[dict[str, str]] = None
-    paid_to_campaign: Optional[bool] = None
+    sources: Optional[list[LeadSourceIn]] = Field(default=None, max_length=40)
     ad_lines: Optional[list[str]] = None   # Instagram ads' ready-made first messages (ad_opening_lines)
 
 
 @router.get("/lead-source-daily/settings")
 def get_lead_source_settings(current_user: User = Depends(_OWNERS), db: Session = Depends(get_db)) -> dict:
-    from app.services import ad_opening_lines, lead_source_daily
+    from app.services import ad_opening_lines, lead_sources
     tenant = _tenant(db, current_user)
-    cfg = lead_source_daily.settings_of(tenant)
-    return {**cfg, "labels": lead_source_daily.SOURCE_LABELS, "group_labels": lead_source_daily.GROUP_LABELS,
+    cfg = lead_sources.settings_of(tenant)
+    return {**cfg, "rules": [{"key": k, "label": v[0]} for k, v in lead_sources.RULES.items()],
             "ad_line_suggestions": ad_opening_lines.suggestions(db, tenant.id, cfg["ad_lines"])}
 
 
 @router.put("/lead-source-daily/settings")
 def put_lead_source_settings(body: LeadSourceSettingsIn, current_user: User = Depends(_OWNERS), db: Session = Depends(get_db)) -> dict:
-    from app.services import lead_source_daily
+    from app.services import lead_sources
     data = body.model_dump(exclude_none=True)
-    problem = lead_source_daily.check_settings(data)
+    problem = lead_sources.check(data)
     if problem:
         raise HTTPException(status_code=422, detail=problem)
-    out = lead_source_daily.put_settings(db, _tenant(db, current_user), current_user, data)
+    out = lead_sources.put_settings(db, _tenant(db, current_user), current_user, data)
     db.commit()
     return out
+
+
+@router.post("/lead-source-daily/preview")
+def preview_lead_sources(body: LeadSourceSettingsIn, current_user: User = Depends(_OWNERS),
+                         _c=Depends(require_capability("analytics.read")), db: Session = Depends(get_db)) -> dict:
+    from app.services import lead_source_daily, lead_sources
+    data = body.model_dump(exclude_none=True)
+    problem = lead_sources.check(data)
+    if problem or "sources" not in data:
+        raise HTTPException(status_code=422, detail=problem or "Send the sources to preview.")
+    return lead_source_daily.preview(db, _tenant(db, current_user), data["sources"], _today())
 
 
 class DailyLeadEmailIn(BaseModel):
