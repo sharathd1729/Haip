@@ -32,7 +32,7 @@ def _lead(db, tid, stage, minutes=45, assigned_to=None, name="Lead"):
     c = Conversation(id=str(uuid.uuid4()), tenant_id=tid, guest_id=g.id, channel=ChannelType.WHATSAPP, is_open=True)
     db.add_all([inq, c]); db.flush()
     db.add(Message(id=str(uuid.uuid4()), tenant_id=tid, conversation_id=c.id, direction="inbound",
-                   channel=ChannelType.WHATSAPP, body="Is the villa free this weekend?",
+                   channel=ChannelType.WHATSAPP, body="Is the villa free?",
                    created_at=now - timedelta(minutes=minutes)))
     db.flush()
     return inq

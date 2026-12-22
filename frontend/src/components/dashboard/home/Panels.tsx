@@ -131,7 +131,6 @@ export function TeamTable({ agents, rangeLabel }: { agents: AgentRow[]; rangeLab
                 <div><dt className="text-[11px]" style={{ color: "var(--haip-fg-subtle)" }}>Leads</dt><dd>{a.leads_handled}</dd></div>
                 <div><dt className="text-[11px]" style={{ color: "var(--haip-fg-subtle)" }}>Booked</dt><dd className="font-bold text-[var(--haip-status-info-fg)] ">{a.conversions}</dd></div>
                 <div><dt className="text-[11px]" style={{ color: "var(--haip-fg-subtle)" }}>First reply</dt><dd>{a.response_count ? formatSeconds(a.avg_response_seconds) : "—"}</dd></div>
-                <div><dt className="text-[11px]" style={{ color: "var(--haip-fg-subtle)" }}>Calls answered</dt><dd>{a.calls_answered}{a.calls_missed > 0 && <span className="text-[var(--haip-status-danger-fg)] text-xs"> · {a.calls_missed} missed</span>}</dd></div>
               </dl>
             </li>
           ))}
@@ -143,7 +142,6 @@ export function TeamTable({ agents, rangeLabel }: { agents: AgentRow[]; rangeLab
                 <th className="text-left font-semibold pb-2">Agent</th>
                 <th className="text-right font-semibold pb-2">Leads</th>
                 <th className="text-right font-semibold pb-2">First reply</th>
-                <th className="text-right font-semibold pb-2">Calls</th>
                 <th className="text-right font-semibold pb-2">Booked</th>
               </tr>
             </thead>
@@ -160,10 +158,6 @@ export function TeamTable({ agents, rangeLabel }: { agents: AgentRow[]; rangeLab
                   </td>
                   <td className="text-right">{a.leads_handled}</td>
                   <td className="text-right">{a.response_count ? formatSeconds(a.avg_response_seconds) : "—"}</td>
-                  <td className="text-right">
-                    {a.calls_answered}
-                    {a.calls_missed > 0 && <span className="text-[var(--haip-status-danger-fg)] text-xs"> · {a.calls_missed} missed</span>}
-                  </td>
                   <td className="text-right font-bold text-[var(--haip-status-info-fg)] ">{a.conversions}</td>
                 </tr>
               ))}

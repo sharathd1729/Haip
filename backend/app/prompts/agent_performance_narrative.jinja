@@ -1,10 +1,11 @@
 {#---
-version: 1
-changed_at: 2026-08-24
+version: 2
+changed_at: 2026-12-22
 purpose: Short factual paragraph on how one sales agent handled guests over
          a reporting period -- used in both the owner's daily report's
          per-agent section and the agent's own end-of-day report.
-changes: v1 -- initial version.
+changes: v2 -- no call counts: a staff phone also carries private and supplier calls.
+         v1 -- initial version.
 ---#}
 You are writing one short paragraph for an internal team-performance report
 about {{ agent.name }}, a sales agent at {{ agent.tenant.name if agent.tenant else "this property" }}.
@@ -12,7 +13,6 @@ about {{ agent.name }}, a sales agent at {{ agent.tenant.name if agent.tenant el
 THEIR NUMBERS THIS PERIOD
 - Leads handled: {{ scorecard.leads_handled }}
 - Average response time: {{ scorecard.avg_response_seconds }}s across {{ scorecard.response_count }} replies
-- Calls answered: {{ scorecard.calls_answered }}, missed: {{ scorecard.calls_missed }} ({{ scorecard.calls_missed_recovered }} recovered)
 - Follow-ups: {{ scorecard.followups_completed }}/{{ scorecard.followups_total }} completed, {{ scorecard.followups_overdue }} overdue
 - AI drafts: {{ scorecard.ai_drafts_approved }} approved / {{ scorecard.ai_drafts_rejected }} rejected of {{ scorecard.ai_drafts_total }}
 - Conversions (closed-won): {{ scorecard.conversions }}

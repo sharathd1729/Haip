@@ -253,6 +253,17 @@ def _store_media(session: WhatsAppPersonalSession, message_id: str, kind: str, m
 LIVE_WINDOW = timedelta(minutes=30)
 
 
+GREETING_WITHIN_SECONDS, GREETING_MIN_LETTERS = 15, 40
+
+
+def is_auto_reply(text: Optional[str], sent_at: datetime, guest_wrote_at: Optional[datetime]) -> bool:
+    """The phone's own greeting / away message: a long text out within seconds of the guest's message. Nobody types that."""
+    if guest_wrote_at is None or len((text or "").strip()) < GREETING_MIN_LETTERS:
+        return False
+    a, b = (t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t in (sent_at, guest_wrote_at))
+    return 0 <= (a - b).total_seconds() <= GREETING_WITHIN_SECONDS
+
+
 def arrived_late(occurred_at: Optional[datetime], now: Optional[datetime] = None) -> bool:
     """Was this message sent more than LIVE_WINDOW before now? No timestamp = not late."""
     if occurred_at is None:
@@ -384,6 +395,13 @@ def ingest_chat_message(
         # Mirrored history is never fresh contact; a live reply from the agent's own phone is (work_queue_signals.touch_rows).
         sender_kind="bridge_history" if history else ("bridge_live" if outbound else None),
     )
+    if outbound and not history:
+        guest_wrote_at = (db.query(Message.created_at)
+                          .filter(Message.tenant_id == session.tenant_id, Message.conversation_id == conversation.id,
+                                  Message.direction == MessageDirection.INBOUND)
+                          .order_by(Message.created_at.desc()).limit(1).scalar())
+        if is_auto_reply(text, when, guest_wrote_at):
+            message.sender_kind = "automation_away"      # an automatic message is not somebody answering
     if outbound:
         message.sender_id = session.user_id
         message.sender_name = (db.query(User.name).filter_by(id=session.user_id).scalar() or "Agent") if session.user_id else "Agent"
@@ -419,11 +437,17 @@ def ingest_chat_message(
         except Exception as exc:
             log.warning("wa_personal_lead_auto_create_failed", tenant_id=session.tenant_id, error=str(exc))
 
+    if live_guest_message:
+        from app.services import lead_check
+        lead_check.settle_quietly(db, session.tenant_id, guest_id)
+
     # A paid lead summary on every live personal-WhatsApp message: its own switch, default off (services/ai_features.py).
     # With the AI guest check on (contact_kind.py) a NEW lead from this phone gets one summary anyway, so the check can tell a
     # vendor, colleague or friend from a guest (one paid read per new person, after the 10-minute message debounce).
     from app.services import ai_features, contact_kind
-    wants_check = (live_guest_message and conversation.inquiry_id and (is_new_conversation or promoted)
+    # A person the lead check still holds is read again each time they write, until HAIP can tell.
+    held = bool(guest is not None and guest.lead_hold)
+    wants_check = (live_guest_message and conversation.inquiry_id and (is_new_conversation or promoted or held)
                    and contact_kind.enabled(db, session.tenant_id))
     if live_guest_message and conversation.inquiry_id and (
             wants_check or ai_features.enabled(db, session.tenant_id, "personal_whatsapp_summaries")):

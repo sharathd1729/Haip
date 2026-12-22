@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.guest import Guest
@@ -48,15 +48,16 @@ HIDDEN = (VENDOR, OTHER)  # never shown anywhere in Leads (owner, Dec 2026); par
 
 
 def hidden_guest_ids(tenant_id: str):
-    """SELECT of the people marked vendor / other: not leads, so no Leads view lists them."""
-    return select(Guest.id).where(Guest.tenant_id == tenant_id, Guest.contact_type.in_(HIDDEN))
+    """SELECT of the people marked vendor / other, and of those the lead check still holds (lead_check: nobody talked yet, or
+    HAIP has not read it): not leads, so no Leads view, count or report has them. The Inbox and Calls still show them."""
+    return select(Guest.id).where(
+        Guest.tenant_id == tenant_id, or_(Guest.contact_type.in_(HIDDEN), Guest.lead_hold.isnot(None))
+    )
 
 
 def real_lead_sql(tenant_id: str, model=None) -> list:
     """Filter conditions that leave out vendor / other people and enquiries typed vendor (another business's auto-reply):
     not leads in any list, count, report or dashboard. ``model`` defaults to Inquiry (pass an alias when needed)."""
-    from sqlalchemy import or_
-
     from app.models.inquiry import Inquiry
 
     m = model or Inquiry
@@ -65,8 +66,10 @@ def real_lead_sql(tenant_id: str, model=None) -> list:
 
 
 def not_sales_guest_ids(tenant_id: str):
-    """SELECT of the people a person marked as not a sale: ``X.guest_id.notin_(not_sales_guest_ids(t))``."""
-    return select(Guest.id).where(Guest.tenant_id == tenant_id, Guest.contact_type.in_(NOT_SALES))
+    """SELECT of the people who are not a sale, or not a lead yet (lead_check): ``X.guest_id.notin_(not_sales_guest_ids(t))``."""
+    return select(Guest.id).where(
+        Guest.tenant_id == tenant_id, or_(Guest.contact_type.in_(NOT_SALES), Guest.lead_hold.isnot(None))
+    )
 
 
 def suggestion(db: Session, tenant_id: str, guest: Guest) -> dict | None:
@@ -137,6 +140,10 @@ def set_type(db: Session, user: User, guest: Guest, contact_type: str) -> Guest:
     # guest check leaves the person alone and "Is this a lead?" (call_lead_check) stops asking (owner, 14 Dec 2026).
     if guest.contact_type != contact_type:
         guest.contact_type = contact_type
+        if contact_type in SALES and guest.lead_hold:   # "this is a guest": counted from the day their number arrived
+            from app.services import lead_check
+
+            lead_check.release(guest, guest.lead_held_at)
         from app.core.audit import append_audit
 
         append_audit(

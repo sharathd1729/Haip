@@ -587,6 +587,8 @@
   --haip-cal-vehicle-1: #D3E4D8; --haip-cal-vehicle-2: #F0EADF; --haip-cal-vehicle-fg: #17231D;
   /* Calendar occupancy bar: the lighter part = nights held by a Google Calendar event that names its unit. */
   --haip-cal-held: #A8C9B4;
+  /* Reports > Lead check bar: not a guest / missed call / not clear yet (a lead = --primary). */
+  --haip-invalid: #E3B9A2; --haip-check-other: #D2C6B2; --haip-check-missed: #C99A1E; --haip-check-unclear: #9DB2C6;
   /* Bookings from an outside channel (Airbnb, Booking.com, ...): one deep green; the bar's short tag says which. */
   --haip-cal-channel: #0F3A2D;
 
@@ -617,6 +619,7 @@
   --haip-cal-due-bg: rgba(217,120,90,0.26); --haip-cal-due-edge: #D9785A; --haip-cal-due-fg: #F3B9A2;
   --haip-cal-vehicle-1: #24453A; --haip-cal-vehicle-2: #3A4430; --haip-cal-vehicle-fg: #E6F2EA;
   --haip-cal-held: #5E7C70;
+  --haip-invalid: #9C6B55; --haip-check-other: #6B6555; --haip-check-missed: #C9A23A; --haip-check-unclear: #7F97AE;
   --haip-cal-channel: #4E8F7A;
   --haip-status-success-bg: rgba(142,182,155,0.16); --haip-status-success-fg: #A9D9B8; --haip-status-success-border: rgba(142,182,155,0.34);
   --haip-status-warning-bg: rgba(232,196,96,0.13);  --haip-status-warning-fg: #EBCB72; --haip-status-warning-border: rgba(232,196,96,0.30);

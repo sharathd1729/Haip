@@ -178,7 +178,7 @@ def resolve_or_create(
     # Stage 1: deterministic
     existing = _lookup_signal(db, tenant_id, identity_type, value)
     if existing:
-        _touch_signal(db, existing)
+        _touch_signal(db, existing, source)
         return existing.guest_id, False
 
     try:
@@ -248,6 +248,7 @@ def enrich_guest(
                  survivor=guest_id, deprecated=conflict.guest_id,
                  type=identity_type)
         merge_guests(db, tenant_id, survivor_id=guest_id, deprecated_id=conflict.guest_id)
+        _count_if_held(db, tenant_id, guest_id, source)
         return conflict.confidence
 
     if not conflict:
@@ -259,7 +260,7 @@ def enrich_guest(
         return conf
 
     # Already on this guest — just touch
-    _touch_signal(db, conflict)
+    _touch_signal(db, conflict, source)
     return conflict.confidence
 
 
@@ -270,6 +271,8 @@ def _lead_state(guest) -> dict:
     return {
         "lead_identified_at": guest.lead_identified_at.isoformat() if guest.lead_identified_at else None,
         "lead_identified_via": guest.lead_identified_via,
+        "lead_hold": guest.lead_hold,
+        "lead_held_at": guest.lead_held_at.isoformat() if guest.lead_held_at else None,
         "first_touch_channel": guest.first_touch_channel,
         "first_touch_at": guest.first_touch_at.isoformat() if guest.first_touch_at else None,
     }
@@ -342,6 +345,10 @@ def merge_guests(
         survivor.first_touch_at, survivor.first_touch_channel = dep.first_touch_at, dep.first_touch_channel
     if not survivor.phone and dep.phone:
         survivor.phone = dep.phone
+    if survivor.lead_identified_at:
+        survivor.lead_hold = survivor.lead_held_at = None        # one of the two was already a lead: so is the person
+    elif dep.lead_hold and not survivor.lead_hold:
+        survivor.lead_hold, survivor.lead_held_at = dep.lead_hold, dep.lead_held_at
 
     # Soft-delete the deprecated guest
     dep.is_deleted = True
@@ -432,6 +439,10 @@ def unmerge_guests(db: Session, tenant_id: str, merge_event_id: str, *, actor_us
     for g, before in ((dep, ev.deprecated_lead_state or {}), (survivor, ev.survivor_lead_state or {})):
         g.first_touch_channel = before.get("first_touch_channel")                  # first touch goes back as it was
         g.first_touch_at = datetime.fromisoformat(before["first_touch_at"]) if before.get("first_touch_at") else None
+        if before.get("lead_hold"):                                # still being checked before the merge: again now
+            g.lead_hold = before["lead_hold"]
+            g.lead_held_at = datetime.fromisoformat(before["lead_held_at"]) if before.get("lead_held_at") else None
+            g.lead_identified_at = None
     ev.unmerged_at, ev.unmerged_by = _now(), actor_user_id
     append_audit(db, tenant_id=tenant_id, action="guest.unmerged", actor_user_id=actor_user_id, target_type="guest",
                  target_id=ev.survivor_id, payload={"deprecated_id": ev.deprecated_id, "merge_event_id": ev.id, "restored": counts})
@@ -536,15 +547,34 @@ def _mark_identified(db: Session, tenant_id: str, guest_id: str, identity_type: 
     guest = db.query(Guest).filter_by(id=guest_id, tenant_id=tenant_id).first()
     if guest is None or guest.lead_identified_at is not None:
         return False
+    from app.services import lead_check
+    if source in lead_check.HOLD_SOURCES and lead_check.is_on(db, tenant_id):
+        lead_check.hold(guest, when, lead_check.UNCLEAR if source == "campaign" else lead_check.READING)  # a bare call or chat: counted once HAIP has read it (lead_check)
+        return False
+    guest.lead_hold = guest.lead_held_at = None
     guest.lead_identified_at = when
     guest.lead_identified_via = (channel_for_source(source) or (source or "")[:30] or None)
     db.add(guest)
     return True
 
 
-def _touch_signal(db: Session, signal: GuestIdentity) -> None:
+def _touch_signal(db: Session, signal: GuestIdentity, source: str = "") -> None:
+    """``source``: how the number arrived this time. A held person (lead_check) who now fills in a form, books or is added
+    by the team is a lead at once."""
     signal.last_seen_at = _now()
     db.add(signal)
+    if signal.identity_type in _PHONE_TYPES:
+        _count_if_held(db, signal.tenant_id, signal.guest_id, source)
+
+
+def _count_if_held(db: Session, tenant_id: str, guest_id: str, source: str) -> None:
+    from app.models.guest import Guest
+    from app.services import lead_check
+    if not source or source in lead_check.HOLD_SOURCES:
+        return
+    guest = db.query(Guest).filter_by(id=guest_id, tenant_id=tenant_id).first()
+    if guest is not None and guest.lead_hold:
+        lead_check.release(guest, via=channel_for_source(source))
 
 
 def _repoint_entities(

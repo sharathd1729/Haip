@@ -1,6 +1,7 @@
 """Lead workflows report (Workflows page, Report tab): how fast leads were handled and where they dropped off.
 
-Cohort: enquiries RECEIVED in the period (``lead_journeys.received_at``, IST days, from/to inclusive). Every number comes
+Cohort: LEADS (people with a usable phone, each once, by their first enquiry) RECEIVED in the period
+(``lead_journeys.received_at``, IST days, from/to inclusive). Every number comes
 from lead_journeys (milestones written once by lead_journey_tracker) plus three source tables for what the journey does
 not hold: calls (missed calls returned), playbook_actions (automatic WhatsApps and whether the guest answered) and tasks
 (follow-ups done). Metric definitions: docs/analytics/KPI_METRIC_CATALOGUE.md, section "Lead workflows".
@@ -19,14 +20,17 @@ from datetime import date, datetime, time, timedelta, timezone
 from statistics import median
 from typing import Optional
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.call import Call, CallDirection
 from app.models.conversation import Conversation, Message, MessageDirection
+from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 from app.models.lead_workflow import LeadJourney, PlaybookAction
 from app.models.task import Task
 from app.models.user import User
+from app.services.contact_types import real_lead_sql
 from app.services.date_presets import IST
 
 FUNNEL = (("received", "Received"), ("seen", "Seen"), ("called", "Called"), ("contacted", "First contact"),
@@ -58,10 +62,17 @@ def _median(values: list[float]) -> Optional[int]:
 
 def report(db: Session, tenant_id: str, d_from: date, d_to: date, agent_id: Optional[str] = None) -> dict:
     lo, hi = _bounds(d_from, d_to)
-    rows = (db.query(LeadJourney, Inquiry.assigned_to)
+    lead_ids = select(Guest.id).where(Guest.tenant_id == tenant_id, Guest.lead_identified_at.isnot(None))
+    rows = (db.query(LeadJourney, Inquiry.assigned_to, Inquiry.guest_id)
             .join(Inquiry, Inquiry.id == LeadJourney.inquiry_id)
             .filter(LeadJourney.tenant_id == tenant_id, Inquiry.tenant_id == tenant_id,
-                    LeadJourney.received_at >= lo, LeadJourney.received_at < hi).all())
+                    LeadJourney.received_at >= lo, LeadJourney.received_at < hi, Inquiry.folded_into_id.is_(None),
+                    *real_lead_sql(tenant_id), Inquiry.guest_id.in_(lead_ids))
+            .order_by(LeadJourney.received_at.asc()).all())
+    first: dict[str, tuple] = {}
+    for j, owner, guest_id in rows:             # one person is one lead: their first enquiry of the period
+        first.setdefault(guest_id, (j, owner))
+    rows = list(first.values())
     inquiry_ids = [j.inquiry_id for j, _ in rows]
     followed = _followed_up(db, tenant_id, inquiry_ids)
 

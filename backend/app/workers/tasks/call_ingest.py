@@ -299,6 +299,10 @@ def ingest_call(self, payload: dict, tenant_id: str, ivr_provider: str):
             db.commit()
             db.refresh(call)
 
+            # A new number is a lead only once somebody talked and, on staff phones, HAIP has read the call (lead_check).
+            from app.services import lead_check
+            lead_check.settle_quietly(db, tenant_id, guest.id)
+
             # Lead owner from the call: the agent who answered/placed it
             # claims an unowned lead (and, with "call answerer owns" on,
             # takes over a rule-assigned one nobody had contacted yet); an

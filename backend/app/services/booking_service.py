@@ -251,6 +251,9 @@ def create_booking(db: Session, tenant_id: str, *, guest_id: str, prop: Property
         stay.inquiry_id = lead.id
     db.add(stay)
     db.flush()
+    from app.services import lead_check
+
+    lead_check.settle_quietly(db, tenant_id, guest_id)      # a held person who books is a lead (services/lead_check.py)
     # A booking keeps the source and agent of the lead it came from: tie it to the lead (and mark that lead Sold through the
     # audited stage move) so reports never show it as "Other" / "Unassigned" when the attribution exists. When the guest has no
     # single open lead, nothing is guessed and the booking stays unattributed.

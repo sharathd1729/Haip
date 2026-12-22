@@ -442,7 +442,6 @@ def render_daily_report(report: dict, *, tenant_name: str, dashboard_url: str) -
               <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px">
                 <tr>
                   {_stat("Leads", sc['leads_handled'])}
-                  {_stat("Calls", f"{sc['calls_answered']}/{sc['calls_answered'] + sc['calls_missed']}", note="answered/total")}
                   {_stat("Conversions", sc['conversions'], accent=BRAND)}
                 </tr>
               </table>
@@ -482,7 +481,7 @@ def render_daily_report(report: dict, *, tenant_name: str, dashboard_url: str) -
         <tr>
           {_stat("New leads", m["new_leads"])}
           {_stat("Qualified", m["qualified_leads"], accent=BRAND)}
-          {_stat("Calls", m["calls_total"], note=f"{m['calls_missed']} missed")}
+          {_stat("Missed calls", m["calls_missed"])}
         </tr>
         <tr>
           {_stat("Bookings", m["bookings"], accent=BRAND)}
@@ -569,7 +568,6 @@ def render_agent_report_html(block: dict, *, tenant_name: str, dashboard_url: st
       <table width="100%" cellpadding="0" cellspacing="0">
         <tr>
           {_stat("Leads handled", sc['leads_handled'])}
-          {_stat("Calls answered", f"{sc['calls_answered']}/{sc['calls_answered'] + sc['calls_missed']}")}
           {_stat("Conversions", sc['conversions'], accent=BRAND)}
         </tr>
         <tr>
@@ -598,7 +596,7 @@ def render_agent_report_html(block: dict, *, tenant_name: str, dashboard_url: st
 def render_agent_report_subject(block: dict, tenant_name: str) -> str:
     sc = block["scorecard"]
     first_name = block["agent_name"].split()[0] if block["agent_name"] else "there"
-    return f"{first_name}, your day at {tenant_name}: {sc['leads_handled']} leads, {sc['calls_answered']} calls answered"
+    return f"{first_name}, your day at {tenant_name}: {sc['leads_handled']} leads, {sc['conversions']} booked"
 
 
 def render_subject(report: dict, tenant_name: str) -> str:

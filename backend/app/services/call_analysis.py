@@ -443,4 +443,8 @@ def apply_result(db, *, call, tenant_id: str, rubric, result: dict, turns: list 
     # "answered, wants a callback"); None lets is_missed_call() fall back to dial status / duration.
     disposition = (result.get("suggested_disposition") or "").strip().lower()
     call.ai_disposition = DISPOSITION_MAP.get(disposition)
+    # Read: a held caller who is a guest becomes a lead now; one counted at ingest whose call was voicemail goes back on hold.
+    from app.services import lead_check
+
+    lead_check.settle_quietly(db, tenant_id, call.guest_id, demote=True)
     return disposition

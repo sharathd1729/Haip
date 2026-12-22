@@ -535,6 +535,9 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
                     website_refs.stamp(db, tenant.id, lead_inquiry, body)
         except Exception as exc:
             log.warning("wa_lead_auto_create_failed", tenant_id=tenant.id, error=str(exc))
+    # A new number counts as a lead once its message says more than "hi", or it came from an ad (services/lead_check.py).
+    from app.services import lead_check
+    lead_check.settle_quietly(db, tenant.id, guest_id)
     # A reply to a WhatsApp campaign (any days later): Active + "Replied to campaign" on My day (lead_reopen, S3).
     lead_reopen.on_campaign_reply(db, tenant.id, guest_id, message)
 

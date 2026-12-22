@@ -24,6 +24,7 @@ conversation).
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import and_, case, exists, func, literal, or_, select
@@ -127,9 +128,37 @@ def count_new_leads(db: Session, tenant_id: str, start: Bound, end: Bound, **fil
     return _count(db, new_leads_conditions(tenant_id, start, end, **filters))
 
 
+def new_lead_cards(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> list[tuple]:
+    """[(guest_id, lead_identified_at, enquiry or None)]: ONE row per person who became a lead in the period, the same people
+    ``count_new_leads`` counts, with the enquiry that made them one (their newest when the number arrived, else their first
+    after it). Reports that need a source or an owner use this instead of counting enquiries, so nobody counts twice."""
+    from sqlalchemy.orm import load_only
+    rows = db.query(Guest.id, Guest.lead_identified_at).filter(*new_leads_conditions(tenant_id, start, end, **filters)).all()
+    ids = [g for g, _ in rows]
+    cards: dict[str, list[Inquiry]] = defaultdict(list)
+    for n in range(0, len(ids), 900):
+        for i in (db.query(Inquiry).options(load_only(Inquiry.id, Inquiry.guest_id, Inquiry.source, Inquiry.created_at, Inquiry.assigned_to))
+                  .filter(Inquiry.tenant_id == tenant_id, Inquiry.guest_id.in_(ids[n:n + 900]), Inquiry.folded_into_id.is_(None),
+                          is_guest_sql(Inquiry.lead_type)).order_by(Inquiry.created_at.asc())):
+            cards[i.guest_id].append(i)
+
+    def pick(guest_id, at):
+        mine = cards.get(guest_id) or []
+        limit = _utc(at) + timedelta(hours=1)      # the call or message writes the enquiry just after the number
+        before = [i for i in mine if _utc(i.created_at) <= limit]
+        return before[-1] if before else (mine[0] if mine else None)
+
+    return [(g, at, pick(g, at)) for g, at in rows]
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
 def count_unidentified_contacts(db: Session, tenant_id: str, start: Bound, end: Bound, **filters) -> int:
     """contacts.unidentified: people first heard from in the period who still have no usable phone number."""
-    return _count(db, [*people(tenant_id, **filters), Guest.lead_identified_at.is_(None), *_between(Guest.created_at, start, end)])
+    return _count(db, [*people(tenant_id, **filters), Guest.lead_identified_at.is_(None), Guest.lead_hold.is_(None),
+                       *_between(Guest.created_at, start, end)])
 
 
 def _conversation_query(db: Session, columns, tenant_id: str, start: Bound, end: Bound, *, property_id: Optional[str],

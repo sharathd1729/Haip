@@ -10,6 +10,7 @@ import { Tabs } from "@/components/ui/kit";
 import { PERIOD_PRESETS, PeriodBar } from "@/components/dashboard/PeriodBar";
 import { CustomExport } from "@/components/reports/CustomExport";
 import { LeadSourceDaily } from "@/components/reports/LeadSourceDaily";
+import { LeadCheck } from "@/components/reports/LeadCheck";
 import { BookingsTab, MarketingTab, PaymentsTab, SalesTab } from "@/components/reports/area/SalesMoneyTabs";
 import { CallsTeamTab, ConciergeTab } from "@/components/reports/area/TeamTabs";
 import { ChevronDown } from "@/lib/icons";
@@ -18,7 +19,7 @@ interface Access { tabs: string[]; scope: "workspace" | "own"; money: boolean; q
 
 const LABELS: Record<string, string> = {
   sales: "Sales", calls: "Calls & team", concierge: "AI Concierge", bookings: "Bookings & revenue",
-  payments: "Payments", marketing: "Marketing", lead_source: "Lead source", export: "Custom export",
+  payments: "Payments", marketing: "Marketing", lead_source: "Lead source", lead_check: "Lead check", export: "Custom export",
 };
 const DEFAULT_PERIOD = "this_month";
 const isPeriod = (v: string | null): v is string => PERIOD_PRESETS.some(p => p.value === v);
@@ -56,7 +57,7 @@ export default function ReportsPage() {
   }, [params, pathname, router]);
 
   const items = tabs.map(t => ({ value: t, label: LABELS[t] ?? t }));
-  const showPeriod = tab !== null && tab !== "export" && tab !== "lead_source";   // lead source picks its own month
+  const showPeriod = tab !== null && tab !== "export" && tab !== "lead_source" && tab !== "lead_check";   // these pick their own month
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-3 p-3 sm:p-6">
@@ -85,6 +86,7 @@ export default function ReportsPage() {
       {tab === "payments" && <PaymentsTab preset={period} />}
       {tab === "marketing" && <MarketingTab preset={period} />}
       {tab === "lead_source" && <LeadSourceDaily />}
+      {tab === "lead_check" && <LeadCheck />}
       {tab === "export" && <div className="-mx-3 sm:-mx-6"><CustomExport /></div>}
     </div>
   );

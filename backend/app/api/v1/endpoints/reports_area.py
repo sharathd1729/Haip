@@ -46,6 +46,8 @@ def report_tabs(
     tabs = [t for t, c in TAB_CAPABILITY.items() if c in caps and (wide or t not in WORKSPACE_ONLY)]
     if wide and "reports.business" in caps:
         tabs.append("lead_source")   # Daily lead report, lead-source wise (reports_crm /reports/lead-source-daily)
+    if "leads.manage" in caps:
+        tabs.append("lead_check")   # who counts as a lead (endpoints/lead_check.py)
     return {
         "tabs": tabs,
         "scope": "workspace" if wide else "own",

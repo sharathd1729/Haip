@@ -124,8 +124,14 @@ def clean(raw, source_text: str) -> dict | None:
 
 
 def settings_of(tenant) -> dict:
+    """{enabled, places}: places = what counts as a lead per line (lead_check.PLACES), the client's choice."""
+    from app.services.lead_check import PLACES
+
     raw = ((tenant.brand_config if tenant else None) or {}).get(KEY)
-    return {"enabled": isinstance(raw, dict) and raw.get("enabled") is True}
+    raw = raw if isinstance(raw, dict) else {}
+    chosen = raw.get("places") if isinstance(raw.get("places"), dict) else {}
+    places = {p: chosen[p] if chosen.get(p) in values else default for p, (default, values) in PLACES.items()}
+    return {"enabled": raw.get("enabled") is True, "places": places}
 
 
 def enabled(db: Session, tenant_id: str) -> bool:
@@ -136,14 +142,18 @@ def enabled(db: Session, tenant_id: str) -> bool:
     return isinstance(raw, dict) and raw.get("enabled") is True
 
 
-def put_settings(db: Session, tenant, user, is_on: bool) -> dict:
-    """Owner/manager switch; one audit row when it changes. The caller commits."""
+def put_settings(db: Session, tenant, user, is_on: bool, places: dict | None = None) -> dict:
+    """Owner/manager switch + rules per place; one audit row when something changes. Switched off, everybody the lead check
+    still holds counts as a lead again (lead_check.release_all). The caller commits."""
     from app.core.audit import append_audit
+    from app.services import lead_check
 
-    before = settings_of(tenant)["enabled"]
-    tenant.brand_config = {**(tenant.brand_config or {}), KEY: {"enabled": bool(is_on)}}
+    before = settings_of(tenant)
+    after = {"enabled": bool(is_on), "places": {**before["places"], **(places or {})}}
+    tenant.brand_config = {**(tenant.brand_config or {}), KEY: after}
     flag_modified(tenant, "brand_config")
-    if before != bool(is_on):
+    released = lead_check.release_all(db, tenant.id) if before["enabled"] and not is_on else 0
+    if before != after:
         append_audit(
             db,
             tenant_id=tenant.id,
@@ -151,7 +161,7 @@ def put_settings(db: Session, tenant, user, is_on: bool) -> dict:
             action="ai_guest_check.settings_changed",
             target_type="tenant",
             target_id=tenant.id,
-            payload={"before": before, "after": bool(is_on)},
+            payload={"before": before, "after": after, "released": released},
         )
     return settings_of(tenant)
 

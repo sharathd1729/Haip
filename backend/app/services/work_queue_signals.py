@@ -56,6 +56,7 @@ def _ours_or_theirs():
     AI message that was approved or went out on its own. Internal notes and unsent AI drafts are not turns."""
     return [
         Message.is_internal.isnot(True),
+        or_(Message.sender_kind.is_(None), Message.sender_kind != "automation_away"),   # "we'll get back to you" answers nobody
         or_(Message.direction == MessageDirection.INBOUND, Message.is_ai_generated.isnot(True),
             Message.was_approved.is_(True), Message.sent_autonomously.is_(True)),
     ]

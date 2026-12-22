@@ -2,7 +2,7 @@
 // Reports > Calls & team and AI Concierge (GET /reports/area/calls | concierge). Calls wear blue (owner, 28 Nov 2026).
 // The scorecard is every agent's row for managers; anyone else sees only their own row and where they rank.
 import Link from "next/link";
-import { Award, BookOpen, Clock, Inbox, MessageSquare, PauseCircle, Phone, PhoneCall, PhoneIncoming, PhoneMissed, Star, Timer, Users } from "@/lib/icons";
+import { Award, BookOpen, Clock, Inbox, MessageSquare, PauseCircle, Phone, PhoneCall, PhoneMissed, Star, Users } from "@/lib/icons";
 import { LeadsActivityPanel } from "@/components/reports/LeadsActivityPanel";
 import { TargetsPanel } from "@/components/reports/TargetsPanel";
 import { BarList, ExportButton, Section, TabState, TileGrid, periodLabel, type Metric, type Period } from "./shared";
@@ -13,9 +13,9 @@ const prevOf = (p: Period) => periodLabel(p.previous.from, p.previous.to);
 type Num = number | null;
 interface AgentRow {
   agent_id: string | null; name: string; href: string;
-  leads: number; bookings: Num; calls_answered: number; calls_missed: number; messages_sent: number;
+  leads: number; bookings: Num; messages_sent: number;
   followups_completed: number; avg_call_score: Num;
-  previous: Partial<Record<"leads" | "bookings" | "calls_answered" | "calls_missed" | "messages_sent" | "followups_completed" | "avg_call_score", Num>>;
+  previous: Partial<Record<"leads" | "bookings" | "messages_sent" | "followups_completed" | "avg_call_score", Num>>;
 }
 interface CallsData {
   period: Period; scope: string; metrics: Metric[]; export: string;
@@ -24,8 +24,8 @@ interface CallsData {
 }
 
 const COLS: { k: keyof AgentRow["previous"]; label: string; qa?: boolean }[] = [
-  { k: "leads", label: "Leads" }, { k: "bookings", label: "Bookings" }, { k: "calls_answered", label: "Answered" },
-  { k: "calls_missed", label: "Missed" }, { k: "messages_sent", label: "Messages" }, { k: "followups_completed", label: "Follow-ups done" },
+  { k: "leads", label: "Leads" }, { k: "bookings", label: "Bookings" },
+  { k: "messages_sent", label: "Messages" }, { k: "followups_completed", label: "Follow-ups done" },
   { k: "avg_call_score", label: "QA", qa: true },
 ];
 
@@ -99,11 +99,11 @@ export function CallsTeamTab({ preset, qa, targets }: { preset: string; qa: bool
       <TabState q={q}>
         {d && (
           <>
-            <Section title="Calls" description={`${periodLabel(d.period.from, d.period.to)}${d.scope === "own" ? ", your calls" : ""}`}
+            <Section title="Missed calls" description={`${periodLabel(d.period.from, d.period.to)}${d.scope === "own" ? ", your calls" : ""}`}
               actions={<ExportButton report={d.export} period={d.period} />}>
               <TileGrid metrics={d.metrics} tone="call" prev={prevOf(d.period)} icons={{
-                "calls.total": Phone, "calls.answer_rate": PhoneIncoming, "calls.missed": PhoneMissed, "calls.recovered_24h": PhoneCall,
-                "calls.talk_time": Clock, "calls.avg_length": Timer, "calls.qa_score": Star, default: Phone }} />
+                "calls.missed": PhoneMissed, "calls.recovered_24h": PhoneCall,
+                "calls.qa_score": Star, default: Phone }} />
             </Section>
             <Section title={d.scorecard.scope === "own" ? "Your scorecard" : "Team scorecard"}
               description={`${periodLabel(d.period.from, d.period.to)}, with ${prevOf(d.period)} underneath`}

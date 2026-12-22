@@ -383,7 +383,7 @@ def test_late_means_more_than_half_an_hour():
     assert not arrived_late(None, now) and arrived_late(datetime(2026, 12, 7, 10, 0), now)
 
 
-def test_a_new_personal_whatsapp_lead_gets_one_summary_when_the_check_is_on(db):
+def test_a_new_personal_whatsapp_number_is_read_until_haip_can_tell(db):
     from app.services import whatsapp_personal_service as svc
 
     t, s = _bridge(db)
@@ -413,7 +413,9 @@ def test_a_new_personal_whatsapp_lead_gets_one_summary_when_the_check_is_on(db):
             chat_jid="919844455566@s.whatsapp.net",
             occurred_at=datetime.now(UTC),
         )
-    assert summary.call_count == 1  # the new lead only; later messages follow the personal-summary switch
+    assert summary.call_count == 2  # held by the lead check: each message asks for a read (the 10-minute debounce joins them)
+    g = db.query(Guest).filter_by(tenant_id=t.id).one()
+    assert g.lead_identified_at is None and g.lead_hold == "reading"
 
 
 # ─── Settings ─────────────────────────────────────────────────────────────────
@@ -422,11 +424,15 @@ def test_a_new_personal_whatsapp_lead_gets_one_summary_when_the_check_is_on(db):
 def test_owner_switches_it_on_audited_and_sees_who_was_taken_off(client, db, tenant_and_user):
     tid = _tid(tenant_and_user)
     hdr = _auth(tenant_and_user["access_token"])
-    assert client.get("/api/v1/ai-guest-check/settings", headers=hdr).json() == {"enabled": False, "recent": []}
+    assert client.get("/api/v1/ai-guest-check/settings", headers=hdr).json() == {
+        "enabled": False,
+        "places": {"staff_phones": "read", "office_line": "talk", "personal_whatsapp": "read", "official_whatsapp": "asks"},
+        "recent": [],
+    }
     r = client.put("/api/v1/ai-guest-check/settings", json={"enabled": True}, headers=hdr)
     assert r.status_code == 200 and r.json()["enabled"] is True
     audit = db.query(AuditEvent).filter_by(tenant_id=tid, action="ai_guest_check.settings_changed").one()
-    assert audit.payload == {"before": False, "after": True}
+    assert audit.payload["before"]["enabled"] is False and audit.payload["after"]["enabled"] is True
     g, inq = _person(db, tid)
     contact_kind.record(db, tid, guest_id=g.id, inquiry_id=inq.id, verdict=VENDOR, source="call")
     db.commit()

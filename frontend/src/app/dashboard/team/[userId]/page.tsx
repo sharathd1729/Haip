@@ -148,7 +148,6 @@ export default function AgentProfilePage() {
             <div className="flex flex-wrap gap-3">
               <StatTile label="Leads handled" value={scorecard.leads_handled} />
               <StatTile label="Avg response" value={formatSeconds(scorecard.avg_response_seconds)} />
-              <StatTile label="Calls answered" value={`${scorecard.calls_answered}/${scorecard.calls_answered + scorecard.calls_missed}`} />
               <StatTile label="Conversions" value={scorecard.conversions} />
               <StatTile label="Follow-ups" value={`${scorecard.followups_completed}/${scorecard.followups_total}`} />
               <StatTile label="AI drafts approved" value={`${scorecard.ai_drafts_approved}/${scorecard.ai_drafts_total}`} />

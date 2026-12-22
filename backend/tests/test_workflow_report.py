@@ -31,7 +31,8 @@ def _agent(db, tid, name, role=UserRole.CONCIERGE):
 
 
 def _lead(db, tid, owner, received, **milestones):
-    guest = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="Guest", phone=f"+9198765{uuid.uuid4().int % 100000:05d}")
+    guest = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="Guest", phone=f"+9198765{uuid.uuid4().int % 100000:05d}",
+                  lead_identified_at=received)
     db.add(guest)
     db.flush()
     inq = Inquiry(id=str(uuid.uuid4()), tenant_id=tid, guest_id=guest.id, assigned_to=owner.id if owner else None,

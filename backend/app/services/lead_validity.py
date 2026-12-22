@@ -97,8 +97,9 @@ def _has_phone(guest) -> bool:
                                              sum(ch.isdigit() for ch in phone) >= 10)
 
 
-def evaluate(inquiry, guest, cfg: dict) -> dict:
-    """The rule on one enquiry. Pure (reads the rows it is given)."""
+def evaluate(inquiry, guest, cfg: dict, said: Optional[str] = None) -> dict:
+    """The rule on one enquiry. Pure (reads the rows it is given). ``said`` = a rough travel time in the guest's words
+    (travel_said), which counts as a travel date."""
     location = location_of(inquiry, guest, cfg["location_field"])
     if not cfg["enabled"]:
         return {"auto_valid": None, "reasons": [], "notes": [], "location": location}
@@ -109,7 +110,9 @@ def evaluate(inquiry, guest, cfg: dict) -> dict:
         reasons.append("No name")
     if cfg["require_phone"] and not _has_phone(guest):
         reasons.append("No phone")
-    if _date(inquiry.check_in) is None:
+    if _date(inquiry.check_in) is None and said:
+        notes.append(f"Travel: {said}")
+    elif _date(inquiry.check_in) is None:
         (reasons if cfg["require_check_in"] else notes).append("No check-in date" if cfg["require_check_in"] else NOTE_NO_DATE)
     allowed = cfg["allowed_locations"]
     if allowed:
@@ -134,12 +137,13 @@ def effective(inquiry, auto: dict) -> dict:
     return {"status": "valid" if auto["auto_valid"] else "invalid", "source": "rule"}
 
 
-def view(inquiry, guest, cfg: dict) -> dict:
+def view(inquiry, guest, cfg: dict, said: Optional[str] = None) -> dict:
     """What the lead page / list card shows: the rule's answer and the effective one."""
-    auto = evaluate(inquiry, guest, cfg)
+    auto = evaluate(inquiry, guest, cfg, said)
     eff = effective(inquiry, auto)
     return {"enabled": cfg["enabled"], "chosen": cfg.get("chosen", False), "auto_valid": auto["auto_valid"], "reasons": auto["reasons"], "notes": auto["notes"],
-            "location": auto["location"], "location_field": cfg["location_field"], "status": eff["status"], "source": eff["source"]}
+            "location": auto["location"], "location_field": cfg["location_field"], "status": eff["status"], "source": eff["source"],
+            "travel_said": said}
 
 
 def classify_many(db: Session, tenant_id: str, inquiries: list, cfg: Optional[dict] = None) -> dict:
@@ -156,7 +160,10 @@ def classify_many(db: Session, tenant_id: str, inquiries: list, cfg: Optional[di
         guests.update({g.id: g for g in db.query(Guest).options(load_only(
             Guest.id, Guest.name, Guest.phone, Guest.lead_identified_at, Guest.city)).filter(
             Guest.tenant_id == tenant_id, Guest.id.in_(chunk)).all()})
-    return {i.id: view(i, guests.get(i.guest_id), cfg) for i in inquiries}
+    from app.services import travel_said
+    undated = [i for i in inquiries if _date(i.check_in) is None]   # only these need the guest's words
+    said = travel_said.for_inquiries(db, tenant_id, undated) if cfg["enabled"] and undated else {}
+    return {i.id: view(i, guests.get(i.guest_id), cfg, said.get(i.id)) for i in inquiries}
 
 
 def _light(db: Session):
@@ -165,7 +172,7 @@ def _light(db: Session):
     from app.models.inquiry import Inquiry
     return db.query(Inquiry).options(load_only(
         Inquiry.id, Inquiry.guest_id, Inquiry.lead_type, Inquiry.validation_status, Inquiry.qualification_status,
-        Inquiry.check_in, Inquiry.guest_location, Inquiry.custom_fields))
+        Inquiry.check_in, Inquiry.guest_location, Inquiry.custom_fields, Inquiry.created_at))
 
 
 def valid_inquiry_ids(db: Session, tenant_id: str, inquiry_ids) -> set:
