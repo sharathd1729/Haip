@@ -216,6 +216,7 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     "personal_ask": ("gemini", "gemini-3.6-flash"),
     "personal_digest": ("gemini", "gemini-3.1-flash-lite"),
     "personal_folder": ("gemini", "gemini-3.1-flash-lite"),  # filing calls into the person's own folders: small work
+    "contact_check": ("gemini", "gemini-3.1-flash-lite"),  # who wrote this chat: guest, supplier, private
 }
 
 
@@ -257,7 +258,7 @@ _SINGLE_PRIMARY_ATTEMPT = {"analyst_followup", "concierge_intent", "staff_assist
 # LLM_FORCE_PROVIDER=claude: Claude for every task, the normal route as the fallback. Fast, cheap work on Haiku.
 _CLAUDE_FAST_TASKS = frozenset({
     "quick_classify", "concierge_intent", "concierge_rewrite", "lead_stage_classify",
-    "marketing_tagging", "marketing_review_reply", "website_copy", "website_change", "seo_brief",
+    "marketing_tagging", "marketing_review_reply", "website_copy", "website_change", "seo_brief", "contact_check",
 })
 # The guest reply and the rewrite think least: a person is waiting, and chat does well at low effort.
 _CLAUDE_LOW_EFFORT = _CLAUDE_FAST_TASKS | {"concierge_draft", "personal_ask"}

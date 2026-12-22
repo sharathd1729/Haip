@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from app.adapters.llm.scope import llm_scope  # noqa: E402
 from app.core.database import SessionLocal  # noqa: E402
 from app.models.conversation import ChannelType, Conversation, Message, MessageDirection  # noqa: E402
 from app.models.guest import Guest  # noqa: E402
@@ -27,7 +28,7 @@ from app.services import contact_kind, lead_check  # noqa: E402
 from app.services.lead_task_closer import stage_sets  # noqa: E402
 from app.services.whatsapp_personal_service import is_auto_reply  # noqa: E402
 
-USD_PER_READ = 0.007  # what a lead summary has cost on average
+USD_PER_READ = 0.001  # one short question to a small model, rounded up
 
 
 def open_leads(db, tenant_id: str) -> list[Inquiry]:
@@ -70,6 +71,42 @@ def unread(db, tenant_id: str) -> list[Inquiry]:
         .distinct()
     }
     return [i for i in open_leads(db, tenant_id) if i.guest_id in wrote and verdict_of(i) is None]
+
+
+def their_words(db, tenant_id: str, guest_id: str) -> list[str]:
+    """What this person wrote to us, newest first."""
+    return [
+        body
+        for (body,) in db.query(Message.body)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .filter(
+            Conversation.tenant_id == tenant_id,
+            Message.tenant_id == tenant_id,
+            Conversation.guest_id == guest_id,
+            Conversation.channel.in_([ChannelType.WHATSAPP, ChannelType.INSTAGRAM]),
+            Message.direction == MessageDirection.INBOUND,
+            Message.body.isnot(None),
+        )
+        .order_by(Message.created_at.desc())
+        .limit(30)
+    ]
+
+
+def read_chats(db, tenant_id: str) -> tuple[int, int]:
+    """Ask the AI who each unjudged chat is, here and one at a time (the server's job queue is left alone). (judged, asked)."""
+    todo = unread(db, tenant_id)
+    print(f"reading {len(todo)} chats here, about ${len(todo) * USD_PER_READ:.2f}; keep this window open", flush=True)
+    judged = 0
+    for n, i in enumerate(todo, 1):
+        with llm_scope(tenant_id=tenant_id, module="leads", ref_type="inquiry", ref_id=i.id):
+            verdict = contact_kind.read(their_words(db, tenant_id, i.guest_id))
+        if verdict:
+            i.ai_analysis = {**(i.ai_analysis or {}), "contact_kind": verdict}
+            db.commit()  # one at a time: stopping half way keeps what was read
+            judged += 1
+        if n % 25 == 0 or n == len(todo):
+            print(f"  {n} of {len(todo)} read, {judged} judged", flush=True)
+    return judged, len(todo)
 
 
 def old_greetings(db, tenant_id: str) -> list[Message]:
@@ -127,15 +164,8 @@ def main() -> int:
             return 1
         on = lead_check.is_on(db, tenant.id)
         if args.read:
-            from app.workers.tasks.generate_ai_summary import generate_ai_summary
-
-            todo = unread(db, tenant.id)
-            for n, i in enumerate(todo):
-                generate_ai_summary.apply_async(args=[i.id, tenant.id], kwargs={"force": True}, countdown=n * 4)
-            print(
-                f"queued {len(todo)} chats to be read, about ${len(todo) * USD_PER_READ:.2f}, "
-                f"done in about {len(todo) * 4 // 60 + 1} minutes"
-            )
+            judged, asked = read_chats(db, tenant.id)
+            print(f"done: {judged} of {asked} judged. Nothing moved; run without --read to see what would change.")
             return 0
         if args.apply and not on:
             print("Switch the lead check on first: Settings > Lead rules > Check every new number.")

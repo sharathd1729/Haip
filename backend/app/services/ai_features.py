@@ -74,6 +74,7 @@ TASK_FEATURE: dict[str, str] = {
     "personal_call": "call_analysis",
     "call_transcription": "call_transcription",  # speech-to-text rows (kind transcription_call), not an LLM route
     "lead_summary": "lead_summaries",
+    "contact_check": "lead_summaries",
     "lead_stage_classify": "lead_autopilot",
     "outcome_reason": "lead_autopilot",
     "lead_followup_draft": "lead_autopilot",
