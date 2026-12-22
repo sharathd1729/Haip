@@ -301,6 +301,11 @@ def ingest_chat_message(
         from app.services.staff_service import find_active_staff_by_phone
         if find_active_staff_by_phone(db, session.tenant_id, from_phone) is not None:
             live_guest_message = False
+    # Nor is anyone on the team numbers list; what they forward is about somebody else (team_enquiry).
+    from app.services import team_numbers
+    from_team = (not is_group) and bool(from_phone) and team_numbers.match(db, session.tenant_id, from_phone) is not None
+    if from_team:
+        live_guest_message = False
     chat_jid = chat_jid or (f"{from_phone.lstrip('+')}@s.whatsapp.net" if from_phone else None)
     if not chat_jid and not from_phone:
         log.warning("wa_personal_message_without_chat", session_id=session.id)
@@ -437,7 +442,11 @@ def ingest_chat_message(
         except Exception as exc:
             log.warning("wa_personal_lead_auto_create_failed", tenant_id=session.tenant_id, error=str(exc))
 
-    if not outbound and not history and not is_group:   # the website form's trip lines, even when the message came in late
+    from app.services import team_enquiry
+    if not history and not late and ((is_group and team_enquiry.marked(conversation.labels)) or (from_team and not outbound)):
+        team_enquiry.apply_quietly(db, session.tenant_id, text, occurred_at)
+
+    if not (outbound or history or is_group or from_team):   # the website form's trip lines, even when it came in late
         from app.services import enquiry_form
         enquiry_form.apply_quietly(db, session.tenant_id, conversation.inquiry_id, text, occurred_at)
 
