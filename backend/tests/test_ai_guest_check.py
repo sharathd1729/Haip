@@ -202,7 +202,7 @@ def test_the_call_read_asks_who_it_is_and_takes_a_supplier_off(db):
     h.run(db, t.id, c.id, llm)
     system = llm.calls[0][1]["system_prompt"]
     assert "PART 5 -- WHO IS THIS" in system and "wrong_number" in system
-    assert get_version("call_analysis") == "call-analysis-v8"
+    assert get_version("call_analysis") == "call-analysis-v9"
     db.expire_all()
     from app.models.call import Call
 

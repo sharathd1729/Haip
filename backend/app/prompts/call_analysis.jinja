@@ -23,6 +23,9 @@ an after-call wrap-up for the agent, and the details of the call. The call (cont
 the user message.
 
 READING THE TRANSCRIPT
+- The AGENT / GUEST labels only come from who spoke first and are often the wrong way round. Decide from what is said who
+  answers for the business and who is asking it for something, and set speakers_swapped=true when the lines labelled AGENT
+  are really the caller's / customer's and the GUEST lines are the team's. Read the whole call that way.
 - Speaker labels may all say "unknown" (a known limitation) -- judge who said what from the CONTENT, not the labels.
   A greeting/hold/voicemail-prompt script (e.g. "Namaskara and welcome to...", "Please stay on the line...", "The
   person you have called is not available...") is the business's own IVR audio, never the guest.
@@ -70,7 +73,8 @@ PART 3 -- CALL DETAILS (empty string when the call does not say)
 - conversion_probability: 0-100, how likely this guest is to book.
 - lost_reason: if the call ended without converting: price | dates_unavailable | still_comparing | no_response |
   wrong_property | other.
-- guest_name: the guest's own first name, ONLY if they state it themselves on the call -- never the agent's name.
+- guest_name: the guest's own first name, ONLY if they state it themselves on the call -- never the name of whoever
+  answers for the business, whatever the labels say.
 
 PART 4 -- FROM THE CALL (what the agent should save on the lead; an empty list when nothing was said)
 - from_call: one item per trip fact the GUEST stated or clearly agreed to on this call. Never guess, never fill a
