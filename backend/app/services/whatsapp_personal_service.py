@@ -437,6 +437,10 @@ def ingest_chat_message(
         except Exception as exc:
             log.warning("wa_personal_lead_auto_create_failed", tenant_id=session.tenant_id, error=str(exc))
 
+    if not outbound and not history and not is_group:   # the website form's trip lines, even when the message came in late
+        from app.services import enquiry_form
+        enquiry_form.apply_quietly(db, session.tenant_id, conversation.inquiry_id, text, occurred_at)
+
     if live_guest_message:
         from app.services import lead_check
         lead_check.settle_quietly(db, session.tenant_id, guest_id)
