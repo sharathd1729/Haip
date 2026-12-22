@@ -307,9 +307,9 @@ def process_instagram_dm(self, payload: dict) -> dict:
             # No ad details from Meta: a first message that is one of the client's ad opening lines is an ad lead (17 Dec).
             if body and not body.startswith("["):
                 try:
-                    from app.services import ad_opening_lines, lead_source_daily
+                    from app.services import ad_opening_lines, lead_sources
                     from app.models.tenant import Tenant
-                    lines = lead_source_daily.settings_of(db.get(Tenant, tenant_id))["ad_lines"]
+                    lines = lead_sources.settings_of(db.get(Tenant, tenant_id))["ad_lines"]
                     if ad_opening_lines.tag_conversation(db, tenant_id, conversation.id, lines):
                         db.commit()
                 except Exception as exc:

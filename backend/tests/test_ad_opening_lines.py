@@ -12,6 +12,7 @@ from app.models.lead_attribution import LeadAttribution
 from app.services import ad_opening_lines as aol
 from app.services import lead_paid
 from app.services import lead_source_daily as lsd
+from app.services import lead_sources
 from tests.api.test_reports_leads import _lead, _tenant
 from tests.test_lead_source_daily import _real
 
@@ -61,8 +62,8 @@ def test_match_ignores_case_dashes_and_spacing_and_needs_a_real_line():
     assert aol.match(AD_TEXT, [LINE]) == LINE
     assert aol.match("hi, how much for coorg?", [LINE]) is None
     assert aol.clean_lines(["  hi there ", LINE, LINE.upper()]) == [LINE]  # too short + duplicate dropped
-    assert lsd.check_settings({"ad_lines": ["hi"]})
-    assert lsd.check_settings({"ad_lines": [LINE]}) is None
+    assert lead_sources.check({"ad_lines": ["hi"]})
+    assert lead_sources.check({"ad_lines": [LINE]}) is None
 
 
 def test_saving_a_line_marks_past_chats_and_the_report_moves_them_to_campaign(db):
@@ -74,19 +75,19 @@ def test_saving_a_line_marks_past_chats_and_the_report_moves_them_to_campaign(db
     away = _ig_lead(db, other.id, "+919845100003")
     _chat(db, away, AD_TEXT)  # another workspace
 
-    out = lsd.put_settings(db, t, None, {"ad_lines": [LINE]})
+    out = lead_sources.put_settings(db, t, None, {"ad_lines": [LINE]})
     assert out["chats_tagged"] == 1 and out["ad_lines"] == [LINE]
     assert lead_paid.classify(db, t.id, [ad, later]) == {ad.id: lead_paid.PAID, later.id: lead_paid.ORGANIC}
     assert db.query(LeadAttribution).filter_by(tenant_id=other.id).count() == 0
 
     rep = lsd.build(db, t, date(2026, 12, 1), date(2026, 12, 17))
-    day3 = rep["days"][2]["groups"]
+    day3 = rep["days"][2]["cells"]
     assert day3["campaign"]["valid"] + day3["campaign"]["invalid"] == 1
-    assert day3["social"]["valid"] + day3["social"]["invalid"] == 1
+    assert day3["social_media"]["valid"] + day3["social_media"]["invalid"] == 1
     assert [a["ad"] for a in rep["by_ad"]] == [LINE]
 
-    assert lsd.put_settings(db, t, None, {"ad_lines": [LINE]})["chats_tagged"] == 0  # unchanged: nothing re-run
-    removed = lsd.put_settings(db, t, None, {"ad_lines": []})
+    assert lead_sources.put_settings(db, t, None, {"ad_lines": [LINE]})["chats_tagged"] == 0  # unchanged: nothing re-run
+    removed = lead_sources.put_settings(db, t, None, {"ad_lines": []})
     assert removed["chats_untagged"] == 1
     assert lead_paid.classify(db, t.id, [ad])[ad.id] == lead_paid.ORGANIC
 

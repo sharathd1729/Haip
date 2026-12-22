@@ -1,130 +1,149 @@
 "use client";
-// Reports > Lead source (16 Dec 2026, the owner's "Daily Lead Report - Lead Source Wise" sheet). GET /reports/lead-source-daily
-// (lead_source_daily): per IST day of a month, Campaign / Portals / Organic / Social media x Valid / Invalid + # Leads, a Total
-// row, and which sources count in each group. Excel = the same sheet. "Sources" = which source counts where (owner/manager).
-// Phone: group totals, then one row per day (no wide table).
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+// Reports > Daily report (GET /reports/lead-source-daily + /day; owner 22 Dec 2026, canvas board "Daily report"): every day of
+// the month by the workspace's own sources, each with valid / invalid, and the people behind the day you pick. Excel = the
+// same table. Sources are edited on their own screen (LeadSources). Phone: the day picker and that day's list (no wide table).
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { DOWNLOAD_TIMEOUT_MS, downloadErrorMessage, saveBlob, toBlob } from "@/lib/download";
 import { useToast } from "@/components/ui/toast";
-import { Card, CardBody, CardHeader, Drawer, EmptyState } from "@/components/ui/kit";
+import { EmptyState, StatusPill } from "@/components/ui/kit";
 import { ChevronLeft, ChevronRight, Download, SlidersHorizontal } from "@/lib/icons";
+import { Legend, SplitBar, card, h2, link, longDay, n, pill, shortDay, weekday, type Source, type VI } from "./leads/ui";
 
-type GroupKey = "campaign" | "portals" | "organic" | "social";
-interface Cell { valid: number; invalid: number }
-interface Day { date: string; groups: Record<GroupKey, Cell> | null; leads: number | null }
-export interface LeadSourceReport {
-  month: string; label: string; data_through: string | null; days: Day[]; totals: Record<GroupKey, Cell>;
-  groups: { key: GroupKey; label: string; sources: string[] }[]; leads: number; valid: number; invalid: number; notes: string[];
+export interface LeadSourceReport extends VI {
+  month: string; label: string; data_through: string | null; leads: number;
+  sources: Source[];
+  days: { date: string; cells: Record<string, VI> | null; leads: number | null }[];
+  totals: Record<string, VI>;
+  notes: string[];
   by_ad?: { ad: string; valid: number; invalid: number; leads: number }[];
 }
-interface Settings {
-  groups: Record<string, GroupKey>; paid_to_campaign: boolean; labels: Record<string, string>; group_labels: Record<GroupKey, string>;
-  ad_lines: string[]; ad_line_suggestions?: { text: string; chats: number }[];
+export interface LeadDay extends VI {
+  date: string; total: number;
+  reasons: { why: string; count: number }[];
+  leads: {
+    guest_id: string; inquiry_id: string | null; at: string; name: string | null; source: string; source_name: string; detail: string;
+    valid: boolean; why: string | null; check_in: string | null; travel_said?: string | null; owner: string | null; reply_minutes: number | null;
+  }[];
 }
-type SettingsBody = Partial<Pick<Settings, "groups" | "paid_to_campaign" | "ad_lines">>;
-
-/** What saving the opening lines did, in words. */
-export function adLinesResult(tagged: number, untagged: number): string {
-  const n = (k: number, verb: string) => `${k} past chat${k === 1 ? ` ${verb}s` : `s ${verb}`}`;
-  return [tagged ? `${n(tagged, "now count")} as ad leads.` : "", untagged ? `${n(untagged, "no longer count")} as ad leads.` : ""].filter(Boolean).join(" ");
-}
+type Show = "all" | "valid" | "invalid";
+const FIRST = 8;
 
 /** "2026-12" moved by n months. */
-export function shiftMonth(ym: string, n: number): string {
+export function shiftMonth(ym: string, by: number): string {
   const [y, m] = ym.split("-").map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-const btn = "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-3.5 text-[14px] font-semibold text-[var(--haip-fg)] hover:bg-[var(--haip-surface)] disabled:opacity-50";
-const th = "border border-[var(--haip-border)] px-2 py-1.5 text-center text-[12.5px] font-semibold";
-const td = "border border-[var(--haip-border)] px-2 py-1 text-center tabular-nums text-[13px]";
+export function whoAttended(r: Pick<LeadDay["leads"][number], "owner" | "reply_minutes">): string {
+  if (r.reply_minutes == null) return "Nobody yet";
+  const t = r.reply_minutes < 1 ? "at once" : r.reply_minutes < 60 ? `in ${r.reply_minutes} min` : r.reply_minutes < 1440 ? `in ${Math.round(r.reply_minutes / 60)} h` : `in ${Math.round(r.reply_minutes / 1440)} days`;
+  return r.owner ? `${r.owner}, ${t}` : `Answered ${t}`;
+}
 
-function SourcesSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const q = useQuery<Settings>({ queryKey: ["lead-source-settings"], queryFn: () => api.get("/reports/lead-source-daily/settings").then(r => r.data), enabled: open });
-  const [line, setLine] = useState("");
-  const save = useMutation({
-    mutationFn: (body: SettingsBody) => api.put("/reports/lead-source-daily/settings", body).then(r => r.data),
-    onSuccess: (out: { chats_tagged?: number; chats_untagged?: number }) => {
-      qc.invalidateQueries({ queryKey: ["lead-source-settings"] }); qc.invalidateQueries({ queryKey: ["report-lead-source"] });
-      if (out?.chats_tagged || out?.chats_untagged) toast({ title: "Saved", description: adLinesResult(out.chats_tagged ?? 0, out.chats_untagged ?? 0) });
-    },
-    onError: (e: { response?: { data?: { detail?: string } } }) =>
-      toast({ title: "Not saved", description: typeof e?.response?.data?.detail === "string" ? e.response.data.detail : "Please try again.", variant: "error" }),
-  });
-  const s = q.data;
-  const setLines = (lines: string[]) => save.mutate({ ad_lines: lines }, { onSuccess: () => setLine("") });
+/** What "Send this day" shares: counts only, never a guest's name or number. */
+export function dayMessage(d: LeadDay): string {
+  const bySource = new Map<string, number>();
+  d.leads.forEach(l => bySource.set(l.source_name, (bySource.get(l.source_name) ?? 0) + 1));
+  return [`Leads on ${longDay(d.date)}: ${d.total} (${d.valid} valid, ${d.invalid} invalid)`,
+    ...[...bySource].map(([k, v]) => `${k}: ${v}`)].join("\n");
+}
+
+const sum = (v: VI | undefined, show: Show) => !v ? 0 : show === "valid" ? v.valid : show === "invalid" ? v.invalid : v.valid + v.invalid;
+
+function Cell({ v, show }: { v: VI | undefined; show: Show }) {
+  const total = sum(v, show);
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} title="Which source counts where" description="Each change saves at once and applies to every month.">
-      {!s ? <p className="text-sm text-[var(--haip-fg-muted)]">{q.isError ? "Couldn't load the settings." : "Loading…"}</p> : (
-        <div className="grid gap-3">
-          <label className="flex min-h-11 items-center gap-3 text-[14px] text-[var(--haip-fg)]">
-            <input type="checkbox" className="size-5" checked={s.paid_to_campaign} disabled={save.isPending}
-              onChange={e => save.mutate({ paid_to_campaign: e.target.checked })} />
-            A lead that came from an ad counts as Campaign, whatever its source
-          </label>
-          <ul className="grid gap-1.5">
-            {Object.keys(s.labels).map(src => (
-              <li key={src} className="flex items-center justify-between gap-3">
-                <span className="text-[14px] text-[var(--haip-fg-2)]">{s.labels[src]}</span>
-                <select aria-label={`Group for ${s.labels[src]}`} value={s.groups[src]} disabled={save.isPending}
-                  onChange={e => save.mutate({ groups: { [src]: e.target.value as GroupKey } })}
-                  className="h-11 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px]">
-                  {(Object.keys(s.group_labels) as GroupKey[]).map(g => <option key={g} value={g}>{s.group_labels[g]}</option>)}
-                </select>
-              </li>
-            ))}
-          </ul>
-          <section className="grid gap-2 border-t border-[var(--haip-border)] pt-3" aria-labelledby="ad-lines-title">
-            <h3 id="ad-lines-title" className="text-[14px] font-semibold text-[var(--haip-fg)]">Instagram ad opening lines</h3>
-            <p className="text-[13px] text-[var(--haip-fg-muted)]">
-              Your Instagram ads put a ready-made first message in the guest&apos;s box. A chat that starts with one of these lines
-              counts as a lead from an ad, for past chats too (last 4 months).
-            </p>
-            {s.ad_lines.length > 0 && (
-              <ul className="grid gap-1.5">
-                {s.ad_lines.map(l => (
-                  <li key={l} className="flex items-center justify-between gap-3 rounded-xl bg-[var(--haip-surface)] px-3 py-2">
-                    <span className="text-[14px] text-[var(--haip-fg)]">{l}</span>
-                    <button type="button" className={btn} disabled={save.isPending} onClick={() => setLines(s.ad_lines.filter(x => x !== l))}
-                      aria-label={`Remove ${l}`}>Remove</button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (line.trim()) setLines([...s.ad_lines, line.trim()]); }}>
-              <input value={line} onChange={e => setLine(e.target.value)} placeholder="e.g. Can I know more about this trip?"
-                aria-label="Ad opening line" maxLength={200}
-                className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px]" />
-              <button type="submit" className={btn} disabled={save.isPending || !line.trim()}>Add</button>
-            </form>
-            {!!s.ad_line_suggestions?.length && (
-              <div className="grid gap-1.5">
-                <p className="text-[13px] font-semibold text-[var(--haip-fg-2)]">Chats often start with</p>
-                {s.ad_line_suggestions.map(sg => (
-                  <div key={sg.text} className="flex items-center justify-between gap-3">
-                    <span className="text-[14px] text-[var(--haip-fg-2)]">&ldquo;{sg.text}&rdquo; <span className="text-[var(--haip-fg-muted)]">· {sg.chats} chats</span></span>
-                    <button type="button" className={btn} disabled={save.isPending} onClick={() => setLines([...s.ad_lines, sg.text])}>Add</button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-    </Drawer>
+    <span className="flex flex-col items-center gap-1">
+      <span className={cn("tabular-nums", total ? "text-[var(--haip-fg)]" : "text-[var(--haip-fg-muted)]")}>{total}</span>
+      {total > 0 && <SplitBar v={show === "valid" ? { valid: total, invalid: 0 } : show === "invalid" ? { valid: 0, invalid: total } : v!} max={total} className="!h-1 w-6" />}
+    </span>
   );
 }
 
-export function LeadSourceDaily() {
+function DayPanel({ date, today, onDate }: { date: string; today: string | null; onDate: (d: string) => void }) {
   const { toast } = useToast();
-  const [month, setMonth] = useState<string | null>(null);
-  const [sources, setSources] = useState(false);
+  const [all, setAll] = useState(false);
+  const q = useQuery<LeadDay>({ queryKey: ["report-lead-day", date], queryFn: () => api.get("/reports/lead-source-daily/day", { params: { date } }).then(r => r.data), staleTime: 60_000 });
+  const d = q.data;
+  const step = (by: number) => { const x = new Date(`${date}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + by); onDate(x.toISOString().slice(0, 10)); setAll(false); };
+  const send = async () => {
+    const text = dayMessage(d!);
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); toast({ variant: "success", title: "Copied. Paste it where you want to send it." }); }
+    } catch { /* the share sheet was closed */ }
+  };
+  const max = d ? Math.max(1, ...d.reasons.map(r => r.count)) : 1;
+  const shown = d ? (all ? d.leads : d.leads.slice(0, FIRST)) : [];
+  return (
+    <section className={card} aria-label={longDay(date)}>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <h2 className={h2}>{longDay(date)}</h2>
+        <span className="flex flex-wrap gap-2">
+          <button type="button" className={pill} onClick={() => step(-1)}>Day before</button>
+          <button type="button" className={pill} disabled={!!today && date >= today} onClick={() => step(1)}>Day after</button>
+          <button type="button" className={pill} disabled={!d?.total} onClick={send}>Send this day</button>
+        </span>
+      </div>
+      {q.isPending ? <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-[var(--haip-surface)]" /> : q.isError || !d ? (
+        <EmptyState title="Couldn't load this day" hint="Check your connection and try again." action={<button type="button" onClick={() => q.refetch()} className={pill}>Try again</button>} />
+      ) : d.total === 0 ? <p className="py-6 text-center text-[14px] text-[var(--haip-fg-muted)]">No leads came on this day.</p> : (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.5fr)]">
+          <div>
+            <p><b className="font-[family-name:var(--font-display)] text-[56px] leading-none tabular-nums text-[var(--haip-fg)]">{n(d.total)}</b> <span className="text-[15px] text-[var(--haip-fg-2)]">{d.total === 1 ? "lead" : "leads"}</span></p>
+            <SplitBar v={d} max={d.total} className="mt-3 h-6" />
+            <p className="mt-2 text-[14px] text-[var(--haip-fg-2)]">{n(d.valid)} valid, {n(d.invalid)} invalid</p>
+            {d.reasons.length > 0 && (
+              <>
+                <p className="mt-4 text-[13.5px] font-semibold text-[var(--haip-fg)]">Why invalid</p>
+                <ul className="mt-1 grid gap-2">
+                  {d.reasons.map(r => (
+                    <li key={r.why} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_1.5rem] items-center gap-2 text-[13.5px] text-[var(--haip-fg-2)]">
+                      <span className="truncate">{r.why}</span>
+                      <SplitBar v={{ valid: 0, invalid: r.count }} max={max} className="!h-3" />
+                      <span className="text-right font-semibold tabular-nums">{r.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          <div className="min-w-0">
+            <ul>
+              {shown.map(l => (
+                <li key={l.guest_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-t border-[var(--haip-border)] py-2.5 md:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,11rem)_5rem_minmax(0,9rem)_minmax(0,8rem)]">
+                  <span className="hidden text-[13.5px] text-[var(--haip-fg-muted)] md:block">{new Date(l.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}</span>
+                  <span className="min-w-0 truncate text-[14px] font-semibold text-[var(--haip-fg)]">
+                    {l.inquiry_id ? <Link href={`/dashboard/leads/${l.inquiry_id}`} className="hover:underline">{l.name || "Unnamed"}</Link> : l.name || "Unnamed"}
+                  </span>
+                  <span className="order-3 col-span-2 min-w-0 md:order-none md:col-span-1">
+                    <span className="block truncate text-[13.5px] text-[var(--haip-fg)]">{l.source_name}</span>
+                    <span className="block truncate text-[12.5px] text-[var(--haip-fg-muted)]">{l.detail}</span>
+                  </span>
+                  <span><StatusPill tone={l.valid ? "success" : "danger"}>{l.valid ? "Valid" : "Invalid"}</StatusPill></span>
+                  <span className="order-4 text-[13px] text-[var(--haip-fg-2)] md:order-none">{l.valid ? (l.check_in ? `Travel ${shortDay(l.check_in)}` : l.travel_said ? `Travel ${l.travel_said}` : "No travel date yet") : l.why}</span>
+                  <span className={cn("order-4 text-right text-[13px] md:order-none md:text-left", l.reply_minutes == null ? "font-semibold text-[var(--haip-accent-ink)]" : "text-[var(--haip-fg-2)]")}>{whoAttended(l)}</span>
+                </li>
+              ))}
+            </ul>
+            {!all && d.leads.length > FIRST && <button type="button" className={cn(link, "min-h-11 text-[14px]")} onClick={() => setAll(true)}>Show all {n(d.total)}</button>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function LeadSourceDaily({ date, onDate, onSources }: { date?: string | null; onDate?: (d: string | null) => void; onSources?: () => void }) {
+  const { toast } = useToast();
+  const [month, setMonth] = useState<string | null>(date ? date.slice(0, 7) : null);
+  const [picked, setPicked] = useState<string | null>(date ?? null);
+  const [show, setShow] = useState<Show>("all");
   const q = useQuery<LeadSourceReport>({
     queryKey: ["report-lead-source", month ?? "now"],
     queryFn: () => api.get("/reports/lead-source-daily", { params: month ? { month } : {} }).then(r => r.data),
@@ -132,6 +151,12 @@ export function LeadSourceDaily() {
   });
   const r = q.data;
   const current = r?.month ?? month;
+  const days = r?.days.filter(d => d.cells) ?? [];
+  // Open on the latest days: the month is usually wider than the screen.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth; }, [r?.month, days.length]);
+  const day = picked && days.some(d => d.date === picked) ? picked : r?.data_through ?? null;
+  const pick = (d: string) => { setPicked(d); setMonth(d.slice(0, 7)); onDate?.(d); };
   const excel = useMutation({
     mutationFn: async () => {
       try {
@@ -143,107 +168,90 @@ export function LeadSourceDaily() {
     },
     onError: e => toast({ title: "No download", description: (e as Error).message, variant: "error" }),
   });
-  const shown = r?.days.filter(d => d.groups) ?? [];
 
   return (
-    <Card>
-      <CardHeader title="Daily lead report, by lead source"
-        description={r ? `${r.label}${r.data_through ? `, up to ${dayLabel(r.data_through)}` : ""} · ${r.leads} leads · ${r.valid} valid · ${r.invalid} invalid` : "Leads per day by where they came from, valid and invalid."} />
-      <CardBody className="grid gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={btn} aria-label="Previous month" disabled={!current} onClick={() => current && setMonth(shiftMonth(current, -1))}><ChevronLeft size={16} /></button>
-          <span className="min-w-28 text-center text-[14px] font-semibold text-[var(--haip-fg)]">{r?.label ?? "…"}</span>
-          <button type="button" className={btn} aria-label="Next month" disabled={!current} onClick={() => current && setMonth(shiftMonth(current, 1))}><ChevronRight size={16} /></button>
-          <span className="flex-1" />
-          <button type="button" className={btn} onClick={() => setSources(true)}><SlidersHorizontal size={16} />Sources</button>
-          <button type="button" className={btn} disabled={!r || excel.isPending} onClick={() => excel.mutate()}><Download size={16} />{excel.isPending ? "Preparing…" : "Excel"}</button>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Which leads" className="flex gap-1 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] p-1">
+          {([["all", "All leads"], ["valid", "Valid only"], ["invalid", "Invalid only"]] as const).map(([v, l]) => (
+            <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)}
+              className={cn("min-h-11 rounded-full px-3.5 text-[14px] font-semibold md:min-h-9", show === v ? "bg-primary text-primary-foreground" : "text-[var(--haip-fg-2)]")}>{l}</button>
+          ))}
         </div>
+        <span className="flex-1" />
+        <Legend />
+        <span className="flex items-center gap-1">
+          <button type="button" className={cn(pill, "w-11 px-0 md:w-10")} aria-label="Previous month" disabled={!current} onClick={() => { if (current) { setMonth(shiftMonth(current, -1)); setPicked(null); } }}><ChevronLeft size={16} /></button>
+          <span className="min-w-28 text-center text-[14px] font-semibold text-[var(--haip-fg)]">{r?.label ?? "…"}</span>
+          <button type="button" className={cn(pill, "w-11 px-0 md:w-10")} aria-label="Next month" disabled={!current} onClick={() => { if (current) { setMonth(shiftMonth(current, 1)); setPicked(null); } }}><ChevronRight size={16} /></button>
+        </span>
+        <button type="button" className={pill} onClick={onSources}><SlidersHorizontal size={16} aria-hidden />Edit sources</button>
+        <button type="button" className={pill} disabled={!r || excel.isPending} onClick={() => excel.mutate()}><Download size={16} aria-hidden />{excel.isPending ? "Preparing…" : "Excel"}</button>
+      </div>
 
-        {q.isPending ? (
-          <div aria-busy="true" className="h-60 animate-pulse rounded-xl bg-[var(--haip-surface)]" />
-        ) : q.isError || !r ? (
-          <EmptyState title="Couldn't load the report" hint="Check your connection and try again."
-            action={<button type="button" onClick={() => q.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-[14px] font-semibold text-primary-foreground">Try again</button>} />
-        ) : shown.length === 0 ? (
-          <EmptyState title={`No days to show for ${r.label} yet`} />
-        ) : (
-          <>
-            {/* Phone: totals per group, then one line per day. */}
-            <div className="grid gap-2 md:hidden">
-              <ul className="grid grid-cols-2 gap-2">
-                {r.groups.map(g => (
-                  <li key={g.key} className="rounded-xl border border-[var(--haip-border)] px-3 py-2">
-                    <span className="block text-[12.5px] font-semibold uppercase text-[var(--haip-fg-subtle)]">{g.label}</span>
-                    <span className="text-[14px] tabular-nums text-[var(--haip-fg)]">{r.totals[g.key].valid} valid · {r.totals[g.key].invalid} invalid</span>
-                  </li>
-                ))}
-              </ul>
-              <ul className="divide-y divide-[var(--haip-border)] rounded-xl border border-[var(--haip-border)]">
-                {[...shown].reverse().map(d => (
-                  <li key={d.date} className="grid gap-0.5 px-3 py-2">
-                    <span className="flex justify-between text-[14px]"><strong>{dayLabel(d.date)}</strong><span className="tabular-nums">{d.leads} {d.leads === 1 ? "lead" : "leads"}</span></span>
-                    <span className="text-[12.5px] tabular-nums text-[var(--haip-fg-2)]">
-                      {r.groups.map(g => `${g.label} ${d.groups![g.key].valid}/${d.groups![g.key].invalid}`).join(" · ")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-[12.5px] text-[var(--haip-fg-subtle)]">Each group shows valid / invalid.</p>
-            </div>
-
-            {/* Wider: the owner's sheet. */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse">
+      {q.isPending ? <div aria-busy="true" className="h-72 animate-pulse rounded-[16px] bg-[var(--haip-surface)]" /> : q.isError || !r ? (
+        <EmptyState title="Couldn't load the report" hint="Check your connection and try again."
+          action={<button type="button" onClick={() => q.refetch()} className={pill}>Try again</button>} />
+      ) : days.length === 0 ? <EmptyState title={`No days to show for ${r.label} yet`} /> : (
+        <>
+          <section className={cn(card, "!p-0")} aria-label={`${r.label}, each day by source`}>
+            <p className="px-4 pt-3 text-[13px] text-[var(--haip-fg-muted)] sm:px-6">
+              {n(r.leads)} leads · {n(r.valid)} valid · {n(r.invalid)} invalid
+            </p>
+            {/* Phone: pick a day; its people are below. */}
+            <label className="flex items-center justify-between gap-3 px-4 py-3 text-[14px] md:hidden">
+              <span className="font-semibold">Day</span>
+              <select value={day ?? ""} onChange={e => pick(e.target.value)} aria-label="Day"
+                className="h-11 min-w-0 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px]">
+                {[...days].reverse().map(d => <option key={d.date} value={d.date}>{weekday(d.date)} {shortDay(d.date)} · {d.cells && Object.values(d.cells).reduce((a, v) => a + sum(v, show), 0)}</option>)}
+              </select>
+            </label>
+            <div ref={scroller} className="relative hidden overflow-x-auto px-6 py-3 md:block">
+              <table className="w-full border-collapse text-[14px]">
                 <thead>
-                  <tr className="bg-[var(--haip-accent-light)] text-[var(--haip-accent-ink)]">
-                    <th className={th} rowSpan={2}>Lead date</th>
-                    {r.groups.map(g => <th key={g.key} className={th} colSpan={2}>{g.label.toUpperCase()}</th>)}
-                    <th className={`${th} bg-[var(--haip-dom-lead-bg)] text-[var(--haip-dom-lead-ink)]`} rowSpan={2}># Leads</th>
-                  </tr>
-                  <tr className="bg-[var(--haip-surface)]">
-                    {r.groups.map(g => [<th key={`${g.key}v`} className={th}>Valid</th>, <th key={`${g.key}i`} className={th}>Invalid</th>])}
+                  <tr>
+                    <th className="sticky left-0 z-10 bg-[var(--haip-card)]" />
+                    {days.map(d => (
+                      <th key={d.date} scope="col" className="p-0">
+                        <button type="button" aria-pressed={d.date === day} onClick={() => pick(d.date)}
+                          className={cn("flex min-h-12 w-9 flex-col items-center justify-center rounded-t-[10px] text-[12px] font-normal",
+                            d.date === day ? "bg-primary text-primary-foreground" : "text-[var(--haip-fg-muted)]")}>
+                          <span className={cn((weekday(d.date) === "Sat" || weekday(d.date) === "Sun") && "font-bold")}>{weekday(d.date)}</span>
+                          <span className={cn("text-[14px] font-semibold", d.date !== day && "text-[var(--haip-fg)]")}>{Number(d.date.slice(8))}</span>
+                        </button>
+                      </th>
+                    ))}
+                    <th scope="col" className="sticky right-0 z-10 bg-[var(--haip-card)] px-3 text-right text-[12px] font-semibold text-[var(--haip-fg)]">Total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map(d => (
-                    <tr key={d.date}>
-                      <td className={`${td} text-left`}>{dayLabel(d.date)}</td>
-                      {r.groups.map(g => [<td key={`${g.key}v`} className={td}>{d.groups![g.key].valid}</td>, <td key={`${g.key}i`} className={td}>{d.groups![g.key].invalid}</td>])}
-                      <td className={`${td} bg-[var(--haip-dom-lead-bg)] font-semibold text-[var(--haip-dom-lead-ink)]`}>{d.leads}</td>
+                  {[...r.sources.map(s => ({ key: s.key, name: s.name })), { key: "", name: "All leads" }].map(s => (
+                    <tr key={s.key || "all"} className={cn("border-t border-[var(--haip-border)]", !s.key && "border-t-2")}>
+                      <th scope="row" className="sticky left-0 z-10 min-w-32 bg-[var(--haip-card)] py-2 pr-4 text-left font-semibold text-[var(--haip-fg)]">{s.name}</th>
+                      {days.map(d => {
+                        const v = s.key ? d.cells![s.key] : Object.values(d.cells!).reduce<VI>((a, x) => ({ valid: a.valid + x.valid, invalid: a.invalid + x.invalid }), { valid: 0, invalid: 0 });
+                        return <td key={d.date} className={cn("px-0 py-2 text-center", d.date === day && "bg-[var(--haip-primary-tint)]")}><Cell v={v} show={show} /></td>;
+                      })}
+                      <td className="sticky right-0 z-10 bg-[var(--haip-card)] px-3 text-right font-bold tabular-nums text-[var(--haip-fg)]">
+                        {n(s.key ? sum(r.totals[s.key], show) : sum(r, show))}
+                      </td>
                     </tr>
                   ))}
-                  <tr className="bg-[var(--haip-surface)] font-semibold">
-                    <td className={`${td} text-left`}>Total</td>
-                    {r.groups.map(g => [<td key={`${g.key}v`} className={td}>{r.totals[g.key].valid}</td>, <td key={`${g.key}i`} className={td}>{r.totals[g.key].invalid}</td>])}
-                    <td className={`${td} bg-[var(--haip-dom-lead-bg)] text-[var(--haip-dom-lead-ink)]`}>{r.leads}</td>
-                  </tr>
                 </tbody>
               </table>
             </div>
-
             {!!r.by_ad?.length && (
-              <div className="grid gap-1.5">
-                <h3 className="text-[14px] font-semibold text-[var(--haip-fg)]">Campaign leads by ad</h3>
-                <ul className="divide-y divide-[var(--haip-border)] rounded-xl border border-[var(--haip-border)]">
-                  {r.by_ad.map(a => (
-                    <li key={a.ad} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[14px]">
-                      <span className="min-w-0 [overflow-wrap:anywhere] text-[var(--haip-fg)]">{a.ad}</span>
-                      <span className="shrink-0 tabular-nums text-[var(--haip-fg-2)]">{a.leads} {a.leads === 1 ? "lead" : "leads"} · {a.valid} valid</span>
-                    </li>
-                  ))}
+              <div className="border-t border-[var(--haip-border)] px-4 py-3 sm:px-6">
+                <p className="text-[13.5px] font-semibold text-[var(--haip-fg)]">Leads by ad</p>
+                <ul className="mt-1 grid gap-1">
+                  {r.by_ad.map(a => <li key={a.ad} className="flex justify-between gap-3 text-[13.5px] text-[var(--haip-fg-2)]"><span className="min-w-0 truncate">{a.ad}</span><span className="shrink-0 tabular-nums">{a.leads} · {a.valid} valid</span></li>)}
                 </ul>
               </div>
             )}
-            <dl className="grid gap-1 text-[13px] text-[var(--haip-fg-2)]">
-              {r.groups.map(g => (
-                <div key={g.key}><dt className="inline font-semibold text-[var(--haip-fg)]">{g.label}: </dt><dd className="inline">{g.sources.join(", ") || "none"}</dd></div>
-              ))}
-            </dl>
-            <ul className="grid gap-0.5 text-[12.5px] text-[var(--haip-fg-subtle)]">{r.notes.map(n => <li key={n}>{n}</li>)}</ul>
-          </>
-        )}
-      </CardBody>
-      <SourcesSheet open={sources} onOpenChange={setSources} />
-    </Card>
+          </section>
+          {day && <DayPanel key={day} date={day} today={r.data_through} onDate={pick} />}
+        </>
+      )}
+    </div>
   );
 }

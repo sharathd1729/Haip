@@ -9,8 +9,10 @@ import api from "@/lib/api";
 import { Tabs } from "@/components/ui/kit";
 import { PERIOD_PRESETS, PeriodBar } from "@/components/dashboard/PeriodBar";
 import { CustomExport } from "@/components/reports/CustomExport";
-import { LeadSourceDaily } from "@/components/reports/LeadSourceDaily";
 import { LeadCheck } from "@/components/reports/LeadCheck";
+import { LeadSourceDaily } from "@/components/reports/LeadSourceDaily";
+import { LeadSources } from "@/components/reports/LeadSources";
+import { LeadsReport } from "@/components/reports/leads/LeadsReport";
 import { BookingsTab, MarketingTab, PaymentsTab, SalesTab } from "@/components/reports/area/SalesMoneyTabs";
 import { CallsTeamTab, ConciergeTab } from "@/components/reports/area/TeamTabs";
 import { ChevronDown } from "@/lib/icons";
@@ -19,7 +21,7 @@ interface Access { tabs: string[]; scope: "workspace" | "own"; money: boolean; q
 
 const LABELS: Record<string, string> = {
   sales: "Sales", calls: "Calls & team", concierge: "AI Concierge", bookings: "Bookings & revenue",
-  payments: "Payments", marketing: "Marketing", lead_source: "Lead source", lead_check: "Lead check", export: "Custom export",
+  payments: "Payments", marketing: "Marketing", leads: "Leads", lead_source: "Daily report", lead_check: "Lead check", export: "Custom export",
 };
 const DEFAULT_PERIOD = "this_month";
 const isPeriod = (v: string | null): v is string => PERIOD_PRESETS.some(p => p.value === v);
@@ -45,9 +47,12 @@ export default function ReportsPage() {
     queryKey: ["reports-area-access"], queryFn: () => api.get("/reports/area/access").then(r => r.data), staleTime: 5 * 60_000, retry: false,
   });
   // Without analytics.read (or while the check fails) the page still offers the export wizard it always had.
-  const tabs = [...(access.data?.tabs ?? []), "export"];
+  // How many leads came is the first question, so Leads and the Daily report lead the row (they need the same access).
+  const granted = access.data?.tabs ?? [];
+  const tabs = [...(granted.includes("lead_source") ? ["leads", "lead_source"] : []), ...granted.filter(t => t !== "lead_source"), "export"];
   const asked = params.get("tab");
-  const tab = asked && tabs.includes(asked) ? asked : access.isLoading ? null : tabs[0];
+  // "Your lead sources" is its own screen, opened from the two lead reports, not a tab.
+  const tab = asked === "sources" && tabs.includes("lead_source") ? "sources" : asked && tabs.includes(asked) ? asked : access.isLoading ? null : tabs[0];
   const period = isPeriod(params.get("period")) ? params.get("period")! : DEFAULT_PERIOD;
 
   const set = useCallback((k: "tab" | "period", v: string) => {
@@ -56,8 +61,16 @@ export default function ReportsPage() {
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   }, [params, pathname, router]);
 
+  const open = useCallback((t: string, date?: string | null) => {
+    const next = new URLSearchParams(params.toString());
+    next.set("tab", t);
+    if (date) next.set("date", date);
+    else next.delete("date");
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+  }, [params, pathname, router]);
+
   const items = tabs.map(t => ({ value: t, label: LABELS[t] ?? t }));
-  const showPeriod = tab !== null && tab !== "export" && tab !== "lead_source" && tab !== "lead_check";   // these pick their own month
+  const showPeriod = tab !== null && tab !== "export" && tab !== "leads" && tab !== "lead_source" && tab !== "sources" && tab !== "lead_check";   // these pick their own dates
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-3 p-3 sm:p-6">
@@ -85,7 +98,9 @@ export default function ReportsPage() {
       {tab === "bookings" && <BookingsTab preset={period} />}
       {tab === "payments" && <PaymentsTab preset={period} />}
       {tab === "marketing" && <MarketingTab preset={period} />}
-      {tab === "lead_source" && <LeadSourceDaily />}
+      {tab === "leads" && <LeadsReport onOpen={open} />}
+      {tab === "lead_source" && <LeadSourceDaily date={params.get("date")} onDate={d => open("lead_source", d)} onSources={() => open("sources")} />}
+      {tab === "sources" && <LeadSources onBack={() => open("leads")} />}
       {tab === "lead_check" && <LeadCheck />}
       {tab === "export" && <div className="-mx-3 sm:-mx-6"><CustomExport /></div>}
     </div>
