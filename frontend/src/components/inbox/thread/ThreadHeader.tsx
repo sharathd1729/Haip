@@ -134,6 +134,10 @@ export function ThreadHeader({
   const showStartWa = !!onStartWhatsApp && detail.channel === "instagram" && !!detail.guest_phone;
   const showAiSwitch = detail.can_send !== false && detail.channel !== "email";
   const personal = isPersonalChat(detail.source);
+  // Channel = icon (owner): WhatsApp, Instagram and calls are never also written out. Screen readers still get the word.
+  const channelName = channelWords(detail.channel, detail.source);
+  const iconSaysIt = ["whatsapp", "instagram", "voice", "call"].includes((detail.channel || "").toLowerCase());
+  const line = iconSaysIt ? ownerText : `${channelName} · ${ownerText}`;
   // Words beside the icons: Call keeps its word until the inbox is narrow; the others also drop it in a chat column of 720px or less.
   const wordCall = "@max-[1080px]/ibx:hidden";
   const wordMore = "@max-[720px]/th:hidden @max-[1080px]/ibx:hidden";
@@ -164,10 +168,7 @@ export function ThreadHeader({
             <span className="truncate font-display text-[17px] font-semibold leading-tight text-[var(--haip-fg)]">{name}</span>
             {personal && <span role="img" aria-label="Personal WhatsApp" className="flex text-[var(--haip-status-warning-fg)]"><Smartphone size={13} /></span>}
           </span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[var(--haip-fg-subtle)]">
-            <span className="flex text-[var(--haip-fg-2)]"><ChannelGlyph channel={detail.channel} source={detail.source} size={13} /></span>
-            <span className="truncate">{channelWords(detail.channel, detail.source)} · {ownerText}</span>
-          </span>
+          <span className="mt-0.5 block truncate text-[12.5px] text-[var(--haip-fg-subtle)]">{line}</span>
         </button>
 
         <div className="hidden min-w-0 flex-1 md:block">
@@ -177,7 +178,8 @@ export function ThreadHeader({
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-[5px] text-[12.5px] text-[var(--haip-fg-subtle)]">
             <span className="flex text-[var(--haip-fg-2)]"><ChannelGlyph channel={detail.channel} source={detail.source} size={13} /></span>
-            <span className="truncate">{channelWords(detail.channel, detail.source)} · {ownerText}</span>
+            {iconSaysIt && <span className="sr-only">{channelName}</span>}
+            <span className="truncate">{line}</span>
           </div>
         </div>
 
