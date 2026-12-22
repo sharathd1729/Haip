@@ -14,7 +14,7 @@ import { EditableName } from "@/components/leads/lead-page/EditableName";
 import type { LeadDetail } from "@/components/leads/lead-page/types";
 import { ProfileCompletenessWidget } from "./ProfileCompletenessWidget";
 import { FollowUpTasksPanel } from "./FollowUpTasksPanel";
-import { LabelEditor } from "./LabelEditor";
+import { EnquiryGroupSwitch, LabelEditor } from "./LabelEditor";
 import { useToast } from "@/components/ui/toast";
 import { askReason, reasonNeeded, stageErrorText } from "@/lib/stageMove";
 import api from "@/lib/api";
@@ -26,6 +26,7 @@ import { useCan } from "@/lib/access";
 import { channelWords, eyebrow, sbtn, secfull, sicon } from "./inboxUi";
 
 interface ConversationDetail {
+  is_group?: boolean;
   id: string;
   guest_id?: string;
   inquiry_id?: string | null;
@@ -352,6 +353,11 @@ export function GuestPanel({ detail, className, onClose, canSend = true }: {
             </Section>
           )}
 
+          {detail.is_group && (
+            <div className="border-b border-[var(--haip-border)] px-4 py-3">
+              <EnquiryGroupSwitch conversationId={detail.id} labels={detail.labels ?? []} />
+            </div>
+          )}
           <Section title="This chat" open={open.chat} onToggle={() => toggle("chat")}>
             {canSend && <LabelEditor key={detail.id} conversationId={detail.id} labels={detail.labels ?? []} />}
             {!canSend && (detail.labels ?? []).length > 0 && <p className="text-[13px] text-[var(--haip-fg-2)]">{detail.labels!.join(", ")}</p>}

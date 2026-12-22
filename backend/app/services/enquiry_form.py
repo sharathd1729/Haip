@@ -29,7 +29,7 @@ _IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def _dates(value: str, sent: date) -> list[date]:
-    """"25 Dec 2026", "Dec 25", "2026-12-25", "25/12/2026" (day first, as written in India). Anything else: nothing."""
+    """ "25 Dec 2026", "Dec 25", "2026-12-25", "25/12/2026" (day first, as written in India). Anything else: nothing."""
     from app.services.ical_event_details import _month
     from app.services.meta_lead_forms_service import _MONTH_WORD, _day_dates
 
@@ -78,7 +78,9 @@ def read(text: str | None, sent: date) -> dict:
     return out
 
 
-def apply(db: Session, inquiry: Inquiry, text: str | None, sent: datetime | None, *, only_empty: bool = False) -> list[str]:
+def apply(
+    db: Session, inquiry: Inquiry, text: str | None, sent: datetime | None, *, only_empty: bool = False
+) -> list[str]:
     """Write what the form says onto the enquiry; returns the fields written. A field a person typed is never touched
     (_apply_extracted_fields, the same writer the AI reads use). ``only_empty``: an old message never replaces anything."""
     from app.core.audit import append_audit

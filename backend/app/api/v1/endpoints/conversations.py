@@ -1256,6 +1256,7 @@ def get_conversation_detail(
         "channel": channel_val,
         "labels": conv.labels or [],
         "source": conv.source,
+        "is_group": (conv.channel_conversation_id or "").endswith("@g.us"),
         "status": status,
         "last_inbound_at": last_inbound_at,
         "messages": [_msg_dict(m) for m in messages],

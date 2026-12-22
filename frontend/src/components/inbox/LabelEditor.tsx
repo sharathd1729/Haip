@@ -45,3 +45,24 @@ export function LabelEditor({ conversationId, labels }: { conversationId: string
     </div>
   );
 }
+
+/** A personal-WhatsApp group the team posts enquiries in: the "Enquiries" chat label is what tells HAIP to read it. */
+export function EnquiryGroupSwitch({ conversationId, labels }: { conversationId: string; labels: string[] }) {
+  const qc = useQueryClient();
+  const on = labels.some(l => l.toLowerCase() === "enquiries");
+  const save = useMutation({
+    mutationFn: (next: string[]) => api.patch(`/conversations/${conversationId}`, { labels: next }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["conversations"] }); qc.invalidateQueries({ queryKey: ["conversation", conversationId] }); },
+  });
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-[13px] text-[var(--haip-fg-2)]">
+      <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={on} disabled={save.isPending}
+        onChange={() => save.mutate(on ? labels.filter(l => l.toLowerCase() !== "enquiries") : [...labels, "Enquiries"])} />
+      <span>
+        <span className="block font-semibold">Make leads from enquiries posted here</span>
+        A post with a guest&apos;s number becomes a lead for that number.
+        {save.isError && <span className="block text-[var(--haip-accent-ink)]">Couldn&apos;t save. Try again.</span>}
+      </span>
+    </label>
+  );
+}
