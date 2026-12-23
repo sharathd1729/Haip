@@ -7,7 +7,7 @@ has been approved (or autonomous mode with confidence >= threshold).
 
 from __future__ import annotations
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy.orm import Session
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.core.encryption import decrypt_credentials
 from app.models.integration import Integration
-from app.models.conversation import Message, Conversation, MessageDeliveryState
+from app.models.conversation import Message, Conversation, MessageDeliveryState, MessageDirection
 from app.models.guest import Guest
 from app.models.guest_identity import GuestIdentity, IdentityType
 from app.workers.celery_app import celery_app
@@ -122,6 +122,25 @@ def _private_reply_target(db: Session, message: Message) -> str | None:
     return comment_id
 
 
+LATE_REPLY = timedelta(minutes=3)     # a normal automatic reply goes out well inside this
+
+
+def _person_got_there_first(db: Session, message: Message, sender_id: str) -> bool:
+    """A LATE automatic reply (a recovered or slow one): did a person answer the guest's last message meanwhile, maybe in the
+    Instagram app, where HAIP only sees it by reading the chat back?"""
+    asked = (db.query(Message.created_at)
+             .filter(Message.tenant_id == message.tenant_id, Message.conversation_id == message.conversation_id,
+                     Message.direction == MessageDirection.INBOUND)
+             .order_by(Message.created_at.desc()).limit(1).scalar())
+    if asked is None:
+        return False
+    asked = asked if asked.tzinfo else asked.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - asked < LATE_REPLY:
+        return False
+    from app.services import instagram_app_replies
+    return instagram_app_replies.person_answered(db, message.tenant_id, message.conversation_id, sender_id, asked)
+
+
 def _mark_failed(db: Session, message: Message, reason: str) -> None:
     """Transition message to FAILED and record the reason -- mirrors
     send_whatsapp.py's _mark_failed so both channels give the inbox UI the
@@ -209,6 +228,11 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
         except _CommentReplyBlocked as blocked:
             _mark_failed(db, message, str(blocked))
             return {"status": "error", "reason": "comment_reply_blocked"}
+
+        if automated and not comment_id and _person_got_there_first(db, message, sender_id):
+            db.refresh(message)
+            _mark_failed(db, message, "Not sent: someone on your team already replied to this guest.")
+            return {"status": "skipped", "reason": "person_replied"}
 
         if comment_id:
             result = adapter.send_private_reply(comment_id=comment_id, text=message.body)

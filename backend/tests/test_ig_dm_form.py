@@ -6,12 +6,13 @@ a returning guest, "talk to a person", "stop", questions mid-form, the reminder 
 """
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
 
 from app.models.automation import AutomationRule
-from app.models.conversation import ChannelType, Conversation
+from app.models.conversation import ChannelType, Conversation, Message, MessageDirection
 from app.models.guest import Guest
 from app.models.ig_automation import IgAutomationEvent, IgFormSession
 from app.models.inquiry import Inquiry
@@ -189,6 +190,31 @@ def test_the_reminder_is_sent_once_and_only_on_the_same_question(db, ig):
     assert ig_dm_form.remind(db, t.id, s.id, 0) == "skipped"
     _say(db, t, g, "Next month")
     assert ig_dm_form.remind(db, t.id, s.id, 0) == "skipped"             # they already answered that one
+
+
+def _staff_reply(db, t, c, text="Hi Ananya, sending you the photos now"):
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=t.id, conversation_id=c.id, channel=ChannelType.INSTAGRAM,
+                   direction=MessageDirection.OUTBOUND, body=text, sender_kind="human",
+                   created_at=datetime.now(UTC) + timedelta(seconds=1)))
+    db.commit()
+
+
+def test_no_reminder_and_no_more_questions_once_a_person_replied(db, ig):
+    """The reminder used to land 3 hours later on top of the team's own reply (Jade, 23 Dec 2026)."""
+    t, g, c, inq, r = _world(db)
+    _tap(db, t, g, c, r)
+    s = db.query(IgFormSession).filter_by(guest_id=g.id).one()
+    sent = len(ig.calls)
+    _staff_reply(db, t, c)
+    assert ig_dm_form.remind(db, t.id, s.id, 0) == "skipped"
+    assert s.status == "handed_over" and len(ig.calls) == sent
+
+    t, g, c, inq, r = _world(db)
+    _tap(db, t, g, c, r)
+    sent = len(ig.calls)
+    _staff_reply(db, t, c)
+    assert _say(db, t, g, "Next month") is False and len(ig.calls) == sent
+    assert _kinds(db, r)[-1] == "form_dropped"
 
 
 def test_sessions_never_cross_workspaces(db, ig):

@@ -105,7 +105,8 @@ def send_follow_up(db: Session, tenant_id: str, rule_id: str, recipient_id: str,
     staff = (db.query(Message.id).filter(Message.tenant_id == tenant_id, Message.conversation_id == conversation_id,
                                          Message.direction == MessageDirection.OUTBOUND,
                                          Message.created_at > since + timedelta(minutes=2)).first())
-    if answered or staff:
+    from app.services import instagram_app_replies
+    if answered or staff or instagram_app_replies.person_answered(db, tenant_id, conversation_id, recipient_id, since):
         _log_run(db, tenant_id, rule, conversation_id, guest_id, None, status="skipped",
                  detail="Follow-up not sent: the guest replied or someone answered")
         return "skipped: answered"

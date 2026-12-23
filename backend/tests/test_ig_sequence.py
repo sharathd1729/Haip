@@ -155,6 +155,16 @@ def test_a_closed_window_or_a_running_form_stops_it(db, ig, queued):
     assert ig.calls == []
 
 
+def test_a_reply_typed_in_the_instagram_app_stops_it(db, ig, queued, monkeypatch):
+    """HAIP only sees that reply by reading the chat back right before the send."""
+    from app.services import instagram_app_replies
+
+    t, g, c, r = _world(db)
+    _msg(db, t, c, MessageDirection.INBOUND, 70)
+    monkeypatch.setattr(instagram_app_replies, "person_answered", lambda *a, **k: True)
+    assert _step(db, t, g, c, r, 0) == "stopped: someone_answered" and ig.calls == [] and queued == []
+
+
 def test_steps_never_cross_workspaces(db, ig, queued):
     t, g, c, r = _world(db)
     other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")

@@ -98,6 +98,17 @@ def test_follow_up_sends_only_if_nobody_answered(db, ws):
     assert db.query(AutomationRun).filter_by(tenant_id=tid, automation_id=rule.id).count() == 2
 
 
+def test_no_follow_up_after_a_reply_typed_in_the_instagram_app(db, ws):
+    tid = ws["tenant"].id
+    g, c, rule = _setup(db, tid)
+    sent_at = (datetime.now(timezone.utc) - timedelta(hours=20)).isoformat()
+    adapter = MagicMock()
+    with patch("app.adapters.instagram.meta_graph.InstagramGraphAdapter", return_value=adapter), \
+            patch("app.services.instagram_app_replies.person_answered", return_value=True):
+        assert qr.send_follow_up(db, tid, rule.id, "igsid-1", g.id, c.id, sent_at) == "skipped: answered"
+    assert adapter.send_text.call_count == 0
+
+
 def test_follow_up_never_crosses_workspaces(db, ws):
     g, c, rule = _setup(db, ws["tenant"].id)
     other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"o-{uuid.uuid4().hex[:6]}", plan="growth")

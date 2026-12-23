@@ -141,6 +141,11 @@ def send_step(
     since = _aware(datetime.fromisoformat(started_at))
     now = datetime.now(UTC)
     reason = _stop_reason(db, tenant_id, rule, guest_id, conversation_id, since, now)
+    if not reason:
+        from app.services import instagram_app_replies
+
+        if instagram_app_replies.person_answered(db, tenant_id, conversation_id, recipient_id, since):
+            reason = "someone_answered"
     adapter = None if reason else engine._adapter(db, tenant_id)
     if not reason and adapter is None:
         reason = "instagram_not_connected"

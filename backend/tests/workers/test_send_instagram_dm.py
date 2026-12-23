@@ -247,3 +247,44 @@ class TestCommentPrivateReply:
         assert result["reason"] == "comment_reply_blocked"
         post.assert_not_called()
         assert "over 7 days" in _delivery_state_and_error(db, msg_id)[1]
+
+
+class TestAPersonAnsweredFirst:
+    """A late automatic reply must not land on top of one the team typed in the Instagram app (Jade, 23 Dec 2026)."""
+
+    def _run(self, db, tenant_and_user, *, asked_minutes_ago, answered, autonomous=True):
+        from datetime import datetime, timedelta, timezone
+
+        tenant_id = _tenant_id(tenant_and_user)
+        _make_integration(db, tenant_id)
+        _guest, conv, msg = _make_conversation_with_pending_message(db, tenant_id)
+        msg.sent_autonomously = autonomous
+        db.add(Message(id=str(uuid.uuid4()), tenant_id=tenant_id, conversation_id=conv.id, direction="inbound",
+                       channel=ChannelType.INSTAGRAM, body="Is it free on the 26th?",
+                       created_at=datetime.now(timezone.utc) - timedelta(minutes=asked_minutes_ago)))
+        db.commit()
+        msg_id = msg.id
+        ok = MagicMock(status_code=200)
+        ok.json.return_value = {"message_id": "mid-1"}
+        with patch("app.workers.tasks.send_instagram_dm.SessionLocal", return_value=db), \
+             patch("app.services.instagram_app_replies.person_answered", return_value=answered) as asked, \
+             patch("httpx.post", return_value=ok) as post:
+            result = send_instagram_dm.run(message_id=msg_id, tenant_id=tenant_id)
+        return result, post, asked, _delivery_state_and_error(db, msg_id)
+
+    def test_a_late_automatic_reply_is_not_sent(self, db, tenant_and_user):
+        result, post, _asked, (state, error) = self._run(db, tenant_and_user, asked_minutes_ago=30, answered=True)
+        assert result["reason"] == "person_replied" and post.call_count == 0
+        assert state == MessageDeliveryState.FAILED.value and "already replied" in error
+
+    def test_it_is_sent_when_nobody_answered(self, db, tenant_and_user):
+        result, _post, _asked, _ = self._run(db, tenant_and_user, asked_minutes_ago=30, answered=False)
+        assert result["status"] == "sent"
+
+    def test_a_prompt_reply_and_a_persons_own_message_are_never_held(self, db, tenant_and_user):
+        result, _post, asked, _ = self._run(db, tenant_and_user, asked_minutes_ago=1, answered=True)
+        assert result["status"] == "sent" and asked.call_count == 0      # no extra read for a normal reply
+
+    def test_a_persons_own_late_message_goes(self, db, tenant_and_user):
+        result, _post, asked, _ = self._run(db, tenant_and_user, asked_minutes_ago=30, answered=True, autonomous=False)
+        assert result["status"] == "sent" and asked.call_count == 0

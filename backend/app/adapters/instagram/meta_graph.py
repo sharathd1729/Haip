@@ -355,6 +355,14 @@ class InstagramGraphAdapter:
             "sender_action": "typing_on",
         })
 
+    def mark_seen(self, sender_id: str) -> dict:
+        """Mark the person's latest message as seen. ONLY for a chat a PERSON has answered (instagram_app_replies._keep_read):
+        sent after an automatic reply it hid messages nobody had read (owner, 21 Dec 2026)."""
+        return self._post(f"/{self._inbox}/messages", {
+            "recipient": {"id": sender_id},
+            "sender_action": "mark_seen",
+        })
+
     # ── Profile fetch ──────────────────────────────────────────────────────────
 
     def get_user_profile(self, user_id: str) -> dict:
