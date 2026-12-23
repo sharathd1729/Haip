@@ -60,7 +60,7 @@ export function MonthGrid({ row, monthStart, gridStart, onOpen, chColor, channel
         const a = differenceInCalendarDays(parseISO(s.check_in), start), b = differenceInCalendarDays(parseISO(s.check_out), start);
         const [f, t] = a === b ? [a + 0.1, a + 0.9] : [a + 0.5, b + 0.5];            // a same-day stay still gets a bar
         place(`s${s.id}`, { kind: "stay", stay: s, propertyName: s.vehicle ?? row?.property_name ?? "" }, f, t,
-          `${s.vehicle ? `${tag(s.vehicle)} · ` : ""}${cleanName(s.guest_name).split(" ")[0] || "Guest"}`,
+          `${s.vehicle ? `${tag(s.vehicle)} · ` : ""}${s.hold_until ? "Hold: " : ""}${cleanName(s.guest_name).split(" ")[0] || "Guest"}`,
           moneyDue(s) ? DUE_TONE : chColor(s.channel_source),
           { faded: s.status === "quoted", dashed: s.status === "quoted", mark: s.status === "checked_in" ? "✓ " : "", due: moneyDue(s) });
       }

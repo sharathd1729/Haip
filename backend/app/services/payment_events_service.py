@@ -28,7 +28,9 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import append_audit
 from app.core.tenant_tz import get_tz
+from app.models.property import Stay
 from app.models.stay_finance import StayPayment, StayPaymentLink
+from app.models.task import Task
 from app.models.tenant import Tenant
 
 log = structlog.get_logger()
@@ -90,8 +92,26 @@ def on_payment_link_paid(db: Session, tenant: Tenant, link: StayPaymentLink, pay
     append_audit(db, tenant_id=tenant.id, actor_user_id=None, action="booking.payment_received_razorpay",
                  target_type="booking", target_id=link.stay_id, payload={"amount": amount, "payment_id": pay_id})
     db.commit()
+    if db.query(Stay.status).filter_by(id=link.stay_id, tenant_id=tenant.id).scalar() == "cancelled":
+        _paid_after_cancel(db, tenant, link.stay_id, amount)     # no invoice, no "confirmed" message: a person decides
+        return "recorded_on_cancelled"
     _enqueue("after_payment", tenant_id=tenant.id, payment_id=payment.id)
     return "recorded"
+
+
+def _paid_after_cancel(db: Session, tenant: Tenant, stay_id: str, amount: float) -> None:
+    """Money for a booking that is already cancelled (e.g. a released hold): recorded, the team decides. Nothing is re-booked."""
+    from app.services.payment_followup_service import notify
+    stay = db.query(Stay).filter_by(id=stay_id, tenant_id=tenant.id).first()
+    who = stay.guest.name if stay.guest and stay.guest.name else "A guest"
+    title = f"{who} paid ₹{amount:,.0f} on a cancelled booking: book again or refund"
+    db.add(Task(tenant_id=tenant.id, title=title[:255], due_date=datetime.now(timezone.utc), priority="high",
+                guest_id=stay.guest_id, inquiry_id=stay.inquiry_id))
+    db.commit()
+    try:
+        notify(db, tenant.id, "Payment on a cancelled booking", title, f"/dashboard/bookings/{stay_id}")
+    except Exception as exc:  # noqa: BLE001
+        log.warning("cancelled_payment_push_failed", tenant_id=tenant.id, stay_id=stay_id, error=str(exc)[:200])
 
 
 def _quote_link_paid(db: Session, tenant: Tenant, link: StayPaymentLink, pay_id: str, amount: float, method: str) -> str:

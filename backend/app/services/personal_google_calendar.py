@@ -93,9 +93,9 @@ def finish(db: Session, code: str, state: str, *, http: httpx.Client | None = No
     return ctx["tenant_id"]
 
 
-def client(db: Session, tenant_id: str, *, http: httpx.Client | None = None) -> gcal.GoogleCalendar | None:
+def client(db: Session, tenant_id: str, *, http: httpx.Client | None = None, kind: str = KIND) -> gcal.GoogleCalendar | None:
     """A client with a fresh access token, or None when Google Calendar is not connected."""
-    integ = connection(db, tenant_id, lock=True)
+    integ = conns.connection(db, tenant_id, kind, lock=True)
     if integ is None or not integ.credentials_kms_blob:
         return None
     creds = decrypt_credentials(integ.credentials_kms_blob)

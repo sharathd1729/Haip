@@ -22,6 +22,8 @@ export interface ComposeSetup {
   payments: { razorpay_connected: boolean; confirmation_template: string | null };
   user: { id: string; name: string; privileged: boolean };
   advance_days: number;
+  /** The workspace's hours to pay before unpaid dates are freed; null = not switched on. */
+  hold_hours?: number | null;
   /** Pickup / return times from the published stay rules; null = none published (12:00). */
   stay_times?: { check_in: string; check_out: string } | null;
 }
@@ -146,4 +148,5 @@ export interface BookingForm {
   payRef: string;
   confirm: "now" | "later";
   invoice: boolean;
+  holdHours: string | null;        // null = the workspace's setting (untouched); "" = keep the dates until a person cancels
 }

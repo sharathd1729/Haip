@@ -40,7 +40,8 @@ def razorpay_credentials(db: Session, tenant_id: str) -> Optional[dict]:
 
 
 def create_booking_link(db: Session, tenant_id: str, stay: Stay, amount: float, *, expires_in_days: int = 3,
-                        created_by: Optional[str] = None, reason: str = "manual") -> StayPaymentLink:
+                        created_by: Optional[str] = None, reason: str = "manual",
+                        expires_at: Optional[datetime] = None) -> StayPaymentLink:
     """Calls Razorpay, stores the link and audits it. Flushes; the caller commits."""
     creds = razorpay_credentials(db, tenant_id)
     if not creds:
@@ -53,7 +54,8 @@ def create_booking_link(db: Session, tenant_id: str, stay: Stay, amount: float, 
     # Razorpay rejects a reused reference_id, so each link carries its own id
     # (a booking often needs a second link: balance after advance, or after expiry).
     link_id = gen_uuid()
-    expires = datetime.now(timezone.utc) + timedelta(days=expires_in_days)
+    expires = expires_at or datetime.now(timezone.utc) + timedelta(days=expires_in_days)
+    expires = expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)
     phone = guest.phone if guest and guest.phone and not guest.phone.startswith("DELETED_") else None
     try:
         res = rzp.create_payment_link(

@@ -1,6 +1,7 @@
 "use client";
 // "Invoices and messages" on the booking page: the invoices and receipts issued for this booking (open the PDF,
 // reissue for owner/manager) and the WhatsApp messages HAIP sent about it, with their delivery state.
+import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -9,9 +10,12 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, StatusPill } from "@/components/ui/kit";
 import { errorMessage, fmtDate, type BookingDetail } from "@/lib/bookings";
-import { deliveryPill, docTitle, type BookingMessages, type InvoiceList } from "@/lib/invoices";
+import { deliveryPill, docTitle, type BillTo, type BookingMessages, type InvoiceList } from "@/lib/invoices";
 
 const smallBtn = "inline-flex min-h-9 pointer-coarse:min-h-11 items-center rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-xs font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)] disabled:opacity-50";
+
+const fieldLabel = "block text-xs font-medium text-[var(--haip-fg-subtle)]";
+const field = "mt-1 w-full min-h-11 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-base text-[var(--haip-fg)] focus:outline-none focus:ring-2 focus:ring-primary sm:min-h-10 sm:text-sm";
 
 export function InvoicesMessagesCard({ booking, watch }: { booking: BookingDetail; watch: boolean }) {
   const { toast } = useToast();
@@ -34,6 +38,22 @@ export function InvoicesMessagesCard({ booking, watch }: { booking: BookingDetai
     },
     onError: e => toast({ variant: "error", title: errorMessage(e, "Could not issue the invoice") }),
   });
+
+  const [company, setCompany] = useState<BillTo | null>(null);      // the form, while open
+  const billTo = useMutation({
+    mutationFn: (body: Partial<BillTo>) => api.put<InvoiceList>(`/bookings/${id}/invoices/bill-to`, body),
+    onSuccess: res => {
+      queryClient.setQueryData(["booking-invoices", id], res.data);
+      setCompany(null);
+      toast({ variant: "success", title: res.data.invoices.length ? "Saved. The invoice PDF is ready in a minute." : "Saved" });
+    },
+    onError: e => toast({ variant: "error", title: errorMessage(e, "Could not save the company") }),
+  });
+  function saveBillTo(body: Partial<BillTo>) {
+    const live = docs.data?.invoices.find(d => d.kind === "invoice" && d.status === "issued");
+    if (live && booking.status !== "cancelled" && !confirm(`Replace ${live.number} with a new invoice? The old one keeps its number and is marked replaced.`)) return;
+    billTo.mutate(body);
+  }
 
   async function openPdf(invoiceId: string) {
     // Open the tab first (inside the tap) so phone browsers do not block it, then point it at the signed link.
@@ -93,6 +113,40 @@ export function InvoicesMessagesCard({ booking, watch }: { booking: BookingDetai
             ))}
           </ul>
         )}
+
+        {docs.data && (docs.data.can_reissue || docs.data.bill_to) && (company ? (
+          <form className="grid grid-cols-1 gap-2 rounded-xl border border-[var(--haip-border)] p-3"
+            onSubmit={e => { e.preventDefault(); saveBillTo(company); }}>
+            <label className={fieldLabel}>Company name
+              <input required autoFocus maxLength={200} className={field} value={company.company} onChange={e => setCompany({ ...company, company: e.target.value })} />
+            </label>
+            <label className={fieldLabel}>Company address
+              <textarea rows={2} maxLength={500} className={`${field} py-2`} value={company.address ?? ""} onChange={e => setCompany({ ...company, address: e.target.value })} />
+            </label>
+            <label className={fieldLabel}>GSTIN (optional)
+              <input maxLength={15} className={`${field} uppercase`} value={company.gstin ?? ""} onChange={e => setCompany({ ...company, gstin: e.target.value })} />
+            </label>
+            <div className="flex flex-wrap justify-end gap-2">
+              {docs.data.bill_to && (
+                <button type="button" className={`${smallBtn} mr-auto`} disabled={billTo.isPending} onClick={() => saveBillTo({})}>Bill the guest</button>
+              )}
+              <button type="button" className={smallBtn} onClick={() => setCompany(null)}>Cancel</button>
+              <button type="submit" className={smallBtn} disabled={billTo.isPending}>{billTo.isPending ? "Saving..." : "Save"}</button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 break-words text-[var(--haip-fg-2)]">
+              <span className="text-[var(--haip-fg-subtle)]">Invoice in the name of </span>
+              {docs.data.bill_to ? docs.data.bill_to.company : "the guest"}
+            </p>
+            {docs.data.can_reissue && (
+              <button type="button" className={`${smallBtn} shrink-0`} onClick={() => setCompany(docs.data!.bill_to ?? { company: "", address: "", gstin: "" })}>
+                {docs.data.bill_to ? "Change" : "Bill a company"}
+              </button>
+            )}
+          </div>
+        ))}
 
         <div>
           <p className="mb-1 text-xs font-semibold text-[var(--haip-fg-subtle)]">WhatsApp messages</p>

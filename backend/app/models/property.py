@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, JSON, ForeignKey, Text, Integer, Numeric, Date, text
+from sqlalchemy import Column, String, Boolean, JSON, ForeignKey, Text, Integer, Numeric, Date, DateTime, text
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 from app.models.base import TimestampMixin, TenantMixin, gen_uuid
@@ -157,6 +157,12 @@ class Stay(Base, TimestampMixin, TenantMixin):
     concierge_notes = Column(Text, nullable=True)        # migration 111: handover notes for the on-site team
     # Migration 150: the GST slab the booking total was priced with in the new-booking flow (NULL = the invoice profile's).
     gst_percent = Column(Numeric(5, 2), nullable=True)
+    # Migration 236: an unpaid hold (booking_hold_service). Unpaid by hold_until = cancelled; the lead goes back to
+    # hold_prev_stage_id.
+    hold_until = Column(DateTime(timezone=True), nullable=True)
+    hold_prev_stage_id = Column(String, nullable=True)
+    # Migration 237: {company, address, gstin} printed on its invoices instead of the guest. NULL = the guest.
+    bill_to = Column(JSON(none_as_null=True), nullable=True)
 
     guest = relationship("Guest", back_populates="stays")
     property = relationship("Property", back_populates="stays")

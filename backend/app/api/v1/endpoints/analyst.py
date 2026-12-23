@@ -26,7 +26,7 @@ from app.services.authz_service import require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
 from app.models.user import User
-from app.schemas.analyst import KINDS, AnalystSettings, AskHaipIn, AskIn, AssignRecIn, RunIn
+from app.schemas.analyst import KINDS, AnalystSettings, AskHaipIn, AskIn, AssignRecIn, RunIn, SwitchIn
 from app.services.analyst import ask as ask_svc
 from app.services.analyst import reports as reports_svc
 from app.services.analyst import settings as settings_svc
@@ -109,7 +109,7 @@ def ask_haip(body: AskHaipIn, current_user: User = Depends(_settings_manage)):
 
     question = body.question.strip()
     session_id = body.session_id or uuid.uuid4().hex
-    job_id = jobs.start(current_user.tenant_id, question, session_id)
+    job_id = jobs.start(current_user.tenant_id, question, session_id, current_user.id)
     if job_id is None:
         raise HTTPException(status_code=429, detail="That's a lot of questions today. Ask again tomorrow.")
     try:
@@ -119,6 +119,44 @@ def ask_haip(body: AskHaipIn, current_user: User = Depends(_settings_manage)):
                                                      "error": "HAIP couldn't start on that. Try again in a minute."})
         raise HTTPException(status_code=503, detail="HAIP couldn't start on that. Try again in a minute.") from None
     return {"id": job_id, "status": "pending", "session_id": session_id}
+
+
+@router.post("/ask-haip/{job_id}/actions/{action_id}", dependencies=[Depends(require_module("ask_haip"))])
+def approve_action(job_id: str, action_id: str, current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
+    """The owner pressed Approve on one change the agent prepared: run exactly what was stored, once."""
+    from app.core import cache
+    from app.services import ask_haip_agent
+    from app.services.analyst import ask_haip_jobs as jobs
+
+    job = jobs.get(current_user.tenant_id, job_id)
+    action = next((a for a in (job or {}).get("actions") or [] if a["id"] == action_id), None)
+    if job is None or action is None or job.get("user_id") != current_user.id:
+        raise HTTPException(status_code=404, detail="That request has expired. Ask it again.")
+    if action["status"] != "waiting" or not cache.idem_check_and_set(f"haip:ask_haip:act:{current_user.tenant_id}:{action_id}"):
+        raise HTTPException(status_code=409, detail="This was already approved.")
+    try:
+        done = ask_haip_agent.execute(db, current_user, action)
+    except ValueError as exc:
+        action["status"] = "failed"
+        jobs.finish(current_user.tenant_id, job_id, job)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    action["status"] = "done"
+    jobs.finish(current_user.tenant_id, job_id, job)
+    return {"done": done, "href": action.get("href"), "link_label": action.get("link_label")}
+
+
+@router.post("/switches", dependencies=[Depends(require_module("ask_haip"))])
+def approve_switch(body: SwitchIn, current_user: User = Depends(_settings_manage), db: Session = Depends(get_db)):
+    """The owner pressed Approve on an Ask HAIP card: switch that one thing on or off."""
+    from app.models.tenant import Tenant
+    from app.services import automation_asks
+
+    tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
+    try:
+        return automation_asks.apply(db, tenant, current_user.id, body.key, body.on, body.hours)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/ask-haip/history", dependencies=[Depends(require_module("ask_haip"))])

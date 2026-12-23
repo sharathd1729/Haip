@@ -101,7 +101,7 @@ def after_commit(db: Session, tenant: Tenant, user, stay: Stay, *, plan, body, m
         days = max(1, min(30, (due - date.today()).days if due else 3))
         try:
             link = pls.create_booking_link(db, tenant.id, stay, float(advance), expires_in_days=days, created_by=user.id,
-                                           reason="new_booking")
+                                           reason="new_booking", expires_at=stay.hold_until)
             db.commit()
         except pls.PaymentLinkError as exc:
             db.rollback()

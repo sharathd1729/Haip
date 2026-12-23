@@ -14,7 +14,7 @@ Problems carry the section they belong to ("guest", "trip", "veh", "price", "pay
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 
@@ -27,9 +27,11 @@ from app.models.inquiry_360 import InquiryQuote
 from app.models.property import Property
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.core.tenant_tz import get_tz
 from app.schemas.booking_compose import ComposeIn
 from app.schemas.quote_calculator import CalcIn, OverrideIn
 from app.services import booking_clash as bc
+from app.services import booking_hold_service
 from app.services import booking_compose_people as people
 from app.services import booking_compose_send as send
 from app.services import business_data_service as bds
@@ -114,6 +116,13 @@ class Plan:
 _NO_PACKAGE = "Pick a package, or Custom trip."
 
 
+def hold_hours(tenant: Tenant, body: ComposeIn, p: "Plan") -> int:
+    """Hours the dates are held for payment; 0 = no deadline (something is already paid, nothing to pay, or switched off)."""
+    if p.paid > 0 or p.advance <= 0:
+        return 0
+    return body.hold_hours if body.hold_hours is not None else (booking_hold_service.default_hours(tenant) or 0)
+
+
 def _tenant(db: Session, tenant_id: str) -> Tenant:
     return db.query(Tenant).filter_by(id=tenant_id).first()
 
@@ -136,6 +145,7 @@ def setup(db: Session, user: User) -> dict:
                      "confirmation_template": statuses.get(pack.BOOKING_CONFIRMED)},
         "user": {"id": user.id, "name": user.name, "privileged": privileged(db, user)},
         "advance_days": ADVANCE_DAYS,
+        "hold_hours": booking_hold_service.default_hours(tenant),
         "stay_times": _stay_times(db, tenant.id, today),
     }
 
@@ -330,6 +340,15 @@ def _nights(n: int) -> str:
     return f"{n} night{'' if n == 1 else 's'}" if n else "a day trip"
 
 
+def _cap_to_hold(db: Session, tid: str, body: ComposeIn, p: Plan) -> None:
+    """The advance can't fall due after the day unpaid dates are freed."""
+    tenant = _tenant(db, tid)
+    hours = hold_hours(tenant, body, p)
+    if hours and p.advance_due:
+        freed = (datetime.now(timezone.utc) + timedelta(hours=hours)).astimezone(get_tz(tenant)).date()
+        p.advance_due = min(p.advance_due, freed)
+
+
 def _payment(db: Session, tid: str, body: ComposeIn, p: Plan) -> None:
     from app.services.quote_builder_service import _send_setup
     total = p.total
@@ -424,6 +443,7 @@ def evaluate(db: Session, user: User, body: ComposeIn) -> Plan:
     _vehicle(db, tenant.id, body, p)
     _price(db, tenant, user, body, p)
     _payment(db, tenant.id, body, p)
+    _cap_to_hold(db, tenant.id, body, p)
     _confirmation(db, tenant, body, p)
     return p
 

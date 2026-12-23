@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { PageHeader } from "@/components/ui/page";
 import { CalendarActivity } from "@/components/settings/CalendarActivity";
+import { GoogleBookingCalendar } from "@/components/settings/GoogleBookingCalendar";
 import { useSegment } from "@/lib/segments";
 
 interface Feed {
@@ -145,11 +146,13 @@ export default function CalendarSyncPage() {
         }
       />
 
+      <GoogleBookingCalendar />
+
       <div className="bg-[var(--haip-primary-tint)] border border-[color-mix(in_srgb,var(--primary)_25%,transparent)] rounded-xl p-4 text-xs text-[var(--accent-foreground)] space-y-1.5">
         <p className="font-semibold">How it works</p>
         <p><b>Their calendar into HAIP:</b> paste the calendar (iCal) link from Airbnb or Booking.com. Their reservations block those dates here, so nobody books them twice.</p>
         <p><b>HAIP into their calendar:</b> copy the HAIP link below and add it in Airbnb, Booking.com or Google Calendar (&ldquo;import calendar&rdquo; or &ldquo;from URL&rdquo;). Your bookings then block those dates there.</p>
-        <p className="text-primary">Calendar links share dates only, never guest names or prices. Each side refreshes on its own schedule, usually every few hours, so a new booking can take a while to appear. For Google, use the calendar&apos;s &ldquo;secret address in iCal format&rdquo;.</p>
+        <p className="text-primary">Calendar links share dates only, never guest names or prices (the team Google Calendar above also shows names). Each side refreshes on its own schedule, usually every few hours, so a new booking can take a while to appear. For Google, use the calendar&apos;s &ldquo;secret address in iCal format&rdquo;.</p>
       </div>
 
       {isLoading ? (

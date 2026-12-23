@@ -236,6 +236,11 @@ def send_balance_due(db: Session, tenant: Tenant, stay: Stay, link, amount, due:
                                  actor_user_id=actor_user_id, sender_name=sender_name)
 
 
+def link_text(db: Session, tenant: Tenant, stay: Stay, amount, url: str) -> str:
+    """The words the pay link is sent with inside the guest's 24-hour window."""
+    return f"Hi {_first(db, tenant, stay)}, here is the secure link to pay {inr(amount)} for your trip on {day(stay.check_in)}: {url}"
+
+
 def send_link_text(db: Session, tenant: Tenant, stay: Stay, link, amount, *, event: str,
                    actor_user_id: Optional[str] = None, sender_name: str = "HAIP") -> dict:
     """The pay link as a normal WhatsApp message, for a guest whose 24-hour window is open (no template needed). Goes on the
@@ -255,8 +260,7 @@ def send_link_text(db: Session, tenant: Tenant, stay: Stay, link, amount, *, eve
     conv = db.query(Conversation).filter_by(id=state["conversation_id"], tenant_id=tenant.id).first() if state["conversation_id"] else None
     if not state["window_open"] or conv is None:
         return _skip(db, tenant.id, target, "text", event, "the guest's 24-hour WhatsApp window is closed", actor_user_id)
-    body = (f"Hi {_first(db, tenant, stay)}, here is the secure link to pay {inr(amount)} for your trip on {day(stay.check_in)}: "
-            f"{link.short_url}")
+    body = link_text(db, tenant, stay, amount, link.short_url)
     msg = Message(id=str(uuid.uuid4()), tenant_id=tenant.id, conversation_id=conv.id, direction=MessageDirection.OUTBOUND,
                   channel=ChannelType.WHATSAPP, body=body, sender_id=actor_user_id, sender_name=sender_name[:255],
                   was_approved=True, delivery_state=MessageDeliveryState.QUEUED, channel_status="queued", idempotency_key=key,

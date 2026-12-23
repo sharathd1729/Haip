@@ -23,6 +23,7 @@ import { useSegment, type Segment } from "@/lib/segments";
 import { ChevronLeft, ChevronRight, Calendar, RefreshCw, CloudDownload, CheckCircle2, AlertCircle, DollarSign, BarChart2, Eye, Phone, Hash } from "@/lib/icons";
 import { Bed } from "lucide-react";
 import { BLOCK_TONE, DUE_TONE, EntrySheet, WAITING_STRIPE, moneyDue, type Entry } from "@/components/calendar/CalendarParts";
+import { BlockDatesSheet } from "@/components/calendar/BlockDatesSheet";
 import { CalendarStats } from "@/components/calendar/CalendarStats";
 import { MonthGrid } from "@/components/calendar/MonthGrid";
 import { PhoneCalendarBar } from "@/components/calendar/PhoneCalendarBar";
@@ -93,13 +94,14 @@ const AVAIL_BG: Record<string, string> = {
   maintenance:     "bg-[var(--haip-cal-maint)]",
   owner_use:       "bg-[var(--haip-border-strong)]",
   offline_booking: "bg-[var(--haip-cal-held)]",
+  held:            "bg-[var(--haip-border-strong)]",
   other:           "bg-[var(--haip-border)]",
 };
 const AVAIL_LABEL: Record<string, string> = {
   free: "Available", available: "Available", confirmed: "Booked",
   checked_in: "Checked In", quoted: "Quoted", inquiry: "Inquiry",
   blocked: "Blocked", maintenance: "Maintenance", owner_use: "Owner Use",
-  offline_booking: "Offline Booking",
+  offline_booking: "Offline Booking", held: "Held",
 };
 
 // Revenue heatmap gradient
@@ -122,6 +124,7 @@ interface StayBar {
   status: string;
   guest_id?: string | null;
   guest_name: string;
+  hold_until?: string | null;
   guest_phone?: string;
   adults: number;
   total_amount?: number | null;
@@ -376,7 +379,7 @@ const BookingBar = memo(function BookingBar({
   const clipL = from < 0, clipR = to > days.length;
   const due = moneyDue(stay);
   const tone = due ? DUE_TONE : chConfig(stay.channel_source);
-  const name = cleanName(stay.guest_name) || "Guest";
+  const name = `${stay.hold_until ? "Hold: " : ""}${cleanName(stay.guest_name) || "Guest"}`;
   const n = e - s;
   const faded = stay.status === "cancelled" ? "opacity-25" : stay.status === "quoted" ? "opacity-55" : "";
   return (
@@ -741,6 +744,7 @@ export default function PortfolioCalendarPage() {
     if (e.kind === "stay" && canOpenBooking) setBookingId(e.stay.id); else setOpened(e);
   }, [canOpenBooking]);
   const [fullscreen, setFullscreen]   = useState(false);
+  const [blocking, setBlocking]       = useState(false);
   // Phones get a month grid for one property (a 30-column timeline is unusable at 375px); tablets and up keep the timeline.
   const [isPhone, setIsPhone]         = useState(false);
   const [monthStart, setMonthStart]   = useState<Date>(() => startOfMonth(new Date()));
@@ -901,6 +905,7 @@ export default function PortfolioCalendarPage() {
             filtersOn={(!showAll && rows.length > 1 ? 1 : 0) + (channelFilter ? 1 : 0)}
             legend={LEGEND} rule={`A ${seg.booking.one} runs from the afternoon of ${seg.start} to the morning of ${seg.end}.`}
             newBookingHref={canBook ? (!showAll && selected?.property_id ? `/dashboard/bookings/new?property=${selected.property_id}` : "/dashboard/bookings/new") : undefined}
+            onBlock={canBook ? () => setBlocking(true) : undefined}
             onRefresh={() => refetch()} refreshing={isFetching}
             top={<BookingsViewSwitch current="calendar" className="mb-4" />} />
         )}
@@ -1014,6 +1019,12 @@ export default function PortfolioCalendarPage() {
                 RW Sync
               </button>
             </>
+          )}
+          {canBook && (
+            <button type="button" onClick={() => setBlocking(true)}
+              className="min-h-11 md:min-h-8 cursor-pointer rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-xs font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--haip-surface)]">
+              Block dates
+            </button>
           )}
           {canBook && (
             <Link href="/dashboard/bookings/new" className="flex min-h-11 md:min-h-8 items-center rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-[var(--haip-primary-hover)]">
@@ -1152,6 +1163,9 @@ export default function PortfolioCalendarPage() {
 
       {/* Tap or click an entry: details, plus the booking and the lead it came from */}
       <EntrySheet entry={opened} onClose={() => setOpened(null)} channelLabel={src => chConfig(src).label} />
+      <BlockDatesSheet open={blocking} onClose={() => setBlocking(false)}
+        units={(data?.properties ?? []).filter(p => !p.property_name.startsWith("Unassigned")).map(p => ({ id: p.property_id, name: p.property_name }))}
+        unitId={showAll ? undefined : selected?.property_id} />
       <BookingFullSheet id={bookingId} onClose={() => { setBookingId(null); refetch(); }} drawer />
     </div>
   );

@@ -4,7 +4,7 @@
 import { Chip, Field, INPUT } from "@/components/quotes/ui";
 import { cn } from "@/lib/utils";
 import { useSegment } from "@/lib/segments";
-import { cleanNumber, day, firstName, masked, money, termsAdvance } from "./helpers";
+import { cleanNumber, day, firstName, holdHours, masked, money, termsAdvance } from "./helpers";
 import type { BookingForm, ComposeSetup, Preview } from "./types";
 import { HINT, Note, Opt } from "./ui";
 
@@ -18,6 +18,7 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
   const bal = Number(s?.balance ?? 0);
   const paid = Number(s?.paid ?? 0);
   const due = form.advanceDue || s?.advance_due || "";
+  const hold = holdHours(form, setup);
   const last4 = form.guest?.phone_last4 ?? (form.newGuest ? form.newGuest.phone.replace(/\D/g, "").slice(-4) : null);
   return (
     <>
@@ -82,6 +83,17 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
         <Opt on={form.payNow === "link"} onClick={() => set({ payNow: "link" })} title="Send a Razorpay link on WhatsApp now"
           sub={setup.payments.razorpay_connected ? `${money(adv)} to ${masked(last4)}` : "Razorpay is not connected yet"} />
       </div>
+      {form.payNow !== "paid" && adv > 0 && paid <= 0 && (
+        <div className="grid gap-1">
+          <label htmlFor="nb-hold" className="flex flex-wrap items-center gap-2 text-[14px]">
+            Free the dates if nothing is paid within
+            <input id="nb-hold" className={cn(INPUT, "num !w-20")} inputMode="numeric" maxLength={3} placeholder="–" value={hold}
+              onChange={e => set({ holdHours: String(Math.min(720, Number(e.target.value.replace(/\D/g, ""))) || "") })} />
+            hours
+          </label>
+          <span className={HINT}>{hold ? `The ${seg.booking.one} is cancelled by itself and the team is told. The guest is not messaged.` : "Empty: the dates stay held until someone cancels."}</span>
+        </div>
+      )}
       {form.payNow === "paid" && (
         <div className="grid gap-2.5 rounded-xl border border-[var(--haip-border-strong)] bg-[var(--haip-surface)] p-3">
           <div className="flex flex-wrap gap-1.5">
@@ -111,7 +123,7 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
   );
 }
 
-export function ConfirmSection({ form, set, preview }: { form: BookingForm; set: SetFn; preview: Preview | undefined }) {
+export function ConfirmSection({ form, set, setup, preview }: { form: BookingForm; set: SetFn; setup: ComposeSetup; preview: Preview | undefined }) {
   const seg = useSegment();
   const g = form.guest;
   return (
@@ -129,6 +141,9 @@ export function ConfirmSection({ form, set, preview }: { form: BookingForm; set:
           {preview?.message_text
             ? <div data-testid="wa-preview" className="whitespace-pre-wrap rounded-[12px_12px_12px_4px] bg-[var(--haip-status-success-bg)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--haip-fg)] [overflow-wrap:anywhere]">{preview.message_text}</div>
             : <p className={HINT}>The message appears here once the guest, {seg.booking.one}, {seg.unit.one} and price are filled in.</p>}
+          {form.payNow !== "paid" && !!holdHours(form, setup) && (
+            <p className={HINT}>Nothing is paid yet. Choose Later if the confirmation should wait; it goes by itself once the guest pays.</p>
+          )}
           <p className={HINT}>
             {g && preview?.window_open ? `${firstName(g.name)} ${g.wrote ?? "wrote recently"}, so it goes as a normal message.`
               : "Goes with the approved booking confirmation template (with the invoice) if the guest has not written in the last 24 hours."}

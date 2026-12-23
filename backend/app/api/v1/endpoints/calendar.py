@@ -4,19 +4,19 @@ Portfolio Calendar API.
 Provides:
   GET  /calendar               — property grid with stays + blocks for a date window
   POST /calendar/blocked-dates — create a manual block
-  PATCH /calendar/blocked-dates/{id} — update a block
-  DELETE /calendar/blocked-dates/{id} — soft-delete a block
+  DELETE /calendar/blocked-dates/{id} — remove a hand-made block (never a synced calendar's or an open defect's)
 """
 from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.audit import append_audit
 from app.core.database import get_db
 from app.api.v1.deps import get_current_user
 from app.services import price_policy
@@ -31,18 +31,10 @@ router = APIRouter(prefix="/calendar", tags=["calendar"])
 
 class BlockedDateCreate(BaseModel):
     property_id: str
-    blocked_from: str        # YYYY-MM-DD
-    blocked_to: str          # YYYY-MM-DD (exclusive)
-    reason: str = "maintenance"  # maintenance | personal | offline_booking | other
-    notes: Optional[str] = None
-
-
-class BlockedDateUpdate(BaseModel):
-    blocked_from: Optional[str] = None
-    blocked_to: Optional[str] = None
-    reason: Optional[str] = None
-    notes: Optional[str] = None
-    is_active: Optional[bool] = None
+    blocked_from: date
+    blocked_to: date          # exclusive, like a check-out
+    reason: Literal["maintenance", "owner_use", "held", "other"] = "maintenance"
+    notes: Optional[str] = Field(None, max_length=500)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -78,6 +70,21 @@ def _cell_status(day: str, stays: list[dict], blocks: list[dict]) -> str:
                 return "owner_use"
             return b["reason"]  # maintenance / offline_booking / other → show as "blocked"
     return "free"
+
+
+def _locked_reason(block: BlockedDate, defect_blocks: set) -> Optional[str]:
+    """Why a person cannot remove this block on the calendar, or None (they made it by hand)."""
+    if (block.notes or "").startswith("ical:"):       # every synced calendar marks its rows this way
+        return "This hold comes from a synced calendar. Change the event there."
+    if block.id in defect_blocks:
+        return "This is an open vehicle defect. Close the defect on Fleet to free the dates."
+    return None
+
+
+def _defect_blocks(db: Session, tenant_id: str) -> set:
+    from app.models.ops_fleet import OpsDefect
+    return {bid for (bid,) in db.query(OpsDefect.block_id).filter(
+        OpsDefect.tenant_id == tenant_id, OpsDefect.status == "open", OpsDefect.block_id.isnot(None))}
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -167,6 +174,10 @@ def get_calendar(
     # can mark money still due. Same audience as the amounts: revenue.read.
     from app.services import booking_service as bsvc
     fins = bsvc.financials_for(db, tenant_id, [s for sl in stays_by_prop.values() for s in sl]) if can_revenue else {}
+    # Pay-by deadlines show to anyone who sees the grid, so "nothing paid" is read even without revenue.read.
+    from app.services import booking_hold_service
+    held = [s for sl in stays_by_prop.values() for s in sl if s.hold_until is not None]
+    paid_by_stay = {k: v["paid"] for k, v in bsvc.financials_for(db, tenant_id, held).items()} if held and not can_revenue else {}
     # Add-ons on each booking (names only, no amounts: the calendar sheet lists what to deliver). One query.
     from app.models.stay_finance import StayAddOn
     addon_names: dict[str, list[str]] = {}
@@ -197,6 +208,7 @@ def get_calendar(
     properties = [p for p in properties
                   if not vehicle_pool.is_placeholder_name(p.name) or stays_by_prop.get(p.id)]
 
+    defect_blocks = _defect_blocks(db, tenant_id)
     for prop in properties:
         stays_raw = stays_by_prop.get(prop.id, [])
 
@@ -222,6 +234,7 @@ def get_calendar(
                 "total_amount": float(fins[s.id]["total"]) if s.id in fins else None,
                 "paid_amount":  float(fins[s.id]["paid"]) if s.id in fins else None,
                 "addons":       addon_names.get(s.id, []),
+                "hold_until":   booking_hold_service.shown(s, fins[s.id]["paid"] if s.id in fins else paid_by_stay.get(s.id)),
                 "channel_source": getattr(s, "channel_source", None) or "direct",
                 # Staff notes (the agent writes which caravan it is: Black / White). Same audience as the guest name and phone above.
                 "notes":        (getattr(s, "internal_notes", None) or "")[:300],
@@ -239,6 +252,7 @@ def get_calendar(
                 "notes": b.notes,
                 "is_active": b.is_active,
                 "event": event_details.get(str(b.id)),
+                "removable": _locked_reason(b, defect_blocks) is None,
             }
             for b in blocks_raw
         ]
@@ -428,64 +442,56 @@ def _build_suggestions(rows: list[dict], days: list[str], revenue_locked: Decima
 def create_block(
     payload: BlockedDateCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
+    current_user=Depends(require_capability("bookings.write")),
 ):
-    """Create a manual date block for a property."""
-    from app.models.base import gen_uuid
+    """Take dates off sale for something that is not a booking. Refused over a booking."""
+    from app.services import booking_clash, booking_service as bsvc, vehicle_pool
     tenant_id = current_user.tenant_id
+    start, end = payload.blocked_from, payload.blocked_to
+    notes = (payload.notes or "").strip() or None
+    if end <= start or (end - start).days > 366:
+        raise HTTPException(422, "The last day must be on or after the first, and within a year of it.")
+    if notes and notes.lower().startswith("ical:"):
+        raise HTTPException(422, "A note cannot start with \"ical:\".")
 
-    # Verify property belongs to tenant
-    prop = db.query(Property).filter_by(id=payload.property_id, tenant_id=tenant_id).first()
-    if not prop:
+    prop = db.query(Property).filter_by(id=payload.property_id, tenant_id=tenant_id, is_active=True).first()
+    if not prop or vehicle_pool.is_placeholder_name(prop.name):
         raise HTTPException(404, "Property not found")
+    booked = [c for c in bsvc.find_conflicts(db, tenant_id, prop.id, start, end) if c["type"] != "block"]
+    if booked:
+        raise HTTPException(409, booking_clash.refuse_message(db, tenant_id, prop, booked, start, end, None, None))
 
-    block = BlockedDate(
-        id=gen_uuid(),
-        tenant_id=tenant_id,
-        property_id=payload.property_id,
-        blocked_from=payload.blocked_from,
-        blocked_to=payload.blocked_to,
-        reason=payload.reason,
-        notes=payload.notes,
-        is_active=True,
-    )
+    block = BlockedDate(tenant_id=tenant_id, property_id=prop.id, blocked_from=start.isoformat(),
+                        blocked_to=end.isoformat(), reason=payload.reason, notes=notes, is_active=True)
     db.add(block)
+    db.flush()
+    append_audit(db, tenant_id=tenant_id, actor_user_id=current_user.id, action="calendar.dates_blocked",
+                 target_type="blocked_date", target_id=block.id,
+                 payload={"property_id": prop.id, "from": block.blocked_from, "to": block.blocked_to, "reason": block.reason})
     db.commit()
-    db.refresh(block)
-    return {"id": str(block.id), "message": "Block created"}
-
-
-@router.patch("/blocked-dates/{block_id}")
-def update_block(
-    block_id: str,
-    payload: BlockedDateUpdate,
-    db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
-):
-    tenant_id = current_user.tenant_id
-    block = db.query(BlockedDate).filter_by(id=block_id, tenant_id=tenant_id).first()
-    if not block:
-        raise HTTPException(404, "Block not found")
-
-    for field, value in payload.dict(exclude_none=True).items():
-        setattr(block, field, value)
-    db.commit()
-    return {"message": "Updated"}
+    return {"id": block.id, "message": "Dates blocked"}
 
 
 @router.delete("/blocked-dates/{block_id}")
 def delete_block(
     block_id: str,
     db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
+    current_user=Depends(require_capability("bookings.write")),
 ):
     tenant_id = current_user.tenant_id
-    block = db.query(BlockedDate).filter_by(id=block_id, tenant_id=tenant_id).first()
+    block = db.query(BlockedDate).filter_by(id=block_id, tenant_id=tenant_id, is_active=True).first()
     if not block:
         raise HTTPException(404, "Block not found")
+    locked = _locked_reason(block, _defect_blocks(db, tenant_id))
+    if locked:
+        raise HTTPException(409, locked)
     block.is_active = False
+    append_audit(db, tenant_id=tenant_id, actor_user_id=current_user.id, action="calendar.dates_unblocked",
+                 target_type="blocked_date", target_id=block.id,
+                 payload={"property_id": block.property_id, "from": block.blocked_from, "to": block.blocked_to,
+                          "reason": block.reason})
     db.commit()
-    return {"message": "Deleted"}
+    return {"message": "Dates freed"}
 
 
 @router.post("/sync-rentalwise")
@@ -582,6 +588,7 @@ def list_blocks(
     property_id: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    _cap=Depends(require_capability("bookings.read")),     # a block's note can name the person dates are held for
 ):
     tenant_id = current_user.tenant_id
     q = db.query(BlockedDate).filter_by(tenant_id=tenant_id, is_active=True)

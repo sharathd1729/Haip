@@ -25,13 +25,13 @@ def _key(tenant_id: str, job_id: str) -> str:
     return f"haip:ask_haip:{tenant_id}:{job_id}"
 
 
-def start(tenant_id: str, question: str, session_id: str | None = None) -> str | None:
+def start(tenant_id: str, question: str, session_id: str | None = None, user_id: str | None = None) -> str | None:
     """A new job id, or None when today's limit is reached (the caller answers 429)."""
     used = cache.incr(f"haip:ask_haip:count:{tenant_id}:{datetime.now(IST).date().isoformat()}", ttl=2 * 86400)
     if used is not None and used > DAILY_LIMIT:
         return None
     job_id = uuid.uuid4().hex
-    cache.set_cached(_key(tenant_id, job_id), {"status": "pending", "question": question, "session_id": session_id}, ttl=JOB_TTL)
+    cache.set_cached(_key(tenant_id, job_id), {"status": "pending", "question": question, "session_id": session_id, "user_id": user_id}, ttl=JOB_TTL)
     return job_id
 
 

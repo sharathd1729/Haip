@@ -11,6 +11,8 @@ import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ArrowRight, AskBubble, History, Loader2, Plus } from "@/lib/icons";
 import { Card, CardBody, CardHeader, EmptyState } from "@/components/ui/kit";
+import { SwitchCard, SwitchList, type SwitchCardData, type SwitchItem } from "@/components/analyst/SwitchCards";
+import { ActionCard, LinksAndDownloads, Steps, type AgentAction, type AgentDownload } from "@/components/analyst/AgentCards";
 
 interface Turn {
   id: string;
@@ -24,11 +26,22 @@ interface Turn {
   source?: { label: string; shared_metrics: boolean; row_count: number };
   followups?: string[];
   fromHistory?: boolean;
+  switch_card?: SwitchCardData;
+  switch_list?: SwitchItem[];
+  // The agent's work: live while pending, then the changes waiting for Approve.
+  job_id?: string;
+  steps?: string[];
+  actions?: AgentAction[];
+  switch_cards?: SwitchCardData[];
+  links?: { label: string; href: string }[];
+  downloads?: AgentDownload[];
 }
 interface Chat { id: string; title: string; last_at: string | null; turns: { question: string; narrative: string | null; status: string; row_count: number | null; at: string | null }[] }
 
 const POLL_MS = 2000;
-const GIVE_UP_MS = 120_000;
+const GIVE_UP_MS = 240_000; // the agent may take several steps
+// Also answered without a model (services/automation_asks.LIST_QUESTION).
+const SWITCH_PROMPT = "What can you switch on for me?";
 export const ASK_PROMPTS = [
   "How many new leads did we get this month, by source?",
   "Which source brought the most bookings last month?",
@@ -106,7 +119,8 @@ export function AskHaip({ initialQuestion, compact = false, prompts = ASK_PROMPT
       for (;;) {
         await new Promise(r => setTimeout(r, POLL_MS));
         const { data: job } = await api.get(`/analyst/ask-haip/${data.id}`);
-        if (job.status === "done") { update(temp, { ...job, id: temp, status: "done" }); break; }
+        if (job.status === "done") { update(temp, { ...job, id: temp, job_id: data.id, status: "done" }); break; }
+        if (job.steps?.length) update(temp, { steps: job.steps });
         if (job.status === "failed") { update(temp, { status: "failed", error: job.error }); break; }
         if (Date.now() - started > GIVE_UP_MS) { update(temp, { status: "failed", error: "That took too long. Try again." }); break; }
       }
@@ -147,7 +161,7 @@ export function AskHaip({ initialQuestion, compact = false, prompts = ASK_PROMPT
     if (g) g[1].push(c); else groups.push([label, [c]]);
   }
   const last = turns[turns.length - 1];
-  const next = last?.status === "done" && last.followups?.length ? last.followups : prompts.slice(0, compact ? 3 : 6);
+  const next = last?.status === "done" && last.followups?.length ? last.followups : [SWITCH_PROMPT, ...prompts.slice(0, compact ? 3 : 6)];
 
   const chatList = (
     <nav aria-label="Ask HAIP chats" className="space-y-3">
@@ -187,19 +201,25 @@ export function AskHaip({ initialQuestion, compact = false, prompts = ASK_PROMPT
       )}
       {compact && showChats && <div className="mb-4 rounded-xl border border-[var(--haip-border)] p-3">{chatList}</div>}
       {turns.length === 0 ? (
-        <EmptyState title="Ask about your business" hint="Leads, calls, bookings and revenue. Numbers match your dashboards." />
+        <EmptyState title="Ask about your business" hint="Ask anything, or tell HAIP what to do. It looks things up itself; nothing changes until you approve." />
       ) : (
         <ul className="mb-4 space-y-4">
           {turns.map(t => (
             <li key={t.id} className="space-y-2">
               <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-sm text-primary-foreground">{t.question}</p>
               <div className="rounded-2xl rounded-bl-md bg-[var(--haip-surface)] p-4 text-sm">
-                {t.status === "pending" && <p className="flex items-center gap-2 text-[var(--haip-fg-muted)]"><Loader2 size={16} className="animate-spin" aria-hidden /> Looking at your data…</p>}
+                {t.status === "pending" && <Steps steps={t.steps ?? []} working />}
                 {t.status === "failed" && <p className="text-[var(--haip-fg)]">{t.error}</p>}
                 {t.status === "done" && (
                   <>
-                    <p className="flex gap-2 leading-relaxed text-[var(--haip-fg)]"><AskBubble size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden /><span>{t.narrative}</span></p>
+                    {t.steps && t.steps.length > 0 && <div className="mb-3"><Steps steps={t.steps} /></div>}
+                    <p className="flex gap-2 whitespace-pre-wrap leading-relaxed text-[var(--haip-fg)]"><AskBubble size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden /><span>{t.narrative}</span></p>
                     <Rows rows={t.rows ?? []} total={t.row_count ?? 0} />
+                    {t.switch_card && <SwitchCard card={t.switch_card} />}
+                    {t.switch_cards?.map(c => <SwitchCard key={`${c.key}-${c.on}`} card={c} />)}
+                    {t.actions?.map(a => <ActionCard key={a.id} jobId={t.job_id!} action={a} />)}
+                    <LinksAndDownloads links={t.links ?? []} downloads={t.downloads ?? []} />
+                    {t.switch_list && <SwitchList items={t.switch_list} onPick={ask} busy={busy} />}
                     <p className="mt-2 text-xs text-[var(--haip-fg-subtle)]">
                       {t.source ? `From: ${t.source.label}${t.source.shared_metrics ? " (the dashboards' own definitions)" : ""} · ${t.source.row_count.toLocaleString("en-IN")} rows`
                         : t.fromHistory ? `Earlier answer${t.row_count != null ? ` · ${t.row_count} rows` : ""}. Ask again to see the rows.` : null}
@@ -229,7 +249,7 @@ export function AskHaip({ initialQuestion, compact = false, prompts = ASK_PROMPT
       </div>
       <form className="flex gap-2" onSubmit={e => { e.preventDefault(); ask(text); }}>
         <label htmlFor={compact ? "ask-haip-panel" : "ask-haip"} className="sr-only">Your question</label>
-        <input id={compact ? "ask-haip-panel" : "ask-haip"} value={text} onChange={e => setText(e.target.value)} maxLength={500} placeholder="Ask about your business"
+        <input id={compact ? "ask-haip-panel" : "ask-haip"} value={text} onChange={e => setText(e.target.value)} maxLength={500} placeholder="Ask, or tell HAIP what to do"
           className="min-h-[44px] w-full rounded-xl border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-[16px] text-[var(--haip-fg)] outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm" />
         <button type="submit" aria-label="Ask" disabled={busy || text.trim().length < 3}
           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-primary px-4 text-primary-foreground disabled:opacity-60">
@@ -242,7 +262,7 @@ export function AskHaip({ initialQuestion, compact = false, prompts = ASK_PROMPT
   if (compact) return conversation;
   return (
     <Card>
-      <CardHeader title="Ask HAIP" description="Ask anything about your leads, calls, bookings and revenue. Answers come from your live data." tone="plain" />
+      <CardHeader title="Ask HAIP" description="Ask anything about your business, or tell HAIP what to do. Answers come from your live data." tone="plain" />
       <CardBody>
         <div className="flex flex-col gap-6 lg:flex-row">
           <aside className="lg:w-60 lg:shrink-0">{chatList}</aside>

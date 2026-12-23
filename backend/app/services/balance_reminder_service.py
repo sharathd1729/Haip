@@ -150,6 +150,8 @@ def send_for_stays(db: Session, tenant: Tenant, stays: list, today: date, lo: da
     for stay in stays:
         if stay.status not in bsvc.ACTIVE_STATUSES:       # a cancelled booking is never chased
             continue
+        if stay.hold_until is not None and float(fins[stay.id]["paid"]) <= 0:
+            continue                                      # an unpaid hold: the team is told, the guest is not chased
         for row in schedules.get(stay.id, []):
             due = date.fromisoformat(row["due_date"])
             left = round(row["amount"] - row["paid"], 2)

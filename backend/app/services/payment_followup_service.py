@@ -20,8 +20,8 @@ from app.models.property import Stay
 from app.models.stay_finance import StayPayment
 from app.models.tenant import Tenant
 from app.services import booking_service as bsvc
-from app.services import invoice_pdf, invoice_service, media_storage, wa_booking_messages
-from app.services.invoice_profile_service import logo_bytes
+from app.services import invoice_service, media_storage, wa_booking_messages
+from app.services.invoice_profile_service import render_pdf
 
 log = structlog.get_logger()
 
@@ -35,7 +35,7 @@ def notify(db: Session, tenant_id: str, title: str, body: str, url: str) -> None
 
 def render_and_store(db: Session, tenant: Tenant, inv: Invoice) -> str:
     """Render the issued document and store it; raises on a storage error so the task retries."""
-    pdf = invoice_pdf.render(inv, logo=logo_bytes(tenant))
+    pdf = render_pdf(tenant, inv)
     key = media_storage.upload_invoice_pdf(tenant.id, inv.id, pdf)
     inv.pdf_media_key = key
     db.commit()

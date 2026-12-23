@@ -13,7 +13,7 @@ from app.api.v1.endpoints import (
     access_roles,
     oauth_consent,
     grievance, incidents, health, changelog, sample_data, admin_dlq,
-    calculator, calendar, bookings,
+    calculator, calendar, calendar_google, bookings,
     accounts,
     leads,
     lead_autopilot,
@@ -140,6 +140,7 @@ api_router.include_router(calculator.router)
 api_router.include_router(calendar.router)
 api_router.include_router(bookings.router)
 api_router.include_router(booking_agenda.router)   # before booking_detail: /bookings/summary is not a booking id
+api_router.include_router(calendar_google.router)
 api_router.include_router(booking_compose.router)   # /bookings/compose/* before /bookings/{id}
 api_router.include_router(booking_detail.router)
 api_router.include_router(booking_extras.router)

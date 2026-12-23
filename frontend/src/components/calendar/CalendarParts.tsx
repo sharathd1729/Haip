@@ -13,11 +13,13 @@ import { cleanName, holdLabel, isWaiting, type HoldBlock } from "@/lib/calendarH
 import { useSegment } from "@/lib/segments";
 import { Drawer, StatusPill } from "@/components/ui/kit";
 import { useCan } from "@/lib/access";
+import { heldUntil } from "@/lib/bookings";
 
 export interface StayLite {
   id: string; check_in: string; check_out: string; status: string; guest_id?: string | null; guest_name: string; guest_phone?: string;
   adults: number; total_amount?: number | null; paid_amount?: number | null; channel_source: string; inquiry_id?: string | null;
   addons?: string[];  // add-on names on the booking (no amounts), e.g. a guest add-on paid online
+  hold_until?: string | null;   // unpaid: cancelled by itself at this time
   notes?: string;      // staff notes: the agent writes which caravan it is (Black / White)
   vehicle?: string;    // set when several units are drawn on one grid
 }
@@ -34,7 +36,7 @@ export const BLOCK_TONE = (reason: string, waiting = false) => (waiting
   ? { bg: "bg-[var(--haip-status-warning-bg)]", text: "text-[var(--haip-status-warning-fg)]", border: "border-[var(--haip-status-warning-border)]", label: "Waiting for a unit" }
   : reason === "maintenance"
     ? { bg: "bg-[var(--haip-cal-maint)]", text: "text-white", border: "border-[var(--haip-cal-maint)]", label: "Maintenance" }
-    : { bg: "bg-[var(--haip-cal-block)]", text: "text-[var(--haip-cal-block-fg)]", border: "border-[var(--haip-border-strong)]", label: reason === "owner_use" || reason === "personal" ? "Owner use (blocked)" : "Blocked" });
+    : { bg: "bg-[var(--haip-cal-block)]", text: "text-[var(--haip-cal-block-fg)]", border: "border-[var(--haip-border-strong)]", label: reason === "owner_use" || reason === "personal" ? "Owner use (blocked)" : reason === "held" ? "Held for someone" : "Blocked" });
 
 /** The faint amber stripe a unit row gets on the days a "Which villa?" event might be its own. */
 export const WAITING_STRIPE = "bg-[repeating-linear-gradient(135deg,var(--haip-status-warning-border)_0_3px,var(--haip-status-warning-bg)_3px_6px)]";
@@ -108,6 +110,31 @@ function PickUnit({ block, onDone }: { block: BlockLite; onDone: () => void }) {
   );
 }
 
+/** Remove a hand-made block. Two taps, so a stray one does not put the dates back on sale. */
+function FreeDates({ block, onDone }: { block: BlockLite; onDone: () => void }) {
+  const qc = useQueryClient();
+  const [sure, setSure] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/calendar/blocked-dates/${block.id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["portfolio-calendar"] });
+      qc.invalidateQueries({ queryKey: ["bookings-occupancy"] });
+      onDone();
+    },
+  });
+  const detail = (remove.error as { response?: { data?: { detail?: string } } } | null)?.response?.data?.detail;
+  return (
+    <div className="space-y-2">
+      <button type="button" disabled={remove.isPending} onClick={() => (sure ? remove.mutate() : setSure(true))}
+        className={cn("flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border px-4 text-sm font-semibold disabled:opacity-60",
+          sure ? "border-[var(--haip-status-danger-fg)] bg-[var(--haip-status-danger-bg)] text-[var(--haip-status-danger-fg)]" : "border-[var(--haip-border)] hover:bg-[var(--haip-surface)]")}>
+        {remove.isPending ? "Removing…" : sure ? "Yes, free these dates" : "Remove block"}
+      </button>
+      {remove.isError && <p role="alert" className="text-xs text-[var(--haip-status-danger-fg)]">{detail ?? "Couldn't remove it. Try again."}</p>}
+    </div>
+  );
+}
+
 export function EntrySheet({ entry, onClose, channelLabel }: { entry: Entry | null; onClose: () => void; channelLabel: (src: string) => string }) {
   const { data: session } = useSession();
   const seg = useSegment();
@@ -143,6 +170,7 @@ export function EntrySheet({ entry, onClose, channelLabel }: { entry: Entry | nu
               {stay.status.replace("_", " ")}
             </StatusPill>
           </Row>
+          {stay.hold_until && <Row label="Unpaid">Held until {heldUntil(stay.hold_until)}, then cancelled</Row>}
           <Row label="Booked through">{channelLabel(stay.channel_source)}</Row>
           <Row label="Guests">{stay.adults}</Row>
           {stay.notes && <Row label="Notes">{stay.notes}</Row>}
@@ -178,6 +206,10 @@ export function EntrySheet({ entry, onClose, channelLabel }: { entry: Entry | nu
             </>
           )}
           {waiting && <PickUnit block={block} onDone={onClose} />}
+          {block.removable === false && !block.event && block.reason === "maintenance" && (
+            <p className="rounded-lg bg-[var(--haip-surface)] p-3 text-xs text-[var(--haip-fg-subtle)]">From an open defect. Close it on Fleet to free the dates.</p>
+          )}
+          {block.removable && can("bookings.write") && <FreeDates key={block.id} block={block} onDone={onClose} />}
         </dl>
       )}
     </Drawer>

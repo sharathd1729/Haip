@@ -48,7 +48,8 @@ export const NEVER_PERSIST = new Set(["business-overview", "dashboard-overview",
   "ops-today", "ops-file", "ops-metrics", // ops: live trip state; a restored snapshot would show a trip as not yet dispatched
   "ops-form-c",                // Form C data of a guest from abroad: never saved in the browser
   "chief-home",                // AI Executive: live findings; a restored snapshot would show problems already fixed
-  "ops-self-check-in"]);       // a property's lock code and key box: never written to this browser's storage
+  "ops-self-check-in",         // a property's lock code and key box: never written to this browser's storage
+  "invoice-settings"]);        // the business's bank details; and an old copy must not fill the settings form
 
 export function shouldPersistQuery(query: Query): boolean {
   const root = Array.isArray(query.queryKey) ? query.queryKey[0] : undefined;
@@ -60,6 +61,6 @@ export const queryPersistOptions = {
   persister: queryPersister!,
   maxAge: PERSIST_MAX_AGE_MS,
   // Bumped so snapshots written before this rule (with dashboard numbers in them) are discarded on the next load.
-  buster: "dash-2026-10-19",
+  buster: "invoice-design-2026-12-22",
   dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
 };

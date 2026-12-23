@@ -83,6 +83,7 @@ TASK_FEATURE: dict[str, str] = {
     "analyst_brief": "briefings",
     "analyst_followup": "briefings",
     "chief_explain": "briefings",
+    "ask_haip_agent": "ask_haip",
     "ask_haip_freeform_sql": "ask_haip",
     "ask_haip_freeform_summary": "ask_haip",
     **dict.fromkeys(_MARKETING, "marketing"),

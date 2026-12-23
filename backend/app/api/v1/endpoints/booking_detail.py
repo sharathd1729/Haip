@@ -28,7 +28,7 @@ from app.models.property import PropertyAddOn, Stay
 from app.models.stay_finance import StayAddOn, StayDeposit, StayPayment, StayPaymentLink, StayServiceRequest
 from app.models.user import User
 from app.services import booking_service as bsvc
-from app.services import ical_booking_service
+from app.services import booking_hold_service, ical_booking_service
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
@@ -111,6 +111,7 @@ def _detail(db: Session, tenant_id: str, stay: Stay) -> dict:
         "inquiry_id": stay.inquiry_id,
         "calendar_sync": ical_booking_service.sync_info(db, tenant_id, stay.id),
         "schedule": schedule, "next_due": bsvc.next_due(schedule),
+        "hold_until": booking_hold_service.shown(stay, fin["paid"]),
         "deposit": bsvc.shown_deposit(stay.status, _deposit_out(deposit)),
         "service_requests": [_request_out(r, team_names) for r in reqs],
         "assignees": [{"id": u.id, "name": u.name} for u in team],
@@ -169,6 +170,21 @@ def set_calendar_sync(booking_id: str, body: CalendarSyncBody, current_user: Use
 
 
 # ── Add-ons ──────────────────────────────────────────────────────────────────
+
+class HoldBody(BaseModel):
+    hours: int = Field(ge=0, le=720)      # a new pay-by deadline from now; 0 = keep the booking without one
+
+
+@router.put("/{booking_id}/hold")
+def set_hold(booking_id: str, body: HoldBody, current_user: User = Depends(require_capability("bookings.write")),
+             db: Session = Depends(get_db)):
+    stay = _get_stay(db, current_user, booking_id)
+    if stay.status != "confirmed" or float(bsvc.financials_for(db, stay.tenant_id, [stay])[stay.id]["paid"]) > 0:
+        raise HTTPException(status_code=409, detail="Only a confirmed booking with nothing paid can have a pay-by time.")
+    booking_hold_service.set_hold(db, stay, body.hours, current_user.id)
+    db.commit()
+    return _detail(db, current_user.tenant_id, stay)
+
 
 class AddOnCreate(BaseModel):
     addon_id: Optional[str] = None           # catalog item; omit for a custom line

@@ -248,7 +248,7 @@ def render_pdf(db: Session, tenant: Tenant, rows: list[InquiryQuote], guest: Opt
                 "pay_url": links[r.id].short_url if r.id in links else None} for r in rows]
     pdf = quote_pdf.render(number=quote_number(primary), issued_on=(primary.created_at or datetime.now(timezone.utc)).date(),
                            valid_until=(primary.snapshot or {}).get("valid_until") or primary.valid_until,
-                           seller=invoice_service._seller(profile, tenant),
+                           seller=invoice_service.seller_snapshot(profile, tenant),
                            buyer={"name": (guest.name if guest else None) or "Guest", "phone": phone, "email": guest.email if guest else None},
                            options=options, logo=logo_bytes(tenant))
     primary.pdf_url = media_storage.upload_quote_pdf(tenant.id, group_id(primary), pdf)

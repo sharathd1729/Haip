@@ -84,8 +84,12 @@ export function defaultForm(setup: ComposeSetup, customTitle = "Custom trip"): B
     overrideOn: false, overridePrice: "", overrideReason: "",
     advance: termsAdvance(setup), advanceAmount: "", advanceDue: "", balanceRule: "pickup", deposit: "10000", depositCollect: "pickup",
     payNow: "none", payMethod: "upi", payAmount: "", payRef: "", confirm: "now", invoice: true,
+    holdHours: null,
   };
 }
+
+/** What the hold box shows: what the agent typed, else the workspace's setting. */
+export const holdHours = (f: BookingForm, setup: ComposeSetup) => f.holdHours ?? String(setup.hold_hours ?? "");
 
 /** The request body for POST /bookings/compose (and /preview). Empty fields go as null; the server says what is missing. */
 export function toPayload(f: BookingForm): Record<string, unknown> {
@@ -108,6 +112,7 @@ export function toPayload(f: BookingForm): Record<string, unknown> {
     payment: { kind: f.payNow, method: f.payMethod, amount: f.payNow === "paid" && f.payAmount ? f.payAmount : null,
                reference: f.payNow === "paid" ? f.payRef.trim() || null : null },
     confirmation: f.confirm, attach_invoice: f.invoice,
+    hold_hours: f.holdHours === null ? null : Number(f.holdHours || 0),
   };
 }
 

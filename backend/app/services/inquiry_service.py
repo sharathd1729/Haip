@@ -626,6 +626,19 @@ def revert_automatic_move(
     return inquiry
 
 
+def return_released_lead(db: Session, inquiry: Inquiry, stage_id: str, reason: str) -> bool:
+    """Its booking was released unpaid (booking_hold_service): the lead leaves Sold for the stage it was in before. The one
+    case a Sold lead moves; only when it is still Sold and the old stage is an open one. Caller commits."""
+    current = db.query(PipelineStage).filter_by(id=inquiry.stage_id, tenant_id=inquiry.tenant_id).first()
+    target = db.query(PipelineStage).filter_by(id=stage_id, tenant_id=inquiry.tenant_id).first()
+    if current is None or target is None or not current.is_closed_won or target.is_closed_won or target.is_closed_lost:
+        return False
+    _apply_stage_by_id(db, inquiry, current, target, None, reason)
+    from app.services import lead_outcome
+    lead_outcome.clear(inquiry)
+    return True
+
+
 def _emit_stage_ledger_event(
     db: Session,
     inquiry: Inquiry,

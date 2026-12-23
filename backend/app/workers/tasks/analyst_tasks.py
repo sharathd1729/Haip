@@ -62,6 +62,49 @@ def answer_followup(tenant_id: str, report_id: str, followup_id: str) -> dict:
         db.close()
 
 
+def _switch_answer(db, tenant_id: str, question: str, pick: bool = True) -> dict | None:
+    """A request to switch an automation on or off becomes a card to approve; anything else is a normal question."""
+    import asyncio
+
+    from app.services import automation_asks
+
+    try:
+        found = asyncio.run(automation_asks.match(db, db.get(Tenant, tenant_id), question, pick))
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        log.error("ask_haip_switch_failed", tenant_id=tenant_id, error=str(exc)[:300])
+        return None
+    if not found:
+        return None
+    if "list" in found:
+        return {"narrative": "Here is what I can switch on. Nothing changes until you approve.", "switch_list": found["list"]}
+    return {"narrative": "Here is what would happen. Nothing changes until you approve.", "switch_card": found["card"]}
+
+
+def _agent_answer(db, tenant_id: str, job_id: str, user_id: str, job: dict) -> dict | None:
+    """The step-by-step agent's answer, or None so the question is still answered the old way (numbers only)."""
+    import asyncio
+
+    from app.models.user import User
+    from app.services import ask_haip_agent
+    from app.services.analyst import ask_haip_jobs as jobs
+
+    user = db.query(User).filter(User.id == user_id, User.tenant_id == tenant_id).first()
+    if user is None:
+        return None
+    try:
+        return asyncio.run(ask_haip_agent.run(
+            db, user, job["question"], job.get("session_id"),
+            on_step=lambda steps: jobs.finish(tenant_id, job_id, {**job, "steps": steps})))
+    except ask_haip_agent.AgentUnavailable:
+        return None
+    except Exception as exc:  # noqa: BLE001 -- fall back rather than leave the owner waiting
+        log.error("ask_haip_agent_failed", tenant_id=tenant_id, error=str(exc)[:300])
+        db.rollback()
+        set_tenant_context(db, tenant_id)
+        return None
+
+
 @shared_task(name="analyst.ask_haip")
 @scoped_task("ask_haip", prompt_key="ask_haip_freeform_sql")
 def ask_haip(tenant_id: str, job_id: str, user_id: str) -> dict:
@@ -77,6 +120,21 @@ def ask_haip(tenant_id: str, job_id: str, user_id: str) -> dict:
     db = SessionLocal()
     try:
         set_tenant_context(db, tenant_id)
+        # The list and its buttons need no model; anything worded freely goes to the agent, which may do several things
+        # in one request. Only when the agent gives nothing is a single switch picked out of the words.
+        agent = None
+        switch = _switch_answer(db, tenant_id, job["question"], pick=False)
+        if not switch:
+            agent = _agent_answer(db, tenant_id, job_id, user_id, job)
+        if not switch and not agent:
+            switch = _switch_answer(db, tenant_id, job["question"])
+        if switch:
+            jobs.finish(tenant_id, job_id, {"status": "done", "question": job["question"],
+                                            "session_id": job.get("session_id"), **switch})
+            return {"status": "done"}
+        if agent:
+            jobs.finish(tenant_id, job_id, {**job, "status": "done", **agent})
+            return {"status": "done"}
         try:
             out = asyncio.run(answer_freeform_question(db=db, tenant_id=tenant_id, user_id=user_id, question=job["question"],
                                                        session_id=job.get("session_id")))

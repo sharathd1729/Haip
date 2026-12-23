@@ -11,7 +11,11 @@ export interface InvoiceDoc {
   amount_received: number; balance_due: number; place_of_supply: string | null; booking_ref: string | null;
   supersedes_id: string | null; invoice_id: string | null; payment_id: string | null; pdf_ready: boolean; notes: string | null;
 }
-export interface InvoiceList { invoices: InvoiceDoc[]; can_reissue: boolean }
+export interface BillTo { company: string; address: string | null; gstin: string | null }
+
+export interface InvoiceList {
+  bill_to?: BillTo | null;        // a company the invoices are made out to instead of the guest
+  invoices: InvoiceDoc[]; can_reissue: boolean }
 
 export type TemplateStatus = "approved" | "pending" | "draft" | "rejected" | "submission_failed" | null;
 export interface BookingMessage {
@@ -20,7 +24,16 @@ export interface BookingMessage {
 }
 export interface BookingMessages { messages: BookingMessage[]; templates: Record<string, TemplateStatus> }
 
+export interface InvoiceDesign {
+  style: "classic" | "band" | "minimal"; color: string;
+  show_phone: boolean; show_email: boolean; show_booking_ref: boolean; show_received: boolean; show_upi_qr: boolean;
+  labels: { billed_to: string | null; item: string | null; amount: string | null; balance_due: string | null; terms: string | null };
+  terms: string | null;
+  bank: { account_name: string | null; bank_name: string | null; account_number: string | null; ifsc: string | null; upi_id: string | null };
+  signatory: string | null; signature_key: string | null;
+}
 export interface InvoiceProfile {
+  design: InvoiceDesign;
   legal_name: string | null; gstin: string | null; address: string | null; state_code: string | null; sac_code: string | null;
   gst_rate: number; invoice_prefix: string; receipt_prefix: string; logo_key: string | null; use_branding_logo: boolean;
   invoice_note: string | null;
@@ -31,8 +44,11 @@ export interface InvoiceSettings {
   payments: {
     auto_balance_reminder: boolean; auto_balance_reminder_source: "owner" | "default";
     auto_balance_reminder_blocker: "template_not_approved" | "no_razorpay" | null;
+    /** Hours to pay before unpaid dates are freed; null = never. */
+    hold_hours?: number | null;
   };
   logo_url: string | null;
+  signature_url?: string | null;
   logo_source: "uploaded" | "branding" | null; missing: string[]; states: Record<string, string>;
 }
 export interface PackTemplate {

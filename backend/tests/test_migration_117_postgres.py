@@ -85,7 +85,9 @@ def test_alembic_head_is_117_and_118_is_not_auto_applied():
     migration; 119 follows 117 directly because number 118 is reserved for the proposed RLS migration.
     """
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert script.get_heads() == ["235"]   # 235 guests.lead_hold (lead check)
+    assert script.get_heads() == ["237"]   # 237 company billing on a booking, on 236 unpaid holds
+    assert script.get_revision("237").down_revision == "236"
+    assert script.get_revision("236").down_revision == "235"   # 235 guests.lead_hold (lead check)
     assert script.get_revision("235").down_revision == "231"
     # 231 inquiries.folded_into_id (a duplicate card folded into the person's main one)
     assert script.get_revision("231").down_revision == "230"
