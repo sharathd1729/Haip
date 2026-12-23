@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import structlog
@@ -230,7 +230,7 @@ def sync(db: Session, tenant: Tenant, *, http: httpx.Client | None = None) -> di
             if exc.status == 404:  # the calendar was deleted in Google: make a new one next run
                 cfg.pop("calendar_id", None)
                 events = {}
-    cfg.update(events=events, error=error, synced_at=datetime.now(timezone.utc).isoformat())
+    cfg.update(events=events, error=error, synced_at=datetime.now(UTC).isoformat())
     integ.config = cfg
     db.commit()
     return {"connected": True, "written": written, "removed": removed, "error": error}

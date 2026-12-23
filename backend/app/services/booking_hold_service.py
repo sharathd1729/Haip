@@ -7,8 +7,7 @@ Beat ``payments.release_holds`` (every 5 minutes) runs ``release_due`` for every
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 import structlog
 from sqlalchemy.orm import Session
@@ -28,14 +27,14 @@ log = structlog.get_logger()
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _utc(dt: datetime) -> datetime:
-    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt        # SQLite drops the zone
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt        # SQLite drops the zone
 
 
-def default_hours(tenant: Tenant) -> Optional[int]:
+def default_hours(tenant: Tenant) -> int | None:
     return payment_automation(tenant).hold_hours
 
 
@@ -45,14 +44,14 @@ def when(tenant: Tenant, dt: datetime) -> str:
     return f"{d:%a} {d.day} {d:%b}, {d.hour % 12 or 12}:{d:%M} {'pm' if d.hour >= 12 else 'am'}"
 
 
-def shown(stay: Stay, paid) -> Optional[str]:
+def shown(stay: Stay, paid) -> str | None:
     """The deadline screens show: only while it still counts (confirmed, nothing paid)."""
     if stay.hold_until is None or stay.status != "confirmed" or float(paid or 0) > 0:
         return None
     return _utc(stay.hold_until).isoformat()
 
 
-def set_hold(db: Session, stay: Stay, hours: int, actor_id: Optional[str]) -> None:
+def set_hold(db: Session, stay: Stay, hours: int, actor_id: str | None) -> None:
     """hours > 0 = a new deadline from now; 0 = no deadline. The caller checks nothing is paid and commits."""
     stay.hold_until = _now() + timedelta(hours=hours) if hours > 0 else None
     append_audit(db, tenant_id=stay.tenant_id, actor_user_id=actor_id, action="booking.hold_set", target_type="booking",
