@@ -206,6 +206,13 @@ def handle_inbound(db, tenant_id: str, guest_id: str | None, text: str | None, *
     session = active_session(db, tenant_id, guest_id)
     if session is None or not text or text.startswith("["):
         return False
+    from app.services import instagram_app_replies
+
+    if session.conversation_id and instagram_app_replies._person_out(
+        db, tenant_id, session.conversation_id, _aware(session.created_at)
+    ):
+        _hand_to_person(db, tenant_id, session)
+        return False
     rule = db.query(AutomationRule).filter_by(id=session.rule_id, tenant_id=tenant_id).first()
     qs = questions(rule) if rule is not None and rule.is_active else []
     if not qs or session.step >= len(qs):
@@ -364,6 +371,12 @@ def _refresh_summary(tenant_id: str, inquiry_id: str) -> None:
         logger.warning("ig_form_summary_not_queued inquiry=%s: %s", inquiry_id, exc)
 
 
+def _hand_to_person(db, tenant_id: str, session: IgFormSession) -> None:
+    """Someone on the team is talking to this guest: HAIP stops asking its questions."""
+    session.status = "handed_over"
+    engine.log_event(db, tenant_id, session.rule_id, "form_dropped", session.guest_id, detail="person_replied")
+
+
 def remind(db, tenant_id: str, session_id: str, step: int) -> str:
     """The one nudge: only if the person is still on the same question and hasn't been nudged. Commits."""
     session = db.query(IgFormSession).filter_by(id=session_id, tenant_id=tenant_id).first()
@@ -374,6 +387,14 @@ def remind(db, tenant_id: str, session_id: str, step: int) -> str:
         or _aware(session.expires_at) <= datetime.now(UTC)
         or (session.answers or {}).get("_reminded")
     ):
+        return "skipped"
+    from app.services import instagram_app_replies
+
+    if instagram_app_replies.person_answered(
+        db, tenant_id, session.conversation_id, session.recipient_id, session.created_at
+    ):
+        _hand_to_person(db, tenant_id, session)
+        db.commit()
         return "skipped"
     rule = db.query(AutomationRule).filter_by(id=session.rule_id, tenant_id=tenant_id).first()
     adapter = engine._adapter(db, tenant_id)

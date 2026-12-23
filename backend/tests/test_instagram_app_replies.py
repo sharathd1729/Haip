@@ -40,6 +40,10 @@ class _Meta:
         self.threads = threads or {}
         self.error = error
         self.read: list[str] = []
+        self.seen: list[str] = []
+
+    def mark_seen(self, user_id):
+        self.seen.append(user_id)
 
     def get_thread_with(self, user_id, limit=20):
         self.read.append(user_id)
@@ -378,6 +382,96 @@ def test_no_reply_check_while_instagram_limits_the_account_then_it_catches_up(db
     assert _sync(db, limited, meta, redis)["filed"] == 1  # the reply typed in the app during the pause is filed now
     assert conv.id not in _needs_you(db, limited)
 
+
+def _bot_reply(db, tenant, conv, minutes_ago=59):
+    db.add(
+        Message(
+            id=str(uuid.uuid4()),
+            tenant_id=tenant.id,
+            conversation_id=conv.id,
+            channel=ChannelType.INSTAGRAM,
+            direction=MessageDirection.OUTBOUND,
+            body="When are you planning to come?",
+            channel_message_id=f"bot-{uuid.uuid4().hex}",
+            sender_kind="automation",
+            sent_autonomously=True,
+            created_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+        )
+    )
+    db.commit()
+
+
+def test_a_chat_only_the_bot_answered_is_read_once_two_hours_later(db):
+    t = _workspace(db, "ig-biz-a")
+    conv = _chat(db, t, wrote_minutes_ago=60)
+    _bot_reply(db, t, conv)
+    assert conv.id not in _needs_you(db, t)  # the bot answered: it was never read before
+    meta, redis = _Meta({GUEST_IG: _thread("ig-biz-a")}), _Redis()
+
+    assert _sync(db, t, meta, redis)["chats_checked"] == 0  # too soon
+    conv.last_message_at = (datetime.now(UTC) - timedelta(hours=3)).isoformat()
+    db.commit()
+    assert _sync(db, t, meta, redis)["chats_checked"] == 1
+    assert _sync(db, t, meta, redis)["chats_checked"] == 0  # once per new message, never over and over
+
+
+def test_a_chat_answered_in_the_app_is_kept_read_on_instagram(db):
+    """HAIP's read-back brought it back as unread there (Jade, 23 Dec 2026)."""
+    t = _workspace(db, "ig-biz-a")
+    _chat(db, t)
+    meta = _Meta({GUEST_IG: _thread("ig-biz-a", ("mid-app-1", REPLY, 30))})
+    assert _sync(db, t, meta, _Redis())["filed"] == 1
+    assert meta.seen == [GUEST_IG]
+
+
+def test_a_chat_nobody_answered_or_with_a_newer_guest_message_stays_unread(db):
+    t = _workspace(db, "ig-biz-a")
+    _chat(db, t)
+    assert _sync(db, t, _seen := _Meta({GUEST_IG: _thread("ig-biz-a")}), _Redis())["filed"] == 0 and _seen.seen == []
+    newer = [{"id": "mid-new", "message": "And the price?", "from": {"id": GUEST_IG}, "created_time": _iso(5)}]
+    meta = _Meta({GUEST_IG: newer + _thread("ig-biz-a", ("mid-app-1", REPLY, 30))})
+    assert _sync(db, t, meta, _Redis())["filed"] == 1 and meta.seen == []
+
+
+def test_a_photo_sent_from_the_app_counts_as_a_reply(db):
+    t = _workspace(db, "ig-biz-a")
+    conv = _chat(db, t)
+    meta = _Meta({GUEST_IG: _thread("ig-biz-a", ("mid-photo", "", 30))})
+    assert _sync(db, t, meta, _Redis())["filed"] == 1
+    assert db.query(Message).filter_by(channel_message_id="mid-photo").one().body == "[attachment]"
+    assert conv.id not in _needs_you(db, t)
+
+
+# ── Right before a late automatic message ────────────────────────────────────────────────────────────────────────────
+
+
+def _answered(db, tenant, conv, meta, since_minutes=60, ig_id=GUEST_IG):
+    with patch.object(echo_mod, "SessionLocal", return_value=_NoClose(db)):
+        return instagram_app_replies.person_answered(
+            db, tenant.id, conv.id, ig_id, datetime.now(UTC) - timedelta(minutes=since_minutes), adapter=meta
+        )
+
+
+def test_person_answered_reads_the_app_first(db):
+    t = _workspace(db, "ig-biz-a")
+    conv = _chat(db, t)
+    _bot_reply(db, t, conv)
+    assert _answered(db, t, conv, _Meta({GUEST_IG: _thread("ig-biz-a")})) is False  # only the bot wrote
+    meta = _Meta({GUEST_IG: _thread("ig-biz-a", ("mid-app-1", REPLY, 30))})
+    assert _answered(db, t, conv, meta, since_minutes=10) is False  # that reply came before the question
+    assert _answered(db, t, conv, meta) is True
+    meta.read.clear()
+    assert _answered(db, t, conv, meta) is True and meta.read == []  # HAIP knows now: Meta is not asked again
+
+
+def test_person_answered_stays_in_its_workspace_and_survives_a_failed_read(db):
+    a, b = _workspace(db, "ig-biz-a"), _workspace(db, "ig-biz-b")
+    conv_a = _chat(db, a)
+    meta = _Meta({GUEST_IG: _thread("ig-biz-a", ("mid-app-1", REPLY, 30))})
+    assert _answered(db, a, conv_a, meta) is True
+    assert _answered(db, b, conv_a, _Meta()) is False  # B sees nothing of A's chat
+    conv_2 = _chat(db, a, ig_id="igsid-2")
+    assert _answered(db, a, conv_2, _Meta(error=RuntimeError("meta down")), ig_id="igsid-2") is False
 
 def test_it_still_runs_capped_when_redis_is_down(db):
     t = _workspace(db, "ig-biz-a")
