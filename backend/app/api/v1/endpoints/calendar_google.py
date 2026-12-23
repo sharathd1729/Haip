@@ -28,6 +28,7 @@ managers = require_capability(CAP)
 
 def _queue(tenant_id: str) -> None:
     from app.workers.tasks.google_booking_calendar import sync_tenant
+
     try:
         sync_tenant.delay(tenant_id)
     except Exception:  # noqa: BLE001 -- the 5-minute beat does it anyway
@@ -53,7 +54,9 @@ def google_oauth_start(user: User = Depends(get_current_user_flexible), db: Sess
 
 def _back(status: str, reason: str = "") -> RedirectResponse:
     q = urlencode({"google": status, **({"reason": reason[:120]} if reason else {})})
-    return RedirectResponse(f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/settings/calendar-sync?{q}", status_code=302)
+    return RedirectResponse(
+        f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/settings/calendar-sync?{q}", status_code=302
+    )
 
 
 @router.get("/oauth-callback")

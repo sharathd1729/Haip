@@ -15,8 +15,12 @@ log = structlog.get_logger()
 def sync_all():
     db = SessionLocal()
     try:
-        ids = [t for (t,) in db.query(Integration.tenant_id).filter(
-            Integration.kind == gcal.KIND, Integration.status == "active").all()]
+        ids = [
+            t
+            for (t,) in db.query(Integration.tenant_id)
+            .filter(Integration.kind == gcal.KIND, Integration.status == "active")
+            .all()
+        ]
     finally:
         db.close()
     for tenant_id in ids:

@@ -42,7 +42,12 @@ STATE = "bgcal"
 PAST_DAYS = 30
 AHEAD_DAYS = 550
 MAX_WRITES = 300  # per run; the rest goes next run
-_BLOCK_WORDS = {"maintenance": "Maintenance", "owner_use": "Owner use", "held": "Held for someone", "personal": "Owner use"}
+_BLOCK_WORDS = {
+    "maintenance": "Maintenance",
+    "owner_use": "Owner use",
+    "held": "Held for someone",
+    "personal": "Owner use",
+}
 
 
 def callback_url() -> str:
@@ -69,30 +74,51 @@ def status(db: Session, tenant_id: str) -> dict:
 def start(tenant_id: str, user_id: str) -> str:
     if not conns.status_available_google():
         raise MarketingError(503, "google_not_configured", "Google sign-in is not set up on this HAIP server yet.")
-    return gbp.authorize_url(settings.GOOGLE_BUSINESS_CLIENT_ID, callback_url(),
-                             conns._state(STATE, tenant_id, user_id), scope=gcal.APP_CALENDAR_SCOPE)
+    return gbp.authorize_url(
+        settings.GOOGLE_BUSINESS_CLIENT_ID,
+        callback_url(),
+        conns._state(STATE, tenant_id, user_id),
+        scope=gcal.APP_CALENDAR_SCOPE,
+    )
 
 
 def finish(db: Session, code: str, state: str, *, http: httpx.Client | None = None) -> str:
     ctx = conns._take(STATE, state)
     try:
-        tok = gbp.exchange_code(settings.GOOGLE_BUSINESS_CLIENT_ID, settings.GOOGLE_BUSINESS_CLIENT_SECRET, code,
-                                callback_url(), client=http)
+        tok = gbp.exchange_code(
+            settings.GOOGLE_BUSINESS_CLIENT_ID,
+            settings.GOOGLE_BUSINESS_CLIENT_SECRET,
+            code,
+            callback_url(),
+            client=http,
+        )
     except PublishError as exc:
         log.warning("booking_calendar_oauth_failed", tenant_id=ctx["tenant_id"], status=exc.status)
         raise MarketingError(502, "google_login_failed", "Google did not accept the login.") from exc
     if not tok.get("refresh_token"):
-        raise MarketingError(422, "no_refresh_token", "Google did not allow offline access. Remove HAIP from your Google "
-                             "account's connected apps and connect again.")
-    integ = (db.query(Integration).filter_by(tenant_id=ctx["tenant_id"], kind=KIND).first()
-             or Integration(tenant_id=ctx["tenant_id"], kind=KIND))
+        raise MarketingError(
+            422,
+            "no_refresh_token",
+            "Google did not allow offline access. Remove HAIP from your Google "
+            "account's connected apps and connect again.",
+        )
+    integ = db.query(Integration).filter_by(tenant_id=ctx["tenant_id"], kind=KIND).first() or Integration(
+        tenant_id=ctx["tenant_id"], kind=KIND
+    )
     integ.status = "active"
     integ.config = {}  # maybe a different Google account: start a new calendar
     conns._store_google(integ, tok, None)
     db.add(integ)
     db.flush()
-    append_audit(db, tenant_id=ctx["tenant_id"], action="calendar.google_connected", actor_user_id=ctx["user_id"],
-                 target_type="integration", target_id=integ.id, payload={})
+    append_audit(
+        db,
+        tenant_id=ctx["tenant_id"],
+        action="calendar.google_connected",
+        actor_user_id=ctx["user_id"],
+        target_type="integration",
+        target_id=integ.id,
+        payload={},
+    )
     return ctx["tenant_id"]
 
 
@@ -104,8 +130,15 @@ def disconnect(db: Session, tenant_id: str, actor_id: str) -> dict:
     integ.status = "disconnected"
     integ.credentials_kms_blob = None
     integ.config = {}
-    append_audit(db, tenant_id=tenant_id, action="calendar.google_disconnected", actor_user_id=actor_id,
-                 target_type="integration", target_id=integ.id, payload={})
+    append_audit(
+        db,
+        tenant_id=tenant_id,
+        action="calendar.google_disconnected",
+        actor_user_id=actor_id,
+        target_type="integration",
+        target_id=integ.id,
+        payload={},
+    )
     return {"disconnected": True}
 
 
@@ -129,15 +162,34 @@ def wanted(db: Session, tenant: Tenant, today: date) -> dict[str, dict]:
     first, last = today - timedelta(days=PAST_DAYS), today + timedelta(days=AHEAD_DAYS)
     units = dict(db.query(Property.id, Property.name).filter(Property.tenant_id == tenant.id).all())
     stays = (
-        db.query(Stay.id, Stay.property_id, Stay.check_in, Stay.check_out, Stay.check_in_time, Stay.check_out_time,
-                 Stay.adults, Stay.children, Stay.status, Stay.hold_until, Guest.name)
+        db.query(
+            Stay.id,
+            Stay.property_id,
+            Stay.check_in,
+            Stay.check_out,
+            Stay.check_in_time,
+            Stay.check_out_time,
+            Stay.adults,
+            Stay.children,
+            Stay.status,
+            Stay.hold_until,
+            Guest.name,
+        )
         .outerjoin(Guest, Guest.id == Stay.guest_id)
         .filter(Stay.tenant_id == tenant.id, Stay.status != "cancelled", Stay.check_out >= first, Stay.check_in <= last)
         .all()
     )
     held = [s.id for s in stays if s.hold_until is not None and s.status == "confirmed"]
-    paid = {i for (i,) in db.query(StayPayment.stay_id).filter(
-        StayPayment.tenant_id == tenant.id, StayPayment.stay_id.in_(held))} if held else set()
+    paid = (
+        {
+            i
+            for (i,) in db.query(StayPayment.stay_id).filter(
+                StayPayment.tenant_id == tenant.id, StayPayment.stay_id.in_(held)
+            )
+        }
+        if held
+        else set()
+    )
 
     out: dict[str, dict] = {}
     for s in stays:
@@ -146,18 +198,30 @@ def wanted(db: Session, tenant: Tenant, today: date) -> dict[str, dict]:
         hold = "Hold: " if s.id in held and s.id not in paid else ""
         body = {
             "summary": f"{hold}{unit} · {guest_names.real_name(s.name) or 'Guest'}",
-            "description": "\n".join(x for x in (
-                f"{guests} guest{'s' if guests != 1 else ''}" if guests else "",
-                "Not paid yet" if hold else "",
-                "From HAIP") if x),
+            "description": "\n".join(
+                x
+                for x in (
+                    f"{guests} guest{'s' if guests != 1 else ''}" if guests else "",
+                    "Not paid yet" if hold else "",
+                    "From HAIP",
+                )
+                if x
+            ),
             **_when(s.check_in, s.check_out, s.check_in_time, s.check_out_time, tz),
         }
         out[_event_id("a", s.id)] = body
 
     taken = [(s.property_id, s.check_in.isoformat(), s.check_out.isoformat()) for s in stays]
-    blocks = db.query(BlockedDate).filter(
-        BlockedDate.tenant_id == tenant.id, BlockedDate.is_active == True,  # noqa: E712
-        BlockedDate.blocked_to > first.isoformat(), BlockedDate.blocked_from <= last.isoformat()).all()
+    blocks = (
+        db.query(BlockedDate)
+        .filter(
+            BlockedDate.tenant_id == tenant.id,
+            BlockedDate.is_active == True,  # noqa: E712
+            BlockedDate.blocked_to > first.isoformat(),
+            BlockedDate.blocked_from <= last.isoformat(),
+        )
+        .all()
+    )
     imported = calendar_holds.event_info(db, tenant.id, blocks, False)
     for b in blocks:
         if any(p == b.property_id and a <= b.blocked_from and z >= b.blocked_to for p, a, z in taken):
@@ -169,10 +233,14 @@ def wanted(db: Session, tenant: Tenant, today: date) -> dict[str, dict]:
         else:
             key = b.id
         # An imported event's own title can carry a phone number or an amount, so only its calendar's name is copied.
-        what = (f"Booked ({info['feed_name']})" if info and info.get("feed_name")
-                else _BLOCK_WORDS.get(b.reason, "Blocked"))
-        body = {"summary": f"{unit} · {what}", "description": "From HAIP",
-                **_when(date.fromisoformat(b.blocked_from), date.fromisoformat(b.blocked_to), None, None, tz)}
+        what = (
+            f"Booked ({info['feed_name']})" if info and info.get("feed_name") else _BLOCK_WORDS.get(b.reason, "Blocked")
+        )
+        body = {
+            "summary": f"{unit} · {what}",
+            "description": "From HAIP",
+            **_when(date.fromisoformat(b.blocked_from), date.fromisoformat(b.blocked_to), None, None, tz),
+        }
         out[_event_id("b", key)] = body
     return out
 
