@@ -10,11 +10,15 @@ All-day = start/end {"date"} with end the NEXT day (Google's end is exclusive); 
 """
 
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
 from app.adapters.google_business import GoogleBusiness
 from app.adapters.instagram.publishing import PublishError
 
 SCOPE = "https://www.googleapis.com/auth/calendar.events"
+# A business's booking calendar: HAIP makes its own calendar and can only touch that one.
+APP_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
+CALENDARS = "https://www.googleapis.com/calendar/v3/calendars"
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 DEFAULT_MINUTES = 60
 FOOTER = "Added from Yaad"
@@ -57,4 +61,24 @@ class GoogleCalendar(GoogleBusiness):
             self._req("DELETE", f"{EVENTS}/{event_id}")
         except PublishError as exc:
             if getattr(exc, "status", None) not in (404, 410):  # already gone from Google = done
+                raise
+
+    def create_calendar(self, summary: str, tz: str) -> str:
+        return self._req("POST", CALENDARS, json={"summary": summary, "timeZone": tz})["id"]
+
+    def put_event(self, calendar_id: str, event_id: str, body: dict) -> None:
+        """Insert with our own id; already there (409, also after a delete) = rewrite it."""
+        url = f"{CALENDARS}/{quote(calendar_id, safe='')}/events"
+        try:
+            self._req("POST", url, json={**body, "id": event_id})
+        except PublishError as exc:
+            if getattr(exc, "status", None) != 409:
+                raise
+            self._req("PUT", f"{url}/{event_id}", json={**body, "status": "confirmed"})
+
+    def delete_event(self, calendar_id: str, event_id: str) -> None:
+        try:
+            self._req("DELETE", f"{CALENDARS}/{quote(calendar_id, safe='')}/events/{event_id}")
+        except PublishError as exc:
+            if getattr(exc, "status", None) not in (404, 410):
                 raise

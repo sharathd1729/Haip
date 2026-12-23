@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import append_audit
 from app.models.guest import Guest
+from app.models.inquiry import InquiryStage
 from app.models.inquiry_360 import InquiryQuote
 from app.models.property import Stay
 from app.models.stay_finance import StayDeposit, StayInstalment, StayPayment
@@ -35,6 +36,7 @@ from app.services import booking_clash as bc
 from app.services import booking_compose_people as people
 from app.services import booking_compose_send as send
 from app.services import booking_compose_service as svc
+from app.services import booking_hold_service
 from app.services import booking_service as bsvc
 from app.services import quote_calc_leads as qcl
 from app.services import quote_send_service as qss
@@ -144,6 +146,9 @@ def compose(db: Session, user: User, body: ComposeIn) -> dict:
     price_audit = {"lines": [{"label": ln["label"], "amount": str(ln["amount"])} for ln in plan.calc.lines], "total": str(plan.total),
                    "gst_percent": str(t["gst_percent"]), "inclusive": t["prices_include_gst"],
                    "override": {"price": str(t["override_price"]), "reason": body.override.reason} if t["overridden"] else None}
+    prev_stage_id = None
+    if lead is not None:
+        prev_stage_id = lead.stage_id or inquiry_service._stage_id_for(db, tid, lead.stage or InquiryStage.NEW)
     try:
         stay = bsvc.create_booking(
             db, tid, guest_id=guest.id, prop=prop, check_in=body.check_in, check_out=body.check_out, adults=body.guests, children=0,
@@ -158,6 +163,10 @@ def compose(db: Session, user: User, body: ComposeIn) -> dict:
         db.rollback()
         raise svc.ComposeError(f"The lead could not be marked Sold: {exc.detail}", 409, code="lead_stage")
     ref = booking_ref(stay)
+    hours = svc.hold_hours(tenant, body, plan)
+    if hours:                                       # unpaid by the deadline = cancelled (booking_hold_service)
+        booking_hold_service.set_hold(db, stay, hours, user.id)
+        stay.hold_prev_stage_id = prev_stage_id
 
     # 5 money: schedule, deposit, a payment received now
     full = plan.advance >= plan.total
@@ -233,6 +242,9 @@ def compose(db: Session, user: User, body: ComposeIn) -> dict:
                       f"{send.first_name(user.name)} on {bc.day(plan.advance_due)} to collect the {inr(plan.advance_left)} advance."})
     items.append({"done": True, "kind": "calendar", "text": f"Calendar: {prop.name} blocked {bc.span(body.check_in, body.check_out)}. "
                   "Shared calendar links update within 30 min."})
+    if stay.hold_until is not None:
+        items.append({"done": True, "kind": "hold", "text": f"Dates held until {booking_hold_service.when(tenant, stay.hold_until)}. "
+                      "With nothing paid by then, the booking is cancelled and the team is told."})
     notes = svc.staff_notes(body)
     items.append({"done": True, "kind": "notes", "text": f"Staff notes: “{notes}”"} if body.interior else
                  {"done": False, "kind": "notes", "text": "Interior not picked yet. Add Black or White to the booking's staff notes "

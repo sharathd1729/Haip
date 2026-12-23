@@ -6,9 +6,10 @@
   payments.notify_staff      push a payment alert (used by the quote-link path, which has no booking yet)
   payments.balance_reminders beat, daily 09:35 IST: balance due in 3 days -> link + ratha_balance_due_v1 (opt-in)
   payments.reconcile_razorpay beat, every 10 min: open Razorpay links whose webhook never arrived (payment_reconcile_service)
+  payments.release_holds beat, every 5 min: cancel bookings unpaid past their pay-by deadline (booking_hold_service)
   payments.checked_out_owing beat, daily 10:05 IST: one task per checked-out booking that still owes (checkout_balance_sweep)
 """
-from datetime import datetime
+from datetime import datetime, timezone
 
 import structlog
 from celery.exceptions import MaxRetriesExceededError
@@ -169,6 +170,34 @@ def checked_out_owing():
             except Exception as exc:  # noqa: BLE001
                 db.rollback()
                 log.error("checked_out_owing_tenant_failed", tenant_id=tenant_id, error=str(exc))
+        return results
+    finally:
+        db.close()
+
+
+@celery_app.task(name="payments.release_holds")
+def release_holds():
+    """Cancel bookings whose pay-by deadline passed with nothing paid (booking_hold_service). One tenant never stops another."""
+    from app.core.database import set_tenant_context
+    from app.models.property import Stay
+    from app.models.tenant import Tenant
+    from app.services import booking_hold_service
+
+    db = SessionLocal()
+    results = {}
+    try:
+        now = datetime.now(timezone.utc)
+        tenant_ids = [tid for (tid,) in db.query(Stay.tenant_id).filter(
+            Stay.status == "confirmed", Stay.hold_until.isnot(None), Stay.hold_until <= now).distinct()]
+        for tenant_id in tenant_ids:
+            try:
+                set_tenant_context(db, tenant_id)
+                tenant = db.query(Tenant).filter_by(id=tenant_id, is_active=True).first()
+                if tenant is not None:
+                    results[tenant_id] = booking_hold_service.release_due(db, tenant)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                log.exception("release_holds_tenant_failed", tenant_id=tenant_id)
         return results
     finally:
         db.close()

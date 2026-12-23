@@ -96,6 +96,7 @@ export interface ActivityEntry { id: string; action: string; at: string | null; 
 export interface BookingDetail {
   id: string;
   caretaker?: string | null;   // from the stay's Ops file (villa businesses)
+  hold_until?: string | null;  // unpaid: cancelled by itself at this time
   status: BookingStatus;
   channel: string | null;
   pms_managed: boolean;
@@ -199,6 +200,7 @@ export function describeActivity(a: ActivityEntry): string {
     case "booking.payment_link_created": return `Payment link for ${inr(p.amount)} created`;
     case "booking.payment_received_razorpay": return `${inr(p.amount)} received through Razorpay`;
     case "booking.invoice_issued": return `Invoice ${p.number} issued`;
+    case "booking.invoice_bill_to_changed": return p.company ? "Invoice made out to a company" : "Invoice made out to the guest again";
     case "booking.invoice_reissued": return `Invoice ${p.number} issued, replacing ${p.replaces}`;
     case "booking.receipt_issued": return `Receipt ${p.number} issued`;
     case "booking.invoice_not_issued": return `No invoice issued: ${p.reason}`;
@@ -217,3 +219,7 @@ export function describeActivity(a: ActivityEntry): string {
     default: return a.action.replace(/[._]/g, " ");
   }
 }
+
+/** "Wed 23 Dec, 6:00 pm" in the workspace's time. */
+export const heldUntil = (iso: string) =>
+  new Date(iso).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });

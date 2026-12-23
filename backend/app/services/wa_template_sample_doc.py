@@ -40,7 +40,7 @@ def document_kind(template_name: str) -> str:
 
 def _seller_and_logo(tenant: Tenant) -> tuple[dict, Optional[bytes]]:
     from app.services import invoice_profile_service, invoice_service
-    seller = invoice_service._seller(invoice_service.get_profile(tenant), tenant)
+    seller = invoice_service.seller_snapshot(invoice_service.get_profile(tenant), tenant)
     return seller, invoice_profile_service.logo_bytes(tenant)
 
 

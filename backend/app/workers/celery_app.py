@@ -102,6 +102,7 @@ celery_app = Celery(
         # Booking payments: invoices/receipts, WhatsApp confirmations, balance reminders
         "app.workers.tasks.invoice_tasks",
         "app.workers.tasks.quote_tasks",
+        "app.workers.tasks.google_booking_calendar",
         "app.workers.tasks.sales_agent_tasks",
         # HAIP's own website leads (book-demo, contact, assessment): owner alerts
         "app.workers.tasks.platform_leads",
@@ -258,6 +259,8 @@ celery_app.conf.update(
         "webhooks.purge_old":                        {"queue": "call_ingest"},
         "webhooks.send_sheet_row":                   {"queue": "call_ingest"},   # Google Sheets lead sync
         "tasks.transcribe":                          {"queue": "transcription"},
+        "calendar.google_sync_all":                  {"queue": "default"},
+        "calendar.google_sync":                      {"queue": "default"},
         "tasks.wrap_up":                             {"queue": "ai_scoring"},
         "ai_scoring.score_call":                     {"queue": "ai_scoring"},
         "call_ingest.process":                       {"queue": "call_ingest"},
@@ -458,6 +461,7 @@ celery_app.conf.update(
         "analyst.tick":                               {"queue": "ai_scoring"},
         "analyst.run_report":                         {"queue": "ai_scoring"},
         "analyst.answer_followup":                    {"queue": "ai_scoring"},
+        "payments.release_holds":                     {"queue": "whatsapp"},
         "analyst.ask_haip":                           {"queue": "ai_scoring"},
         # AI Executive (chief_tasks.py): detection reads shared sources (default); explanations call the LLM router.
         "chief.detect_all_tenants":                   {"queue": "default"},
@@ -658,6 +662,10 @@ celery_app.conf.beat_schedule = {
         "schedule": crontab(hour=3, minute=25),
     },
     # Starts WhatsApp campaigns whose scheduled time has come.
+    "calendar-google-sync-5min": {
+        "task": "calendar.google_sync_all",
+        "schedule": crontab(minute="2-59/5"),
+    },
     "launch-due-campaigns": {
         "task": "tasks.launch_due_campaigns",
         "schedule": 60.0,
@@ -681,6 +689,11 @@ celery_app.conf.beat_schedule = {
     "scheduled-messages-1min": {
         "task": "scheduled_messages.send_due",
         "schedule": 60.0,
+    },
+    # Unpaid holds past their deadline (booking_hold_service). Minutes 4/9/14/...
+    "payments-release-holds-5min": {
+        "task": "payments.release_holds",
+        "schedule": crontab(minute="4-59/5"),
     },
     "transcription-requeue-15min": {
         "task": "calls.requeue_queued_transcriptions",

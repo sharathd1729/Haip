@@ -23,6 +23,7 @@ import { ServiceRequestsPanel } from "@/components/bookings/ServiceRequestsPanel
 import { BookingGuestCards } from "@/components/bookings/BookingGuestCards";
 import { ChangeGuestDialog } from "@/components/bookings/ChangeGuestDialog";
 import { InvoicesMessagesCard } from "@/components/bookings/InvoicesMessagesCard";
+import { HoldNotice } from "@/components/bookings/HoldNotice";
 import { CollectSheet, refreshBooking } from "@/components/bookings/CollectSheet";
 import { WhatsAppSheet } from "@/components/bookings/WhatsAppSheet";
 import { VehicleTag } from "@/components/bookings/agenda/AgendaDays";
@@ -407,6 +408,8 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
         )}
 
         {/* Order (Bookings area spec 3.4): Summary, Money, Add-ons, Service requests, Notes, Guest, Activity. */}
+        <HoldNotice booking={booking} canEdit={canEdit} onChange={setBooking} />
+
         {booking.next_due && !cancelled && (
           <p className={cn("rounded-lg border px-3 py-2 text-xs",
             booking.next_due.overdue
@@ -418,14 +421,14 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
         )}
 
         {/* The money: total, paid, still due, the plan for the rest, and the deposit kept apart (never revenue). */}
-        <div id="payments" className="grid scroll-mt-24 items-start gap-3 @3xl:grid-cols-2">
+        <div id="payments" className="grid scroll-mt-24 items-start gap-3 @3xl:grid-cols-2 grid-cols-1">
           <PaymentsPanel booking={booking} onChange={setBooking} onCollect={canEdit ? () => setSheet("collect") : undefined} />
           <SchedulePanel booking={booking} onChange={setBooking}
             onSendLink={canEdit ? amount => { setCollectAmount(amount); setSheet("collect"); } : undefined} />
           <DepositPanel booking={booking} onChange={setBooking} />
         </div>
 
-        <div className="grid items-start gap-3 @3xl:grid-cols-2">
+        <div className="grid items-start gap-3 @3xl:grid-cols-2 grid-cols-1">
           <AddOnsPanel booking={booking} onChange={setBooking} />
           <ServiceRequestsPanel booking={booking} onChange={setBooking} />
 
@@ -444,7 +447,7 @@ export function BookingDetailView({ id, variant = "page", onClose }: { id: strin
         <BookingGuestCards bookingId={booking.id} />
         {!pane && <BookingThread bookingId={booking.id} />}
 
-        <div className="grid items-start gap-3 @3xl:grid-cols-2">
+        <div className="grid items-start gap-3 @3xl:grid-cols-2 grid-cols-1">
           <InvoicesMessagesCard booking={booking} watch={booking.payment_links.some(l => l.status === "created")} />
 
           <Card>

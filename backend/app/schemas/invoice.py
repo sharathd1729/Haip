@@ -6,7 +6,7 @@ The seller profile lives in ``tenants.brand_config["invoice_profile"]``; booking
 from __future__ import annotations
 
 import re
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -52,6 +52,73 @@ def gstin_problem(value: str) -> Optional[str]:
     return None
 
 
+class BankDetails(BaseModel):
+    """Where the business wants to be paid, printed on invoices. A UPI or bank payment does not record itself in HAIP."""
+    account_name: Optional[str] = Field(None, max_length=100)
+    bank_name: Optional[str] = Field(None, max_length=100)
+    account_number: Optional[str] = Field(None, max_length=20)
+    ifsc: Optional[str] = Field(None, max_length=11)
+    upi_id: Optional[str] = Field(None, max_length=80)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return (str(v).strip() or None) if v is not None else None
+
+    @field_validator("account_number")
+    @classmethod
+    def _account(cls, v):
+        if v and not re.fullmatch(r"\d{6,20}", v):
+            raise ValueError("The account number is 6 to 20 digits.")
+        return v
+
+    @field_validator("ifsc")
+    @classmethod
+    def _ifsc(cls, v):
+        if v and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", v.upper()):
+            raise ValueError("An IFSC looks like ABCD0123456.")
+        return v.upper() if v else None
+
+    @field_validator("upi_id")
+    @classmethod
+    def _upi(cls, v):
+        if v and not re.fullmatch(r"[\w.-]{2,}@[A-Za-z][\w.-]+", v):
+            raise ValueError("A UPI ID looks like name@bank.")
+        return v
+
+
+class InvoiceLabels(BaseModel):
+    """The business's own words for the headings; empty = HAIP's. The title is not here: GST law names it."""
+    billed_to: Optional[str] = Field(None, max_length=40)
+    item: Optional[str] = Field(None, max_length=40)
+    amount: Optional[str] = Field(None, max_length=40)
+    balance_due: Optional[str] = Field(None, max_length=40)
+    terms: Optional[str] = Field(None, max_length=40)
+
+
+class InvoiceDesign(BaseModel):
+    """How invoices and receipts look. An issued document keeps the design it was issued with."""
+    style: Literal["classic", "band", "minimal"] = "classic"
+    color: str = "#1E7A5A"
+    show_phone: bool = True
+    show_email: bool = True
+    show_booking_ref: bool = True
+    show_received: bool = True
+    show_upi_qr: bool = False
+    labels: InvoiceLabels = Field(default_factory=InvoiceLabels)
+    terms: Optional[str] = Field(None, max_length=1500)
+    bank: BankDetails = Field(default_factory=BankDetails)
+    signatory: Optional[str] = Field(None, max_length=100)
+    signature_key: Optional[str] = Field(None, max_length=300)   # uploaded via POST /settings/invoice-profile/signature
+
+    @field_validator("color")
+    @classmethod
+    def _color(cls, v):
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}", v or ""):
+            raise ValueError("Pick a colour.")
+        return v.upper()
+
+
 class InvoiceProfile(BaseModel):
     """What the business prints on its invoices. Everything is optional so a half-filled profile can be saved;
     ``missing_for_invoice()`` says what an invoice still needs."""
@@ -68,6 +135,7 @@ class InvoiceProfile(BaseModel):
     # The business's own line at the foot of every invoice and quote (e.g. what is billed separately). Workspace data, never a
     # code default: one client's terms must not print on another's invoices.
     invoice_note: Optional[str] = Field(None, max_length=500)
+    design: InvoiceDesign = Field(default_factory=InvoiceDesign)
 
     @field_validator("legal_name", "address", "gstin", "sac_code", "state_code", "invoice_note", mode="before")
     @classmethod
@@ -140,11 +208,38 @@ class PaymentAutomation(BaseModel):
     # daily: balance due in 3 days -> link + ratha_balance_due_v1, once per instalment. None = the owner never chose:
     # ON while Razorpay is connected AND the template is approved (balance_reminder_service.switched_on). False always wins.
     auto_balance_reminder: Optional[bool] = None
+    # How long a new booking with nothing paid keeps its dates before it is cancelled (booking_hold_service). None = no limit.
+    hold_hours: Optional[int] = Field(None, ge=1, le=720)
 
 
 class InvoiceSettingsIn(BaseModel):
     profile: InvoiceProfile
     payments: Optional[PaymentAutomation] = None
+
+
+class BillTo(BaseModel):
+    """A company the booking's invoices are billed to instead of the guest. Nothing filled in = the guest again."""
+    company: Optional[str] = Field(None, max_length=200)
+    address: Optional[str] = Field(None, max_length=500)
+    gstin: Optional[str] = Field(None, max_length=15)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return (str(v).strip() or None) if v is not None else None
+
+    @field_validator("gstin")
+    @classmethod
+    def _gstin(cls, v):
+        if v and (problem := gstin_problem(v)):
+            raise ValueError(problem)
+        return v.upper() if v else None
+
+    @model_validator(mode="after")
+    def _named(self):
+        if not self.company and (self.address or self.gstin):
+            raise ValueError("Add the company name.")
+        return self
 
 
 class ReissueRequest(BaseModel):

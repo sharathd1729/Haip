@@ -101,6 +101,9 @@ class ComposeIn(_Strict):
     # happens with the rest (nothing yet / a link / one more payment received now).
     earlier_payments: list[EarlierPaymentIn] = Field(default_factory=list, max_length=10)
 
+    # Free the dates if nothing is paid within this many hours. None = the workspace's setting, 0 = never.
+    hold_hours: Optional[int] = Field(default=None, ge=0, le=720)
+
     # 7 Confirmation
     confirmation: Literal["now", "later"] = "now"
     attach_invoice: bool = True

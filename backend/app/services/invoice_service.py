@@ -188,18 +188,22 @@ def booking_gst_rates(db: Session, tenant: Tenant, stays: list[Stay], profile: O
     return out
 
 
-def _seller(profile: InvoiceProfile, tenant: Tenant) -> dict:
+def seller_snapshot(profile: InvoiceProfile, tenant: Tenant) -> dict:
     return {"legal_name": profile.legal_name or tenant.brand_name or tenant.name, "gstin": profile.gstin,
             "address": profile.address, "state_code": profile.state_code,
             "state": GST_STATES.get(profile.state_code or "", None), "sac_code": profile.sac_code,
-            "brand_name": tenant.brand_name or tenant.name, "invoice_note": profile.invoice_note}
+            "brand_name": tenant.brand_name or tenant.name, "invoice_note": profile.invoice_note,
+            "design": profile.design.model_dump()}
 
 
 def _buyer(stay: Stay, buyer_gstin: Optional[str], pos: Optional[str]) -> dict:
+    state = {"state_code": pos, "state": GST_STATES.get(pos or "", None)}
+    if bill := stay.bill_to:            # a company pays: its name and details, not the guest's
+        return {"name": bill["company"], "address": bill.get("address"), "gstin": bill.get("gstin"), "company": True, **state}
     g = stay.guest
     phone = g.phone if g and g.phone and not str(g.phone).startswith("DELETED_") else None
     return {"name": (g.name if g else None) or "Guest", "phone": phone, "email": g.email if g else None,
-            "gstin": buyer_gstin, "state_code": pos, "state": GST_STATES.get(pos or "", None)}
+            "gstin": buyer_gstin, **state}
 
 
 def current_invoice(db: Session, tenant_id: str, stay_id: str) -> Optional[Invoice]:
@@ -237,7 +241,7 @@ def issue_invoice(db: Session, tenant: Tenant, stay: Stay, *, actor_id: Optional
         financial_year=fy, status="issued", gst_rate=rate, taxable_value=calc["taxable_value"], cgst=calc["cgst"],
         sgst=calc["sgst"], igst=calc["igst"], total=calc["total"], amount_received=_d(fin["paid"]),
         balance_due=max(calc["total"] - _d(fin["paid"]), Decimal("0.00")), place_of_supply=calc["place_of_supply"],
-        lines=calc["lines"], seller=_seller(profile, tenant), buyer=_buyer(stay, buyer_gstin, calc["place_of_supply"]),
+        lines=calc["lines"], seller=seller_snapshot(profile, tenant), buyer=_buyer(stay, buyer_gstin, calc["place_of_supply"]),
         booking_ref=booking_ref(stay), supersedes_id=supersedes.id if supersedes else None, notes=notes,
         payment_id=payment_id, created_by=actor_id, issued_at=datetime.now(timezone.utc),
     )
@@ -265,7 +269,7 @@ def issue_receipt(db: Session, tenant: Tenant, stay: Stay, payment: StayPayment,
         place_of_supply=invoice.place_of_supply if invoice else profile.state_code,
         lines=[{"description": "Payment received", "quantity": 1, "amount": float(amount), "taxable": 0,
                 "detail": f"{method}{', ' + payment.reference if payment.reference else ''} on {payment.paid_on:%d %b %Y}"}],
-        seller=_seller(profile, tenant), buyer=_buyer(stay, (invoice.buyer or {}).get("gstin") if invoice else None,
+        seller=seller_snapshot(profile, tenant), buyer=_buyer(stay, (invoice.buyer or {}).get("gstin") if invoice else None,
                                                       invoice.place_of_supply if invoice else None),
         booking_ref=booking_ref(stay), invoice_id=invoice.id if invoice else None, payment_id=payment.id,
         notes=f"Against tax invoice {invoice.number}" if invoice else None,
@@ -291,7 +295,7 @@ def reissue(db: Session, tenant: Tenant, stay: Stay, *, actor_id: Optional[str],
         db.expire(old, ["status"])
         if place_of_supply is None:
             place_of_supply = old.place_of_supply
-        if buyer_gstin is None:
+        if buyer_gstin is None and not (old.buyer or {}).get("company"):      # a company's GSTIN leaves with it
             buyer_gstin = (old.buyer or {}).get("gstin")
     new = issue_invoice(db, tenant, stay, actor_id=actor_id, place_of_supply=place_of_supply, buyer_gstin=buyer_gstin,
                         supersedes=old, notes=(f"Replaces {old.number}." if old else None) if not reason else

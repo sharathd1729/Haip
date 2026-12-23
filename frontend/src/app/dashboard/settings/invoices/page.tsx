@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, PageHeader } from "@/components/ui/kit";
 import { BookingTemplatesCard } from "@/components/settings/BookingTemplatesCard";
+import { InvoiceDesignCard } from "@/components/settings/InvoiceDesignCard";
 import { gstinProblem, type InvoiceProfile, type InvoiceSettings } from "@/lib/invoices";
 
 const field = "mt-1 w-full min-h-11 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-base text-[var(--haip-fg)] focus:outline-none focus:ring-2 focus:ring-primary sm:min-h-10 sm:text-sm";
@@ -37,11 +38,15 @@ export default function InvoiceSettingsPage() {
   });
   const [form, setForm] = useState<InvoiceProfile | null>(null);
   const [reminders, setReminders] = useState(false);
-  useEffect(() => { if (data) { setForm(data.profile); setReminders(data.payments.auto_balance_reminder); } }, [data]);
+  const [holdHours, setHoldHours] = useState("");
+  const show = (d: InvoiceSettings) => { setForm(d.profile); setReminders(d.payments.auto_balance_reminder); setHoldHours(String(d.payments.hold_hours ?? "")); };
+  // Follows the server until a field is edited: an image upload or a refetch must not wipe what is being typed.
+  const edited = useRef(false);
+  useEffect(() => { if (data && !edited.current) show(data); }, [data]);
 
   const save = useMutation({
-    mutationFn: () => api.put<InvoiceSettings>("/settings/invoice-profile", { profile: form, payments: { auto_balance_reminder: reminders } }),
-    onSuccess: res => { queryClient.setQueryData(["invoice-settings"], res.data); toast({ variant: "success", title: "Invoice details saved" }); },
+    mutationFn: () => api.put<InvoiceSettings>("/settings/invoice-profile", { profile: form, payments: { auto_balance_reminder: reminders, hold_hours: Number(holdHours) || null } }),
+    onSuccess: res => { queryClient.setQueryData(["invoice-settings"], res.data); edited.current = false; show(res.data); toast({ variant: "success", title: "Invoice details saved" }); },
     onError: e => toast({ variant: "error", title: saveError(e) }),
   });
   const logo = useMutation({
@@ -52,6 +57,18 @@ export default function InvoiceSettingsPage() {
       return api.post<InvoiceSettings>("/settings/invoice-profile/logo", body);
     },
     onSuccess: res => { queryClient.setQueryData(["invoice-settings"], res.data); toast({ variant: "success", title: "Logo updated" }); },
+    onError: e => toast({ variant: "error", title: saveError(e) }),
+  });
+
+  // Only the signature changes on the server here: keep what is being typed (the query refetch would reset the form).
+  const signature = useMutation({
+    mutationFn: (file: File | null) => {
+      if (!file) return api.delete<InvoiceSettings>("/settings/invoice-profile/signature");
+      const body = new FormData();
+      body.append("file", file);
+      return api.post<InvoiceSettings>("/settings/invoice-profile/signature", body);
+    },
+    onSuccess: res => { queryClient.setQueryData(["invoice-settings"], res.data); toast({ variant: "success", title: "Signature updated" }); },
     onError: e => toast({ variant: "error", title: saveError(e) }),
   });
 
@@ -68,7 +85,7 @@ export default function InvoiceSettingsPage() {
     );
   }
 
-  const set = <K extends keyof InvoiceProfile>(k: K, v: InvoiceProfile[K]) => setForm(f => f && { ...f, [k]: v });
+  const set = <K extends keyof InvoiceProfile>(k: K, v: InvoiceProfile[K]) => { edited.current = true; setForm(f => f && { ...f, [k]: v }); };
   const text = (k: "legal_name" | "gstin" | "address" | "sac_code" | "invoice_note") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     set(k, e.target.value || null);
   const gstinError = form.gstin ? gstinProblem(form.gstin, data.states) : null;
@@ -161,16 +178,38 @@ export default function InvoiceSettingsPage() {
         </CardBody>
       </Card>
 
+      {form.design && (  // absent while the server is older than this screen
+        <InvoiceDesignCard profile={form} onChange={design => set("design", design)} signatureUrl={data.signature_url ?? null}
+          signatureBusy={signature.isPending} onSignature={file => signature.mutate(file)} />
+      )}
+
       <Card>
         <CardHeader title="Balance reminders" />
         <CardBody>
           <label className="flex min-h-11 items-start gap-3 text-sm text-[var(--haip-fg-2)]">
-            <input type="checkbox" className="mt-0.5 size-5 flex-shrink-0" checked={reminders} onChange={e => setReminders(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 size-5 flex-shrink-0" checked={reminders} onChange={e => { edited.current = true; setReminders(e.target.checked); }} />
             <span>
               Send the guest a payment link on WhatsApp 3 days before each instalment is due, once per instalment.
               <span className="mt-0.5 block text-xs text-[var(--haip-fg-subtle)]">{reminderNote(data.payments)}</span>
             </span>
           </label>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="Unpaid bookings" />
+        <CardBody>
+          <label htmlFor="hold-hours" className="flex flex-wrap items-center gap-2 text-sm text-[var(--haip-fg-2)]">
+            Free the dates if nothing is paid within
+            <input id="hold-hours" inputMode="numeric" maxLength={3} placeholder="–" value={holdHours}
+              onChange={e => { edited.current = true; setHoldHours(String(Math.min(720, Number(e.target.value.replace(/\D/g, ""))) || "")); }}
+              className="min-h-11 w-20 rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-2 text-base tabular-nums" />
+            hours
+          </label>
+          <p className="mt-1 text-xs text-[var(--haip-fg-subtle)]">
+            The booking is cancelled by itself and your team is told; the guest is not messaged. Any payment keeps it. You can change this on
+            each booking. Empty = never.
+          </p>
         </CardBody>
       </Card>
 

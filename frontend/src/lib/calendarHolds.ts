@@ -14,7 +14,7 @@ export interface HoldEvent {
   dates_source?: string;
   details: { guest_name?: string; phone?: string; destination?: string; package?: string; guests?: string; amounts?: Record<string, number> };
 }
-export interface HoldBlock { id: string; blocked_from: string; blocked_to: string; reason: string; notes?: string | null; vehicle?: string; event?: HoldEvent | null }
+export interface HoldBlock { id: string; blocked_from: string; blocked_to: string; reason: string; notes?: string | null; vehicle?: string; event?: HoldEvent | null; removable?: boolean }
 
 /** "*Mr.Saksham*" -> "Mr.Saksham", "*Ms. Ritika* / _Mr. Rahul_" -> "Ms. Ritika / Mr. Rahul"; separators keep their spacing. */
 export function cleanName(value: string | null | undefined): string {
@@ -24,9 +24,10 @@ export function cleanName(value: string | null | undefined): string {
 export const isWaiting = (b: Pick<HoldBlock, "event">) => !!b.event?.needs_vehicle;
 
 /** What a hold says on its bar: the guest or event for a calendar hold, else what kind of hold it is. */
-export function holdLabel(b: Pick<HoldBlock, "event" | "reason">): string {
+export function holdLabel(b: Pick<HoldBlock, "event" | "reason" | "notes">): string {
   if (b.event) return cleanName(b.event.details?.guest_name || b.event.title) || "Calendar hold";
   if (b.reason === "maintenance") return "Maintenance";
+  if (b.reason === "held") return b.notes ? `Held: ${b.notes}` : "Held";
   return b.reason === "owner_use" || b.reason === "personal" ? "Owner use" : "Blocked";
 }
 
@@ -40,7 +41,8 @@ export function mergeHolds<T extends HoldBlock>(holds: T[]): (T & { ids: string[
   const out: (T & { ids: string[] })[] = [];
   for (const h of sorted) {
     const last = out[out.length - 1];
-    if (last && last.blocked_to >= h.blocked_from && holdLabel(last) === holdLabel(h) && last.reason === h.reason
+    // a hand-made block is never folded in: each one is removed on its own
+    if (last && !last.removable && !h.removable && last.blocked_to >= h.blocked_from && holdLabel(last) === holdLabel(h) && last.reason === h.reason
         && isWaiting(last) === isWaiting(h) && (last.vehicle ?? "") === (h.vehicle ?? "")) {
       if (h.blocked_to > last.blocked_to) last.blocked_to = h.blocked_to;
       last.ids.push(h.id);

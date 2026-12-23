@@ -226,7 +226,7 @@ export function NewBookingFlow({ params }: { params: FlowParams }) {
             <Messages tone="bad" items={errs("pay")} />
           </SectionCard>
           <SectionCard id="sec-confirm" n={7} title="Confirmation" mark={mark("confirm")} summary={form.confirm === "now" ? "WhatsApp now" : "later"}>
-            <ConfirmSection form={form} set={set} preview={preview} />
+            <ConfirmSection form={form} set={set} setup={setup} preview={preview} />
             <Messages tone="warn" items={warns("confirm")} />
           </SectionCard>
           {previewQ.isError && <p role="alert" className="text-[13px] text-[var(--haip-status-danger-fg)]">Couldn&apos;t update the price and checks. They refresh when you change something, or <button type="button" className="underline" onClick={() => previewQ.refetch()}>try again</button>.</p>}

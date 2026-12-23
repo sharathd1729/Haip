@@ -190,6 +190,31 @@ def test_reissue_supersedes_and_numbers_move_on(client, db, tenant_and_user, _no
     assert "booking.invoice_reissued" in actions and "booking.invoice_issued" in actions
 
 
+def test_bill_to_a_company(client, db, tenant_and_user):
+    tenant = tenant_and_user["tenant"]
+    stay = _setup(db, tenant)
+    h = _h(tenant_and_user)
+    url = f"/api/v1/bookings/{stay.id}/invoices"
+
+    def current():
+        db.expire_all()
+        return db.query(Invoice).filter_by(stay_id=stay.id, kind="invoice", status="issued").one().buyer
+
+    saved = client.put(f"{url}/bill-to", json={"company": " Acme Films ", "address": "1 Studio Road", "gstin": GSTIN_KA}, headers=h)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["bill_to"]["company"] == "Acme Films" and saved.json()["invoices"] == []   # nothing issued yet
+    client.post(f"{url}/reissue", json={}, headers=h)
+    assert (current()["name"], current()["gstin"]) == ("Acme Films", GSTIN_KA) and "phone" not in current()
+
+    back = client.put(f"{url}/bill-to", json={}, headers=h).json()                  # back to the guest: replaced
+    assert back["bill_to"] is None and sorted(i["status"] for i in back["invoices"]) == ["issued", "superseded"]
+    assert current()["name"] == "Kiran Rao" and current()["gstin"] is None          # the company's GSTIN left with it
+
+    assert client.put(f"{url}/bill-to", json={"gstin": GSTIN_KA}, headers=h).status_code == 422
+    res = _user(db, tenant.id, UserRole.RESERVATIONS)
+    assert client.put(f"{url}/bill-to", json={"company": "X"}, headers=res).status_code == 403
+
+
 def test_reissue_without_profile_says_what_is_missing(client, db, tenant_and_user):
     stay = _setup(db, tenant_and_user["tenant"], profile=None)
     r = client.post(f"/api/v1/bookings/{stay.id}/invoices/reissue", json={}, headers=_h(tenant_and_user))
@@ -216,6 +241,7 @@ def test_invoice_endpoints_forbidden_and_cross_tenant(client, db, tenant_and_use
     oh = _user(db, other.id, UserRole.OWNER)
     assert client.get(f"/api/v1/bookings/{stay.id}/invoices", headers=oh).status_code == 404
     assert client.post(f"/api/v1/bookings/{stay.id}/invoices/reissue", json={}, headers=oh).status_code == 404
+    assert client.put(f"/api/v1/bookings/{stay.id}/invoices/bill-to", json={"company": "X"}, headers=oh).status_code == 404
     assert client.get(f"/api/v1/invoices/{inv.id}/pdf", headers=oh).status_code == 404
 
 

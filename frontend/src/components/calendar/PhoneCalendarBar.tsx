@@ -32,7 +32,7 @@ function Radios({ label, value, options, onPick }: { label: string; value: strin
 
 export function PhoneCalendarBar({
   monthStart, onMonth, onToday, units, unit, onUnit, unitWord, channels, channel, onChannel, shownLabel, shownCount, countWord,
-  filtersOn, legend, rule, newBookingHref, onRefresh, refreshing, top,
+  filtersOn, legend, rule, newBookingHref, onBlock, onRefresh, refreshing, top,
 }: {
   monthStart: Date; onMonth: (step: -1 | 1) => void; onToday: () => void;
   units: Pick[]; unit: string; onUnit: (v: string) => void; unitWord: string;
@@ -44,6 +44,8 @@ export function PhoneCalendarBar({
   legend: { dot: string; label: string }[]; rule: string;
   /** No link = this role cannot create bookings. */
   newBookingHref?: string;
+  /** Absent = this role cannot block dates. */
+  onBlock?: () => void;
   onRefresh: () => void; refreshing: boolean;
   top?: ReactNode;      // the Calendar | List switch, first in the sheet
 }) {
@@ -74,9 +76,14 @@ export function PhoneCalendarBar({
           {shownCount != null && <span className="shrink-0 tabular-nums text-[var(--haip-fg-subtle)]">· {shownCount}</span>}
           <ChevronDown size={14} aria-hidden className="shrink-0 text-[var(--haip-fg-subtle)]" />
         </button>
+        <span className="flex shrink-0 items-center gap-2">
         {!thisMonth && (
           <button type="button" onClick={onToday} className="min-h-8 shrink-0 cursor-pointer rounded-lg px-1 text-[13px] font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">Today</button>
         )}
+        {onBlock && (
+          <button type="button" onClick={onBlock} className="min-h-8 shrink-0 cursor-pointer rounded-lg px-1 text-[13px] font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">Block dates</button>
+        )}
+        </span>
       </div>
 
       <BottomSheet open={open} onOpenChange={setOpen} title="Show and filter" description={rule}

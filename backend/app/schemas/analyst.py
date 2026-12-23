@@ -83,3 +83,10 @@ class Brief(BaseModel):
     money: str = Field(default="", max_length=800)
     recommendations: list[Recommendation] = Field(default_factory=list, max_length=8)
     last_week_followup: str = Field(default="", max_length=800)
+
+
+class SwitchIn(BaseModel):
+    """Approve one Ask HAIP switch card (services/automation_asks.py)."""
+    key: str = Field(..., max_length=40)
+    on: bool = True
+    hours: Optional[int] = Field(None, ge=1, le=720)
