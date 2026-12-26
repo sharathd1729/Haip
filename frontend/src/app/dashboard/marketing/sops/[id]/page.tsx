@@ -1,5 +1,5 @@
 "use client";
-// One Get found checklist (dynamic SOP): its steps as rows; a step opens in a sheet (components/sops/StepSheet.tsx).
+// One SEO & Growth checklist (dynamic SOP): its steps as rows; a step opens in a sheet (components/sops/StepSheet.tsx).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -44,7 +44,7 @@ export default function SopPage() {
   return (
     <div className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">
       <div className="mx-auto max-w-[860px] space-y-5 px-4 py-5 sm:px-6">
-        <Link href="/dashboard/marketing/sops" className="text-sm font-semibold text-primary">← Get found</Link>
+        <Link href="/dashboard/marketing/sops" className="text-sm font-semibold text-primary">← SEO & Growth</Link>
         {q.isLoading ? <Skeleton className="h-64 w-full" />
           : q.isError ? <Card><EmptyState title="Couldn't load this checklist" hint={errorMessage(q.error, "Try again in a moment.")}
             action={<button className={btn} onClick={() => q.refetch()}>Try again</button>} /></Card>

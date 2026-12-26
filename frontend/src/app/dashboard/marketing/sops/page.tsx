@@ -1,5 +1,5 @@
 "use client";
-// Marketing › Get found (dynamic SOPs, docs/sops/DYNAMIC_SOPS_PLAN.md): step-by-step checklists for the work HAIP cannot do
+// Marketing › SEO & Growth (dynamic SOPs, docs/sops/DYNAMIC_SOPS_PLAN.md): step-by-step checklists for the work HAIP cannot do
 // for you (Google profile, Instagram, WhatsApp profile), filled with your own data. Server gates: sops.read / sops.manage.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
@@ -41,7 +41,7 @@ export default function GetFoundPage() {
   return (
     <div className="h-full overflow-y-auto bg-[var(--haip-bg,var(--background))]">
       <div className="mx-auto max-w-[860px] space-y-5 px-4 py-5 sm:px-6">
-        <PageHeader title="Get found" subtitle="Step-by-step checklists for your Google, social and booking-site listings, filled in with your own details" />
+        <PageHeader title="SEO & Growth" subtitle="Step-by-step checklists for your Google, social and booking-site listings, filled in with your own details" />
         {q.isLoading ? <Skeleton className="h-48 w-full" />
           : q.isError ? <Card><EmptyState title="Couldn't load your checklists" hint={errorMessage(q.error, "Try again in a moment.")}
             action={<button className={btn} onClick={() => q.refetch()}>Try again</button>} /></Card>
