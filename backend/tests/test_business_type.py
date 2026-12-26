@@ -70,6 +70,7 @@ def test_workspace_context_exposes_business_type(db):
 
     resp = get_workspace_context(db=db, current_user=user)
     assert resp.business_type == "homestay"
+    assert (resp.tenant_name, resp.tenant_slug) == ("BT Tenant", tenant.slug)   # the shell names the workspace
 
 
 def test_workspace_context_business_type_isolated_per_tenant(db):

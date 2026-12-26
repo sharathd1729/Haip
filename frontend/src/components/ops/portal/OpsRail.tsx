@@ -27,7 +27,7 @@ const LINKS = [
 export const inOps = (path: string) => path === "/dashboard/ops" || path.startsWith("/dashboard/ops/");
 export const useBoard = () => useQuery<Board>({ queryKey: ["ops-board"], queryFn: () => api.get("/ops/board").then(r => r.data), staleTime: 5_000, refetchInterval: 10_000, refetchOnWindowFocus: true });
 
-/** HAIP's own menu and command bar step aside on the Operations screens (computer only; the phone keeps its header and tabs). */
+/** HAIP's own rail steps aside on the Operations screens (computer only; the phone keeps its header and tabs). The command bar stays: search, alerts and the account menu are global. */
 export function OutsideOps({ children }: { children: React.ReactNode }) {
   return inOps(useAppPathname()) ? null : <>{children}</>;
 }

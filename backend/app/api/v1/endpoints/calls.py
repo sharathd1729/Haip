@@ -80,6 +80,7 @@ def list_calls(
     direction: Optional[str] = None,
     agent_id: Optional[str] = None,
     guest_id: Optional[str] = None,
+    search: Optional[str] = Query(None, max_length=80, description="guest name, or part of either phone number"),
     missed: Optional[bool] = None,
     date_preset: Optional[str] = None,
     date_from: Optional[str] = None,
@@ -119,6 +120,12 @@ def list_calls(
         q = q.filter(Call.agent_id == agent_id)
     if guest_id:
         q = q.filter(Call.guest_id == guest_id)
+    if search and search.strip():
+        # The command palette's "Calls" results: a guest's name, or digits of the number that called or was called.
+        term = search.strip()
+        named = db.query(Guest.id).filter(Guest.tenant_id == current_user.tenant_id, Guest.name.icontains(term, autoescape=True))
+        q = q.filter(or_(Call.guest_id.in_(named), Call.from_number.contains(term, autoescape=True),
+                         Call.to_number.contains(term, autoescape=True)))
     # A missed call is specifically an unanswered inbound call -- see
     # _guest_facing_number's docstring for why outbound no-answers don't
     # count. Pass missed=true for the Calls page's "Missed" chip, or

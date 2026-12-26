@@ -8,8 +8,8 @@ const menu = (caps: string[], businessType: string | null = "caravan", role = "c
   NAV_SECTIONS.map(s => filterSection(s, role, businessType, new Set(caps), modules ? new Set(modules) : null)).filter(s => s.links.length > 0);
 
 describe("six areas plus Settings (spec section 3)", () => {
-  it("has Today, Inbox, Leads, Bookings, Operations, Marketing, Reports and Settings, and no page in two areas", () => {
-    expect(NAV_SECTIONS.map(s => s.key)).toEqual(["today", "inbox", "leads", "bookings", "operations", "marketing", "reports", "settings"]);
+  it("has Today, Inbox, Leads, Bookings, Operations, Marketing, AI, Reports and Settings, and no page in two areas", () => {
+    expect(NAV_SECTIONS.map(s => s.key)).toEqual(["today", "inbox", "leads", "bookings", "operations", "marketing", "ai", "reports", "settings"]);
     const hrefs = NAV_SECTIONS.flatMap(s => s.links.map(l => l.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
@@ -27,10 +27,10 @@ describe("six areas plus Settings (spec section 3)", () => {
     expect(key("/dashboard/messaging/flows")).toBe("marketing");
     expect(key("/dashboard/automations")).toBe("marketing");
     expect(key("/dashboard/instagram-automations")).toBe("marketing");
-    expect(key("/dashboard/analyst")).toBe("reports");
+    expect(key("/dashboard/analyst")).toBe("ai");   // Ask HAIP lives with the AI controls
     expect(key("/dashboard/overview")).toBe("reports");
-    expect(key("/dashboard/settings/knowledge")).toBe("settings");
-    expect(key("/dashboard/settings/ai")).toBe("settings");
+    expect(key("/dashboard/settings/knowledge")).toBe("ai");
+    expect(key("/dashboard/settings/ai")).toBe("ai");
     expect(key("/dashboard/properties")).toBe("settings");
   });
 

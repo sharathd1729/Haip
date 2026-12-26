@@ -78,10 +78,6 @@ const SETTINGS_GROUPS: { title: string; links: NavLink[] }[] = [
     { label: "Properties and pricing", href: "/dashboard/properties", icon: Building, resource: "properties", hideForBusinessTypes: ["caravan"] },
     { label: "Packages and routes", href: "/dashboard/settings/quotes", icon: Calculator, resource: "settings", onlyRoles: MANAGERS, onlyForBusinessTypes: ["caravan"] },
     { label: "Guest details form", href: "/dashboard/settings/guest-form", icon: ClipboardList, resource: "settings", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES },
-    { label: "Knowledge and business data", href: "/dashboard/settings/knowledge", icon: BookOpen, resource: "settings" },
-    { label: "AI Concierge and sales agent", href: "/dashboard/settings?tab=ai", icon: Bot, resource: "settings" },
-    { label: "AI switches and costs", href: "/dashboard/settings/ai", icon: Settings, resource: "settings", onlyRoles: MANAGERS },
-    { label: "AI learning", href: "/dashboard/settings/learning", icon: FlaskConical, resource: "settings", onlyRoles: MANAGERS },
     { label: "Lead autopilot", href: "/dashboard/settings/lead-autopilot", icon: Bot, resource: "settings", onlyRoles: MANAGERS },
     { label: "Saved replies", href: "/dashboard/settings/saved-replies", icon: BookmarkIcon, resource: "templates" },
   ] },
@@ -129,7 +125,7 @@ const MARKETING_GROUPS: { title: string; links: NavLink[] }[] = [
   { title: "Content", links: [
     { label: "Marketing Studio", href: "/dashboard/marketing/studio", icon: Sparkles, resource: "analytics", onlyRoles: MARKETERS, cap: "marketing.read", module: "marketing_studio" },
     { label: "Website", href: "/dashboard/marketing/website", icon: Globe, resource: "analytics", onlyRoles: MARKETERS, cap: "website.read" },
-    { label: "Get found", href: "/dashboard/marketing/sops", icon: ListChecks, resource: "inbox", onlyRoles: SOPS_READ_ROLES, cap: "sops.read" },
+    { label: "SEO & Growth", href: "/dashboard/marketing/sops", icon: ListChecks, resource: "inbox", onlyRoles: SOPS_READ_ROLES, cap: "sops.read" },
   ] },
   { title: AUTOMATIONS_GROUP, links: [
     { label: "WhatsApp and rules", href: "/dashboard/automations", icon: Zap, resource: "settings", cap: "automations.manage" },
@@ -150,9 +146,7 @@ export const NAV_SECTIONS: NavSection[] = [
   ] },
   { key: "inbox", title: "Inbox", icon: I["/dashboard/inbox"], links: [
     { label: "All conversations", href: "/dashboard/inbox", icon: I["/dashboard/inbox"], resource: "inbox", cap: "conversations.read" },
-    { label: "AI conversations", href: "/dashboard/inbox?ch=ai", icon: Sparkles, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "conversations.read" },
     { label: "Calls", href: "/dashboard/calls", icon: I["/dashboard/calls"], resource: "calls", cap: "calls.read", builtInByRole: true },
-    { label: "Echo", href: "/dashboard/echo", icon: I["/dashboard/echo"], resource: "calls", onlyRoles: MANAGERS, cap: "ai.read" },
     { label: "Personal WhatsApp", href: "/dashboard/settings/whatsapp-personal", icon: MessageCircle, resource: "whatsapp_personal", cap: "conversations.personal", builtInByRole: true },
   ] },
   { key: "leads", title: "Leads", icon: I["/dashboard/leads"], links: [
@@ -173,15 +167,24 @@ export const NAV_SECTIONS: NavSection[] = [
     { label: "Operations", href: "/dashboard/ops/live", icon: ConciergeBell, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES, cap: "ops.read" },
   ] },
   { key: "marketing", title: "Marketing", icon: Megaphone, groups: MARKETING_GROUPS, links: MARKETING_GROUPS.flatMap(g => g.links) },
+  // One home for every AI control (Dec 2026): they used to sit in Inbox, Settings and Reports. Each link keeps its own rule.
+  { key: "ai", title: "AI", icon: Bot, links: [
+    { label: "AI conversations", href: "/dashboard/inbox?ch=ai", icon: Sparkles, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "conversations.read" },
+    { label: "Echo voice agents", href: "/dashboard/echo", icon: I["/dashboard/echo"], resource: "calls", onlyRoles: MANAGERS, cap: "ai.read" },
+    { label: "AI agents", href: "/dashboard/settings?tab=ai", icon: Bot, resource: "settings" },
+    { label: "Knowledge & training", href: "/dashboard/settings/knowledge", icon: BookOpen, resource: "settings" },
+    { label: "AI learning", href: "/dashboard/settings/learning", icon: FlaskConical, resource: "settings", onlyRoles: MANAGERS },
+    { label: "AI switches & costs", href: "/dashboard/settings/ai", icon: Settings, resource: "settings", onlyRoles: MANAGERS },
+    // No capability key for Ask HAIP yet (GET /analyst is owner + manager by role).
+    { label: "Ask HAIP", href: "/dashboard/analyst", icon: AskBubble, resource: "analytics", onlyRoles: MANAGERS },
+  ] },
   { key: "reports", title: "Reports", icon: BarChart2, links: [
     { label: "Reports", href: "/dashboard/reports", icon: I["/dashboard/reports"], resource: "reports", cap: "reports.read" },
     { label: "Business overview", href: "/dashboard/overview", icon: TrendingUp, resource: "dashboard", cap: "analytics.read" },
-    { label: "Team, calls and response times", href: "/dashboard/operations", icon: UsersRound, resource: "dashboard", cap: "analytics.read" },
+    { label: "Team & Calls", href: "/dashboard/operations", icon: UsersRound, resource: "dashboard", cap: "analytics.read" },
     { label: "Targets", href: "/dashboard/targets", icon: Target, resource: "guests", onlyRoles: REVENUE_READ_ROLES, cap: "revenue.read" },
     { label: "Accounts", href: "/dashboard/accounts", icon: IndianRupee, resource: "guests", onlyRoles: REVENUE_READ_ROLES, cap: "revenue.read" },
     { label: "Lead activity report", href: "/dashboard/leads-activity", icon: ClipboardList, resource: "reports", cap: "reports.read" },
-    // No capability key for the HAIP Executive yet (GET /analyst is owner + manager by role).
-    { label: "HAIP Executive", href: "/dashboard/analyst", icon: Target, resource: "analytics", onlyRoles: MANAGERS },
   ] },
   { key: SETTINGS_KEY, title: "Settings", icon: I["/dashboard/settings"], groups: SETTINGS_GROUPS,
     links: SETTINGS_GROUPS.flatMap(g => g.links) },
@@ -314,9 +317,14 @@ export function useNav(role: string) {
   // People, not rows (one person with a missed call and a task is one), and not the cold tail: work_queue_service
   // `people_waiting`. Today's waiting strip and the phone's Today tab read this same number.
   const waiting = canSeeQueue ? queue?.people_waiting ?? Math.max(0, (queue?.total ?? 0) - (queue?.severity?.stale ?? 0)) : 0;
+  // On the rail an unread chat that is also waiting for a reply is already one of Today's "people waiting": count it once.
+  // Only when the Today link is on their menu (it carries the waiting count) and someone is waiting.
+  const todayShown = waiting > 0 && sections.some(s => s.links.some(l => l.href === TODAY_HREF));
+  const unreadNotWaiting = todayShown ? conversations.filter(c => c.unread_count > 0 && !c.is_waiting_reply).length : unread;
   const badge = (href: string): number => (href === "/dashboard/inbox" ? unread : href === TODAY_HREF && !personal ? waiting : 0);
   /** An area's count on the rail: the badges of its pages (Today carries who is waiting, Inbox carries unread chats). */
-  const areaBadge = (s: NavSection): number => s.links.reduce((n, l) => n + badge(l.href), 0);
+  const areaBadge = (s: NavSection): number =>
+    s.links.reduce((n, l) => n + (l.href === "/dashboard/inbox" ? unreadNotWaiting : badge(l.href)), 0);
   const phoneTabs = personal ? PERSONAL_TABS : PHONE_TABS;
   const activeArea = personal ? undefined : areaFor(sections, pathname, search);
   const landing = landingPage(sections, keys => canWith(caps, role, keys));
