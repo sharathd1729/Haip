@@ -9,6 +9,9 @@ export type BusinessType =
 
 export interface WorkspaceContext {
   workspace_id: string;
+  /** The workspace's display name and slug, so the shell can say which one you are in. */
+  tenant_name?: string | null;
+  tenant_slug?: string | null;
   active_modules: string[];
   flags: Record<string, boolean>;
   plan: string;

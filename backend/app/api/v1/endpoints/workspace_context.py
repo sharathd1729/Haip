@@ -26,6 +26,8 @@ router = APIRouter(prefix="/workspace", tags=["workspace"])
 
 class WorkspaceContextResponse(BaseModel):
     workspace_id: str
+    tenant_name: str | None = None     # shown in the shell so people know which workspace they are in
+    tenant_slug: str | None = None
     plan: str
     business_type: str | None = None   # caravan / villa_resort / homestay / hotel
     mode: str = "business"             # "personal" = one person's own calls (services/personal_calls.py)
@@ -50,6 +52,8 @@ def get_workspace_context(
 
     return WorkspaceContextResponse(
         workspace_id=current_user.tenant_id,
+        tenant_name=tenant.name if tenant else None,
+        tenant_slug=tenant.slug if tenant else None,
         plan=ctx.plan,
         business_type=tenant.business_type if tenant else None,
         mode="personal" if is_personal_tenant(tenant) else "business",

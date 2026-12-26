@@ -13,6 +13,8 @@ const MOVED_FROM_DASHBOARD = ["/dashboard/overview", "/dashboard/operations"];
 const ADDED_SINCE: { href: string; roles: string[] }[] = [
   { href: "/dashboard/accounts", roles: ["owner", "manager", "marketing"] },
   { href: "/dashboard/marketing/studio", roles: ["owner", "manager", "marketing"] },
+  // Echo voice agents (26 Dec 2026): ai.read, which owner and manager hold.
+  { href: "/dashboard/echo", roles: ["owner", "manager"] },
 ];
 
 const visible = (role: string, businessType: string, caps: Set<string> | null) =>

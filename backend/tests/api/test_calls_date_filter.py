@@ -71,3 +71,26 @@ def test_no_date_params_returns_everything_unchanged(client, db):
     resp = client.get("/api/v1/calls", headers={"Authorization": f"Bearer {_token(user)}"})
     assert resp.status_code == 200
     assert resp.json()["total"] == 2
+
+
+def test_search_matches_guest_name_or_number_and_never_crosses_tenants(client, db):
+    """The command palette's Calls results: GET /calls?search=."""
+    from app.models.guest import Guest
+    tenant = _make_tenant(db)
+    user = _make_user(db, tenant.id)
+    other = _make_tenant(db)
+    g = Guest(id=str(uuid.uuid4()), tenant_id=tenant.id, name="Meera Kapoor")
+    db.add(g); db.flush()
+    named = _make_call(db, tenant.id, datetime(2026, 8, 24, 10, 0, tzinfo=timezone.utc))
+    named.guest_id = g.id
+    numbered = _make_call(db, tenant.id, datetime(2026, 8, 25, 10, 0, tzinfo=timezone.utc))
+    numbered.from_number = "+919845012345"
+    _make_call(db, other.id, datetime(2026, 8, 26, 10, 0, tzinfo=timezone.utc)).from_number = "+919845099999"
+    db.commit()
+    h = {"Authorization": f"Bearer {_token(user)}"}
+
+    by_name = client.get("/api/v1/calls", params={"search": "meera"}, headers=h).json()
+    assert [c["id"] for c in by_name["items"]] == [named.id]
+    by_digits = client.get("/api/v1/calls", params={"search": "98450"}, headers=h).json()
+    assert [c["id"] for c in by_digits["items"]] == [numbered.id]       # the other tenant's 98450... call is not ours
+    assert client.get("/api/v1/calls", params={"search": "%"}, headers=h).json()["total"] == 0   # wildcards are literal

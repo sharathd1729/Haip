@@ -85,7 +85,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
           {/* Desktop command bar: Ask HAIP and search in one box, notifications, the account menu */}
           <div className="hidden md:block">
-            <OutsideOps><CommandBar user={user} /></OutsideOps>
+            <CommandBar user={user} />
           </div>
 
           {/* Mobile header */}

@@ -6,15 +6,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { useBrandTheme } from "@/components/providers/BrandThemeProvider";
 import { SETTINGS_KEY, type NavSection, useNav } from "@/components/layout/nav";
 
 interface Props { user?: { role?: string } }
 
 const PANEL_KEY = "haip.panel";      // per-browser convenience: whether the panel is open on wide screens
 export const PANEL_EVENT = "haip:toggle-panel";
-
-const HOUSE_LOGOS = new Set(["/logo-wordmark.png", "/logo.png"]);
 
 function Count({ n, onRail = false }: { n: number; onRail?: boolean }) {
   if (!n) return null;
@@ -63,7 +60,6 @@ function PanelLinks({ area, nav, onPick }: { area: NavSection; nav: ReturnType<t
 
 export function RailNav({ user }: Props) {
   const nav = useNav(user?.role ?? "");
-  const { theme } = useBrandTheme();
   const [open, setOpen] = useState(true);
 
   // Wide screens remember the choice; narrow ones start closed (the panel would cover the page).
@@ -86,7 +82,6 @@ export function RailNav({ user }: Props) {
   const areas = nav.sections.filter(s => s.key !== SETTINGS_KEY);
   const settings = nav.sections.find(s => s.key === SETTINGS_KEY);
   const current = nav.activeArea ?? areas[0];
-  const ownLogo = theme.logoUrl && !HOUSE_LOGOS.has(theme.logoUrl) ? theme.logoUrl : null;
   const closeIfNarrow = () => { if (!wide()) setOpen(false); };
 
   const railItem = (area: NavSection) => {
@@ -107,10 +102,6 @@ export function RailNav({ user }: Props) {
   return (
     <>
       <nav aria-label="Areas" className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 bg-[var(--sidebar)] py-3">
-        <Link href="/dashboard" aria-label={`${theme.companyName ?? "HAIP"} home`} className="mb-2 flex size-10 items-center justify-center overflow-hidden rounded-xl bg-white">
-          {ownLogo ? <img src={ownLogo} alt="" className="size-8 object-contain" />
-            : <span className="font-[family-name:var(--font-display)] text-[16px] font-bold text-[var(--sidebar-accent-foreground)]">{(theme.companyName ?? "H").slice(0, 1).toUpperCase()}</span>}
-        </Link>
         {areas.map(railItem)}
         <span className="flex-1" />
         {settings && railItem(settings)}
