@@ -66,55 +66,186 @@ def view(p: ChiefProposal) -> dict:
     }
 
 
-def pending(db: Session, tenant) -> list[dict]:
-    out = [
-        {
-            "source": "executive",
-            "id": p.id,
-            "title": p.title,
-            "detail": p.why,
-            "risk_tier": p.risk_tier,
-            "waiting_since": p.created_at,
-            "href": None,
-        }
-        for p in db.query(ChiefProposal)
-        .filter_by(tenant_id=tenant.id, status="awaiting_approval")
-        .order_by(ChiefProposal.created_at.asc())
-        .limit(100)
-    ]
-    from app.services import marketing_agency_service
+SOURCES = (
+    "executive",
+    "marketing",
+    "learning",
+    "lead_autopilot",
+    "guest_compensation",
+    "addon_order",
+    "ops_extra",
+    "knowledge",
+)
+LIMIT = 50
 
-    for m in marketing_agency_service.pending_approvals(db, tenant.id):
-        out.append(
-            {
-                "source": "marketing",
-                "id": m["id"],
-                "title": m["title"],
-                "detail": f"Marketing {m['kind']} to approve",
-                "risk_tier": "R3",
-                "waiting_since": m["waiting_since"],
-                "href": "/dashboard/marketing/studio",
-            }
-        )
-    from app.models.analyst import AgentExperiment
 
-    for e in (
-        db.query(AgentExperiment)
-        .filter(AgentExperiment.tenant_id == tenant.id, AgentExperiment.status.in_(("awaiting_approval", "proposed")))
-        .order_by(AgentExperiment.created_at.asc())
-        .limit(50)
-    ):
-        out.append(
+def pending(db: Session, tenant, *, source: str | None = None, caps: set[str] | None = None) -> list[dict]:
+    """Everything waiting for a yes, from each module's own table (nothing copied). ``source`` narrows to one module;
+    ``caps`` (the viewer's capabilities) hides the modules they may not see and the rupee amounts without revenue.read.
+    caps=None = no per-viewer filtering (the Chief's own findings)."""
+
+    def allowed(src: str, required: tuple[str, ...] = ()) -> bool:
+        return (source is None or source == src) and (caps is None or not required or any(c in caps for c in required))
+
+    money = caps is None or "revenue.read" in caps
+    out: list[dict] = []
+    if allowed("executive"):
+        out += [
             {
-                "source": "learning",
-                "id": e.id,
-                "title": e.title,
-                "detail": "A change to how the AI sales agent works, tested on half of new chats",
-                "risk_tier": "R2",
-                "waiting_since": e.created_at,
-                "href": "/dashboard/analyst",
+                "source": "executive",
+                "id": p.id,
+                "title": p.title,
+                "detail": p.why,
+                "risk_tier": p.risk_tier,
+                "waiting_since": p.created_at,
+                "href": None,
             }
-        )
+            for p in db.query(ChiefProposal)
+            .filter_by(tenant_id=tenant.id, status="awaiting_approval")
+            .order_by(ChiefProposal.created_at.asc())
+            .limit(100)
+        ]
+    if allowed("marketing"):
+        from app.services import marketing_agency_service
+
+        for m in marketing_agency_service.pending_approvals(db, tenant.id):
+            out.append(
+                {
+                    "source": "marketing",
+                    "id": m["id"],
+                    "title": m["title"],
+                    "detail": f"Marketing {m['kind']} to approve",
+                    "risk_tier": "R3",
+                    "waiting_since": m["waiting_since"],
+                    "href": "/dashboard/marketing/studio",
+                }
+            )
+    if allowed("learning"):
+        from app.models.analyst import AgentExperiment
+
+        for e in (
+            db.query(AgentExperiment)
+            .filter(
+                AgentExperiment.tenant_id == tenant.id, AgentExperiment.status.in_(("awaiting_approval", "proposed"))
+            )
+            .order_by(AgentExperiment.created_at.asc())
+            .limit(LIMIT)
+        ):
+            out.append(
+                {
+                    "source": "learning",
+                    "id": e.id,
+                    "title": e.title,
+                    "detail": "A change to how the AI sales agent works, tested on half of new chats",
+                    "risk_tier": "R2",
+                    "waiting_since": e.created_at,
+                    "href": "/dashboard/analyst",
+                }
+            )
+    if allowed("lead_autopilot", ("leads.read",)):
+        from app.models.lead_autopilot import LeadAutopilotEvent
+
+        for e in (
+            db.query(LeadAutopilotEvent)
+            .filter_by(tenant_id=tenant.id, status="suggested")
+            .order_by(LeadAutopilotEvent.created_at.asc())
+            .limit(LIMIT)
+        ):
+            out.append(
+                {
+                    "source": "lead_autopilot",
+                    "id": e.id,
+                    "title": f"Move lead: {e.rule}",
+                    "detail": e.reason,
+                    "risk_tier": "R2",
+                    "waiting_since": e.created_at,
+                    "href": f"/dashboard/leads/{e.inquiry_id}",
+                }
+            )
+    if allowed("guest_compensation", ("ops.read",)):
+        from app.models.ops_files import GuestCompensation
+
+        for c in (
+            db.query(GuestCompensation)
+            .filter_by(tenant_id=tenant.id, status="pending")
+            .order_by(GuestCompensation.created_at.asc())
+            .limit(LIMIT)
+        ):
+            out.append(
+                {
+                    "source": "guest_compensation",
+                    "id": c.id,
+                    "title": f"Guest compensation: {c.kind}",
+                    "detail": f"Rs {c.amount_paise / 100:,.2f} — {c.reason}" if money else c.reason,
+                    "risk_tier": "R3",
+                    "waiting_since": c.created_at,
+                    "href": f"/dashboard/ops/live/{c.ops_item_id}" if c.ops_item_id else f"/dashboard/bookings/{c.stay_id}",
+                }
+            )
+    if allowed("addon_order", ("ops.read",)):
+        from app.models.guest_addons import GuestAddonOrder
+
+        for o in (
+            db.query(GuestAddonOrder)
+            .filter_by(tenant_id=tenant.id, status="awaiting_approval")
+            .order_by(GuestAddonOrder.created_at.asc())
+            .limit(LIMIT)
+        ):
+            out.append(
+                {
+                    "source": "addon_order",
+                    "id": o.id,
+                    "title": "Guest add-on approval",
+                    "detail": f"Rs {float(o.amount):,.2f}" if money else "Waiting for approval",
+                    "risk_tier": "R3",
+                    "waiting_since": o.created_at,
+                    "href": f"/dashboard/ops/live/{o.ops_item_id}" if o.ops_item_id else "/dashboard/ops/extras",
+                }
+            )
+    if allowed("ops_extra", ("ops.read",)):
+        from app.models.ops_files import OpsExtra
+
+        for x in (
+            db.query(OpsExtra)
+            .filter_by(tenant_id=tenant.id, status="proposed")
+            .order_by(OpsExtra.created_at.asc())
+            .limit(LIMIT)
+        ):
+            out.append(
+                {
+                    "source": "ops_extra",
+                    "id": x.id,
+                    "title": x.label[:120],
+                    "detail": f"{x.kind} · Rs {float(x.amount):,.2f}" if money else x.kind,
+                    "risk_tier": "R3",
+                    "waiting_since": x.created_at,
+                    "href": f"/dashboard/ops/files/{x.file_id}",
+                }
+            )
+    if allowed("knowledge", ("business_data.publish", "settings.manage")):
+        from app.models.knowledge import KnowledgeEntry
+
+        for k in (
+            db.query(KnowledgeEntry)
+            .filter(
+                KnowledgeEntry.tenant_id == tenant.id,
+                KnowledgeEntry.review_status == "pending",
+                KnowledgeEntry.is_active.is_(True),
+            )
+            .order_by(KnowledgeEntry.created_at.asc())
+            .limit(LIMIT)
+        ):
+            out.append(
+                {
+                    "source": "knowledge",
+                    "id": k.id,
+                    "title": (k.question or k.category or "Pending KB entry")[:120],
+                    "detail": (k.content or "")[:200],
+                    "risk_tier": "R2",
+                    "waiting_since": k.created_at,
+                    "href": "/dashboard/settings/knowledge",
+                }
+            )
     return sorted(out, key=lambda x: str(x["waiting_since"]))
 
 

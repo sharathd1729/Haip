@@ -264,3 +264,93 @@ def test_time_to_book_is_tenant_scoped(db):
     assert lead_metrics.time_to_book(db, t.id, start, end) == {"people": 1, "median_days": 2.0}
     assert lead_metrics.time_to_book(db, other.id, start, end) == {"people": 0, "median_days": None}
     assert date.today() - timedelta(days=0)
+
+
+# ── Unit economics (Phase 2, Step 2) ─────────────────────────────────────────────────────────────────────────
+
+def _booking(db, tid, prop, ci, co, total, *, inquiry=None, created="2026-09-01"):
+    g = inquiry.guest_id if inquiry is not None else None
+    if g is None:
+        guest = Guest(id=str(uuid.uuid4()), tenant_id=tid, name="G", phone="")
+        db.add(guest)
+        db.flush()
+        g = guest.id
+    s = Stay(id=str(uuid.uuid4()), tenant_id=tid, guest_id=g, property_id=prop.id, inquiry_id=inquiry.id if inquiry else None,
+             check_in=ci, check_out=co, status="confirmed", total_amount=total, gst_percent=12, created_at=_ist(created))
+    db.add(s)
+    db.flush()
+    return s
+
+
+def test_unit_economics_joins_profit_attribution_and_ad_spend(client, db):
+    from app.models.ad_metrics import AdMetric
+    from app.models.lead_attribution import LeadAttribution
+    from app.models.ops_files import GuestCompensation, OpsExpense, OpsFile
+    from app.models.stay_finance import StayPayment
+
+    t = _tenant(db)
+    t.brand_config = {"accounts": {"gateway_fee_percent": "2"}}
+    _, owner = _user(db, t.id, UserRole.OWNER)
+    _, agent = _user(db, t.id, UserRole.RESERVATIONS)
+    p1, p2 = _prop(db, t.id), _prop(db, t.id, "Ratha 2")
+    st = _stages(db, t.id)
+    lead = _lead(db, t.id, st["new"], _ist("2026-09-01"))
+    conv = _conv(db, t.id)
+    db.add(LeadAttribution(tenant_id=t.id, inquiry_id=lead.id, conversation_id=conv.id, guest_id=lead.guest_id,
+                           destination_channel="whatsapp", ad_id="ad_1", source_type="ad", first_message_at=_ist("2026-08-30")))
+    a = _booking(db, t.id, p1, date(2026, 9, 12), date(2026, 9, 14), 11200, inquiry=lead)       # net 10,000 via a Meta ad
+    _booking(db, t.id, p2, date(2026, 9, 15), date(2026, 9, 16), 5600)                         # net 5,000, untraced
+    f = OpsFile(id=str(uuid.uuid4()), tenant_id=t.id, stay_id=a.id, pack="caravan_rv", state="handed_over", details={})
+    db.add(f)
+    db.flush()
+    db.add_all([
+        OpsExpense(id=str(uuid.uuid4()), tenant_id=t.id, file_id=f.id, category="fuel", amount=1000, bill_date=date(2026, 9, 12), source="manual"),
+        GuestCompensation(id=str(uuid.uuid4()), tenant_id=t.id, stay_id=a.id, kind="discount", amount_paise=50000, reason="AC",
+                          status="posted", approved_at=_ist("2026-09-13")),
+        StayPayment(tenant_id=t.id, stay_id=a.id, kind="payment", amount=5000, method="razorpay", paid_on=date(2026, 9, 11)),
+        AdMetric(tenant_id=t.id, ad_account_id="act_1", date=date(2026, 9, 11), ad_id="ad_1", spend=2000),
+        AdMetric(tenant_id=t.id, ad_account_id="act_1", date=date(2026, 9, 25), ad_id="ad_1", spend=700),   # outside the period
+    ])
+    other = _tenant(db)                                                                       # never leaks
+    op = _prop(db, other.id)
+    _booking(db, other.id, op, date(2026, 9, 12), date(2026, 9, 14), 99999)
+    db.add(AdMetric(tenant_id=other.id, ad_account_id="act_9", date=date(2026, 9, 11), ad_id="x", spend=9999))
+    db.commit()
+
+    body = client.get(f"{URL}/unit_economics", params=Q, headers=owner).json()
+    t_ = body["totals"]
+    assert (t_["bookings"], t_["traced_bookings"], t_["untraced_bookings"]) == (2, 1, 1)
+    assert (t_["revenue_gross"], t_["revenue_net"], t_["gst"]) == (16800.0, 15000.0, 1800.0)
+    assert (t_["ops_expenses"], t_["gateway_fees"], t_["channel_commission"], t_["compensation"]) == (1000.0, 100.0, 0.0, 500.0)
+    assert (t_["contribution_margin"], t_["ad_spend"], t_["net_after_ads"]) == (13400.0, 2000.0, 11400.0)
+    assert (t_["margin_pct"], t_["roas_net"]) == (89.3, 7.5)
+    ch = {c["key"]: c for c in body["by_channel"]}
+    assert set(ch) == {"meta_ads", "unknown"}
+    assert (ch["meta_ads"]["bookings"], ch["meta_ads"]["revenue_net"], ch["meta_ads"]["contribution_margin"]) == (1, 10000.0, 8400.0)
+    assert (ch["meta_ads"]["ad_spend"], ch["meta_ads"]["net_after_ads"], ch["meta_ads"]["roi_pct"]) == (2000.0, 6400.0, 320.0)
+    assert (ch["unknown"]["revenue_net"], ch["unknown"]["contribution_margin"], ch["unknown"]["ad_spend"], ch["unknown"]["roi_pct"]) == (5000.0, 5000.0, 0.0, None)
+    units = {u["name"]: u for u in body["by_unit"]}
+    assert (units["Ratha 1"]["revenue_net"], units["Ratha 1"]["fees"], units["Ratha 1"]["contribution_margin"], units["Ratha 1"]["margin_pct"]) == (10000.0, 100.0, 8400.0, 84.0)
+    assert (units["Ratha 2"]["contribution_margin"], units["Ratha 2"]["margin_pct"]) == (5000.0, 100.0)
+    assert [m["key"] for m in body["metrics"]] == ["unit_econ.revenue_net", "unit_econ.ops_expenses", "unit_econ.fees",
+                                                  "unit_econ.compensation", "unit_econ.contribution_margin", "unit_econ.net_after_ads"]
+    assert _metric(body, "unit_econ.net_after_ads")["value"] == 11400.0 and _metric(body, "unit_econ.fees")["value"] == 100.0
+
+    one = client.get(f"{URL}/unit_economics", params={**Q, "property_id": p2.id}, headers=owner).json()
+    assert one["totals"]["bookings"] == 1 and one["totals"]["revenue_net"] == 5000.0
+
+    # access: the tab needs revenue.read and workspace scope, and is listed only for those who have both
+    assert client.get(f"{URL}/unit_economics", params=Q, headers=agent).status_code == 403
+    assert "unit_economics" in client.get(f"{URL}/access", headers=owner).json()["tabs"]
+    assert "unit_economics" not in client.get(f"{URL}/access", headers=agent).json()["tabs"]
+
+
+def test_unit_economics_needs_workspace_scope_even_with_revenue_access(client, db, monkeypatch):
+    from app.api.v1.endpoints import reports_area as ep
+
+    t = _tenant(db)
+    _, owner = _user(db, t.id, UserRole.OWNER)
+    real = ep.get_capabilities
+    monkeypatch.setattr(ep, "get_capabilities", lambda *a, **k: set(real(*a, **k)) - {"reports.scope.all"})
+    assert client.get(f"{URL}/unit_economics", params=Q, headers=owner).status_code == 403
+    assert "unit_economics" not in client.get(f"{URL}/access", headers=owner).json()["tabs"]

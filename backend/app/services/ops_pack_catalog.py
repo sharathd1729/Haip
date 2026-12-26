@@ -154,6 +154,41 @@ def _addons(rows: list) -> list[dict]:
     return [{"key": k, "label": label} for k, label in rows]
 
 
+# Every business also has a round during the stay and a list for between two bookings (Operations > Checklists starts them).
+_DAILY_TRIP = [
+    ("inside", "Inside swept, bins emptied", True, "staff", False),
+    ("water", "Fresh water filled, waste tank emptied", True, "staff", False),
+    ("power", "Battery, gas and AC checked", True, "staff", False),
+    ("washroom", "Washroom clean, hot water working", True, "staff", False),
+    ("guest", "Asked the guest if they need anything", False, "staff", False),
+]
+_DAILY_STAY = [
+    ("clean", "Rooms tidied, bins emptied", True, "staff", False),
+    ("bathroom", "Bathrooms clean, hot water working", True, "staff", False),
+    ("linen", "Fresh towels given", False, "staff", False),
+    ("water", "Drinking water filled", True, "staff", False),
+    ("power", "Wi-Fi, lights and AC checked", False, "staff", False),
+    ("guest", "Asked the guest if they need anything", False, "staff", False),
+]
+_TURNOVER_TRIP = [
+    ("inside", "Deep clean inside", True, "staff", True),
+    ("washroom", "Washroom cleaned", True, "staff", True),
+    ("linen", "Bed linen and towels changed", True, "staff", True),
+    ("kitchen", "Kitchen and fridge emptied and cleaned", True, "staff", True),
+    ("tanks", "Water filled, waste tank emptied", True, "staff", False),
+    ("outside", "Outside washed", False, "staff", True),
+    ("lost", "Checked for things left behind", True, "staff", False),
+]
+_TURNOVER_STAY = [
+    ("rooms", "Rooms and floors cleaned", True, "staff", True),
+    ("bathroom", "Bathrooms cleaned", True, "staff", True),
+    ("linen", "Bed linen and towels changed", True, "staff", True),
+    ("kitchen", "Kitchen and fridge emptied and cleaned", False, "staff", True),
+    ("supplies", "Soap, tea, coffee and water restocked", True, "staff", False),
+    ("lost", "Checked for things left behind", True, "staff", False),
+]
+
+
 PACKS: dict[str, dict] = {
     "caravan_rv": {
         "label": "Caravan / RV",
@@ -340,6 +375,14 @@ PACKS["boutique_hotel"] = _stay_pack(
     midstay_clean=None,  # daily housekeeping belongs to the room board (Ops 2e)
     self_check_in=False,
 )
+
+for _p in PACKS.values():
+    _trip = _p["flow"] == "trip"
+    _p["checklists"]["daily"] = {"name": "Daily round", "items": _items(_DAILY_TRIP if _trip else _DAILY_STAY)}
+    _p["checklists"]["turnover"] = {
+        "name": "Clean between guests",
+        "items": _items(_TURNOVER_TRIP if _trip else _TURNOVER_STAY),
+    }
 
 FLOWS: dict[str, dict] = {
     "trip": {"label": "Trip", "machine": "trip", "room_board": False},

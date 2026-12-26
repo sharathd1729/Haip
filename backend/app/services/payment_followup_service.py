@@ -63,6 +63,17 @@ def _ops_file(db: Session, tenant_id: str, stay: Stay) -> None:
         log.warning("ops_file_after_payment_failed", tenant_id=tenant_id, stay_id=stay_id, error=str(exc)[:200])
 
 
+def _guest_app(db: Session, tenant_id: str, stay: Stay) -> None:
+    """The guest app link after the first payment (sent once per booking; off = nothing)."""
+    stay_id = stay.id
+    try:
+        from app.services import guest_app_messages
+        guest_app_messages.after_booking(db, tenant_id, stay)
+    except Exception as exc:  # noqa: BLE001 -- never blocks the invoice
+        db.rollback()
+        log.warning("guest_app_link_failed", tenant_id=tenant_id, stay_id=stay_id, error=str(exc)[:200])
+
+
 def after_payment(db: Session, tenant_id: str, payment_id: str) -> dict:
     tenant = db.query(Tenant).filter_by(id=tenant_id).first()
     payment = db.query(StayPayment).filter_by(id=payment_id, tenant_id=tenant_id).first()
@@ -72,6 +83,7 @@ def after_payment(db: Session, tenant_id: str, payment_id: str) -> dict:
     if not stay:
         return {"status": "ignored"}
     _ops_file(db, tenant_id, stay)
+    _guest_app(db, tenant_id, stay)
 
     doc = db.query(Invoice).filter_by(tenant_id=tenant_id, payment_id=payment.id).first()
     if doc is None:

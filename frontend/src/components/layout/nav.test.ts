@@ -4,12 +4,12 @@ import { NAV_SECTIONS, PHONE_TABS, areaFor, filterSection, isVisible, landingPag
 const key = (path: string, search = "") => areaFor(NAV_SECTIONS, path, search)?.key;
 const link = (href: string) => NAV_SECTIONS.flatMap(s => s.links).find(l => l.href === href)!;
 /** The areas and pages a person sees once their capabilities have loaded. */
-const menu = (caps: string[], businessType: string | null = "caravan", role = "custom_role") =>
-  NAV_SECTIONS.map(s => filterSection(s, role, businessType, new Set(caps))).filter(s => s.links.length > 0);
+const menu = (caps: string[], businessType: string | null = "caravan", role = "custom_role", modules: string[] | null = null) =>
+  NAV_SECTIONS.map(s => filterSection(s, role, businessType, new Set(caps), modules ? new Set(modules) : null)).filter(s => s.links.length > 0);
 
 describe("six areas plus Settings (spec section 3)", () => {
-  it("has Today, Inbox, Leads, Bookings, Marketing, Reports and Settings, and no page in two areas", () => {
-    expect(NAV_SECTIONS.map(s => s.key)).toEqual(["today", "inbox", "leads", "bookings", "marketing", "reports", "settings"]);
+  it("has Today, Inbox, Leads, Bookings, Operations, Marketing, Reports and Settings, and no page in two areas", () => {
+    expect(NAV_SECTIONS.map(s => s.key)).toEqual(["today", "inbox", "leads", "bookings", "operations", "marketing", "reports", "settings"]);
     const hrefs = NAV_SECTIONS.flatMap(s => s.links.map(l => l.href));
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
@@ -18,6 +18,7 @@ describe("six areas plus Settings (spec section 3)", () => {
     expect(key("/dashboard")).toBe("today");
     expect(key("/dashboard/my-day")).toBe("today");
     expect(key("/dashboard/ops")).toBe("today");
+    expect(key("/dashboard/ops/live/abc")).toBe("operations");
     expect(key("/dashboard/ops/files/abc")).toBe("today");
     expect(key("/dashboard/ops/money")).toBe("bookings");
     expect(key("/dashboard/ops/map")).toBe("bookings");
@@ -55,7 +56,23 @@ describe("the menu follows capabilities, not job titles (spec 5.3)", () => {
     const m = menu(["conversations.read", "conversations.send", "conversations.instagram", "ig_automations.read", "marketing.read", "sops.read"]);
     expect(m.map(s => s.key)).toEqual(["today", "inbox", "marketing"]);
     const marketing = m.find(s => s.key === "marketing")!;
-    expect(marketing.links.map(l => l.href)).toEqual(["/dashboard/instagram-insights", "/dashboard/marketing/sops", "/dashboard/instagram-automations"]);
+    expect(marketing.links.map(l => l.href)).toEqual([
+      "/dashboard/instagram-insights",
+      "/dashboard/marketing/studio",
+      "/dashboard/marketing/sops",
+      "/dashboard/instagram-automations",
+    ]);
+  });
+
+  it("hides Marketing Studio when the workspace lacks the marketing_studio module", () => {
+    const studio = link("/dashboard/marketing/studio");
+    expect(isVisible(studio, "owner", "caravan", new Set(["marketing.read"]), new Set())).toBe(false);
+    expect(isVisible(studio, "owner", "caravan", new Set(["marketing.read"]), new Set(["marketing_studio"]))).toBe(true);
+    expect(isVisible(studio, "owner", "caravan", new Set(["marketing.read"]), null)).toBe(true);
+    expect(menu(["marketing.read"], "caravan", "custom_role", []).find(s => s.key === "marketing")!.links.map(l => l.href))
+      .not.toContain("/dashboard/marketing/studio");
+    expect(menu(["marketing.read"], "caravan", "custom_role", ["marketing_studio"]).find(s => s.key === "marketing")!.links.map(l => l.href))
+      .toContain("/dashboard/marketing/studio");
   });
 
   it("shows a WhatsApp campaigns role the campaign pages and nothing of bookings", () => {
@@ -100,7 +117,7 @@ describe("where someone with nothing on Today lands (spec 5b)", () => {
     expect(land(["leads.read", "conversations.read", "wa_campaigns.read"])).toBe("/dashboard/inbox");
     expect(land(["wa_campaigns.read", "analytics.read"])).toBe("/dashboard/messaging/campaigns");
     expect(land(["ads.read"])).toBe("/dashboard/marketing");
-    expect(land(["ops.read", "bookings.read"])).toBe("/dashboard/ops");
+    expect(land(["ops.read", "bookings.read"])).toBe("/dashboard/ops/live");
     expect(land(["leads.read"])).toBe("/dashboard/leads");
     expect(land(["reports.read"])).toBe("/dashboard/reports");
     expect(land(["analytics.read"])).toBe("/dashboard/overview");

@@ -2,6 +2,7 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { RailNav } from "@/components/shell/RailNav";
 import { CommandBar } from "@/components/shell/CommandBar";
+import { OpsRail, OutsideOps } from "@/components/ops/portal/OpsRail";
 import { AskHaipLauncher } from "@/components/shell/AskHaipLauncher";
 import { YaadSideNav } from "@/components/personal/YaadSideNav";
 import { NotForYaad } from "@/components/personal/NotForYaad";
@@ -77,13 +78,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <YaadSideNav user={user} />
         {/* Desktop: icon rail with the eight areas + the current area's pages (workspace redesign, direction C) */}
         <div className="hidden md:flex">
-          <RailNav user={user} />
+          <OutsideOps><RailNav user={user} /></OutsideOps>
+          <OpsRail />
         </div>
         {/* ── Main column (a command bar on desktop; header + bottom bar on phones) ── */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
           {/* Desktop command bar: Ask HAIP and search in one box, notifications, the account menu */}
           <div className="hidden md:block">
-            <CommandBar user={user} />
+            <OutsideOps><CommandBar user={user} /></OutsideOps>
           </div>
 
           {/* Mobile header */}
@@ -101,6 +103,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             {/* Scroll wrapper — flex-1 gives it a defined height for h-full children. On phones the fixed bottom tab bar
                 (60px + the device's safe-area inset) sits over the bottom of the viewport, so the content ends above it. */}
             <div className="haip-phone-scroll flex-1 overflow-y-auto overscroll-contain min-h-0 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
+              <div className="md:hidden"><OpsRail phone /></div>
               {children}
             </div>
           </main>

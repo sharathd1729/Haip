@@ -347,7 +347,7 @@ def _bill(db, f, staff, jpeg, key, ans, hint) -> Outcome:
     if hint == "fuel":
         fields["category"] = "fuel"
     try:
-        money.add_expense(
+        exp = money.add_expense(
             db,
             f,
             ExpenseIn(**{k: v for k, v in fields.items() if v is not None}),
@@ -357,6 +357,17 @@ def _bill(db, f, staff, jpeg, key, ans, hint) -> Outcome:
         )
     except HTTPException as exc:
         return Outcome(str(exc.detail))
+    from app.services import petty_cash
+
+    fl = petty_cash.float_for_staff(db, f.tenant_id, staff.id)
+    if fl is not None:  # paid from their petty cash: a spend to review, tied to this bill
+        from app.models.tenant import Tenant
+
+        petty_cash.from_whatsapp(
+            db, db.get(Tenant, f.tenant_id), fl, staff.id, amount=fields["amount"], gst=fields.get("gst_amount"),
+            category=fields["category"], label=f"{fields['category'].title()}{' from ' + fields['vendor'] if fields['vendor'] else ''}",
+            on=_bill_day_of(fields), receipt_key=key, ops_expense_id=exp.id, property_id=exp.property_id,
+        )
     sends: list[str] = []
     if warnings:
         sends += _flag(
@@ -382,6 +393,42 @@ def _bill(db, f, staff, jpeg, key, ans, hint) -> Outcome:
         f"{'Stay' if packs.is_stay(f.pack) else 'Trip'} expenses so far Rs {total:,}.",
         sends,
     )
+
+
+def _bill_day_of(fields: dict):
+    from datetime import date as _date
+
+    try:
+        d = _date.fromisoformat(fields.get("bill_date") or "")
+    except (TypeError, ValueError):
+        return _date.today()
+    return min(d, _date.today())
+
+
+def _petty_bill(db, tenant_id, staff, fl, raw, caption, message_id, describe, store) -> Outcome:
+    """A bill photo from someone with no trip or stay right now who holds a petty-cash float."""
+    from app.models.tenant import Tenant
+    from app.services import petty_cash
+
+    try:
+        jpeg = shrink(raw)
+    except ValueError as exc:
+        return Outcome(f"Could not open that photo ({exc}). Please send it as a photo, not a file.")
+    ans, _prov = (describe or _default_describe)(jpeg, PROMPTS["bill"])
+    fields, problems, _warnings = read_bill(ans)
+    if fields is None:
+        return Outcome(f"Could not read the bill ({'; '.join(problems)}). Please send a clearer photo.")
+    key = (store or _store)(tenant_id, f"petty-{fl.id}", message_id, jpeg)
+    cat = fields["category"]
+    v = petty_cash.from_whatsapp(
+        db, db.get(Tenant, tenant_id), fl, staff.id, amount=fields["amount"], gst=fields.get("gst_amount"),
+        category=cat if cat in ("groceries", "consumables", "repair", "fuel", "toll", "parking") else "other",
+        label=(caption or "").strip()[:120] or f"{cat.title()}{' from ' + fields['vendor'] if fields['vendor'] else ''}",
+        on=_bill_day_of(fields), receipt_key=key, ops_expense_id=None, property_id=fl.property_id,
+    )
+    left = petty_cash.balance(db, fl) - petty_cash._waiting(db, fl)
+    return Outcome(f"Recorded petty cash Rs {fields['amount']:,} ({v.number}). It will count once reviewed. "
+                   f"Cash left after it: Rs {left:,}.")
 
 
 def _check(db, f, staff, jpeg, key, ans, item_key) -> Outcome:
@@ -442,6 +489,11 @@ def handle_photo(
         )
     f = active_file(db, tenant_id, staff)
     if f is None:
+        from app.services import petty_cash
+
+        fl = petty_cash.float_for_staff(db, tenant_id, staff.id)
+        if fl is not None:  # a caretaker or driver who holds petty cash: the bill becomes a spend to review
+            return _petty_bill(db, tenant_id, staff, fl, raw, caption, message_id, describe, store)
         return Outcome("No trip found for your number right now. Please check with the manager.")
     if packs.is_stay(f.pack):
         from app.services import ops_stay_photos

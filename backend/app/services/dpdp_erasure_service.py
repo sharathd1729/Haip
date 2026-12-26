@@ -64,8 +64,10 @@ def _erase_one(db: Session, tenant_id: str, guest_id: str, counts: dict, files: 
     from app.models.lead_attribution import LeadAttribution
     from app.models.lead_autopilot import LeadAutopilotEvent
     from app.models.lead_workflow import LeadJourney, LeadView, PlaybookAction, PlaybookRun
-    from app.models.ops import OpsItem
-    from app.services import ops_guest_form
+    from app.models.guest_addons import GuestAddonLink, GuestAddonOrder
+    from app.models.ops import OpsEscalationEvent, OpsItem, OpsItemMessage
+    from app.services import ops_guest_form, ops_requests
+    from app.models.ops_files import GuestCompensation
     from app.models.ops_fleet import OpsGuestForm
     from app.models.property import Stay
     from app.models.sales_action import SalesAction
@@ -161,13 +163,27 @@ def _erase_one(db: Session, tenant_id: str, guest_id: str, counts: dict, files: 
         delete(OpsGuestForm, OpsGuestForm.tenant_id == tenant_id, OpsGuestForm.stay_id.in_(stay_ids), name="ops_guest_forms")
     # Ops items about the person (Form C reminders, mid-stay complaints): kept for the team's counts, detached from the
     # booking and the guest, the summary (it can quote the guest) cleared. Without this the stay delete hits their FK.
-    gone("ops_items_detached", db.query(OpsItem).filter(
-        OpsItem.tenant_id == tenant_id,
-        or_(OpsItem.guest_id == guest_id, OpsItem.stay_id.in_(stay_ids or ["-"]))).update(
-        {OpsItem.guest_id: None, OpsItem.stay_id: None, OpsItem.conversation_id: None, OpsItem.summary: None},
+    # The guest's own words in the item's timeline go too, and the title of a safety item, which can hold their name.
+    about_them = (OpsItem.tenant_id == tenant_id, or_(OpsItem.guest_id == guest_id, OpsItem.stay_id.in_(stay_ids or ["-"])))
+    item_ids = [i for (i,) in db.query(OpsItem.id).filter(*about_them).all()]
+    # Guest app (migration 238): the chat and photos on their requests go, and so does where they were; the link holds the
+    # signed paper and the rating, the orders what they bought.
+    files += ops_requests.file_keys(db, tenant_id, item_ids)
+    delete(OpsItemMessage, OpsItemMessage.tenant_id == tenant_id, OpsItemMessage.item_id.in_(item_ids or ["-"]), name="ops_item_messages")
+    for model in (GuestAddonOrder, GuestAddonLink):
+        delete(model, model.tenant_id == tenant_id, model.stay_id.in_(stay_ids or ["-"]), name=model.__tablename__)
+    if item_ids:
+        db.query(OpsEscalationEvent).filter(
+            OpsEscalationEvent.tenant_id == tenant_id, OpsEscalationEvent.item_id.in_(item_ids),
+            OpsEscalationEvent.event == "guest_message").update({OpsEscalationEvent.detail: None}, synchronize_session=False)
+        db.query(OpsItem).filter(OpsItem.tenant_id == tenant_id, OpsItem.id.in_(item_ids), OpsItem.category == "safety").update(
+            {OpsItem.title: "Safety issue (guest details erased)"}, synchronize_session=False)
+    gone("ops_items_detached", db.query(OpsItem).filter(*about_them).update(
+        {OpsItem.guest_id: None, OpsItem.stay_id: None, OpsItem.conversation_id: None, OpsItem.summary: None,
+         OpsItem.location: None},
         synchronize_session=False))
     if stay_ids:
-        for model in (StayAddOn, StayPayment, StayPaymentLink, StayInstalment, StayDeposit, StayServiceRequest):
+        for model in (StayAddOn, StayPayment, StayPaymentLink, StayInstalment, StayDeposit, StayServiceRequest, GuestCompensation):
             delete(model, model.tenant_id == tenant_id, model.stay_id.in_(stay_ids), name=model.__tablename__)
         db.query(Invoice).filter(Invoice.tenant_id == tenant_id, Invoice.stay_id.in_(stay_ids)).update(
             {Invoice.stay_id: None}, synchronize_session=False)

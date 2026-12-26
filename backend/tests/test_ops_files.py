@@ -468,3 +468,30 @@ def test_next_step_is_an_instruction(db, w):
     trips.accept(db, f, AcceptIn(route="Coorg", allowance_km=Decimal(700)), "u1")
     st = trips.stage(db, f)
     assert (st["next"], st["next_key"]) == ("Pick the driver and helper", "crew")
+
+
+def _ticket(db, t, stay):
+    from app.services import ops_escalation_service as esc
+
+    item, _ = esc.create_item(db, t.id, title="Van 1: AC warm", severity="normal", duty="maintenance",
+                              property_id=stay.property_id, stay_id=stay.id, guest_id=stay.guest_id, source="guest_app")
+    db.commit()
+    return item
+
+
+def test_api_expense_can_be_tied_to_a_request_of_the_same_workspace_only(client, db, w, api):
+    fid = client.get(f"/api/v1/ops/files/by-stay/{w.stay.id}", headers=_h(api.mgr)).json()["id"]
+    mine = _ticket(db, w.t, w.stay)
+    other = _tenant(db)
+    foreign = _ticket(db, other, _stay(db, other, prop(db, other.id, "Elsewhere")))
+    url = f"/api/v1/ops/files/{fid}/expenses"
+    assert client.post(url, json={"category": "repair", "amount": "500"}, headers=_h(api.mgr)).status_code in (200, 201)
+    r = client.post(url, json={"category": "repair", "amount": "800", "ops_item_id": mine.id}, headers=_h(api.mgr))
+    assert r.status_code in (200, 201), r.text
+    assert client.post(url, json={"category": "repair", "amount": "900", "ops_item_id": foreign.id},
+                       headers=_h(api.mgr)).status_code == 404
+    full = client.get(f"/api/v1/ops/files/{fid}", headers=_h(api.mgr)).json()
+    assert sorted(e["ops_item_id"] or "" for e in full["expenses"]) == sorted(["", mine.id])
+    assert full["account"]["compensations_posted"] == "0.00" or float(full["account"]["compensations_posted"]) == 0
+    assert full["account"]["compensations_pending"] == 0 and full["compensations"] == []
+    assert [t["id"] for t in full["open_tickets"]] == [mine.id]

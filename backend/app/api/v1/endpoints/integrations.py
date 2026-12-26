@@ -21,6 +21,7 @@ from app.models.tenant import Tenant
 from app.workers.tasks.meta_quality_poll import MetaQualitySnapshot   # module level so create_all sees the inline table
 from app.core.audit import append_audit
 from app.adapters.instagram.meta_graph import base_for as _ig_base
+from app.adapters.meta_http import bearer, safe_error
 from app.services import integration_health, webhook_verify_service
 from app.schemas.integration import IntegrationOut, IntegrationConnectRequest, IntegrationHealthResponse
 
@@ -263,7 +264,8 @@ def connect_whatsapp_manual(
     try:
         resp = httpx.get(
             f"https://graph.facebook.com/v20.0/{phone_number_id}",
-            params={"access_token": access_token, "fields": "display_phone_number,verified_name"},
+            params={"fields": "display_phone_number,verified_name"},
+            headers=bearer(access_token),
             timeout=10,
         )
         data = resp.json()
@@ -618,14 +620,15 @@ def instagram_oauth_callback(
 
         me_resp = httpx.get(
             "https://graph.instagram.com/me",
-            params={"fields": "user_id,username", "access_token": access_token},
+            params={"fields": "user_id,username"},
+            headers=bearer(access_token),
             timeout=15,
         )
         me_data = me_resp.json()
         ig_account_id = str(me_data.get("user_id", ""))
         username = me_data.get("username", "")
     except Exception as exc:
-        return HTMLResponse(f"<h3>Instagram OAuth exchange error: {html.escape(str(exc))}</h3>", status_code=500)
+        return HTMLResponse(f"<h3>Instagram OAuth exchange error: {html.escape(safe_error(exc))}</h3>", status_code=500)
 
     # _now() already returns an ISO string, so it must not be treated as a
     # datetime. Calling .isoformat() on it (AttributeError) or adding a
@@ -1229,7 +1232,7 @@ def test_integration(
             else:
                 resp = httpx.get(
                     f"https://graph.facebook.com/v19.0/{phone_number_id}",
-                    params={"access_token": access_token},
+                    headers=bearer(access_token),
                     timeout=8,
                 )
                 if resp.status_code == 200:
@@ -1258,7 +1261,8 @@ def test_integration(
                 # DMs for a healthy integration.
                 resp = httpx.get(
                     f"{_ig_base(access_token)}/{ig_account_id}",   # Facebook's host for a Meta Business page token
-                    params={"fields": "id", "access_token": access_token},
+                    params={"fields": "id"},
+                    headers=bearer(access_token),
                     timeout=8,
                 )
                 if resp.status_code == 200:

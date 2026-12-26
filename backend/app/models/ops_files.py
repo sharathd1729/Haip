@@ -14,6 +14,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -47,6 +48,9 @@ class OpsFile(Base, TimestampMixin, TenantMixin):
     closed_by = Column(String, nullable=True)
     # Planned road for the GPS checks (migration 181, schemas/gps.py RouteIn): points, approved detours. NULL = no route.
     gps_route = Column(JSON, nullable=True)
+    # Phase 1 follow sync & no-show (migration 239).
+    planned = Column(JSON, nullable=True)
+    no_show_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("stay_id", name="uq_ops_files_stay"),
@@ -133,6 +137,32 @@ class OpsJob(Base, TimestampMixin, TenantMixin):
     due_at = Column(DateTime(timezone=True), nullable=True)
     status = Column(String(12), nullable=False, default="open")  # open | done | cancelled
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    # Phase 1 jobs metadata & idempotent source key (migration 239).
+    title = Column(String(160), nullable=True)
+    note = Column(Text, nullable=True)
+    finished_by_staff_id = Column(String, nullable=True)
+    finished_by_user_id = Column(String, nullable=True)
+    late_told_at = Column(DateTime(timezone=True), nullable=True)
+    source_key = Column(String(120), nullable=True)
+
+    __table_args__ = (
+        Index(
+            "uq_ops_jobs_source_key",
+            "tenant_id",
+            "source_key",
+            unique=True,
+            postgresql_where=text("source_key IS NOT NULL"),
+            sqlite_where=text("source_key IS NOT NULL"),
+        ),
+        Index(
+            "uq_ops_jobs_open_checklist",
+            "file_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("status = 'open' AND kind IN ('readiness', 'return', 'inspection') AND file_id IS NOT NULL"),
+            sqlite_where=text("status = 'open' AND kind IN ('readiness', 'return', 'inspection') AND file_id IS NOT NULL"),
+        ),
+    )
 
 
 class OpsJobItem(Base, TimestampMixin, TenantMixin):
@@ -188,8 +218,19 @@ class OpsExpense(Base, TimestampMixin, TenantMixin):
     bill_key = Column(String(200), nullable=True)
     staff_id = Column(String, nullable=True)
     created_by = Column(String, nullable=True)
+    # Bills and vendors (Phase 3, migration 233; models/payables.py): NULL settle = how it was paid is not recorded.
+    party_id = Column(String, ForeignKey("money_parties.id", ondelete="SET NULL"), nullable=True)
+    bill_number = Column(String(60), nullable=True)
+    due_on = Column(Date, nullable=True)
+    settle = Column(String(10), nullable=True)  # paid (from paid_from_account_id) | owed (to the vendor)
+    paid_from_account_id = Column(String, nullable=True)
+    # Phase 1: link expense to the ops ticket it resolved (migration 239).
+    ops_item_id = Column(String, ForeignKey("ops_items.id", ondelete="SET NULL"), nullable=True)
 
-    __table_args__ = (UniqueConstraint("tenant_id", "bill_key", name="uq_ops_expenses_bill"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "bill_key", name="uq_ops_expenses_bill"),
+        Index("ix_ops_expenses_ops_item", "tenant_id", "ops_item_id"),
+    )
 
 
 class OpsExtra(Base, TimestampMixin, TenantMixin):
@@ -213,3 +254,27 @@ class OpsExtra(Base, TimestampMixin, TenantMixin):
     created_by = Column(String, nullable=True)
     decided_by = Column(String, nullable=True)
     decided_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class GuestCompensation(Base, TimestampMixin, TenantMixin):
+    """Manager-approved guest compensation / goodwill credit linked to a stay and optional ticket (migration 239)."""
+
+    __tablename__ = "guest_compensations"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
+    stay_id = Column(String, ForeignKey("stays.id", ondelete="CASCADE"), nullable=False)
+    ops_item_id = Column(String, ForeignKey("ops_items.id", ondelete="SET NULL"), nullable=True)
+    kind = Column(String(24), nullable=False)  # refund | discount | complimentary_addon | voucher
+    amount_paise = Column(Integer, nullable=False)
+    reason = Column(Text, nullable=False)
+    status = Column(String(12), nullable=False, default="pending")  # pending | approved | declined | posted
+    approved_by = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    ledger_entry_id = Column(String, ForeignKey("ledger_entries.id", ondelete="SET NULL"), nullable=True)
+    created_by = Column(String, nullable=True)
+
+    __table_args__ = (
+        Index("ix_guest_compensations_stay", "tenant_id", "stay_id"),
+        Index("ix_guest_compensations_item", "tenant_id", "ops_item_id"),
+    )

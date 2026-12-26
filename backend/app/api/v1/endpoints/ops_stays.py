@@ -93,5 +93,24 @@ def cleaning_done(file_id: str, job_id: str, user: User = Depends(_write), db: S
 @router.post("/{file_id}/deposit")
 def deposit(file_id: str, body: DepositDecisionIn, user: User = Depends(_manage), db: Session = Depends(get_db)):
     f = _stay(db, user, file_id)
+    if body.decision == "deduct":
+        from app.models.tenant import Tenant
+        from app.services import approvals
+
+        tenant = db.get(Tenant, user.tenant_id)
+        if body.amount is None or not (body.reason or "").strip():
+            raise HTTPException(status_code=422, detail="Enter the amount kept and the reason.")
+        amount = body.amount
+        steps = approvals.needed(tenant, "deposit_deduction", amount)
+        if steps:  # keeping deposit money needs an OK first; the decision is made when it is approved
+            req = approvals.request(
+                db, tenant, user.id, "deposit_deduction", f"file:{f.id}", amount,
+                f"Keep ₹{amount:,.2f} of a deposit: {(body.reason or '')[:80]}", steps,
+                payload={"file_id": f.id, "decision": body.model_dump(mode="json")},
+            )
+            db.commit()
+            approvals.notify(db, tenant, req)
+            out = _done(db, f)
+            return {**out, "waiting_for_approval": req.id} if isinstance(out, dict) else out
     stays.decide_deposit(db, f, body, user.id)
     return _done(db, f)

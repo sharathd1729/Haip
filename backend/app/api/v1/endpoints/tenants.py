@@ -64,7 +64,7 @@ def update_my_tenant(
         incoming = data.pop("brand_config")
         # Owner-only, audited switches with their own endpoints: PUT /ai/sales-agent (price disclosure, sales agent) and
         # PUT /lead-autopilot/settings. A manager must not switch them on through here.
-        guarded = [k for k in ("price_disclosure", "sales_agent", "agent_consult", "agent_policy", "sales_playbook", "analyst", "learning", "chief", "guest_form", "wa_bot") if k in incoming]
+        guarded = [k for k in ("price_disclosure", "sales_agent", "agent_consult", "agent_policy", "sales_playbook", "analyst", "learning", "chief", "guest_form", "guest_app", "wa_bot") if k in incoming]
         if guarded:
             raise HTTPException(status_code=422, detail=f"{', '.join(guarded)}: change this in Settings > AI (PUT /ai/sales-agent, owner only)")
         if "lead_autopilot" in incoming:
@@ -75,7 +75,7 @@ def update_my_tenant(
             raise HTTPException(status_code=422, detail="Change lead rules in Settings > Lead rules (PUT /lead-validity/settings)")
         if "seo_agency" in incoming:
             raise HTTPException(status_code=422, detail="Change the SEO agency on Website > Grow (PUT /websites/seo-agency)")
-        if "accounts" in incoming:
+        if "accounts" in incoming or "accounts_approvals" in incoming:
             raise HTTPException(status_code=422, detail="Change accounting choices on Accounts (PUT /accounts/settings)")
         if "call_leads" in incoming:
             raise HTTPException(status_code=422, detail="Change which calls count as leads in Settings > Lead rules (PUT /call-leads/settings)")
@@ -88,7 +88,7 @@ def update_my_tenant(
     if "config" in data:
         merged = dict(tenant.brand_config or {})
         incoming = data.pop("config")
-        if any(k in incoming for k in ("price_disclosure", "sales_agent", "agent_consult", "agent_policy", "sales_playbook", "analyst", "learning", "chief", "guest_form", "wa_bot")):
+        if any(k in incoming for k in ("price_disclosure", "sales_agent", "agent_consult", "agent_policy", "sales_playbook", "analyst", "learning", "chief", "guest_form", "guest_app", "wa_bot")):
             raise HTTPException(status_code=422, detail="price_disclosure / sales_agent: change this in Settings > AI (owner only)")
         if "lead_autopilot" in incoming:
             raise HTTPException(status_code=422, detail="Change lead autopilot settings in Settings > Lead autopilot")
@@ -98,7 +98,7 @@ def update_my_tenant(
             raise HTTPException(status_code=422, detail="Change lead rules in Settings > Lead rules (PUT /lead-validity/settings)")
         if "seo_agency" in incoming:
             raise HTTPException(status_code=422, detail="Change the SEO agency on Website > Grow (PUT /websites/seo-agency)")
-        if "accounts" in incoming:
+        if "accounts" in incoming or "accounts_approvals" in incoming:
             raise HTTPException(status_code=422, detail="Change accounting choices on Accounts (PUT /accounts/settings)")
         if "call_leads" in incoming:
             raise HTTPException(status_code=422, detail="Change which calls count as leads in Settings > Lead rules (PUT /call-leads/settings)")

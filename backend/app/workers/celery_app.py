@@ -89,20 +89,27 @@ celery_app = Celery(
         # Closes AI drafts nobody acted on ("expired"; see services/ai_draft_expiry.py)
         "app.workers.tasks.draft_expiry",
         "app.workers.tasks.ops_escalation",
+        "app.workers.tasks.safety",
         "app.workers.tasks.ops_intake",
+        "app.workers.tasks.guest_app",
         "app.workers.tasks.ops_files",
+        # Accounts ledger: post HAIP records into the books (ledger.py)
+        "app.workers.tasks.ledger",
+        "app.workers.tasks.bill_receipts",
+        "app.workers.tasks.razorpay_fees",
+        "app.workers.tasks.bill_mailbox",
         "app.workers.tasks.gps",
         # Dynamic SOPs / Get found: version generation + automatic checks
         "app.workers.tasks.sops",
         "app.workers.tasks.website_seo_agency",
         # iCal calendar links (Airbnb / Booking.com / Google): read outside calendars
         "app.workers.tasks.ical_sync",
+        "app.workers.tasks.google_booking_calendar",
         # Public API: signed webhook deliveries + retries
         "app.workers.tasks.webhook_delivery",
         # Booking payments: invoices/receipts, WhatsApp confirmations, balance reminders
         "app.workers.tasks.invoice_tasks",
         "app.workers.tasks.quote_tasks",
-        "app.workers.tasks.google_booking_calendar",
         "app.workers.tasks.sales_agent_tasks",
         # HAIP's own website leads (book-demo, contact, assessment): owner alerts
         "app.workers.tasks.platform_leads",
@@ -139,6 +146,8 @@ celery_app = Celery(
         "app.workers.tasks.wa_contacts",   # bulk drip enrolment from the contacts page
         # Dograh voice AI
         "app.workers.tasks.dograh_call_processor",
+        # HAIP Echo voice twin (recording finalization + offline build)
+        "app.workers.tasks.echo_tasks",
         # Adaptive dashboard widgets
         # Metric snapshots + goal evaluation (architecture diagram — Metrics Engine)
         # Cache invalidation (event-driven)
@@ -254,13 +263,13 @@ celery_app.conf.update(
         "tasks.sync_wa_templates.sync_tenant":       {"queue": "whatsapp"},
         "ical.sync_all_feeds":                       {"queue": "call_ingest"},
         "ical.sync_feed":                            {"queue": "call_ingest"},
+        "calendar.google_sync_all":                  {"queue": "default"},
+        "calendar.google_sync":                      {"queue": "default"},
         "webhooks.deliver":                          {"queue": "call_ingest"},
         "webhooks.retry_due":                        {"queue": "call_ingest"},
         "webhooks.purge_old":                        {"queue": "call_ingest"},
         "webhooks.send_sheet_row":                   {"queue": "call_ingest"},   # Google Sheets lead sync
         "tasks.transcribe":                          {"queue": "transcription"},
-        "calendar.google_sync_all":                  {"queue": "default"},
-        "calendar.google_sync":                      {"queue": "default"},
         "tasks.wrap_up":                             {"queue": "ai_scoring"},
         "ai_scoring.score_call":                     {"queue": "ai_scoring"},
         "call_ingest.process":                       {"queue": "call_ingest"},
@@ -371,6 +380,8 @@ celery_app.conf.update(
         "retention.nightly_purge":                   {"queue": "call_ingest"},
         "call_ingest.fetch_recording":                {"queue": "call_ingest"},
         "dograh.process_call_completed":              {"queue": "call_ingest"},
+        "echo.finalize_call_recording":               {"queue": "default"},
+        "echo.build_twin":                            {"queue": "default"},
         # This one DOES use its full dotted module path (not a short-name
         # issue) -- there was simply no glob entry for it at all.
         "app.workers.tasks.generate_ai_summary.generate_ai_summary": {"queue": "ai_scoring"},
@@ -404,12 +415,29 @@ celery_app.conf.update(
         "ai_drafts.expire_stale_all_tenants":            {"queue": "whatsapp"},
         # Ops alerts go out as WhatsApp templates: same queue as every other WhatsApp send.
         "ops.deliver_sends":                             {"queue": "whatsapp"},
+        "safety.check_message":                          {"queue": "whatsapp"},
+        "ops.list_given":                                {"queue": "whatsapp"},
+        "guest_app.send_code":                           {"queue": "whatsapp"},
+        "guest_app.after_paid":                          {"queue": "whatsapp"},
+        "guest_app.tell":                                {"queue": "whatsapp"},
+        "guest_app.read_id":                             {"queue": "ai_scoring"},   # vision reads the photo of an ID
         "ops.escalation_tick":                           {"queue": "whatsapp"},
         "ops.escalation_tick_tenant":                    {"queue": "whatsapp"},
         "ops.process_staff_photo":                       {"queue": "ai_scoring"},   # vision reads a staff photo
         "ops.staff_assistant_answer":                    {"queue": "ai_scoring"},   # answers a staff question (LLM)
         "ops.sync_files_all":                            {"queue": "default"},
         "ops.sync_files_tenant":                         {"queue": "default"},
+        "ops.daily_jobs_all":                            {"queue": "default"},
+        "ops.daily_jobs_tenant":                         {"queue": "default"},
+        # Accounts ledger (ledger.py): posting entries from bookings, payments and bills.
+        "ledger.sync_all":                               {"queue": "default"},
+        "ledger.sync_tenant":                            {"queue": "default"},
+        "accounts.read_receipt":                         {"queue": "ai_scoring"},   # vision reads a vendor bill photo
+        "accounts.razorpay_fees_all":                    {"queue": "default"},
+        "accounts.razorpay_fees_tenant":                 {"queue": "default"},
+        "accounts.bill_mailboxes_all":                   {"queue": "default"},
+        "accounts.bill_mailbox_tenant":                  {"queue": "default"},
+        "accounts.read_mail_bill":                       {"queue": "ai_scoring"},  # vision reads a mailed bill
         "ops.auto_messages_all":                         {"queue": "whatsapp"},   # trip messages go out on WhatsApp
         "ops.auto_messages_tenant":                      {"queue": "whatsapp"},
         "gps.ingest":                                    {"queue": "default"},
@@ -447,6 +475,7 @@ celery_app.conf.update(
         "payments.notify_staff":                      {"queue": "whatsapp"},
         "payments.balance_reminders":                 {"queue": "whatsapp"},
         "payments.reconcile_razorpay":                {"queue": "whatsapp"},
+        "payments.release_holds":                     {"queue": "whatsapp"},
         "payments.checked_out_owing":                 {"queue": "default"},   # DB only: tasks for checked-out balances
         # Sent quotes (quote_tasks.py): the quote PDF + WhatsApp send, and cancelling the other option's link.
         "quotes.send_with_links":                     {"queue": "whatsapp"},
@@ -461,7 +490,6 @@ celery_app.conf.update(
         "analyst.tick":                               {"queue": "ai_scoring"},
         "analyst.run_report":                         {"queue": "ai_scoring"},
         "analyst.answer_followup":                    {"queue": "ai_scoring"},
-        "payments.release_holds":                     {"queue": "whatsapp"},
         "analyst.ask_haip":                           {"queue": "ai_scoring"},
         # AI Executive (chief_tasks.py): detection reads shared sources (default); explanations call the LLM router.
         "chief.detect_all_tenants":                   {"queue": "default"},
@@ -474,6 +502,8 @@ celery_app.conf.update(
         "learning.evaluate_all":                      {"queue": "ai_scoring"},
         "learning.evaluate_tenant":                   {"queue": "ai_scoring"},
         "learning.start_experiment":                  {"queue": "ai_scoring"},
+        "learning.nightly_mine_all":                  {"queue": "ai_scoring"},
+        "learning.nightly_mine_tenant":               {"queue": "ai_scoring"},
     },
 )
 
@@ -520,6 +550,11 @@ celery_app.conf.beat_schedule = {
         "task": "learning.evaluate_all",
         "schedule": crontab(hour=7, minute=15),
     },
+    # Learning loop: nightly KB miner (proposals only, never published), 02:30 IST.
+    "learning-nightly-mine": {
+        "task": "learning.nightly_mine_all",
+        "schedule": crontab(hour=2, minute=30),
+    },
     "agent-consults-escalate-2min": {
         "task": "agent_consults.escalate_all_tenants",
         "schedule": crontab(minute="*/2"),
@@ -553,9 +588,34 @@ celery_app.conf.beat_schedule = {
     },
     # Ops files: open a file for every new live booking (ops_files.py). Daily 06:10 IST, before the day starts; Ops today
     # also syncs when it is read.
+    # Accounts ledger: post new and changed records into the books of every workspace that keeps them in HAIP.
+    "ledger-sync-15min": {
+        "task": "ledger.sync_all",
+        "schedule": crontab(minute="4,19,34,49"),
+    },
+    # Accounts: Razorpay's real fees and payouts (settlement report) for workspaces keeping their books in HAIP.
+    "accounts-razorpay-fees-daily": {
+        "task": "accounts.razorpay_fees_all",
+        "schedule": crontab(hour=5, minute=20),
+    },
+    # Accounts: bills mailed to the business's own bills mailbox become draft bills.
+    "accounts-bill-mailboxes-10min": {
+        "task": "accounts.bill_mailboxes_all",
+        "schedule": crontab(minute="2,12,22,32,42,52"),
+    },
     "ops-sync-files-daily": {
         "task": "ops.sync_files_all",
         "schedule": crontab(hour=6, minute=10),
+    },
+    # Ops follow sync (Phase 1 Step 1): catch booking changes from calendar sync, hold releases, and channel imports.
+    "ops-follow-files-5min": {
+        "task": "ops.sync_files_all",
+        "schedule": crontab(minute="*/5"),
+    },
+    # Daily checks of houses with guests in them, and services coming due (Phase 1 Step 6).
+    "ops-daily-jobs-morning": {
+        "task": "ops.daily_jobs_all",
+        "schedule": crontab(hour=6, minute=5),
     },
     # Ops trip messages (crew brief T-72 h, photo reminder + guest pre-trip T-24 h, deposit reminder) and defect blocks.
     "ops-auto-messages-hourly": {
@@ -633,6 +693,10 @@ celery_app.conf.beat_schedule = {
         "task": "lead_autopilot.sweep_all_tenants",
         "schedule": crontab(hour=7, minute=45),
     },
+    "calendar-google-sync-5min": {
+        "task": "calendar.google_sync_all",
+        "schedule": crontab(minute="2-59/5"),
+    },
     "ical-sync-30min": {
         "task": "ical.sync_all_feeds",
         "schedule": crontab(minute="12,42"),
@@ -657,15 +721,16 @@ celery_app.conf.beat_schedule = {
         "task": "payments.reconcile_razorpay",
         "schedule": crontab(minute="7,17,27,37,47,57"),
     },
+    # Unpaid holds past their deadline (booking_hold_service). Minutes 4/9/14/...
+    "payments-release-holds-5min": {
+        "task": "payments.release_holds",
+        "schedule": crontab(minute="4-59/5"),
+    },
     "webhooks-purge-old-daily": {
         "task": "webhooks.purge_old",
         "schedule": crontab(hour=3, minute=25),
     },
     # Starts WhatsApp campaigns whose scheduled time has come.
-    "calendar-google-sync-5min": {
-        "task": "calendar.google_sync_all",
-        "schedule": crontab(minute="2-59/5"),
-    },
     "launch-due-campaigns": {
         "task": "tasks.launch_due_campaigns",
         "schedule": 60.0,
@@ -689,11 +754,6 @@ celery_app.conf.beat_schedule = {
     "scheduled-messages-1min": {
         "task": "scheduled_messages.send_due",
         "schedule": 60.0,
-    },
-    # Unpaid holds past their deadline (booking_hold_service). Minutes 4/9/14/...
-    "payments-release-holds-5min": {
-        "task": "payments.release_holds",
-        "schedule": crontab(minute="4-59/5"),
     },
     "transcription-requeue-15min": {
         "task": "calls.requeue_queued_transcriptions",
@@ -849,11 +909,11 @@ celery_app.conf.beat_schedule = {
         "schedule": crontab(minute="2-59/5"),
     },
     "sync-retalwise-hourly": {
-        "task": "app.workers.tasks.sync_all_pms.sync_retalwise_all_tenants",
+        "task": "sync_retalwise_all_tenants",
         "schedule": crontab(minute=5),
     },
     "sync-hostaway-hourly": {
-        "task": "app.workers.tasks.sync_all_pms.sync_hostaway_all_tenants",
+        "task": "sync_hostaway_all_tenants",
         "schedule": crontab(minute=10),
     },
     "lead-assignment-5min": {
@@ -948,6 +1008,16 @@ celery_app.conf.beat_schedule = {
 # Registers the model listeners that turn booking/payment/message changes into webhook events,
 # so a change made inside a Celery worker (e.g. a message delivery state) is caught too.
 import app.services.webhook_events  # noqa: E402,F401
+
+# Ensure forked Celery worker processes never share DB sockets inherited from the parent process.
+from celery.signals import worker_process_init  # noqa: E402
+
+
+@worker_process_init.connect
+def _dispose_db_pool_on_fork(**_kwargs) -> None:
+    from app.core.database import engine
+    engine.dispose()
+
 
 # Local test mode (EXTERNAL_SERVICES=fake): the worker sends WhatsApp/Instagram/email etc. too, so fake them here as well.
 from app.core import fake_services  # noqa: E402

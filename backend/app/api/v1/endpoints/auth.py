@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Literal
@@ -109,6 +110,20 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
 
 @router.post("/register", response_model=LoginResponse, status_code=status.HTTP_201_CREATED)
 async def register(req: RegisterRequest, db: Session = Depends(get_db)):
+    # Hashing the password and seeding the workspace are blocking: they run in the threadpool, the email is awaited here.
+    response, email, name, tenant_name = await run_in_threadpool(_register_sync, req, db)
+
+    # Send welcome email (non-blocking — never fail registration if email fails)
+    try:
+        from app.services.email_service import send_welcome_email
+        await send_welcome_email(to_email=email, name=name, tenant_name=tenant_name)
+    except Exception as exc:
+        log.warning("welcome_email_failed", email=email, error=str(exc))
+
+    return response
+
+
+def _register_sync(req: RegisterRequest, db: Session):
     # Check email unique
     if db.query(User).filter_by(email=req.email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -185,18 +200,12 @@ async def register(req: RegisterRequest, db: Session = Depends(get_db)):
     ))
     db.commit()
 
-    # Send welcome email (non-blocking — never fail registration if email fails)
-    try:
-        from app.services.email_service import send_welcome_email
-        await send_welcome_email(to_email=user.email, name=user.name, tenant_name=tenant.name)
-    except Exception as exc:
-        log.warning("welcome_email_failed", email=user.email, error=str(exc))
-
-    return LoginResponse(
+    response = LoginResponse(
         access_token=access,
         refresh_token=refresh,
         user={"id": user.id, "name": user.name, "email": user.email, "role": user.role.value, "tenant_id": tenant.id},
     )
+    return response, user.email, user.name, tenant.name
 
 
 def _user_token(user_id: str) -> str:
@@ -550,6 +559,25 @@ def _get_redis():
         return None
 
 
+def _reopen_for_invite(db: Session, user: User, invitation: UserInvitation) -> None:
+    """The invited email had a login here before (someone left, or a shared address): the person joining gets the invite's
+    name and role, and nothing the last person left behind: number, alert consent, 2-step sign-in, open sessions, phones."""
+    from app.models.mobile_device import MobileDevice
+    now = datetime.now(timezone.utc)
+    user.name, user.role, user.is_deleted = invitation.name, invitation.role, False
+    if not user.hashed_password:            # added by the team but never signed in: nobody's leftovers to clear
+        return
+    user.phone = user.whatsapp_alerts_opt_in_at = user.mfa_secret = user.avatar_s3_key = None
+    user.google_id = user.microsoft_id = None
+    user.is_mfa_enabled = user.ivr_call_routing_enabled = user.digest_opt_in = False
+    user.is_available_for_assignment = True
+    user.property_scope, user.notification_prefs = [], {}
+    db.query(RefreshToken).filter_by(user_id=user.id, is_revoked=False).update(
+        {"is_revoked": True, "revoked_at": now}, synchronize_session=False)
+    db.query(MobileDevice).filter(MobileDevice.tenant_id == user.tenant_id, MobileDevice.user_id == user.id,
+                                  MobileDevice.revoked_at.is_(None)).update({"revoked_at": now}, synchronize_session=False)
+
+
 @router.post("/accept-invitation", response_model=LoginResponse)
 def accept_invitation(body: dict, db: Session = Depends(get_db)):
     """Accept a workspace invitation and set a password to activate the account."""
@@ -562,7 +590,8 @@ def accept_invitation(body: dict, db: Session = Depends(get_db)):
     if not invitation:
         raise HTTPException(status_code=404, detail="Invitation not found or already used")
 
-    if datetime.now(timezone.utc) > invitation.expires_at:
+    expires_at = invitation.expires_at if invitation.expires_at.tzinfo else invitation.expires_at.replace(tzinfo=timezone.utc)  # SQLite
+    if datetime.now(timezone.utc) > expires_at:
         raise HTTPException(status_code=400, detail="Invitation has expired")
 
     # Check if user already exists in this tenant (created at invite time)
@@ -578,10 +607,20 @@ def accept_invitation(body: dict, db: Session = Depends(get_db)):
             is_active=True,
         )
         db.add(user)
+        reopened = False
+    elif user.is_active and not user.is_deleted:
+        # never let an invite link set the password of someone who is already on the team
+        raise HTTPException(status_code=409, detail="This email is already on the team. Sign in, or use Forgot password.")
+    else:
+        reopened = True
+        _reopen_for_invite(db, user, invitation)
 
     user.hashed_password = get_password_hash(password)
     user.is_active = True
     invitation.is_accepted = True
+    db.flush()
+    append_audit(db, tenant_id=user.tenant_id, actor_user_id=user.id, action="user.invitation.accept",
+                 target_type="user", target_id=user.id, payload={"role": user.role.value, "reopened_old_login": reopened})
 
     payload = {"sub": user.id, "tenant_id": user.tenant_id, "role": user.role.value}
     access = create_access_token(payload)
@@ -684,7 +723,7 @@ async def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_
     """
     _GENERIC_RESPONSE = {"message": "If that email is registered, you'll receive a reset link shortly."}
 
-    user = db.query(User).filter_by(email=req.email, is_deleted=False).first()
+    user = await run_in_threadpool(lambda: db.query(User).filter_by(email=req.email, is_deleted=False).first())
     if not user:
         return _GENERIC_RESPONSE
 

@@ -19,6 +19,7 @@ from typing import Optional
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -136,6 +137,10 @@ def disconnect(current_user: User = Depends(require_capability("money.manage")),
 @webhook_router.post("/razorpay/{tenant_slug}")
 async def razorpay_webhook(tenant_slug: str, request: Request, db: Session = Depends(get_db)):
     body = await request.body()                      # raw bytes: the signature covers them exactly
+    return await run_in_threadpool(_razorpay_sync, tenant_slug, body, request.headers.get("x-razorpay-signature"), db)
+
+
+def _razorpay_sync(tenant_slug: str, body: bytes, signature: str | None, db: Session):
 
     tenant = db.query(Tenant).filter_by(slug=tenant_slug, is_active=True).first()
     if not tenant:
@@ -145,7 +150,7 @@ async def razorpay_webhook(tenant_slug: str, request: Request, db: Session = Dep
     secret = _creds(intg).get("webhook_secret", "") if intg else ""
     if not secret:
         raise HTTPException(status_code=401, detail="Razorpay is not configured for this account")
-    if not rzp.verify_signature(body, request.headers.get("x-razorpay-signature"), secret):
+    if not rzp.verify_signature(body, signature, secret):
         log.warning("razorpay_bad_signature", tenant_id=tenant.id)
         raise HTTPException(status_code=401, detail="Invalid signature")
 

@@ -110,7 +110,11 @@ def build(db: Session, f: OpsFile) -> dict:
     total_exp = _q(a["total_expenses"])
     rate = d.extra_km_rate
     rate_text = (
-        f"Rs. {rate:,}/km ({'including' if d.rate_includes_gst else 'plus'} {gst.normalize():f}% GST)"
+        (
+            f"Rs. {rate:,}/km ({'including' if d.rate_includes_gst else 'plus'} {gst.normalize():f}% GST)"
+            if gst
+            else f"Rs. {rate:,}/km (no GST)"
+        )
         if rate is not None
         else "Not set"
     )
@@ -243,7 +247,11 @@ def build(db: Session, f: OpsFile) -> dict:
                 "title": "6. GST-adjusted business revenue",
                 "header": ("Particular", "Amount"),
                 "rows": gst_rows,
-                "note": f"Customer amounts include {gst.normalize():f}% GST, so the GST part is taken out to show business revenue.",
+                "note": (
+                    f"Customer amounts include {gst.normalize():f}% GST, so the GST part is taken out to show business revenue."
+                    if gst
+                    else "No GST is charged on this booking, so business revenue is what the customer paid."
+                ),
             },
             {
                 "title": "7. Final account position",

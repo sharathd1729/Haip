@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isWithinRefreshErrorGrace } from "@/lib/authGrace";
 import { isYaadScreen } from "@/lib/authRedirect";
+import { guestAppPath, isGuestAppHost } from "@/lib/guestAppHost";
 import { hasPublicAddress, toAppPath, toWorkspacePath, workspaceSlugOf } from "@/lib/workspacePath";
 
 // Subdomains that map directly to a marketing page path.
@@ -18,6 +19,16 @@ const YAAD_PATHS = ["/dashboard/me", "/dashboard/profile", "/dashboard/help", "/
 export default auth((req: NextRequest & { auth: any }) => {
   const { pathname } = req.nextUrl;
   const hostname = req.headers.get("host") ?? "";
+
+  // ── The guest app's own address (jolliday.genhaip.com) ───────────────────────
+  // A rewrite, so jolliday.genhaip.com/<business> stays short in the address bar.
+  if (isGuestAppHost(hostname)) {
+    const to = guestAppPath(pathname);
+    if (to === null) return NextResponse.next();
+    const url = req.nextUrl.clone();
+    url.pathname = to;
+    return NextResponse.rewrite(url);
+  }
 
   // ── Subdomain routing ──────────────────────────────────────────────────────
   // Extract the first label of the hostname (e.g. "status" from "status.haip.app")
@@ -161,5 +172,7 @@ export const config = {
     "/dashboard/:path*",
     "/w/:path*",
     "/connect/:path*",
+    // Every page on the guest app's address; files (with a dot), Next's own and the API pass by.
+    { source: "/((?!_next/|api/|.*\\..*).*)", has: [{ type: "host", value: "jolliday\\..*" }] },
   ],
 };

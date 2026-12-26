@@ -49,6 +49,40 @@ def queue_delivery(tenant_id: str, send_ids: list[str]) -> None:
         log.error("ops_queue_delivery_failed", tenant_id=tenant_id, error=str(exc))
 
 
+def queue_list_given(tenant_id: str, job_id: str, staff_id: str | None) -> None:
+    """A checklist or a clean was given to someone: their phone says so (it is on their page either way)."""
+    if not staff_id:
+        return
+    try:
+        list_given.apply_async(args=[tenant_id, job_id, staff_id], countdown=1)
+    except Exception as exc:
+        log.error("ops_queue_list_given_failed", tenant_id=tenant_id, error=str(exc))
+
+
+@shared_task(name="ops.list_given")
+def list_given(tenant_id: str, job_id: str, staff_id: str) -> dict:
+    from app.models.ops import StaffProfile
+    from app.models.ops_files import OpsJob
+    from app.services import ops_work, push_service, staff_app
+
+    db = SessionLocal()
+    try:
+        set_tenant_context(db, tenant_id)
+        job = db.query(OpsJob).filter_by(id=job_id, tenant_id=tenant_id, staff_id=staff_id, status="open").first()
+        staff = db.query(StaffProfile).filter_by(id=staff_id, tenant_id=tenant_id, active=True).first()
+        if job is None or staff is None:
+            return {"told": False}  # given to someone else, finished or removed meanwhile
+        v = ops_work.view(db, job)
+        url = staff_app.url_for(db, staff)
+        push_service.send_to_tenant(
+            db, tenant_id, v["name"], v["unit"] or "New job for you", url=url, tag=f"list-{job_id}", user_id=f"staff:{staff_id}"
+        )
+        db.commit()
+        return {"told": True}
+    finally:
+        db.close()
+
+
 @shared_task(name="ops.deliver_sends")
 def deliver_sends(tenant_id: str, send_ids: list) -> dict:
     db = SessionLocal()
@@ -66,8 +100,13 @@ def escalation_tick_tenant(tenant_id: str) -> dict:
     db = SessionLocal()
     try:
         set_tenant_context(db, tenant_id)
-        send_ids = ops_escalation_service.tick(db, tenant_id)
+        send_ids, late_ids = ops_escalation_service.tick_with_late(db, tenant_id)
         db.commit()
+        if late_ids:
+            from app.workers.tasks.guest_app import queue
+
+            for item_id in late_ids:  # the guest hears it once ("running late"); late_told_at is already saved
+                queue("tell", tenant_id, item_id, "running_late")
         from app.services import guest_ops_tickets  # guest tickets nobody confirmed in time are closed
 
         try:

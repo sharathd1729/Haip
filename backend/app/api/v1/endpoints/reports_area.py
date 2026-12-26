@@ -17,6 +17,7 @@ from app.models.user import User
 from app.services import booking_agenda_service
 from app.services import reports_area_service as svc
 from app.services import reports_area_team as team
+from app.services import unit_economics as unit_economics_svc
 from app.services.authz_service import get_capabilities, require_capability
 from app.services.business_overview_common import Params, normalise_channel, previous_period
 from app.services.date_presets import VALID_PRESETS, ist_range_to_utc, resolve_range
@@ -30,8 +31,9 @@ TAB_CAPABILITY = {
     "bookings": "bookings.read",
     "payments": "bookings.read",
     "marketing": "marketing.read",
+    "unit_economics": "revenue.read",
 }
-WORKSPACE_ONLY = {"concierge", "marketing"}  # the AI's and the ads' numbers are not one person's work
+WORKSPACE_ONLY = {"concierge", "marketing", "unit_economics"}  # the AI's and the ads' numbers are not one person's work
 
 
 @router.get("/access")
@@ -122,4 +124,6 @@ def report_tab(
     if tab == "concierge":
         return team.concierge(db, p)
     tenant = db.query(Tenant).filter_by(id=tid).first()
+    if tab == "unit_economics":
+        return unit_economics_svc.unit_economics(db, tenant, p)
     return team.calls_team(db, p, tenant, viewer_id=current_user.id, tenant_wide=wide, can_qa="qa.read" in caps)

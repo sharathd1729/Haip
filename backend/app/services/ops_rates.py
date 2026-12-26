@@ -22,7 +22,6 @@ class TripRates:
     allowance_km: Decimal | None = None
     extra_km_rate: Decimal | None = None
     rate_includes_gst: bool = False
-    gst_percent: Decimal | None = None
     source: str | None = None  # quote_km | package | None (manager sets it)
 
 
@@ -78,10 +77,8 @@ def _from_package(db: Session, tenant_id: str, refs: list, days: int) -> tuple[D
 def for_stay(db: Session, stay: Stay) -> TripRates:
     q = booking_quote(db, stay)
     snap = (q.snapshot if q is not None else None) or {}
-    out = TripRates(
-        gst_percent=_dec(snap.get("gst_percent")) or _dec(stay.gst_percent),
-        rate_includes_gst=bool(snap.get("prices_include_gst", False)),
-    )
+    # GST is not here: the booking's rate comes from invoice_service.booking_tax_rates (ops_money.gst_percent).
+    out = TripRates(rate_includes_gst=bool(snap.get("prices_include_gst", False)))
     km = snap.get("km") or {}
     if km.get("included_km") is not None:
         out.allowance_km, out.extra_km_rate, out.source = (

@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -40,8 +41,14 @@ class StaffProfile(Base, TimestampMixin, TenantMixin):
     notes = Column(Text, nullable=True)
     # Their last WhatsApp message to us (migration 180): inside 24 hours a plain text can reach them, else a template.
     last_inbound_at = Column(DateTime(timezone=True), nullable=True)
+    # Their private phone page (/r/team/<token>, services/staff_app.py, migration 238). A new nonce cancels the old link.
+    app_nonce = Column(String(32), nullable=True)
+    app_token_hash = Column(String(64), nullable=True)
 
-    __table_args__ = (UniqueConstraint("tenant_id", "phone_e164", name="uq_staff_profiles_phone"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone_e164", name="uq_staff_profiles_phone"),
+        Index("uq_staff_profiles_app_token", "app_token_hash", unique=True),
+    )
 
 
 class StaffDuty(Base, TimestampMixin, TenantMixin):
@@ -110,6 +117,8 @@ class EscalationChain(Base, TimestampMixin, TenantMixin):
     tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
     duty = Column(String(30), nullable=False)
     property_id = Column(String, ForeignKey("properties.id"), nullable=True)
+    # A chain for one kind of guest request (guest_app_config request types); NULL = the duty's chain (migration 238).
+    request_type = Column(String(30), nullable=True)
     steps = Column(JSON, nullable=False)
 
 
@@ -132,6 +141,10 @@ class OpsSettings(Base, TimestampMixin, TenantMixin):
     staff_assistant_enabled = Column(Boolean, nullable=True)
     # Review request (ops_review_request): NULL = on once its template is approved; TRUE/FALSE = the owner's choice.
     review_request_enabled = Column(Boolean, nullable=True)
+    # Phase 1 follow & automatic work switch (migration 239).
+    auto_work_on = Column(Boolean, nullable=False, default=False)
+    auto_work_from = Column(Date, nullable=True)
+    rules = Column(JSON, nullable=True)
 
 
 class OpsItem(Base, TimestampMixin, TenantMixin):
@@ -177,8 +190,20 @@ class OpsItem(Base, TimestampMixin, TenantMixin):
     resolved_by_user_id = Column(String, nullable=True)
     resolution_note = Column(Text, nullable=True)
     created_by = Column(String, nullable=True)
+    # A guest's request (guest app, migration 238): its kind, the person on the way, what was wrong, where the guest is.
+    request_type = Column(String(30), nullable=True)
+    on_way_at = Column(DateTime(timezone=True), nullable=True)
+    eta_minutes = Column(Integer, nullable=True)
+    cause = Column(String(80), nullable=True)
+    location = Column(JSON, nullable=True)  # {lat, lng, at}: shared by the guest on an emergency
+    # Phase 1 SLA & merge fields (migration 239).
+    first_promise_at = Column(DateTime(timezone=True), nullable=True)
+    joined_into_id = Column(String, ForeignKey("ops_items.id", ondelete="SET NULL"), nullable=True)
+    new_time_asked_at = Column(DateTime(timezone=True), nullable=True)
+    late_told_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        Index("ix_ops_items_stay", "tenant_id", "stay_id"),
         Index("ix_ops_items_open", "tenant_id", "status"),
         Index(
             "uq_ops_items_source_ref",
@@ -189,6 +214,22 @@ class OpsItem(Base, TimestampMixin, TenantMixin):
             sqlite_where=text("source_ref IS NOT NULL"),
         ),
     )
+
+
+class OpsItemMessage(Base, TimestampMixin, TenantMixin):
+    """The chat on one guest request (migration 238). side: guest | staff | note (team only, never shown to the guest)."""
+
+    __tablename__ = "ops_item_messages"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False)
+    item_id = Column(String, ForeignKey("ops_items.id", ondelete="CASCADE"), nullable=False)
+    side = Column(String(8), nullable=False)
+    author = Column(String(120), nullable=True)
+    body = Column(Text, nullable=True)
+    photo_key = Column(String, nullable=True)
+
+    __table_args__ = (Index("ix_ops_item_messages_item", "tenant_id", "item_id", "created_at"),)
 
 
 class OpsEscalationEvent(Base, TenantMixin):

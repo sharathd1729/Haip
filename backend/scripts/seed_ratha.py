@@ -1,12 +1,26 @@
 """
 Seed script — creates Ratha tenant, owner user, property, rubric, and sample data.
-Run: python scripts/seed_ratha.py
+Run: SEED_RATHA_PASSWORD=... python scripts/seed_ratha.py
+(If unset outside production, generates a random one-time password and prints it once.)
 """
-import sys, os, uuid
+import os
+import secrets
+import sys
+import uuid
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.core.database import SessionLocal
 from app.core.security import get_password_hash
+
+
+def _seed_password() -> tuple[str, bool]:
+    """Return (password, generated). Never falls back to a hardcoded password."""
+    env_pw = os.environ.get("SEED_RATHA_PASSWORD", "").strip()
+    if env_pw:
+        return env_pw, False
+    if os.environ.get("ENVIRONMENT", "").lower() == "production":
+        raise RuntimeError("SEED_RATHA_PASSWORD must be set when running seed_ratha.py in production.")
+    return secrets.token_urlsafe(18), True
 
 def run():
     db = SessionLocal()
@@ -37,31 +51,40 @@ def run():
             db.flush()
             print(f"✓ Tenant created: {tenant.id}")
 
-        # ── Owner user ───────────────────────────────────────────────────────
-        if not db.query(User).filter_by(email="sharath@ratha.in").first():
+        # ── Owner & Concierge users ──────────────────────────────────────────
+        created_users = []
+        missing_owner = db.query(User).filter_by(email="sharath@ratha.in").first() is None
+        missing_concierge = db.query(User).filter_by(email="ravi@ratha.in").first() is None
+        seed_pw = None
+        pw_generated = False
+        if missing_owner or missing_concierge:
+            seed_pw, pw_generated = _seed_password()
+
+        if missing_owner:
             owner = User(
                 id=str(uuid.uuid4()),
                 tenant_id=tenant.id,
                 name="Sharath D.",
                 email="sharath@ratha.in",
-                hashed_password=get_password_hash("ratha2026"),
+                hashed_password=get_password_hash(seed_pw),
                 role="owner",
             )
             db.add(owner)
-            print(f"✓ Owner: sharath@ratha.in / ratha2026")
+            created_users.append("sharath@ratha.in (owner)")
+            print("✓ Owner created: sharath@ratha.in")
 
-        # ── Concierge ────────────────────────────────────────────────────────
-        if not db.query(User).filter_by(email="ravi@ratha.in").first():
+        if missing_concierge:
             concierge = User(
                 id=str(uuid.uuid4()),
                 tenant_id=tenant.id,
                 name="Ravi Kumar",
                 email="ravi@ratha.in",
-                hashed_password=get_password_hash("ratha2026"),
+                hashed_password=get_password_hash(seed_pw),
                 role="concierge",
             )
             db.add(concierge)
-            print(f"✓ Concierge: ravi@ratha.in / ratha2026")
+            created_users.append("ravi@ratha.in (concierge)")
+            print("✓ Concierge created: ravi@ratha.in")
 
         # ── Property ─────────────────────────────────────────────────────────
         if not db.query(Property).filter_by(tenant_id=tenant.id).first():
@@ -138,10 +161,13 @@ def run():
         print(f"✓ Sample guests seeded")
 
         db.commit()
-        print("\n✅ Seed complete! Login with:")
-        print("   sharath@ratha.in / ratha2026  (owner)")
-        print("   ravi@ratha.in    / ratha2026  (concierge)")
-        print("   OR demo accounts: owner@haip.dev / haip2026")
+        print("\n✅ Seed complete!")
+        if created_users:
+            print("   Created users: " + ", ".join(created_users))
+            if pw_generated:
+                print(f"   One-time generated password (save now): {seed_pw}")
+            else:
+                print("   Password set from SEED_RATHA_PASSWORD environment variable.")
 
     except Exception as e:
         db.rollback()

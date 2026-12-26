@@ -6,13 +6,13 @@
 No new table (stays already has tenant_id + RLS). Idempotent (production runs create_all at startup).
 
 Revision ID: 236
-Revises: 235
+Revises: 234
 """
 
 from alembic import op
 
 revision = "236"
-down_revision = "235"
+down_revision = "234"
 branch_labels = None
 depends_on = None
 

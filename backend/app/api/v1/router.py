@@ -4,10 +4,14 @@ from app.api.v1.endpoints import (
     tenants, users, guests, inquiries, conversations, properties,
     qa, integrations, email_channel, ical_feeds, api_keys, mobile_devices, personal_calls, personal_folders, personal_calendar, personal_asks, app_releases, meta_ads, meta_business, webhook_endpoints, booking_agenda, booking_compose, booking_detail, booking_extras, invoices, payments_razorpay, analytics, analytics_executive, instagram_insights, instagram_automations, wa_links, wa_growth, wa_flow_media, audit, sse, messaging, messaging_campaign_reports, wa_contacts, reports, reports_area, owner_brief, reports_crm, saved_replies, saved_views,
     webhooks_callerdesk, webhooks_acefone, webhooks_mcube, webhooks_whatsapp, webhooks_instagram,
-    webhooks_dograh, webhooks_vobiz, webhooks_whatsapp_personal,
+    webhooks_dograh, webhooks_vobiz, vobiz_voice_twin, webhooks_whatsapp_personal,
     whatsapp_personal,
     voice_settings,
     ai_settings,
+    voice_tools,
+    automation_gears,
+    agent_orchestrator,
+    echo,
     mcp_tokens,
     capabilities,
     access_roles,
@@ -15,6 +19,9 @@ from app.api.v1.endpoints import (
     grievance, incidents, health, changelog, sample_data, admin_dlq,
     calculator, calendar, calendar_google, bookings,
     accounts,
+    accounts_ledger,
+    accounts_cash,
+    accounts_money,
     leads,
     lead_autopilot,
     workflows,
@@ -40,10 +47,13 @@ from app.api.v1.endpoints import (
     ops_files,
     ops_workspace,
     ops_packs,
+    ops_portal,
+    ops_work,
     ops_stays,
     ops_fleet,
     ops_guest_form_public,
     guest_addons,
+    guest_app,
     ops_gps,
     sops,
     webhooks_gps,
@@ -127,6 +137,10 @@ api_router.include_router(ops_packs.router)  # /ops/pack/* (packs as data), /ops
 api_router.include_router(ops_fleet.router)  # /ops/fleet/* (papers, defects, services, stock)
 api_router.include_router(ops_guest_form_public.router)  # /public/ops/guest-form/{token} (no login)
 api_router.include_router(guest_addons.public_router)  # /public/addons/{token} (no login)
+api_router.include_router(guest_app.router)  # /public/app/{token} (guest app, no login)
+api_router.include_router(guest_app.team_router)  # /public/team/{token} (staff phones, no login)
+api_router.include_router(ops_work.router)  # /ops/work, /ops/jobs: tickets, cleans, checklists
+api_router.include_router(ops_portal.router)  # /ops/board, /ops/requests, /ops/arrivals, /ops/guest-app ...
 api_router.include_router(guest_addons.router)  # /ops/files/{id}/addons, /ops/addon-orders/{id}/approve|decline
 api_router.include_router(ops_gps.router)  # /ops/gps/* (trackers, live map, trip track, alerts)
 api_router.include_router(sops.router)  # /sops/* (Get found: dynamic SOPs)
@@ -137,14 +151,17 @@ api_router.include_router(saved_replies.router)
 api_router.include_router(saved_views.router)
 api_router.include_router(properties.router)
 api_router.include_router(calculator.router)
+api_router.include_router(calendar_google.router)
 api_router.include_router(calendar.router)
 api_router.include_router(bookings.router)
 api_router.include_router(booking_agenda.router)   # before booking_detail: /bookings/summary is not a booking id
-api_router.include_router(calendar_google.router)
 api_router.include_router(booking_compose.router)   # /bookings/compose/* before /bookings/{id}
 api_router.include_router(booking_detail.router)
 api_router.include_router(booking_extras.router)
 api_router.include_router(invoices.router)
+api_router.include_router(accounts_money.router)  # /accounts/{vendors,bills,receipts,bill-payments,bank/*} (phases 3-4)
+api_router.include_router(accounts_cash.router)  # /accounts/{petty,ota-payouts} (phase 4)
+api_router.include_router(accounts_ledger.router)  # /accounts/ledger/* (the books: chart, entries, trial balance)
 api_router.include_router(accounts.router)  # /accounts/* (P&L per booking and per month, overheads, GST, Excel)
 api_router.include_router(calls.router)
 
@@ -242,8 +259,10 @@ api_router.include_router(webhooks_mcube.router)
 api_router.include_router(webhooks_whatsapp.router)
 api_router.include_router(webhooks_instagram.router)
 api_router.include_router(webhooks_dograh.router)
+api_router.include_router(voice_tools.router)
 api_router.include_router(webhooks_gps.router)  # /webhooks/gps/{slug} (signed GPS push)
 api_router.include_router(webhooks_vobiz.router)
+api_router.include_router(vobiz_voice_twin.webhook_router)
 api_router.include_router(webhooks_whatsapp_personal.router)
 api_router.include_router(whatsapp_personal.router)
 api_router.include_router(mcp_tokens.router)
@@ -252,3 +271,6 @@ api_router.include_router(access_roles.router)  # /roles (owner-defined access r
 api_router.include_router(oauth_consent.router)
 api_router.include_router(voice_settings.router)
 api_router.include_router(ai_settings.router)
+api_router.include_router(automation_gears.router)
+api_router.include_router(agent_orchestrator.router)
+api_router.include_router(echo.router)

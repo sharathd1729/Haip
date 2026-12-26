@@ -2,15 +2,17 @@
 // Accounts (13 Dec 2026, design canvas claude.ai/artifact/QG9dshhv1XCJrk6trVm6Un): the money HAIP already records turned
 // into a profit and loss, per booking and per month, split by revenue stream, with GST and expenses. Every number comes
 // from /accounts/* (backend services/accounts_pnl.py, the one calculation); this page only lays it out.
-// Tabs: Profit and loss | Bookings | Expenses | GST. Reading needs revenue.read; overheads and choices money.manage;
+// Tabs: Profit and loss | Bookings | Expenses | Bank | Bills | GST | Books (Books = the double-entry ledger, Bank + Bills = plan
+// phases 4 and 3, 15 Dec 2026: components/accounts/{books,bank,bills}). Reading needs revenue.read; overheads and choices money.manage;
 // the Excel file reports.export.
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { Card, EmptyState, PageHeader, Tabs } from "@/components/ui/kit";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChevronLeft, ChevronRight, Download, IndianRupee, Plus, SlidersHorizontal } from "@/lib/icons";
+import { Camera, ChevronLeft, ChevronRight, Download, IndianRupee, Plus, SlidersHorizontal, Upload } from "@/lib/icons";
 import { useCan } from "@/lib/access";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { DOWNLOAD_TIMEOUT_MS, downloadErrorMessage, saveBlob, toBlob } from "@/lib/download";
@@ -23,10 +25,16 @@ import { ExpensesTab } from "@/components/accounts/ExpensesTab";
 import { ExpenseSheet } from "@/components/accounts/ExpenseSheet";
 import { GstTab } from "@/components/accounts/GstTab";
 import { SettingsSheet } from "@/components/accounts/SettingsSheet";
+import { BooksTab } from "@/components/accounts/books/BooksTab";
+import { BillsTab } from "@/components/accounts/bills/BillsTab";
+import { BankTab } from "@/components/accounts/bank/BankTab";
+import { OtaPayoutsCard } from "@/components/accounts/bank/OtaPayouts";
+import { PettyCashTab } from "@/components/accounts/cash/PettyCashTab";
+import { ApprovalsSheet, useApprovalsCount } from "@/components/accounts/approvals/Approvals";
 
-type Tab = "pnl" | "bookings" | "expenses" | "gst";
-const TABS: Tab[] = ["pnl", "bookings", "expenses", "gst"];
-const TAB_LABELS: Record<Tab, string> = { pnl: "Profit and loss", bookings: "Bookings", expenses: "Expenses", gst: "GST" };
+type Tab = "pnl" | "bookings" | "expenses" | "bank" | "bills" | "cash" | "gst" | "books";
+const TABS: Tab[] = ["pnl", "bookings", "expenses", "bank", "bills", "cash", "gst", "books"];
+const TAB_LABELS: Record<Tab, string> = { pnl: "Profit and loss", bookings: "Bookings", expenses: "Expenses", bank: "Bank", bills: "Bills", cash: "Petty cash", gst: "GST", books: "Books" };
 
 function MonthSwitch({ month, onMonth, today, compact }: { month: string | null; onMonth: (m: string) => void; today: string | null; compact?: boolean }) {
   const current = today?.slice(0, 7);
@@ -69,7 +77,12 @@ export default function AccountsPage() {
   const can = useCan();
   const phone = useIsPhone();
   const { toast } = useToast();
+  const { data: session } = useSession();
+  const isOwner = (session?.user as { role?: string } | undefined)?.role === "owner";
   const canEdit = can("money.manage");
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const approvals = useApprovalsCount();
+  const forMe = approvals.data?.for_me ?? 0;
   const canExport = can("reports.export");
   const askedTab = params.get("tab") as Tab | null;
   const askedMonth = params.get("month");
@@ -80,6 +93,8 @@ export default function AccountsPage() {
   const [editing, setEditing] = useState<{ expense: Expense | null } | null>(null);
   const [choices, setChoices] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [billSheet, setBillSheet] = useState<"add" | "snap" | "vendors" | null>(null);
+  const [bankSheet, setBankSheet] = useState<"add" | "import" | null>(null);
 
   // No month picked = the workspace's current month (the server decides "today" in its timezone).
   const pnl = useQuery<Pnl>({
@@ -118,12 +133,30 @@ export default function AccountsPage() {
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
       <MonthSwitch month={month} onMonth={m => { setMonthPick(m); setFilter({ unit: null, noBills: false }); }} today={data?.today ?? null} />
-      {!phone && canEdit && tab !== "expenses" && (
+      {!phone && canEdit && tab === "bills" && (
+        <>
+          <button type="button" className="haip-btn-secondary inline-flex min-h-11 items-center px-4" onClick={() => setBillSheet("vendors")}>Vendors</button>
+          <button type="button" className="haip-btn-secondary inline-flex min-h-11 items-center gap-1.5 px-4" onClick={() => setBillSheet("snap")}><Camera size={16} />Snap a receipt</button>
+          <button type="button" className="haip-btn-primary inline-flex min-h-11 items-center gap-1.5 px-4" onClick={() => setBillSheet("add")}><Plus size={16} />Add bill</button>
+        </>
+      )}
+      {!phone && canEdit && tab === "bank" && (
+        <>
+          <button type="button" className="haip-btn-secondary inline-flex min-h-11 items-center gap-1.5 px-4" onClick={() => setBankSheet("add")}><Plus size={16} />Add bank account</button>
+          <button type="button" className="haip-btn-primary inline-flex min-h-11 items-center gap-1.5 px-4" onClick={() => setBankSheet("import")}><Upload size={16} />Import statement</button>
+        </>
+      )}
+      {!phone && (isOwner || forMe > 0) && (
+        <button type="button" className="haip-btn-secondary inline-flex min-h-11 items-center gap-1.5 px-4" onClick={() => setApprovalsOpen(true)}>
+          Approvals{forMe > 0 && <span className="rounded-full bg-[var(--haip-accent-light)] px-2 text-[13px] font-semibold text-[var(--haip-accent-ink)]">{forMe}</span>}
+        </button>
+      )}
+      {!phone && canEdit && !["expenses", "books", "bills", "bank", "cash"].includes(tab) && (
         <button type="button" className="haip-btn-secondary inline-flex min-h-11 items-center gap-1.5 px-4" onClick={() => setEditing({ expense: null })}>
           <Plus size={16} />Add expense
         </button>
       )}
-      {!phone && canExport && (
+      {!phone && canExport && !["bills", "bank", "cash"].includes(tab) && (
         <button type="button" className="haip-btn-primary inline-flex min-h-11 items-center gap-1.5 px-4" disabled={!month || downloading} onClick={download}>
           <Download size={16} />{downloading ? "Preparing…" : "Download for accountant"}
         </button>
@@ -147,6 +180,19 @@ export default function AccountsPage() {
     body = !month || expenses.isPending ? <Loading /> : expenses.isError || !expenses.data ? <Failed what="Expenses" onRetry={() => expenses.refetch()} />
       : <ExpensesTab data={expenses.data} canEdit={canEdit} onAdd={() => setEditing({ expense: null })}
           onEdit={e => setEditing({ expense: e })} onShowBills={() => setTab("bookings")} />;
+  } else if (tab === "bills") {
+    body = <BillsTab month={month} canEdit={canEdit} sheet={billSheet} onSheet={setBillSheet} />;
+  } else if (tab === "bank") {
+    body = (
+      <div className="flex flex-col gap-4">
+        <BankTab month={month} canEdit={canEdit} sheet={bankSheet} onSheet={setBankSheet} />
+        <OtaPayoutsCard month={month} canEdit={canEdit} />
+      </div>
+    );
+  } else if (tab === "cash") {
+    body = <PettyCashTab canEdit={canEdit} today={data?.today ?? new Date().toISOString().slice(0, 10)} />;
+  } else if (tab === "books") {
+    body = <BooksTab month={month} canEdit={canEdit} isOwner={isOwner} />;
   } else {
     body = !month || gst.isPending ? <Loading /> : gst.isError || !gst.data ? <Failed what="GST" onRetry={() => gst.refetch()} /> : <GstTab data={gst.data} />;
   }
@@ -171,9 +217,31 @@ export default function AccountsPage() {
         <Tabs items={tabItems} value={tab} onChange={v => setTab(v as Tab)} label="Accounts views" />
       )}
 
+      {phone && forMe > 0 && (
+        <button type="button" onClick={() => setApprovalsOpen(true)}
+          className="flex min-h-12 items-center justify-between rounded-2xl bg-[var(--haip-accent-light)] px-4 text-left text-[14px] font-semibold text-[var(--haip-accent-ink)]">
+          <span>{forMe} waiting for your approval</span><span>Open</span>
+        </button>
+      )}
       {body}
 
-      {phone && (canEdit || canExport) && (
+      {phone && canEdit && tab === "bills" && (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="haip-btn-secondary inline-flex min-h-12 items-center justify-center gap-1.5" onClick={() => setBillSheet("snap")}><Camera size={16} />Snap a receipt</button>
+          <button type="button" className="haip-btn-primary inline-flex min-h-12 items-center justify-center gap-1.5" onClick={() => setBillSheet("add")}><Plus size={16} />Add bill</button>
+          <button type="button" className="haip-btn-secondary col-span-2 min-h-12" onClick={() => setBillSheet("vendors")}>Vendors</button>
+        </div>
+      )}
+      {phone && canEdit && tab === "bank" && (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="haip-btn-secondary inline-flex min-h-12 items-center justify-center gap-1.5" onClick={() => setBankSheet("add")}><Plus size={16} />Add account</button>
+          <button type="button" className="haip-btn-primary inline-flex min-h-12 items-center justify-center gap-1.5" onClick={() => setBankSheet("import")}><Upload size={16} />Import</button>
+        </div>
+      )}
+      {phone && isOwner && forMe === 0 && (
+        <button type="button" className="haip-btn-secondary min-h-12" onClick={() => setApprovalsOpen(true)}>Approvals</button>
+      )}
+      {phone && (canEdit || canExport) && !["bills", "bank", "cash"].includes(tab) && (
         <div className="grid grid-cols-2 gap-2">
           {canEdit && <button type="button" className="haip-btn-secondary inline-flex min-h-12 items-center justify-center gap-1.5" onClick={() => setEditing({ expense: null })}><Plus size={16} />Add expense</button>}
           {canExport && <button type="button" className="haip-btn-primary inline-flex min-h-12 items-center justify-center gap-1.5" disabled={!month || downloading} onClick={download}><Download size={16} />{downloading ? "Preparing…" : "Download"}</button>}
@@ -186,6 +254,7 @@ export default function AccountsPage() {
           meta={expenses.data ?? { categories: CATEGORY_FALLBACK, units: [] }}
           onOpenChange={o => { if (!o) setEditing(null); }} onDone={refresh} />
       )}
+      <ApprovalsSheet open={approvalsOpen} isOwner={isOwner} onOpenChange={setApprovalsOpen} />
       <SettingsSheet open={choices} canEdit={canEdit} onOpenChange={setChoices} onSaved={refresh} />
     </div>
   );

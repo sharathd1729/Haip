@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAIP: hospitality software for villas, resorts and homestays</title>
+<meta name="claude:search" content="Homepage design concept C for HAIP (genhaip.com), drawn as a metro network map. Three lines, Growth, Operations and Finance, run through stations that are HAIP's capabilities, and meet at three interchanges: the guest record, the booking and the payment. Stations that are not built are drawn dashed as under construction.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ---------- shared tokens ---------- */
+:root{
+  --bg:#FFFFFF; --ink:#15171A; --grey:#5E636B; --rule:#E3E5E8; --soft:#F6F7F8;
+  --g:#E8890C; --o:#2447C8; --f:#0E7A55;
+  --g-soft:#FDF2E3; --o-soft:#ECEFFB; --f-soft:#E5F3ED;
+  --display:"Red Hat Display",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --text:"Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:14px; --wrap:1240px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--text);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3{font-family:var(--display);line-height:1.1;letter-spacing:-.015em;margin:0}
+p{margin:0}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--o);outline-offset:3px;border-radius:4px}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 32px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:999px;font:700 16px/1 var(--text);text-decoration:none;border:2px solid var(--ink);cursor:pointer;transition:transform .15s,background-color .15s,color .15s}
+.btn:active{transform:scale(.97)}
+.btn-ink{background:var(--ink);color:#fff}
+.btn-ink:hover{background:#2B2F35}
+.btn-line{background:#fff;color:var(--ink)}
+.btn-line:hover{background:var(--soft)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font:700 12.5px/1.4 var(--text);white-space:nowrap}
+.chip-g{background:var(--g);color:var(--ink)}
+.chip-o{background:var(--o);color:#fff}
+.chip-f{background:var(--f);color:#fff}
+.chip-x{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2.5px var(--ink)}
+.sec-h{max-width:760px;margin-bottom:48px}
+.sec-h h2{font-size:clamp(30px,3.3vw,44px);font-weight:800}
+.sec-h p{margin-top:14px;font-size:18px;color:var(--grey);max-width:640px}
+.plate{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:10px;background:var(--ink);color:#fff;font:800 20px/1 var(--display);letter-spacing:.06em;text-decoration:none}
+@media (max-width:640px){
+  .wrap{padding:0 20px}
+  .sec-h{margin-bottom:32px}
+  .sec-h p{font-size:17px}
+}
+
+/* ---------- nav ---------- */
+[data-block="nav"]{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);border-bottom:1px solid var(--rule)}
+[data-block="nav"] .bar{display:flex;align-items:center;gap:28px;height:72px}
+[data-block="nav"] .plate-wrap{display:flex;flex-direction:column;gap:4px}
+[data-block="nav"] .plate-lines{display:flex;gap:3px;padding:0 2px}
+[data-block="nav"] .plate-lines i{display:block;height:4px;flex:1;border-radius:2px}
+[data-block="nav"] .links{display:flex;gap:4px;margin:0;padding:0;list-style:none}
+[data-block="nav"] .links a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;text-decoration:none;font-weight:500;border-radius:8px}
+[data-block="nav"] .links a:hover{background:var(--soft)}
+[data-block="nav"] .end{margin-left:auto;display:flex;align-items:center;gap:8px}
+[data-block="nav"] .signin{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;text-decoration:none;font-weight:500}
+[data-block="nav"] .menu-btn{display:none;width:44px;height:44px;border:2px solid var(--ink);border-radius:12px;background:#fff;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)}
+[data-block="nav"] .menu{position:fixed;inset:0;z-index:40;background:#fff;padding:16px 20px 32px;overflow-y:auto}
+[data-block="nav"] .menu[hidden]{display:none}
+[data-block="nav"] .menu-top{display:flex;align-items:center;justify-content:space-between;height:56px}
+[data-block="nav"] .menu-note{margin:28px 0 8px;color:var(--grey);font-size:14px}
+[data-block="nav"] .menu ol{list-style:none;margin:0;padding:0;position:relative}
+[data-block="nav"] .menu ol::before{content:"";position:absolute;left:13px;top:26px;bottom:26px;width:6px;border-radius:3px;background:var(--ink)}
+[data-block="nav"] .menu li a{position:relative;display:flex;align-items:center;gap:22px;min-height:56px;text-decoration:none;font:800 24px/1.1 var(--display)}
+[data-block="nav"] .menu li a::before{content:"";width:20px;height:20px;margin-left:6px;border-radius:50%;background:#fff;border:4px solid var(--ink);flex:none;position:relative}
+[data-block="nav"] .menu .btn{width:100%;margin-top:28px}
+@media (max-width:900px){
+  [data-block="nav"] .links,[data-block="nav"] .signin{display:none}
+  [data-block="nav"] .menu-btn{display:inline-flex}
+  [data-block="nav"] .bar{height:64px;gap:12px}
+}
+@media (max-width:400px){[data-block="nav"] .end .btn{padding:0 14px;font-size:15px}}
+
+/* ---------- hero ---------- */
+[data-block="hero"]{padding:64px 0 96px}
+[data-block="hero"] .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:56px;align-items:center}
+[data-block="hero"] h1{font-size:clamp(38px,4.4vw,62px);font-weight:800;letter-spacing:-.025em}
+[data-block="hero"] .sub{margin-top:22px;font-size:19px;line-height:1.55;color:var(--grey);max-width:540px}
+[data-block="hero"] .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+[data-block="hero"] .status{margin-top:40px;border:1.5px solid var(--ink);border-radius:var(--r);max-width:520px;overflow:hidden}
+[data-block="hero"] .status-h{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--ink);color:#fff;font:700 14px/1.3 var(--text)}
+[data-block="hero"] .status ul{list-style:none;margin:0;padding:4px 16px}
+[data-block="hero"] .status li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:15px}
+[data-block="hero"] .status li:last-child{border-bottom:0}
+[data-block="hero"] .status .uc{color:var(--grey)}
+[data-block="hero"] .status .uc b{color:var(--ink)}
+[data-block="hero"] .dash{display:inline-block;width:28px;height:0;border-top:4px dashed var(--o);opacity:.6;flex:none}
+[data-block="hero"] .mapframe{position:relative}
+[data-block="hero"] .map-title{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:8px;font:800 15px/1.2 var(--display)}
+[data-block="hero"] .map-title span{font:500 13px/1.2 var(--text);color:var(--grey)}
+[data-block="hero"] .netmap{display:block;width:100%;height:auto;overflow:visible}
+[data-block="hero"] .netmap-phone{display:none;width:100%;max-width:360px;height:auto}
+[data-block="hero"] .ln{fill:none;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;transition:opacity .2s}
+[data-block="hero"] .ln-g{stroke:var(--g)} [data-block="hero"] .ln-o{stroke:var(--o)} [data-block="hero"] .ln-f{stroke:var(--f)}
+[data-block="hero"] .uc-ln{fill:none;stroke:var(--o);stroke-width:6;stroke-dasharray:5 8;stroke-linecap:round;opacity:.55}
+[data-block="hero"] .s{fill:#fff;stroke-width:4}
+[data-block="hero"] .s-g{stroke:var(--g)} [data-block="hero"] .s-o{stroke:var(--o)} [data-block="hero"] .s-f{stroke:var(--f)}
+[data-block="hero"] .s-x{fill:#fff;stroke:var(--ink);stroke-width:4.5}
+[data-block="hero"] .s-uc{fill:#fff;stroke:var(--grey);stroke-width:2.5;stroke-dasharray:3 3}
+[data-block="hero"] svg text{font-family:var(--text);font-size:14px;fill:var(--ink)}
+[data-block="hero"] svg .lx{font-family:var(--display);font-weight:800;font-size:15.5px}
+[data-block="hero"] svg .ls{font-size:12px;fill:var(--grey)}
+[data-block="hero"] .netmap a{cursor:pointer;transition:opacity .2s}
+[data-block="hero"] .netmap a:focus{outline:none}
+[data-block="hero"] .netmap .hit{fill:transparent;rx:8px}
+[data-block="hero"] .netmap a:focus-visible .hit{stroke:var(--o);stroke-width:2.5}
+[data-block="hero"] .netmap a:hover text:not(.ls){text-decoration:underline;text-underline-offset:3px}
+[data-block="hero"] .netmap:has(a[data-line~="g"]:is(:hover,:focus-visible)) .ln:not(.ln-g),
+[data-block="hero"] .netmap:has(a[data-line~="o"]:is(:hover,:focus-visible)) .ln:not(.ln-o),
+[data-block="hero"] .netmap:has(a[data-line~="f"]:is(:hover,:focus-visible)) .ln:not(.ln-f){opacity:.12}
+[data-block="hero"] .netmap:has(a[data-line~="g"]:is(:hover,:focus-visible)) a:not([data-line~="g"]),
+[data-block="hero"] .netmap:has(a[data-line~="o"]:is(:hover,:focus-visible)) a:not([data-line~="o"]),
+[data-block="hero"] .netmap:has(a[data-line~="f"]:is(:hover,:focus-visible)) a:not([data-line~="f"]){opacity:.28}
+[data-block="hero"] .legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px;padding-top:12px;border-top:1px solid var(--rule);font-size:13.5px;color:var(--grey)}
+[data-block="hero"] .legend span{display:inline-flex;align-items:center;gap:8px}
+[data-block="hero"] .legend i{display:inline-block;width:22px;height:6px;border-radius:3px}
+[data-block="hero"] .legend .lx-dot{width:14px;height:14px;border-radius:50%;border:3.5px solid var(--ink);background:#fff}
+[data-block="hero"] .legend .lu{height:0;border-top:4px dashed var(--o);opacity:.6;border-radius:0}
+@media (prefers-reduced-motion:no-preference){
+  [data-block="hero"] .ln{stroke-dasharray:1;stroke-dashoffset:1;animation:hm-draw 1.4s cubic-bezier(.55,0,.2,1) forwards}
+  [data-block="hero"] .ln-o{animation-delay:.12s}
+  [data-block="hero"] .ln-f{animation-delay:.24s}
+  [data-block="hero"] .pop{transform-box:fill-box;transform-origin:center;animation:hm-pop .32s cubic-bezier(.3,1.5,.6,1) 1.3s both}
+  [data-block="hero"] .pop.px{animation-delay:1.5s}
+}
+@keyframes hm-draw{to{stroke-dashoffset:0}}
+@keyframes hm-pop{from{transform:scale(0);opacity:0}}
+@media (max-width:1100px){
+  [data-block="hero"] .grid{grid-template-columns:1fr;gap:48px}
+  [data-block="hero"] .mapframe{max-width:700px}
+}
+@media (max-width:640px){
+  [data-block="hero"]{padding:36px 0 64px}
+  [data-block="hero"] .sub{font-size:17px}
+  [data-block="hero"] .acts .btn{flex:1 1 100%}
+  [data-block="hero"] .netmap{display:none}
+  [data-block="hero"] .netmap-phone{display:block}
+  [data-block="hero"] .map-title span{display:none}
+  [data-block="hero"] .status li{font-size:14.5px}
+}
+
+/* ---------- proof ---------- */
+[data-block="proof"]{padding:104px 0;background:var(--soft);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+[data-block="proof"] .sample{display:inline-block;margin-top:16px;font-size:13px;color:var(--grey);border:1px solid var(--rule);background:#fff;border-radius:999px;padding:2px 10px}
+[data-block="proof"] .stops{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px}
+[data-block="proof"] .stop{background:#fff;border:1px solid var(--rule);border-radius:var(--r);overflow:hidden;min-width:0}
+[data-block="proof"] .stop-wide{grid-column:1/-1}
+[data-block="proof"] .sign{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:16px 20px;border-bottom:1px solid var(--rule);border-top:8px solid var(--ink)}
+[data-block="proof"] .sign-g{border-top-color:var(--g)} [data-block="proof"] .sign-o{border-top-color:var(--o)} [data-block="proof"] .sign-f{border-top-color:var(--f)}
+[data-block="proof"] .sign h3{font-size:22px;font-weight:800;display:flex;align-items:center;gap:10px}
+[data-block="proof"] .sign svg{width:22px;height:22px;flex:none}
+[data-block="proof"] .sign .chg{margin-left:auto;font-size:13.5px;color:var(--grey)}
+[data-block="proof"] .mock{padding:20px;font-size:14px;line-height:1.45}
+[data-block="proof"] .muted{color:var(--grey)}
+[data-block="proof"] .tag{display:inline-block;padding:1px 8px;border-radius:6px;background:var(--soft);border:1px solid var(--rule);font-size:12px;font-weight:500;color:var(--ink)}
+/* inbox */
+[data-block="proof"] .inbox{display:grid;grid-template-columns:220px minmax(0,1fr);gap:0;padding:0}
+[data-block="proof"] .ib-list{border-right:1px solid var(--rule);padding:8px}
+[data-block="proof"] .ib-item{padding:10px 10px;border-radius:10px;display:grid;gap:2px}
+[data-block="proof"] .ib-item.on{background:var(--g-soft)}
+[data-block="proof"] .ib-item b{font-weight:700}
+[data-block="proof"] .ib-item small{font-size:12.5px;color:var(--grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-block="proof"] .ib-thread{padding:16px 20px 20px;display:grid;gap:10px;align-content:start}
+[data-block="proof"] .ib-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+[data-block="proof"] .msg{max-width:85%;background:var(--soft);border:1px solid var(--rule);border-radius:14px 14px 14px 4px;padding:9px 12px}
+[data-block="proof"] .msg time{display:block;font-size:11.5px;color:var(--grey);margin-top:3px}
+[data-block="proof"] .draft{border:1.5px dashed var(--ink);border-radius:14px;padding:12px 14px;background:#fff;margin-left:auto;max-width:92%}
+[data-block="proof"] .draft-h{font-weight:700;font-size:12.5px;margin-bottom:6px}
+[data-block="proof"] .draft-src{margin-top:8px;font-size:12px;color:var(--grey)}
+[data-block="proof"] .draft-act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+[data-block="proof"] .mbtn{display:inline-block;padding:6px 12px;border-radius:999px;border:1.5px solid var(--ink);font-weight:700;font-size:12.5px}
+[data-block="proof"] .mbtn.dark{background:var(--ink);color:#fff}
+/* p and l */
+[data-block="proof"] .pl-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+[data-block="proof"] table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+[data-block="proof"] td{padding:7px 0;border-bottom:1px solid var(--rule)}
+[data-block="proof"] td:last-child{text-align:right;white-space:nowrap;padding-left:12px}
+[data-block="proof"] tr.grp td{padding-top:14px;font-weight:700;font-size:12.5px;color:var(--grey);border-bottom:0}
+[data-block="proof"] tr.sum td{font-weight:700}
+[data-block="proof"] tr.net td{font:800 17px/1.3 var(--display);border-bottom:0;border-top:2px solid var(--ink);padding-top:10px;color:var(--f)}
+[data-block="proof"] tr.net td:first-child{color:var(--ink)}
+/* calendar */
+[data-block="proof"] .cal-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:14px}
+[data-block="proof"] .cal-key{display:flex;flex-wrap:wrap;gap:6px 14px;margin-left:auto;font-size:12.5px;color:var(--grey)}
+[data-block="proof"] .cal-key span{display:inline-flex;align-items:center;gap:6px}
+[data-block="proof"] .cal-key i{width:16px;height:10px;border-radius:3px;background:var(--o-soft);border:1.5px solid var(--o)}
+[data-block="proof"] .cal-key i.k-hold{background:#fff;border-style:dashed;border-color:var(--grey)}
+[data-block="proof"] .cal-key i.k-due{background:var(--g-soft);border-color:var(--g)}
+[data-block="proof"] .cal-row{display:grid;grid-template-columns:180px minmax(0,1fr);border-bottom:1px solid var(--rule);min-height:52px}
+[data-block="proof"] .cal-days{font-size:12.5px;color:var(--grey);min-height:30px;border-bottom:1.5px solid var(--ink)}
+[data-block="proof"] .cal-days .cal-track span{padding:4px 6px}
+[data-block="proof"] .cal-days .cal-track span.today{color:var(--ink);font-weight:700}
+[data-block="proof"] .cal-unit{padding:8px 8px 8px 0;font-weight:700;display:grid;align-content:center}
+[data-block="proof"] .cal-unit small{font-weight:400;font-size:12px;color:var(--grey)}
+[data-block="proof"] .cal-track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;padding:8px 0;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(100%/7 - 1px),var(--rule) calc(100%/7 - 1px),var(--rule) calc(100%/7))}
+[data-block="proof"] .cal-days .cal-track{background:none;padding:0}
+[data-block="proof"] .bar{grid-row:1;margin:0 3px;padding:6px 10px;border-radius:8px;background:var(--o-soft);border:1.5px solid var(--o);font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:8px;align-items:center}
+[data-block="proof"] .bar small{display:none;font-weight:400;color:var(--grey)}
+[data-block="proof"] .bar.hold{background:#fff;border-style:dashed;border-color:var(--grey);font-weight:500}
+[data-block="proof"] .bar.due{background:var(--g-soft);border-color:var(--g)}
+[data-block="proof"] .bar em{font-style:normal;font-weight:500;font-size:12px}
+[data-block="proof"] .b-rm{grid-column:1/3} [data-block="proof"] .b-mp{grid-column:6/8}
+[data-block="proof"] .b-fk{grid-column:2/6} [data-block="proof"] .b-ab{grid-column:3/6}
+[data-block="proof"] .b-ks{grid-column:4/7} [data-block="proof"] .b-free{grid-column:3/5;background:none;border:1.5px dotted var(--rule);color:var(--grey);font-weight:500}
+@media (max-width:1000px){
+  [data-block="proof"] .stops{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  [data-block="proof"]{padding:72px 0}
+  [data-block="proof"] .inbox{grid-template-columns:1fr}
+  [data-block="proof"] .ib-list{display:none}
+  [data-block="proof"] .ib-thread{padding:14px}
+  [data-block="proof"] .mock{padding:14px}
+  [data-block="proof"] .sign .chg{margin-left:0;flex-basis:100%}
+  [data-block="proof"] .cal-key{margin-left:0}
+  [data-block="proof"] .cal-days{display:none}
+  [data-block="proof"] .cal-row{grid-template-columns:1fr;padding:10px 0}
+  [data-block="proof"] .cal-unit{padding:0 0 6px}
+  [data-block="proof"] .cal-track{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:0;background:none}
+  [data-block="proof"] .bar{margin:0;justify-content:space-between;white-space:normal}
+  [data-block="proof"] .bar small{display:inline;font-size:12px}
+}
+
+/* ---------- pillars ---------- */
+[data-block="pillars"]{padding:112px 0}
+[data-block="pillars"] .strips{display:grid;gap:28px}
+[data-block="pillars"] .strip{border:1.5px solid var(--ink);border-radius:var(--r);overflow:hidden;scroll-margin-top:96px}
+[data-block="pillars"] .strip-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:14px 22px}
+[data-block="pillars"] .strip-g .strip-h{background:var(--g);color:var(--ink)}
+[data-block="pillars"] .strip-o .strip-h{background:var(--o);color:#fff}
+[data-block="pillars"] .strip-f .strip-h{background:var(--f);color:#fff}
+[data-block="pillars"] .strip-h h3{font-size:24px;font-weight:800}
+[data-block="pillars"] .strip-h p{font-weight:500}
+[data-block="pillars"] .strip-h .xch{margin-left:auto;font-size:14px;font-weight:500}
+[data-block="pillars"] ol{list-style:none;margin:0;padding:26px 22px 26px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0 18px;position:relative}
+[data-block="pillars"] ol::before{content:"";position:absolute;top:35px;left:30px;right:calc((100% - 152px)/7 + 8px);height:6px;border-radius:3px;background:var(--line,var(--ink))}
+[data-block="pillars"] .strip-g{--line:var(--g)} [data-block="pillars"] .strip-o{--line:var(--o)} [data-block="pillars"] .strip-f{--line:var(--f)}
+[data-block="pillars"] li{position:relative;padding-top:36px;min-width:0}
+[data-block="pillars"] li::before{content:"";position:absolute;top:0;left:0;width:24px;height:24px;border-radius:50%;background:#fff;border:5px solid var(--line)}
+[data-block="pillars"] li b{display:block;font:800 17px/1.25 var(--display)}
+[data-block="pillars"] li span{display:block;margin-top:6px;font-size:14.5px;line-height:1.45;color:var(--grey)}
+@media (max-width:980px){
+  [data-block="pillars"] ol{grid-template-columns:1fr;gap:18px;padding:22px 22px 24px}
+  [data-block="pillars"] ol::before{display:none}
+  [data-block="pillars"] li{padding:0 0 0 42px}
+  [data-block="pillars"] li::before{left:0;top:0;z-index:1}
+  [data-block="pillars"] li:not(:last-child)::after{content:"";position:absolute;left:9px;top:12px;bottom:-18px;width:6px;background:var(--line)}
+  [data-block="pillars"] .strip-h .xch{margin-left:0;flex-basis:100%}
+}
+@media (max-width:640px){[data-block="pillars"]{padding:72px 0}[data-block="pillars"] .strip-h h3{font-size:21px}}
+
+/* ---------- story ---------- */
+[data-block="story"]{padding:112px 0;background:var(--soft);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+[data-block="story"] .grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:56px}
+[data-block="story"] .side{position:sticky;top:110px;align-self:start}
+[data-block="story"] .side .sec-h{margin-bottom:24px}
+[data-block="story"] .key{display:grid;gap:8px;font-size:14px;color:var(--grey)}
+[data-block="story"] .key span{display:flex;align-items:center;gap:10px}
+[data-block="story"] .key i{width:26px;height:6px;border-radius:3px;display:inline-block}
+[data-block="story"] .key .kx{width:14px;height:14px;border-radius:50%;border:3.5px solid var(--ink);background:#fff;margin:0 6px}
+[data-block="story"] ol{list-style:none;margin:0;padding:0}
+[data-block="story"] .ts{display:grid;grid-template-columns:150px 36px minmax(0,1fr);gap:0 16px}
+[data-block="story"] .when{padding:16px 0 24px;text-align:right;font-size:13.5px;color:var(--grey);display:grid;gap:6px;justify-items:end;align-content:start}
+[data-block="story"] .when time{font-weight:700;color:var(--ink)}
+[data-block="story"] .rail{position:relative}
+[data-block="story"] .rail::before{content:"";position:absolute;left:15px;top:0;bottom:0;width:6px;background:var(--line,var(--ink))}
+[data-block="story"] .ts:first-child .rail::before{top:24px}
+[data-block="story"] .ts:last-child .rail::before{bottom:calc(100% - 24px)}
+[data-block="story"] .rail::after{content:"";position:absolute;left:6px;top:14px;width:24px;height:24px;border-radius:50%;background:#fff;border:5px solid var(--line,var(--ink))}
+[data-block="story"] .ts.x .rail::after{border-color:var(--ink);border-width:6px;width:28px;height:28px;left:4px;top:12px}
+[data-block="story"] .t-g{--line:var(--g)} [data-block="story"] .t-o{--line:var(--o)} [data-block="story"] .t-f{--line:var(--f)}
+[data-block="story"] .what{padding:14px 0 28px}
+[data-block="story"] .what h3{font-size:20px;font-weight:800}
+[data-block="story"] .what p{margin-top:6px;color:var(--grey);max-width:560px}
+[data-block="story"] .chg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+@media (max-width:980px){
+  [data-block="story"] .grid{grid-template-columns:1fr;gap:12px}
+  [data-block="story"] .side{position:static}
+}
+@media (max-width:640px){
+  [data-block="story"]{padding:72px 0}
+  [data-block="story"] .ts{grid-template-columns:36px minmax(0,1fr);gap:0 14px}
+  [data-block="story"] .when{grid-column:2;grid-row:1;text-align:left;justify-items:start;padding:14px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+  [data-block="story"] .rail{grid-column:1;grid-row:1/3}
+  [data-block="story"] .what{grid-column:2;grid-row:2;padding:6px 0 26px}
+}
+
+/* ---------- modules ---------- */
+[data-block="modules"]{padding:112px 0}
+[data-block="modules"] .idx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+[data-block="modules"] .col h3{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800;padding-bottom:12px;border-bottom:6px solid var(--line)}
+[data-block="modules"] .col h3::before{content:"";width:18px;height:18px;border-radius:50%;border:4.5px solid var(--line);background:#fff;flex:none}
+[data-block="modules"] .c-g{--line:var(--g)} [data-block="modules"] .c-o{--line:var(--o)} [data-block="modules"] .c-f{--line:var(--f)} [data-block="modules"] .c-x{--line:var(--ink)}
+[data-block="modules"] ul{list-style:none;margin:0;padding:0}
+[data-block="modules"] li{padding:12px 0;border-bottom:1px solid var(--rule);font-size:14.5px;line-height:1.45;color:var(--grey)}
+[data-block="modules"] li b{display:block;color:var(--ink);font-weight:700;font-size:15.5px;margin-bottom:2px}
+[data-block="modules"] .az{font-size:13px;color:var(--grey);margin-top:8px}
+@media (max-width:1150px){[data-block="modules"] .idx{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 32px}}
+@media (max-width:640px){[data-block="modules"]{padding:72px 0}[data-block="modules"] .idx{grid-template-columns:1fr}}
+
+/* ---------- connect ---------- */
+[data-block="connect"]{padding:104px 0;background:var(--soft);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+[data-block="connect"] .plates{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+[data-block="connect"] .pl{background:#fff;border:1.5px solid var(--ink);border-radius:10px;padding:12px 14px;display:grid;gap:6px}
+[data-block="connect"] .pl b{font:800 16px/1.25 var(--display)}
+[data-block="connect"] .on{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--grey)}
+[data-block="connect"] .on span{display:inline-flex;align-items:center;gap:5px}
+[data-block="connect"] .on i{width:12px;height:12px;border-radius:50%;border:3px solid var(--ink);display:inline-block}
+[data-block="connect"] .on .g{border-color:var(--g)} [data-block="connect"] .on .o{border-color:var(--o)} [data-block="connect"] .on .f{border-color:var(--f)}
+[data-block="connect"] h3{font-size:24px;font-weight:800;margin:56px 0 8px}
+[data-block="connect"] .h3-sub{color:var(--grey);margin-bottom:20px;max-width:640px}
+[data-block="connect"] .planned .pl{border-style:dashed;border-color:var(--grey);background:transparent}
+[data-block="connect"] .planned .st{font-size:13.5px;color:var(--grey)}
+[data-block="connect"] .planned .st strong{color:var(--ink);font-weight:700}
+@media (max-width:640px){[data-block="connect"]{padding:72px 0}[data-block="connect"] .plates{grid-template-columns:1fr}}
+
+/* ---------- setup ---------- */
+[data-block="setup"]{padding:112px 0}
+[data-block="setup"] ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 24px;position:relative}
+[data-block="setup"] ol::before{content:"";position:absolute;top:9px;left:10px;right:calc((100% - 96px)/5 - 10px);height:6px;border-radius:3px;background:var(--ink)}
+[data-block="setup"] li{position:relative;padding-top:42px;min-width:0}
+[data-block="setup"] li::before{content:"";position:absolute;top:0;left:0;width:24px;height:24px;border-radius:50%;background:#fff;border:5px solid var(--ink)}
+[data-block="setup"] li b{display:block;font:800 18px/1.25 var(--display)}
+[data-block="setup"] li span{display:block;margin-top:8px;color:var(--grey);font-size:15px}
+[data-block="setup"] .after{margin-top:40px;padding-top:24px;border-top:1px solid var(--rule);max-width:720px;color:var(--grey)}
+[data-block="setup"] .after b{color:var(--ink)}
+@media (max-width:980px){
+  [data-block="setup"] ol{grid-template-columns:1fr;gap:22px}
+  [data-block="setup"] ol::before{display:none}
+  [data-block="setup"] li{padding:0 0 0 44px}
+  [data-block="setup"] li::before{z-index:1}
+  [data-block="setup"] li:not(:last-child)::after{content:"";position:absolute;left:9px;top:12px;bottom:-22px;width:6px;background:var(--ink)}
+}
+@media (max-width:640px){[data-block="setup"]{padding:72px 0}}
+
+/* ---------- cta ---------- */
+[data-block="cta"]{padding:0 0 112px}
+[data-block="cta"] .ticket{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);background:var(--ink);color:#fff;border-radius:22px;position:relative;scroll-margin-top:96px}
+[data-block="cta"] .ticket::before,[data-block="cta"] .ticket::after{content:"";position:absolute;left:calc(52.4% - 16px);width:32px;height:32px;border-radius:50%;background:var(--bg)}
+[data-block="cta"] .ticket::before{top:-16px} [data-block="cta"] .ticket::after{bottom:-16px}
+[data-block="cta"] .t-left{padding:48px 48px 44px;border-right:2px dashed rgba(255,255,255,.35)}
+[data-block="cta"] .t-type{font-size:14px;color:#C9CDD2}
+[data-block="cta"] h2{margin-top:10px;font-size:clamp(30px,3.2vw,44px);font-weight:800}
+[data-block="cta"] .route{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin-top:28px;font-size:15px}
+[data-block="cta"] .route dt{color:#C9CDD2}
+[data-block="cta"] .route dd{margin:0;font-weight:700}
+[data-block="cta"] .t-lines{display:flex;gap:4px;margin-top:30px}
+[data-block="cta"] .t-lines i{height:6px;flex:1;border-radius:3px}
+[data-block="cta"] .note{margin-top:20px;font-size:14.5px;color:#C9CDD2}
+[data-block="cta"] form{padding:44px 48px;display:grid;gap:16px;align-content:start}
+[data-block="cta"] label{display:grid;gap:6px;font-weight:700;font-size:14.5px}
+[data-block="cta"] input,[data-block="cta"] select{width:100%;min-height:48px;border-radius:10px;border:1.5px solid #6B7178;background:#202328;color:#fff;font:16px/1.3 var(--text);padding:0 14px}
+[data-block="cta"] input:focus-visible,[data-block="cta"] select:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+[data-block="cta"] .btn-sa{background:var(--g);color:var(--ink);border-color:var(--g);margin-top:6px}
+[data-block="cta"] .btn-sa:hover{background:#F39B24}
+[data-block="cta"] .sent{font-size:14.5px;color:#C9CDD2;min-height:1.6em}
+@media (max-width:900px){
+  [data-block="cta"] .ticket{grid-template-columns:1fr}
+  [data-block="cta"] .ticket::before,[data-block="cta"] .ticket::after{display:none}
+  [data-block="cta"] .t-left{border-right:0;border-bottom:2px dashed rgba(255,255,255,.35)}
+}
+@media (max-width:640px){
+  [data-block="cta"]{padding:0 0 72px}
+  [data-block="cta"] .t-left,[data-block="cta"] form{padding:28px 22px}
+}
+
+/* ---------- footer ---------- */
+[data-block="footer"]{border-top:1px solid var(--rule);padding:44px 0 48px;font-size:14.5px;color:var(--grey)}
+[data-block="footer"] .row{display:flex;flex-wrap:wrap;align-items:center;gap:18px 32px}
+[data-block="footer"] ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 6px}
+[data-block="footer"] ul a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;text-decoration:none;color:var(--ink)}
+[data-block="footer"] ul a:hover{text-decoration:underline}
+[data-block="footer"] .key{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 16px}
+[data-block="footer"] .key span{display:inline-flex;align-items:center;gap:7px}
+[data-block="footer"] .key i{width:20px;height:5px;border-radius:3px;display:inline-block}
+[data-block="footer"] .copy{margin-top:22px}
+@media (max-width:640px){[data-block="footer"] .key{margin-left:0}}
+</style>
+</head>
+<body>
+<!--
+  Concept C: Transit Map.
+  An "ecosystem" is hard to picture; a metro map makes it obvious. HAIP is drawn as a network of
+  three lines, Growth (saffron), Operations (ultramarine) and Finance (emerald), running through
+  stations that are its real capabilities. Where lines cross is an interchange: the guest record,
+  the booking and the payment, the places where one part of the business hands over to the next.
+  A visitor finds their stop. The map is also honest: what is not built is drawn as a dashed,
+  under-construction spur. Wayfinding clarity, generous white space and signage type (Red Hat).
+-->
+
+<svg width="0" height="0" class="sr-only" aria-hidden="true">
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-rupee" viewBox="0 0 24 24"><path d="M7 5h10M7 9h10M7 5c5 0 6 2 6 4s-2 4-6 4l7 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header data-block="nav">
+  <div class="wrap bar">
+    <a class="plate-wrap" href="#" aria-label="HAIP home">
+      <span class="plate">HAIP</span>
+      <span class="plate-lines" aria-hidden="true"><i style="background:var(--g)"></i><i style="background:var(--o)"></i><i style="background:var(--f)"></i></span>
+    </a>
+    <nav aria-label="Main">
+      <ul class="links">
+        <li><a href="#">Product</a></li>
+        <li><a href="#">Solutions</a></li>
+        <li><a href="#">Pricing</a></li>
+        <li><a href="#">About</a></li>
+      </ul>
+    </nav>
+    <div class="end">
+      <a class="signin" href="#">Sign in</a>
+      <a class="btn btn-ink" href="#demo">Book a demo</a>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-menu" data-menu-open>
+        <span class="sr-only">Open menu</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="menu" id="site-menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+    <div class="menu-top">
+      <span class="plate">HAIP</span>
+      <button class="menu-btn" type="button" data-menu-close style="display:inline-flex">
+        <span class="sr-only">Close menu</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <p class="menu-note">Choose your stop</p>
+    <ol>
+      <li><a href="#">Product</a></li>
+      <li><a href="#">Solutions</a></li>
+      <li><a href="#">Pricing</a></li>
+      <li><a href="#">About</a></li>
+      <li><a href="#">Sign in</a></li>
+    </ol>
+    <a class="btn btn-ink" href="#demo">Book a demo</a>
+  </div>
+</header>
+
+<main>
+<section data-block="hero" id="hero">
+  <div class="wrap grid">
+    <div>
+      <h1>Hospitality software for villas, resorts and homestays</h1>
+      <p class="sub">HAIP connects sales, stays and accounts. It answers guests on WhatsApp and Instagram, runs the stay with your team and keeps the GST books, all on one guest record.</p>
+      <div class="acts">
+        <a class="btn btn-ink" href="#demo">Book a demo</a>
+        <a class="btn btn-line" href="#story">See how it works</a>
+      </div>
+      <div class="status">
+        <p class="status-h">Network status <span>3 lines, 20 stations</span></p>
+        <ul>
+          <li><span class="chip chip-g">Growth line</span><span>8 stations, running</span></li>
+          <li><span class="chip chip-o">Operations line</span><span>8 stations, running</span></li>
+          <li><span class="chip chip-f">Finance line</span><span>7 stations, running</span></li>
+          <li class="uc"><span class="dash" aria-hidden="true"></span><span><b>Channel manager:</b> under construction. Calendar links run today.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="mapframe">
+      <p class="map-title">HAIP network map <span>Hover a station to see its line</span></p>
+
+      <svg class="netmap" viewBox="0 0 700 700" role="group" aria-label="Network map of HAIP: Growth, Operations and Finance lines meeting at the guest record, the booking and the payment">
+        <!-- lines -->
+        <path class="uc-ln" d="M340 60 V128"/>
+        <path class="ln ln-g" pathLength="1" d="M100 60 V230 Q100 250 120 250 H360 Q380 250 394.1 264.1 L530 400"/>
+        <path class="ln ln-o" pathLength="1" d="M340 140 V660"/>
+        <path class="ln ln-f" pathLength="1" d="M340 400 H530 V660"/>
+
+        <!-- under construction -->
+        <a href="#connect" data-line="o">
+          <rect class="hit" x="326" y="28" width="300" height="50"/>
+          <circle class="s-uc" cx="340" cy="50" r="8"/>
+          <text x="358" y="49" class="lx">Channel manager</text>
+          <text x="358" y="67" class="ls">Not built yet. Calendar links today.</text>
+        </a>
+
+        <!-- growth -->
+        <a href="#line-growth" data-line="g"><rect class="hit" x="86" y="38" width="130" height="44"/><circle class="s s-g pop" cx="100" cy="60" r="7"/><text x="117" y="65">Website</text></a>
+        <a href="#line-growth" data-line="g"><rect class="hit" x="86" y="88" width="130" height="44"/><circle class="s s-g pop" cx="100" cy="110" r="7"/><text x="117" y="115">Inbox</text></a>
+        <a href="#line-growth" data-line="g"><rect class="hit" x="86" y="138" width="130" height="44"/><circle class="s s-g pop" cx="100" cy="160" r="7"/><text x="117" y="165">AI replies</text></a>
+        <a href="#line-growth" data-line="g"><rect class="hit" x="86" y="188" width="130" height="40"/><circle class="s s-g pop" cx="100" cy="210" r="7"/><text x="117" y="215">Calls</text></a>
+        <a href="#line-growth" data-line="g"><rect class="hit" x="452" y="298" width="236" height="40"/><circle class="s s-g pop" cx="455" cy="325" r="7"/><text x="470" y="318">Quotes and Razorpay links</text></a>
+
+        <!-- operations -->
+        <a href="#line-operations" data-line="o"><rect class="hit" x="326" y="118" width="250" height="50"/><circle class="s s-o pop" cx="340" cy="140" r="7"/><text x="358" y="143">Calendar sync</text><text x="358" y="160" class="ls">iCal with Airbnb, Booking.com</text></a>
+        <a href="#line-operations" data-line="o"><rect class="hit" x="178" y="438" width="174" height="44"/><circle class="s s-o pop" cx="340" cy="460" r="7"/><text x="322" y="465" text-anchor="end">Guest details form</text></a>
+        <a href="#line-operations" data-line="o"><rect class="hit" x="178" y="488" width="174" height="44"/><circle class="s s-o pop" cx="340" cy="510" r="7"/><text x="322" y="515" text-anchor="end">Ops today</text></a>
+        <a href="#line-operations" data-line="o"><rect class="hit" x="178" y="538" width="174" height="44"/><circle class="s s-o pop" cx="340" cy="560" r="7"/><text x="322" y="565" text-anchor="end">Staff alerts</text></a>
+        <a href="#line-operations" data-line="o"><rect class="hit" x="178" y="588" width="174" height="44"/><circle class="s s-o pop" cx="340" cy="610" r="7"/><text x="322" y="615" text-anchor="end">Photo checklists</text></a>
+        <a href="#line-operations" data-line="o"><rect class="hit" x="178" y="638" width="174" height="44"/><circle class="s s-o pop" cx="340" cy="660" r="7"/><text x="322" y="665" text-anchor="end">Review request</text></a>
+
+        <!-- finance -->
+        <a href="#line-finance" data-line="f"><rect class="hit" x="518" y="438" width="178" height="44"/><circle class="s s-f pop" cx="530" cy="460" r="7"/><text x="548" y="465">GST invoices</text></a>
+        <a href="#line-finance" data-line="f"><rect class="hit" x="518" y="488" width="178" height="44"/><circle class="s s-f pop" cx="530" cy="510" r="7"/><text x="548" y="515">Bills and vendors</text></a>
+        <a href="#line-finance" data-line="f"><rect class="hit" x="518" y="538" width="178" height="44"/><circle class="s s-f pop" cx="530" cy="560" r="7"/><text x="548" y="565">Bank matching</text></a>
+        <a href="#line-finance" data-line="f"><rect class="hit" x="518" y="588" width="178" height="44"/><circle class="s s-f pop" cx="530" cy="610" r="7"/><text x="548" y="615">Double-entry books</text></a>
+        <a href="#line-finance" data-line="f"><rect class="hit" x="518" y="638" width="178" height="44"/><circle class="s s-f pop" cx="530" cy="660" r="7"/><text x="548" y="665">Profit and loss</text></a>
+
+        <!-- interchanges -->
+        <a href="#story" data-line="g o"><rect class="hit" x="184" y="204" width="170" height="58"/><circle class="s-x pop px" cx="340" cy="250" r="11"/><text x="324" y="224" text-anchor="end" class="lx">Guest record</text><text x="324" y="240" text-anchor="end" class="ls">Growth and Operations</text></a>
+        <a href="#line-growth" data-line="g"><rect class="hit" x="150" y="244" width="140" height="42"/><circle class="s s-g pop" cx="220" cy="250" r="7"/><text x="220" y="278" text-anchor="middle">Leads and My day</text></a>
+        <a href="#story" data-line="o f"><rect class="hit" x="168" y="376" width="186" height="48"/><circle class="s-x pop px" cx="340" cy="400" r="11"/><text x="322" y="397" text-anchor="end" class="lx">Booking</text><text x="322" y="413" text-anchor="end" class="ls">Operations and Finance</text></a>
+        <a href="#story" data-line="g f"><rect class="hit" x="516" y="376" width="178" height="48"/><circle class="s-x pop px" cx="530" cy="400" r="11"/><text x="550" y="397" class="lx">Payment</text><text x="550" y="413" class="ls">Growth and Finance</text></a>
+      </svg>
+
+      <svg class="netmap-phone" viewBox="0 0 340 660" role="img" aria-label="Network map of HAIP. Growth line: inbox, AI replies, calls, leads, guest record, quotes, payment. Operations line: calendar sync, guest record, booking, guest details form, ops today, staff alerts, review request. Finance line: payment, booking, GST invoices, bank matching, profit and loss. Channel manager is under construction.">
+        <path class="uc-ln" d="M46 30 V204"/>
+        <path class="ln ln-g" pathLength="1" d="M24 62 V328"/>
+        <path class="ln ln-o" pathLength="1" d="M46 214 V594"/>
+        <path class="ln ln-f" pathLength="1" d="M68 328 V632"/>
+        <circle class="s-uc" cx="46" cy="24" r="6.5"/><text x="92" y="24" class="lx">Channel manager</text><text x="92" y="40" class="ls">Not built yet. Calendar links today.</text>
+        <circle class="s s-g pop" cx="24" cy="62" r="5.5"/><text x="92" y="67">Inbox</text>
+        <circle class="s s-g pop" cx="24" cy="100" r="5.5"/><text x="92" y="105">AI replies</text>
+        <circle class="s s-g pop" cx="24" cy="138" r="5.5"/><text x="92" y="143">Calls</text>
+        <circle class="s s-g pop" cx="24" cy="176" r="5.5"/><text x="92" y="181">Leads and My day</text>
+        <circle class="s s-o pop" cx="46" cy="214" r="5.5"/><text x="92" y="219">Calendar sync</text>
+        <rect class="s-x pop px" x="13" y="243" width="44" height="18" rx="9"/><text x="92" y="252" class="lx">Guest record</text><text x="92" y="268" class="ls">Growth and Operations</text>
+        <circle class="s s-g pop" cx="24" cy="290" r="5.5"/><text x="92" y="295">Quotes and Razorpay links</text>
+        <rect class="s-x pop px" x="13" y="319" width="66" height="18" rx="9"/><text x="92" y="328" class="lx">Payment</text><text x="92" y="344" class="ls">Growth and Finance</text>
+        <rect class="s-x pop px" x="35" y="357" width="44" height="18" rx="9"/><text x="92" y="366" class="lx">Booking</text><text x="92" y="382" class="ls">Operations and Finance</text>
+        <circle class="s s-f pop" cx="68" cy="404" r="5.5"/><text x="92" y="409">GST invoices</text>
+        <circle class="s s-o pop" cx="46" cy="442" r="5.5"/><text x="92" y="447">Guest details form</text>
+        <circle class="s s-o pop" cx="46" cy="480" r="5.5"/><text x="92" y="485">Ops today</text>
+        <circle class="s s-f pop" cx="68" cy="518" r="5.5"/><text x="92" y="523">Bank matching</text>
+        <circle class="s s-o pop" cx="46" cy="556" r="5.5"/><text x="92" y="561">Staff alerts</text>
+        <circle class="s s-o pop" cx="46" cy="594" r="5.5"/><text x="92" y="599">Review request</text>
+        <circle class="s s-f pop" cx="68" cy="632" r="5.5"/><text x="92" y="637">Profit and loss</text>
+      </svg>
+
+      <p class="legend">
+        <span><i style="background:var(--g)"></i>Growth</span>
+        <span><i style="background:var(--o)"></i>Operations</span>
+        <span><i style="background:var(--f)"></i>Finance</span>
+        <span><i class="lx-dot"></i>Interchange</span>
+        <span><i class="lu"></i>Under construction</span>
+      </p>
+    </div>
+  </div>
+</section>
+
+<section data-block="proof" id="proof">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2>Three stations, as your team sees them</h2>
+      <p>Step out at the inbox, the calendar and the accounts. Each screen reads from the same guest, booking and payment.</p>
+      <span class="sample">Sample data</span>
+    </div>
+    <div class="stops">
+      <article class="stop">
+        <div class="sign sign-g">
+          <h3><svg aria-hidden="true"><use href="#i-msg"/></svg>Inbox</h3>
+          <span class="chip chip-g">Growth line</span>
+          <span class="chg">Change here for the guest record</span>
+        </div>
+        <div class="mock inbox">
+          <div class="ib-list">
+            <div class="ib-item on"><b>Ananya Iyer</b><small>WhatsApp · Is the pool private?</small></div>
+            <div class="ib-item"><b>Rohan Mehta</b><small>WhatsApp · Can we check in at 11?</small></div>
+            <div class="ib-item"><b>Farah Khan</b><small>Facebook lead form · 4 adults</small></div>
+            <div class="ib-item"><b>Kabir Sethi</b><small>Missed call · 9:40 AM</small></div>
+            <div class="ib-item"><b>Meera Pillai</b><small>Instagram · Dates in late Dec?</small></div>
+          </div>
+          <div class="ib-thread">
+            <div class="ib-head"><b>Ananya Iyer</b><span class="tag">WhatsApp</span><span class="muted">Casa Kokum, Coorg · 20 to 22 Nov</span></div>
+            <div class="msg">Hi, is Casa Kokum free from 20 to 22 Nov? We are 6 adults and a toddler.<time>2:11 PM</time></div>
+            <div class="msg">And is the pool private?<time>2:14 PM</time></div>
+            <div class="draft">
+              <p class="draft-h">Draft reply, waiting for your OK</p>
+              <p>Hi Ananya, yes, Casa Kokum is free from 20 to 22 Nov. It sleeps 8, so your group fits, and the pool is private to the villa. Shall I share the package and what is included?</p>
+              <p class="draft-src">From your knowledge base: Casa Kokum, rooms and pool. No price stated.</p>
+              <div class="draft-act"><span class="mbtn dark">Approve and send</span><span class="mbtn">Edit draft</span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="stop">
+        <div class="sign sign-f">
+          <h3><svg aria-hidden="true"><use href="#i-rupee"/></svg>Accounts</h3>
+          <span class="chip chip-f">Finance line</span>
+        </div>
+        <div class="mock">
+          <div class="pl-top"><b>Profit and loss, November 2026</b><span class="tag">Basis: check-in date</span><span class="tag">Amounts include GST</span></div>
+          <table>
+            <tbody>
+              <tr class="grp"><td colspan="2">Revenue</td></tr>
+              <tr><td>Room stays</td><td>₹8,46,500</td></tr>
+              <tr><td>Food</td><td>₹1,12,300</td></tr>
+              <tr><td>Experiences</td><td>₹64,000</td></tr>
+              <tr class="sum"><td>Total revenue</td><td>₹10,22,800</td></tr>
+              <tr class="grp"><td colspan="2">Direct costs</td></tr>
+              <tr><td>Groceries and supplies</td><td>₹1,18,400</td></tr>
+              <tr><td>Channel commission, estimated</td><td>₹86,250</td></tr>
+              <tr><td>Razorpay fees</td><td>₹14,320</td></tr>
+              <tr class="sum"><td>Gross profit</td><td>₹8,03,830</td></tr>
+              <tr class="grp"><td colspan="2">Overheads</td></tr>
+              <tr><td>Salaries</td><td>₹2,40,000</td></tr>
+              <tr><td>Meta ads</td><td>₹45,000</td></tr>
+              <tr><td>Utilities</td><td>₹38,600</td></tr>
+              <tr class="net"><td>Net profit</td><td>₹4,80,230</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="stop stop-wide">
+        <div class="sign sign-o">
+          <h3><svg aria-hidden="true"><use href="#i-cal"/></svg>Bookings and calendar</h3>
+          <span class="chip chip-o">Operations line</span>
+          <span class="chg">Change here for Finance at the booking</span>
+        </div>
+        <div class="mock">
+          <div class="cal-top">
+            <b>18 to 24 Nov 2026</b>
+            <span class="cal-key"><span><i></i>Booked in HAIP</span><span><i class="k-due"></i>Money due</span><span><i class="k-hold"></i>Held by a calendar link</span></span>
+          </div>
+          <div class="cal-row cal-days" aria-hidden="true">
+            <span></span>
+            <div class="cal-track"><span>Wed 18</span><span>Thu 19</span><span class="today">Fri 20</span><span>Sat 21</span><span>Sun 22</span><span>Mon 23</span><span>Tue 24</span></div>
+          </div>
+          <div class="cal-row">
+            <span class="cal-unit">Casa Kokum<small>Coorg</small></span>
+            <div class="cal-track"><span class="bar b-rm">Rohan Mehta<small>18 to 20 Nov</small></span><span class="bar b-free">Free, Ananya Iyer asked<small>20 to 22 Nov</small></span><span class="bar b-mp">Vikram Desai<small>23 to 25 Nov</small></span></div>
+          </div>
+          <div class="cal-row">
+            <span class="cal-unit">Tamarind Cove<small>Goa</small></span>
+            <div class="cal-track"><span class="bar due b-fk">Farah Khan <em>₹38,500 due</em><small>19 to 23 Nov</small></span></div>
+          </div>
+          <div class="cal-row">
+            <span class="cal-unit">Neelgiri Farmhouse<small>Wayanad</small></span>
+            <div class="cal-track"><span class="bar hold b-ab">Held from Airbnb calendar<small>20 to 23 Nov</small></span></div>
+          </div>
+          <div class="cal-row">
+            <span class="cal-unit">The Banyan Rooms<small>Udaipur, room 4</small></span>
+            <div class="cal-track"><span class="bar b-ks">Kabir Sethi<small>21 to 24 Nov</small></span></div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section data-block="pillars" id="pillars">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2>Three lines through your business</h2>
+      <p>Growth wins the guest, Operations runs the stay, Finance keeps the books. Ride one line or all three.</p>
+    </div>
+    <div class="strips">
+      <div class="strip strip-g" id="line-growth">
+        <div class="strip-h"><h3>Growth line</h3><p>From first message to a paid quote</p><span class="xch">Interchanges: Guest record, Payment</span></div>
+        <ol>
+          <li><b>Website</b><span>Built from your stays, packages, photos and reviews, with live prices and Razorpay.</span></li>
+          <li><b>Inbox</b><span>WhatsApp, Instagram, Facebook lead forms, email and calls on one guest record.</span></li>
+          <li><b>AI replies</b><span>Off, drafts you approve, or sends alone. Hands over when a person is needed.</span></li>
+          <li><b>Automation</b><span>Keyword replies, comment-to-DM, short DM forms, away messages and campaigns.</span></li>
+          <li><b>Calls</b><span>Indian IVR or the Calls app. Each call transcribed, summarised and scored.</span></li>
+          <li><b>Leads</b><span>Your stages and lead rules, an owner and a next step on every enquiry.</span></li>
+          <li><b>Quotes</b><span>Rate calculator, GST slab, and a Razorpay link sent on WhatsApp.</span></li>
+        </ol>
+      </div>
+      <div class="strip strip-o" id="line-operations">
+        <div class="strip-h"><h3>Operations line</h3><p>From the booking to the review</p><span class="xch">Interchanges: Guest record, Booking</span></div>
+        <ol>
+          <li><b>Calendar sync</b><span>iCal both ways with Airbnb, Booking.com, MakeMyTrip and Agoda.</span></li>
+          <li><b>Bookings</b><span>Add-ons, payment schedule, security deposit and a date-clash guard.</span></li>
+          <li><b>Guest form</b><span>Names and IDs on a private link, with a Form C helper for foreign guests.</span></li>
+          <li><b>Ops today</b><span>Who arrives, what is not ready and what needs a person now.</span></li>
+          <li><b>Staff alerts</b><span>WhatsApp to whoever is on duty, then the manager, then the owner.</span></li>
+          <li><b>Photo checks</b><span>Caretakers send WhatsApp photos; HAIP checks pool, rooms, gas and bills.</span></li>
+          <li><b>After the stay</b><span>A review request the day after check-out, one Google link for every answer.</span></li>
+        </ol>
+      </div>
+      <div class="strip strip-f" id="line-finance">
+        <div class="strip-h"><h3>Finance line</h3><p>From the payment to the month's profit</p><span class="xch">Interchanges: Payment, Booking</span></div>
+        <ol>
+          <li><b>Payments</b><span>Razorpay links, schedules and reminders. Deposits kept apart from revenue.</span></li>
+          <li><b>GST invoices</b><span>Numbered per financial year, sent as a PDF on WhatsApp after payment.</span></li>
+          <li><b>Bills and vendors</b><span>Vendor bills with TDS suggestions that your CA confirms.</span></li>
+          <li><b>Petty cash</b><span>Floats with a named holder and a receipt for every spend.</span></li>
+          <li><b>Bank</b><span>Upload a CSV, Excel or OFX statement and match it to payments and bills.</span></li>
+          <li><b>Books</b><span>Double-entry ledger, GST summary and Excel export.</span></li>
+          <li><b>Profit and loss</b><span>Per booking and per month, on check-in, nights or cash basis.</span></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-block="story" id="story">
+  <div class="wrap grid">
+    <div class="side">
+      <div class="sec-h">
+        <h2>One guest's trip across the network</h2>
+        <p>Meera Pillai found Tamarind Cove, Goa on Instagram. Here is every stop her enquiry made, and the line each one sits on.</p>
+      </div>
+      <p class="key">
+        <span><i style="background:var(--g)"></i>Growth line</span>
+        <span><i style="background:var(--o)"></i>Operations line</span>
+        <span><i style="background:var(--f)"></i>Finance line</span>
+        <span><i class="kx"></i>Interchange</span>
+      </p>
+    </div>
+    <ol>
+      <li class="ts t-g"><div class="when"><time>2 Dec, 9:12 PM</time><span class="chip chip-g">Growth</span></div><div class="rail"></div>
+        <div class="what"><h3>A comment on your reel</h3><p>She asks about late December. HAIP posts a short public reply and sends the details to her DMs.</p></div></li>
+      <li class="ts t-g"><div class="when"><time>2 Dec, 9:13 PM</time><span class="chip chip-g">Growth</span></div><div class="rail"></div>
+        <div class="what"><h3>A reply in her DMs</h3><p>The AI answers from your knowledge base: three bedrooms, private pool. Your setting says a person shares prices, so it asks for her number.</p></div></li>
+      <li class="ts t-g x"><div class="when"><time>2 Dec, 9:20 PM</time><span class="chg"><span class="chip chip-g">Growth</span><span class="chip chip-o">Operations</span></span></div><div class="rail"></div>
+        <div class="what"><h3>Interchange: guest record</h3><p>She types her number. HAIP saves her as a lead, gives her an owner and puts her on that person's My day.</p></div></li>
+      <li class="ts t-g"><div class="when"><time>3 Dec, 11:05 AM</time><span class="chip chip-g">Growth</span></div><div class="rail"></div>
+        <div class="what"><h3>A call from the office line</h3><p>Recorded and transcribed in Hindi and English. The notes say 4 adults, 26 to 28 Dec, an anniversary.</p></div></li>
+      <li class="ts t-g"><div class="when"><time>3 Dec, 11:30 AM</time><span class="chip chip-g">Growth</span></div><div class="rail"></div>
+        <div class="what"><h3>A quote and a Razorpay link</h3><p>₹96,000 with GST, and a link for the ₹48,000 advance, sent on WhatsApp.</p></div></li>
+      <li class="ts t-f x"><div class="when"><time>3 Dec, 6:02 PM</time><span class="chg"><span class="chip chip-g">Growth</span><span class="chip chip-f">Finance</span></span></div><div class="rail"></div>
+        <div class="what"><h3>Interchange: payment</h3><p>Razorpay confirms the advance. HAIP records ₹48,000 against her stay.</p></div></li>
+      <li class="ts t-o x"><div class="when"><time>3 Dec, 6:02 PM</time><span class="chg"><span class="chip chip-o">Operations</span><span class="chip chip-f">Finance</span></span></div><div class="rail"></div>
+        <div class="what"><h3>Interchange: booking</h3><p>The dates fill on your calendar and in your calendar links. The balance reminder is set for 19 Dec.</p></div></li>
+      <li class="ts t-f"><div class="when"><time>3 Dec, 6:03 PM</time><span class="chip chip-f">Finance</span></div><div class="rail"></div>
+        <div class="what"><h3>A GST invoice on WhatsApp</h3><p>Invoice TC/2026-27/0142 goes to her as a PDF.</p></div></li>
+      <li class="ts t-o"><div class="when"><time>23 Dec</time><span class="chip chip-o">Operations</span></div><div class="rail"></div>
+        <div class="what"><h3>The guest details form</h3><p>Names and IDs for all four guests, filled on a private link before arrival.</p></div></li>
+      <li class="ts t-o"><div class="when"><time>26 to 28 Dec</time><span class="chip chip-o">Operations</span></div><div class="rail"></div>
+        <div class="what"><h3>The stay</h3><p>The caretaker's pool photo is checked at 8:40 AM. When Meera reports a cold geyser on WhatsApp, a ticket goes to the person on duty.</p></div></li>
+      <li class="ts t-o"><div class="when"><time>29 Dec</time><span class="chip chip-o">Operations</span></div><div class="rail"></div>
+        <div class="what"><h3>A review request</h3><p>One message the day after check-out, with your Google review link.</p></div></li>
+      <li class="ts t-f"><div class="when"><time>31 Dec</time><span class="chip chip-f">Finance</span></div><div class="rail"></div>
+        <div class="what"><h3>December's profit and loss</h3><p>Her stay, the groceries bill and the Razorpay fee land in the month, per booking and in total.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section data-block="modules" id="modules">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2>Station index</h2>
+      <p>Every part of HAIP in one line, grouped by line and sorted A to Z.</p>
+    </div>
+    <div class="idx">
+      <div class="col c-g">
+        <h3>Growth line</h3>
+        <ul>
+          <li><b>Ads results</b>Meta ad spend joined to leads, bookings and revenue; bookings sent back to Google Ads.</li>
+          <li><b>AI replies</b>WhatsApp and Instagram replies from your knowledge base, per channel off, draft or send.</li>
+          <li><b>Automation</b>Keyword replies, comment-to-DM, DM forms, away hours, follow-ups and campaigns.</li>
+          <li><b>Calls</b>Vobiz or Mcube IVR, or the Calls app; summary, outcome, next step and a QA score.</li>
+          <li><b>Get found</b>Checklists for Google Business Profile, Instagram and OTA listings, text filled in.</li>
+          <li><b>Inbox</b>WhatsApp, Instagram DMs and comments, Facebook lead forms, email and calls.</li>
+          <li><b>Leads</b>One card per enquiry, your stages, why leads were won or lost.</li>
+          <li><b>Marketing Studio</b>Brand kit, weekly plan, drafted posts, each approved by a person, then scheduled.</li>
+          <li><b>Quotes and payment links</b>Rates from your packages, GST slab, approval for deep discounts.</li>
+          <li><b>Website</b>Built from your HAIP data, with booking, promo codes and a Hindi version.</li>
+        </ul>
+        <p class="az">Want our team to run your marketing with you? Ask on the demo.</p>
+      </div>
+      <div class="col c-o">
+        <h3>Operations line</h3>
+        <ul>
+          <li><b>After the stay</b>Review request the day after check-out, one Google link for every answer.</li>
+          <li><b>Bookings and calendar</b>Add-ons, payment schedule, deposit, guest change and a date-clash guard.</li>
+          <li><b>Calendar sync</b>iCal links both ways with Airbnb, Booking.com, MakeMyTrip and Agoda.</li>
+          <li><b>Caravans and trips</b>GPS map, off-route and over-speed alerts, extra distance from the odometer.</li>
+          <li><b>Checklists with photos</b>WhatsApp photos checked; check-out compared with arrival.</li>
+          <li><b>During the stay</b>Guest problems become tickets; meal plans to the cook; extras paid by link.</li>
+          <li><b>Guest details form</b>Names and IDs before arrival; Form C prepared and reminded, never filed.</li>
+          <li><b>Ops today</b>One screen a day: arrivals, what is not ready, what needs a person.</li>
+          <li><b>Staff and alerts</b>Roster, duties, WhatsApp alerts and escalation, with quiet hours.</li>
+        </ul>
+      </div>
+      <div class="col c-f">
+        <h3>Finance line</h3>
+        <ul>
+          <li><b>Accounts</b>Profit and loss per booking and per month, on the basis you choose.</li>
+          <li><b>Bank</b>CSV, Excel or OFX statements matched to payments and bills.</li>
+          <li><b>Bills and vendors</b>Overheads and vendor bills with TDS suggestions your CA confirms.</li>
+          <li><b>Books</b>Double-entry ledger with an Excel export.</li>
+          <li><b>GST invoices and receipts</b>Numbered per financial year and sent after payment.</li>
+          <li><b>GST summary</b>Output GST on invoices against GST on your bills.</li>
+          <li><b>OTA payouts</b>Payout statements with the real commission.</li>
+          <li><b>Payments</b>Razorpay links, reconciliation, reminders and deposits kept apart.</li>
+          <li><b>Petty cash</b>Floats and vouchers with a receipt for each spend.</li>
+        </ul>
+      </div>
+      <div class="col c-x">
+        <h3>Across all lines</h3>
+        <ul>
+          <li><b>AI Executive</b>Watches the business daily, proposes a fix and waits for the owner's OK.</li>
+          <li><b>Ask HAIP</b>Ask about your business in plain words; the answer shows its source.</li>
+          <li><b>Owner dashboard</b>Leads, bookings, money, calls and team on one screen.</li>
+          <li><b>Privacy</b>DPDP consent records, masked numbers, erasure on request, audit trail.</li>
+          <li><b>Reports</b>Lead source by day, check-in months, why you win and lose.</li>
+          <li><b>Your own words</b>Villa, room, apartment or caravan; trip or stay.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-block="connect" id="connect">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2>Connections to other networks</h2>
+      <p>HAIP works with the tools you already pay for. Each one feeds a line.</p>
+    </div>
+    <ul class="plates">
+      <li class="pl"><b>WhatsApp Business Platform</b><span class="on"><span><i class="g"></i>Growth</span><span><i class="o"></i>Operations</span></span></li>
+      <li class="pl"><b>Instagram</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Facebook lead forms</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Meta Ads</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Razorpay</b><span class="on"><span><i class="g"></i>Growth</span><span><i class="f"></i>Finance</span></span></li>
+      <li class="pl"><b>Airbnb, Booking.com, MakeMyTrip, Agoda</b><span class="on"><span><i class="o"></i>Operations, by calendar link</span></span></li>
+      <li class="pl"><b>Vobiz and Mcube</b><span class="on"><span><i class="g"></i>Growth, office calls</span></span></li>
+      <li class="pl"><b>Google Business Profile</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Google Search Console</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Google Analytics 4</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Google Ads</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Canva</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Your email mailbox</b><span class="on"><span><i class="g"></i>Growth</span></span></li>
+      <li class="pl"><b>Claude and ChatGPT</b><span class="on"><span><i></i>Ask HAIP from there</span></span></li>
+    </ul>
+
+    <h3>Planned and partial</h3>
+    <p class="h3-sub">Drawn dashed on our map, and said plainly here.</p>
+    <ul class="plates planned">
+      <li class="pl"><b>Channel manager</b><span class="st"><strong>Not built.</strong> Calendar links with each OTA today.</span></li>
+      <li class="pl"><b>Hostaway</b><span class="st"><strong>In progress.</strong> Partial connection.</span></li>
+      <li class="pl"><b>Live bank feeds</b><span class="st"><strong>Not built.</strong> Statement upload today.</span></li>
+      <li class="pl"><b>Tally or Zoho sync</b><span class="st"><strong>Not built.</strong> Excel export today.</span></li>
+      <li class="pl"><b>Two-way Google Calendar</b><span class="st"><strong>Not built.</strong></span></li>
+    </ul>
+  </div>
+</section>
+
+<section data-block="setup" id="setup">
+  <div class="wrap">
+    <div class="sec-h">
+      <h2>How we set up your workspace</h2>
+      <p>We set up HAIP with you, on calls with your team, before your first guest goes through it.</p>
+    </div>
+    <ol>
+      <li><b>Properties and units</b><span>Each villa, room, apartment or vehicle, named the way you say it.</span></li>
+      <li><b>Your team</b><span>Owner, managers, sales, front desk and caretakers, each seeing their part.</span></li>
+      <li><b>WhatsApp and Instagram</b><span>Your official WhatsApp number and your Instagram account, connected.</span></li>
+      <li><b>Calendar links</b><span>Airbnb, Booking.com, MakeMyTrip and Agoda, both ways by iCal.</span></li>
+      <li><b>Knowledge and packages</b><span>What the AI may answer, and whether it may mention prices.</span></li>
+    </ol>
+    <p class="after"><b>Start on the line you need most.</b> Add the other two when your team is ready; the guest record carries everything across.</p>
+  </div>
+</section>
+
+<section data-block="cta" id="cta">
+  <div class="wrap">
+    <div class="ticket" id="demo">
+      <div class="t-left">
+        <p class="t-type">Demo ticket, one session with our team</p>
+        <h2>Book a demo for your properties</h2>
+        <dl class="route">
+          <dt>From</dt><dd>The chats, sheets and apps you use today</dd>
+          <dt>To</dt><dd>One network for sales, stays and accounts</dd>
+          <dt>For</dt><dd>Owners and managers, with your sales lead or accountant</dd>
+        </dl>
+        <div class="t-lines" aria-hidden="true"><i style="background:var(--g)"></i><i style="background:var(--o)"></i><i style="background:var(--f)"></i></div>
+        <p class="note">We show HAIP on your own property type. Want our team to run your marketing with you? Ask on the demo.</p>
+      </div>
+      <form novalidate>
+        <label>Your name<input name="name" autocomplete="name" required></label>
+        <label>Business name<input name="business" autocomplete="organization" required></label>
+        <label>Property type
+          <select name="type">
+            <option>Villas or pool villas</option>
+            <option>Resort</option>
+            <option>Boutique hotel</option>
+            <option>Homestay</option>
+            <option>Farmhouse</option>
+            <option>Serviced apartments</option>
+            <option>Caravans or trips</option>
+          </select>
+        </label>
+        <label>Number of units<input name="units" inputmode="numeric" autocomplete="off"></label>
+        <button class="btn btn-sa" type="submit">Book a demo</button>
+        <p class="sent" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer data-block="footer">
+  <div class="wrap">
+    <div class="row">
+      <span class="plate">HAIP</span>
+      <ul>
+        <li><a href="#">Product</a></li>
+        <li><a href="#">Solutions</a></li>
+        <li><a href="#">Pricing</a></li>
+        <li><a href="#">About</a></li>
+        <li><a href="#">Privacy</a></li>
+        <li><a href="#">Terms</a></li>
+      </ul>
+      <p class="key">
+        <span><i style="background:var(--g)"></i>Growth</span>
+        <span><i style="background:var(--o)"></i>Operations</span>
+        <span><i style="background:var(--f)"></i>Finance</span>
+      </p>
+    </div>
+    <p class="copy">© 2026 HAIP. Hospitality software for villas, resorts, homestays and hotels in India.</p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var openBtn=document.querySelector('[data-menu-open]');
+  var menu=document.getElementById('site-menu');
+  var closeBtn=menu.querySelector('[data-menu-close]');
+  function open(){menu.hidden=false;openBtn.setAttribute('aria-expanded','true');document.body.style.overflow='hidden';closeBtn.focus();}
+  function shut(){if(menu.hidden)return;menu.hidden=true;openBtn.setAttribute('aria-expanded','false');document.body.style.overflow='';openBtn.focus();}
+  openBtn.addEventListener('click',open);
+  closeBtn.addEventListener('click',shut);
+  menu.querySelectorAll('a').forEach(function(a){a.addEventListener('click',function(){menu.hidden=true;openBtn.setAttribute('aria-expanded','false');document.body.style.overflow='';});});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')shut();});
+  window.matchMedia('(min-width:901px)').addEventListener('change',function(m){if(m.matches)shut();});
+
+  var form=document.querySelector('[data-block="cta"] form');
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    var out=form.querySelector('.sent');
+    var name=form.elements.name.value.trim(), biz=form.elements.business.value.trim();
+    if(!name){out.textContent='Write your name so we know who to ask for.';form.elements.name.focus();return;}
+    if(!biz){out.textContent='Write your business name.';form.elements.business.focus();return;}
+    out.textContent='Thanks, '+name+'. This page is a design concept, so the request was not sent.';
+  });
+})();
+</script>
+</body>
+</html>

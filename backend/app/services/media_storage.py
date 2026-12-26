@@ -253,6 +253,16 @@ def upload_ops_paper(tenant_id: str, paper_id: str, content: bytes, content_type
     return s3_key
 
 
+def upload_bill_receipt(tenant_id: str, receipt_id: str, content: bytes, content_type: str, extension: str) -> str:
+    """Store a vendor bill's receipt (Accounts › Bills, type and size already checked by ops_fleet_service.check_file).
+    Read back with get_presigned_media_url."""
+    safe = "".join(c for c in receipt_id if c.isalnum() or c == "-")[:64] or "receipt"
+    s3_key = f"{tenant_id}/accounts/receipts/{safe}.{extension}"
+    _put(s3_key, content, content_type)
+    log.info("bill_receipt_stored", tenant_id=tenant_id, bytes=len(content))
+    return s3_key
+
+
 def upload_ops_guest_doc(tenant_id: str, form_id: str, upload_id: str, content: bytes, content_type: str,
                          extension: str) -> str:
     """Store a passport or visa photo a guest uploaded on their private guest form (ops_guest_form.add_photo, type and

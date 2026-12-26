@@ -20,11 +20,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.ops import StaffProfile
+from app.models.ops import OpsItem, StaffProfile
 from app.models.ops_files import OpsExpense, OpsExtra, OpsFile, OpsFileEvent
 from app.models.ops_fleet import OpsAutoMessage
 from app.models.property import Property, Stay
 from app.models.user import User
+from app.schemas.guest_app import StayChangeOfferIn
 from app.schemas.ops_fleet import FormCSubmittedIn
 from app.schemas.ops_files import (
     AcceptIn,
@@ -37,6 +38,8 @@ from app.schemas.ops_files import (
 )
 from app.services import (
     booking_agenda_service,
+    guest_addons,
+    guest_compensation_service,
     ops_fleet_service,
     ops_form_c,
     ops_guest_form,
@@ -47,6 +50,7 @@ from app.services import (
     ops_trip_report,
 )
 from app.services import ops_money as money
+from app.services import ops_switch
 from app.services import ops_pack_catalog as packs
 from app.services import ops_stay_service as stays
 from app.services import ops_trip_service as trips
@@ -159,6 +163,11 @@ def _full(db: Session, f: OpsFile) -> dict:
         "gate": trips.gate(items),
         "checklist": _items_out(items),
         **(_villa_extra(db, f) if villa else {}),
+        "last_clean": ops_switch.latest_clean_status(db, f.tenant_id, money.stay_of(db, f).property_id),
+        "open_critical_defects": [
+            {"id": x.id, "title": x.title, "fix_expected_on": x.fix_expected_on.isoformat() if x.fix_expected_on else None}
+            for x in ops_fleet_service.open_critical_defects(db, f.tenant_id, money.stay_of(db, f).property_id)
+        ],
         "account": money.account(db, f),
         "expenses": [
             {
@@ -169,8 +178,17 @@ def _full(db: Session, f: OpsFile) -> dict:
                 "source": e.source,
                 "bill_date": e.bill_date.isoformat() if e.bill_date else None,
                 "has_photo": bool(e.photo_key),
+                "ops_item_id": e.ops_item_id,
             }
             for e in q(OpsExpense).order_by(OpsExpense.created_at)
+        ],
+        "compensations": guest_compensation_service.list_for_stay(db, f.tenant_id, f.stay_id),
+        "open_tickets": [
+            {"id": i.id, "title": i.title}
+            for i in db.query(OpsItem)
+            .filter(OpsItem.tenant_id == f.tenant_id, OpsItem.stay_id == f.stay_id, OpsItem.status != "cancelled")
+            .order_by(OpsItem.created_at.desc())
+            .limit(50)
         ],
         "extras": [
             {
@@ -200,6 +218,13 @@ def _full(db: Session, f: OpsFile) -> dict:
 
 def _file(db: Session, user: User, file_id: str) -> OpsFile:
     return trips.get_file(db, user.tenant_id, file_id)
+
+
+@router.post("/{file_id}/stay-change-offer")
+def stay_change_offer(file_id: str, body: StayChangeOfferIn, user: User = Depends(_write), db: Session = Depends(get_db)):
+    """Offer the guest an early check-in, late check-out or extra night on one payment link."""
+    f = _file(db, user, file_id)
+    return guest_addons.offer_stay_change(db, money.stay_of(db, f), actor_user_id=user.id, **body.model_dump())
 
 
 def _trip(db: Session, user: User, file_id: str) -> OpsFile:

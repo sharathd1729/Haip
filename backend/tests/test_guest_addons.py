@@ -55,6 +55,7 @@ def quiet():
         patch("app.services.payment_link_service.rzp.create_payment_link", side_effect=_fake_link),
         patch("app.services.payment_events_service._enqueue") as enq,
         patch("app.workers.tasks.ops_escalation.queue_delivery"),
+        patch("app.workers.tasks.guest_app.queue"),
     ):
         yield enq
 
@@ -287,3 +288,68 @@ def test_calendar_lists_paid_addons_without_amounts(client, db, w, quiet):
     assert r.status_code == 200, r.text
     stays = [s for p in r.json()["properties"] for s in p["stays"] if s["id"] == w.stay.id]
     assert stays and stays[0]["addons"] == ["Poolside barbecue x4"]
+
+
+# ── Staff offer a stay change (Phase 1 Step 4) ──────────────────────────────
+
+
+def _offer(db, w, change="early_check_in", **kw):
+    return ga.offer_stay_change(db, w.stay, actor_user_id="u1", stay_change=change, **kw)
+
+
+def test_a_stay_change_offer_makes_one_order_and_a_link_when_free(db, w, quiet):
+    out = _offer(db, w, "late_check_out", amount=1500, new_time="15:00", note="Guest asked at the desk")
+    assert out["pay_url"] == "https://rzp.io/i/test" and out["amount"] == 1500 and out["new_time"] == "15:00"
+    order = db.get(GuestAddonOrder, out["order"]["id"])
+    assert order.status == "awaiting_payment" and order.items[0]["stay_change"] == "late_check_out" and order.items[0]["new_time"] == "15:00"
+    priced = _offer(db, w, "early_check_in")  # the published add-on's price
+    assert priced["amount"] == 2000
+    with pytest.raises(Exception) as e:
+        _offer(db, w, "late_check_out")  # no add-on for it and no amount
+    assert getattr(e.value, "status_code", None) == 422
+
+
+def test_a_stay_change_offer_is_refused_when_the_place_is_taken(db, w, quiet):
+    _stay(db, w.t, w.p, start=6, nights=2)  # arrives on this stay's check-out day
+    db.commit()
+    for change in ("extra_night", "late_check_out"):
+        with pytest.raises(Exception) as e:
+            _offer(db, w, change, amount=1000)
+        assert getattr(e.value, "status_code", None) == 409 and "arrives" in e.value.detail
+
+
+def test_stay_change_offer_endpoint_roles_and_tenants(client, db, w, quiet):
+    seed_capabilities(db, w.t.id)
+    f = trips.ensure_file(db, w.t.id, w.stay)
+    db.commit()
+    foh, mkt = _user(db, w.t.id, UserRole.FOH), _user(db, w.t.id, UserRole.MARKETING)
+    url = f"/api/v1/ops/files/{f.id}/stay-change-offer"
+    r = client.post(url, headers=_h(foh), json={"stay_change": "early_check_in", "new_time": "10:00"})
+    assert r.status_code == 200 and r.json()["pay_url"] == "https://rzp.io/i/test", r.text
+    assert client.post(url, headers=_h(mkt), json={"stay_change": "early_check_in"}).status_code == 403
+    assert client.post(url, headers=_h(foh), json={"stay_change": "weekend"}).status_code == 422
+    other = _tenant(db)
+    seed_capabilities(db, other.id)
+    om = _user(db, other.id, UserRole.MANAGER)
+    assert client.post(url, headers=_h(om), json={"stay_change": "early_check_in"}).status_code == 404
+
+
+def test_a_paid_extra_night_that_was_taken_meanwhile_is_refunded_and_escalated(client, db, w, quiet):
+    out = _offer(db, w, "extra_night")
+    _stay(db, w.t, w.p, start=6, nights=2)  # booked by someone else between the offer and the payment
+    db.commit()
+    order = db.get(GuestAddonOrder, out["order"]["id"])
+    link = db.get(StayPaymentLink, order.payment_link_id)
+    with patch("app.services.guest_addon_payments._queue") as queued:
+        assert _webhook(client, w.t.slug, link.external_id, "pay_conflict_1", 1450000).status_code == 200
+    db.expire_all()
+    order = db.get(GuestAddonOrder, order.id)
+    assert order.status == "paid" and order.refund_status == "due"
+    item = db.query(OpsItem).filter_by(tenant_id=w.t.id, source_ref=f"gao-conflict:{order.id}").one()
+    assert item.severity == "critical" and item.duty == "ops_manager" and "refund due" in item.title and order.id in item.summary
+    assert db.get(type(w.stay), w.stay.id).check_out == w.stay.check_out  # the stay did not move
+    from app.models.audit_event import AuditEvent
+
+    assert db.query(AuditEvent).filter_by(tenant_id=w.t.id, action="guest_addons.extra_night_conflict").count() == 1
+    queued.assert_called_once()
+    assert queued.call_args.args[0] == w.t.id

@@ -4,14 +4,17 @@
 // cleaning, the booking's requests, extras, money with the deposit decision, and the timeline. No odometer, no crew.
 // TripFile loads the file and hands a villa here; every tap goes through its `submit` (the server checks every rule again).
 import { useState } from "react";
+import api from "@/lib/api";
+import { useToast } from "@/components/ui/toast";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_TZ } from "@/lib/opsRoster";
 import {
   EXPENSE_LABELS, FOOD_LABELS, rupees, stayNextAction, type ChecklistItem, type Meal, type OpsFileFull,
 } from "@/lib/ops";
 import { Card, CardBody, CardHeader, PageHeader, StatusPill } from "@/components/ui/kit";
-import { TripSheets, type SheetKind } from "./TripSheets";
+import { Shell, TripSheets, input, label, type SheetKind } from "./TripSheets";
 import { StaySheets, type StaySheetKind } from "./StaySheets";
 import { AddonsCard } from "./AddonsCard";
 import { GuestFormCard } from "./TripCards";
@@ -30,6 +33,47 @@ const MEAL_LABEL: Record<Meal["meal"], string> = { breakfast: "Breakfast", lunch
 
 const day = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** "Offer stay change": an early check-in, late check-out or extra night on one payment link; shows the link to copy. */
+export function StayChangeOffer({ fileId }: { fileId: string }) {
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [url, setUrl] = useState("");
+  const [f, setF] = useState({ stay_change: "late_check_out", new_time: "", amount: "" });
+  const send = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/ops/files/${fileId}/stay-change-offer`, {
+        stay_change: f.stay_change, new_time: f.new_time || undefined, amount: f.amount.trim() ? Number(f.amount) : undefined,
+      });
+      setUrl(data.pay_url ?? "");
+    } catch (e) {
+      const d = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      toast({ title: "Not offered", description: typeof d === "string" ? d : "Check your connection and try again.", variant: "error" });
+    } finally { setBusy(false); }
+  };
+  const close = () => { setOpen(false); setUrl(""); };
+  return (
+    <>
+      <button type="button" className="haip-btn-secondary min-h-11" onClick={() => setOpen(true)}>Offer stay change</button>
+      <Shell open={open} onClose={close} title="Offer a stay change" busy={busy} submitLabel={url ? "Make another" : "Make payment link"}
+        description="The guest pays one link and the booking changes by itself. We check the place is free first." onSubmit={() => { setUrl(""); void send(); }}>
+        <label className={label}>What
+          <select className={input} value={f.stay_change} onChange={e => setF({ ...f, stay_change: e.target.value })}>
+            <option value="early_check_in">Early check-in</option><option value="late_check_out">Late check-out</option><option value="extra_night">Extra night</option>
+          </select>
+        </label>
+        {f.stay_change !== "extra_night" && <label className={label}>New time (optional)<input className={input} type="time" value={f.new_time} onChange={e => setF({ ...f, new_time: e.target.value })} /></label>}
+        <label className={label}>Amount (₹, only if no price is set for it)<input className={input} inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></label>
+        {url && (
+          <label className={label}>Payment link
+            <input className={input} readOnly value={url} onFocus={e => e.currentTarget.select()} />
+            <button type="button" className="haip-btn-secondary min-h-11" onClick={() => { void navigator.clipboard?.writeText(url); toast({ title: "Link copied", variant: "success" }); }}>Copy link</button>
+          </label>
+        )}
+      </Shell>
+    </>
+  );
+}
 
 function Row({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
@@ -137,6 +181,8 @@ export function StayFile({ f, submit, busy, write, manage, onReport, reportBusy 
         </section>
       )}
 
+      {f.last_clean && <p className="px-1 text-[13px] text-[var(--haip-fg-subtle)]">{f.last_clean.cleaned ? `Cleaned${f.last_clean.at ? `, ${new Date(f.last_clean.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: false, timeZone: WORKSPACE_TZ })}` : ""}${f.last_clean.by ? ` by ${f.last_clean.by}` : ""}` : "Not cleaned yet"}{!!f.open_critical_defects?.length && <span className="haip-badge-red ml-2">Serious fault open: {f.open_critical_defects.map(x => x.title).join(", ")}</span>}</p>}
+
       <Card id="ops-checklist">
         <CardHeader title={inspecting || f.state === "settling" ? "Check-out inspection" : "Ready to welcome"}
           description={inspecting || f.state === "settling"
@@ -236,7 +282,7 @@ export function StayFile({ f, submit, busy, write, manage, onReport, reportBusy 
 
       <FileMoneyCard fileId={f.id} guest={s.guest_name} total={Number(a.total_revenue)} paid={Number(a.paid)}
         outstanding={Number(a.outstanding)} word="stay"
-        headerAction={write && !over ? <button type="button" className="haip-btn-secondary min-h-11" onClick={() => setSheet("expense")}>Add expense</button> : undefined}
+        headerAction={write && !over ? <div className="flex flex-wrap gap-2"><StayChangeOffer fileId={f.id} /><button type="button" className="haip-btn-secondary min-h-11" onClick={() => setSheet("expense")}>Add expense</button></div> : undefined}
         footer={<div className="flex flex-col gap-2">
           {manage && f.state === "settling" && deposit?.status === "held" && (
             <button type="button" className="haip-btn-secondary min-h-12 w-full" onClick={() => setStay("deposit")}>Decide the deposit</button>
@@ -263,6 +309,8 @@ export function StayFile({ f, submit, busy, write, manage, onReport, reportBusy 
         )}
         {Object.entries(a.expenses_by_category).map(([k, v]) => <Row key={k} label={`Expense: ${EXPENSE_LABELS[k] ?? k}`} value={rupees(v)} />)}
         <Row label="Net after expenses" value={rupees(a.net_cash)} />
+        {Number(a.compensations_posted) > 0 && <Row label="Guest compensation" value={rupees(a.compensations_posted!)} />}
+        {Number(a.compensations_posted) > 0 && <Row label="Net after compensation" value={rupees(a.net_after_compensation ?? a.net_cash)} />}
       </FileMoneyCard>
 
       <AddonsCard fileId={f.id} canWrite={write} />

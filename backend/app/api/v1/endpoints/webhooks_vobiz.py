@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import APIRouter, Request, HTTPException, Depends, Response, Query
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -211,14 +212,17 @@ async def vobiz_answer_webhook(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    form = await request.form()
+    return await run_in_threadpool(_vobiz_answer_webhook_sync, tenant_slug, url_secret, request, dict(form), db)
+
+
+def _vobiz_answer_webhook_sync(tenant_slug: str, url_secret: str, request: Request, data: dict, db: Session):
     """
     Vobiz Answer URL — fires when an inbound call arrives. Caches From/To/
     Direction/started_at keyed by CallUUID, then replies with XML that
     records the whole session and dials the agent's forwarding number.
     """
     tenant, creds = _resolve_tenant_and_creds(db, tenant_slug, url_secret)
-    form = await request.form()
-    data = dict(form)
 
     call_uuid = data.get("CallUUID", "")
     if not call_uuid:
@@ -470,6 +474,11 @@ async def vobiz_dial_status_webhook(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    form = await request.form()
+    return await run_in_threadpool(_vobiz_dial_status_webhook_sync, tenant_slug, url_secret, request, dict(form), db)
+
+
+def _vobiz_dial_status_webhook_sync(tenant_slug: str, url_secret: str, request: Request, data: dict, db: Session):
     """
     Vobiz Dial callbackUrl -- fires multiple times during one <Dial> with
     real-time B-leg events (DialAnswer/DialConnected/DialHangup) plus a
@@ -501,8 +510,6 @@ async def vobiz_dial_status_webhook(
     guess) -- not a regression.
     """
     tenant, creds = _resolve_tenant_and_creds(db, tenant_slug, url_secret)
-    form = await request.form()
-    data = dict(form)
     if not data.get("CallUUID", ""):
         log.info("vobiz_dial_status_raw_payload", tenant=tenant_slug, raw_form=data)
         return {"status": "ignored"}
@@ -600,6 +607,11 @@ async def vobiz_dial_action_webhook(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    form = await request.form()
+    return await run_in_threadpool(_vobiz_dial_action_webhook_sync, tenant_slug, url_secret, request, dict(form), db)
+
+
+def _vobiz_dial_action_webhook_sync(tenant_slug: str, url_secret: str, request: Request, data: dict, db: Session):
     """Vobiz Dial `action` URL -- fires once, when <Dial> finishes, and (with
     redirect="true") the XML returned here REPLACES the remaining verbs.
 
@@ -617,8 +629,6 @@ async def vobiz_dial_action_webhook(
     caller is never left with dead air -- gets the voicemail prompt.
     """
     tenant, creds = _resolve_tenant_and_creds(db, tenant_slug, url_secret)
-    form = await request.form()
-    data = dict(form)
 
     dial_status = _process_dial_payload(db, tenant, tenant_slug, data)
 
@@ -653,6 +663,11 @@ async def vobiz_outbound_answer_webhook(
     guest_number: str = Query(...),
     db: Session = Depends(get_db),
 ):
+    form = await request.form()
+    return await run_in_threadpool(_vobiz_outbound_answer_webhook_sync, tenant_slug, url_secret, request, dict(form), db, guest_number)
+
+
+def _vobiz_outbound_answer_webhook_sync(tenant_slug: str, url_secret: str, request: Request, data: dict, db: Session, guest_number: str):
     """
     AnswerURL for the click-to-call leg (calls.py::click_to_call ->
     VobizAdapter.initiate_click_to_call). Vobiz dials the agent's forwarding
@@ -663,8 +678,6 @@ async def vobiz_outbound_answer_webhook(
     call-initiation time) instead of the inbound payload's "To" field.
     """
     tenant, creds = _resolve_tenant_and_creds(db, tenant_slug, url_secret)
-    form = await request.form()
-    data = dict(form)
 
     call_uuid = data.get("CallUUID", "")
     if not call_uuid:
@@ -724,6 +737,11 @@ async def vobiz_outbound_dial_status_webhook(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    form = await request.form()
+    return await run_in_threadpool(_vobiz_outbound_dial_status_webhook_sync, tenant_slug, url_secret, request, dict(form), db)
+
+
+def _vobiz_outbound_dial_status_webhook_sync(tenant_slug: str, url_secret: str, request: Request, data: dict, db: Session):
     """Dial `action` URL of the click-to-call guest leg: only records the
     terminal DialStatus (completed / no-answer / busy / failed / cancel /
     timeout) so vobiz_recording_webhook can merge it into the Call.
@@ -737,8 +755,6 @@ async def vobiz_outbound_dial_status_webhook(
     guess.
     """
     tenant, _creds = _resolve_tenant_and_creds(db, tenant_slug, url_secret)
-    form = await request.form()
-    data = dict(form)
     log.info("vobiz_outbound_dial_status_raw_payload", tenant=tenant_slug, raw_form=data)
 
     call_uuid = data.get("CallUUID", "")
@@ -759,14 +775,17 @@ async def vobiz_recording_webhook(
     request: Request,
     db: Session = Depends(get_db),
 ):
+    form = await request.form()
+    return await run_in_threadpool(_vobiz_recording_webhook_sync, tenant_slug, url_secret, request, dict(form), db)
+
+
+def _vobiz_recording_webhook_sync(tenant_slug: str, url_secret: str, request: Request, data: dict, db: Session):
     """
     Vobiz recording callback — fires once the session recording finishes.
     Merges the cached call metadata from the answer webhook, then queues
     the same call_ingest pipeline every IVR provider uses.
     """
     tenant, creds = _resolve_tenant_and_creds(db, tenant_slug, url_secret)
-    form = await request.form()
-    data = dict(form)
     # Field names for the recording-completion callback aren't confirmed from
     # docs (their REST-triggered /Record/ endpoint uses different snake_case
     # names than the XML <Record> verb's Plivo-style PascalCase we assumed) --

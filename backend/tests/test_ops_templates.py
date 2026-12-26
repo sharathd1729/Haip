@@ -56,3 +56,40 @@ def test_alert_and_escalation_share_one_variable_order():
 
     assert slots("ops_alert_v1") == slots("ops_escalation_v1") == 5
     assert ops_templates.__doc__ and "{{5}}" in ops_templates.__doc__
+
+
+# ── The guest app's templates (sign-in code, private link, request update) ──────
+
+
+GUEST = ops_templates.guest_pack("https://www.example.com/")
+
+
+@pytest.mark.parametrize("name", sorted(GUEST))
+def test_guest_templates_pass_our_own_checks_and_name_no_business(name):
+    from app.services.wa_template_service import validate_components
+
+    assert re.fullmatch(r"haip_[a-z0-9_]+_v\d+", name)
+    assert validate_components(GUEST[name]["components"]) == []
+    assert "ratha" not in str(GUEST[name]).lower()
+
+
+def test_only_the_code_is_an_authentication_template_and_links_open_this_server():
+    assert {n: t["category"] for n, t in GUEST.items()} == {
+        "haip_sign_in_code_v1": "AUTHENTICATION",
+        "haip_trip_link_v1": "UTILITY",
+        "haip_request_update_v1": "UTILITY",
+    }
+    for name in ("haip_trip_link_v1", "haip_request_update_v1"):
+        button = next(c for c in GUEST[name]["components"] if c["type"] == "BUTTONS")["buttons"][0]
+        assert button["url"] == "https://www.example.com/r/app/{{1}}"
+        test_body = next(c for c in GUEST[name]["components"] if c["type"] == "BODY")
+        numbers = [int(n) for n in re.findall(r"\{\{(\d+)\}\}", test_body["text"])]
+        assert numbers == [1, 2, 3] and len(test_body["example"]["body_text"][0]) == 3
+
+
+def test_a_code_button_never_sits_on_an_ordinary_template():
+    from app.services.wa_template_service import validate_components
+
+    body = {"type": "BODY", "text": "Hello"}
+    code = {"type": "BUTTONS", "buttons": [{"type": "OTP", "otp_type": "COPY_CODE", "text": "Copy code"}]}
+    assert validate_components([body, code])

@@ -1,7 +1,7 @@
 "use client";
 // The Leads list's data, shared by the desktop list (LeadsQueue) and the phone list (PhoneLeads) so both show the same
-// counts, the same quick lists and the same groups. Reads only GET /leads (the one visibility rule) and GET /leads/attention
-// (the Late / Due groups, from My day's work queue).
+// counts, the same quick lists and the same groups. Reads GET /leads (the rows), GET /leads/queue-summary (every count, one
+// call) and GET /leads/attention (the Late / Due groups, from My day's work queue); all follow the one visibility rule.
 import { useMemo } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
@@ -20,6 +20,12 @@ export const NEW_PARAMS: Record<"new" | "new_needs", Params> = {
 export type Params = Record<string, string | undefined>;
 export interface QuickList { key: QuickKey; name: string; rule: string; dot: string; count?: number; params: Params; waiting: boolean; keep?: (l: LeadCard) => boolean }
 
+/** GET /leads/queue-summary: every count above the list, in one call. */
+export interface QueueSummary {
+  stages: Record<string, StageMetaEntry>;
+  fresh_valid: number; fresh_needs: number; unassigned: number; ig_ads: number; soon_not_booked: number;
+}
+
 export const PAGE = 30;
 const isTriage = (s: PipelineStageRow) => s.category === "invalid" || s.category === "marketing";
 export const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
@@ -33,12 +39,6 @@ export function useLeadsPages(key: unknown[], params: Params, enabled = true, pa
     enabled, refetchInterval: 30_000, refetchOnWindowFocus: true, staleTime: 10_000,
   });
 }
-
-const count = (key: string, params: Params) => ({
-  queryKey: ["leads", "queue", key, params],
-  queryFn: () => api.get("/leads", { params: { ...params, page: 1, page_size: 1 } }).then(r => r.data as LeadsApiPage),
-  staleTime: 30_000,
-});
 
 /** Stages, counts, how many are late, and the six quick lists, for whoever is looking (`mine` = only their own leads). */
 export function useLeadsQueue(base: Params, mine: boolean) {
@@ -56,44 +56,40 @@ export function useLeadsQueue(base: Params, mine: boolean) {
   // A lead nobody has attended yet shows once, under New, and joins its stage once a person replies or calls (owner,
   // 14 Dec 2026): every stage count, list and board column asks for view "attended" = everyone else.
   const stageBase = useMemo<Params>(() => ({ ...base, view: "attended" }), [base]);
-  const summary = useQuery({ ...count("summary", stageBase), refetchInterval: 30_000, staleTime: 10_000 });
-  // Not attended (owner rule, 14 Dec 2026): nobody from the team has replied or called yet. An agent's call that the guest did
-  // not pick up counts as attended; a guest who called and got no answer is still here (backend new_lead_inquiry_ids).
-  // Split by the workspace's lead rules (owner, 14 Dec 2026): valid first, then the ones still missing something the rules
-  // ask for (for Rathaa the travel date), which the first call should find out.
-  const freshValid = useQuery({ ...count("count-new", { ...base, ...NEW_PARAMS.new }), refetchInterval: 30_000 });
-  const freshNeeds = useQuery({ ...count("count-new-needs", { ...base, ...NEW_PARAMS.new_needs }), refetchInterval: 30_000 });
-  const unassigned = useQuery(count("count-unassigned", { ...base, assigned_to: "unassigned" }));
-  const igads = useQuery(count("count-ig", { ...base, source: "meta_ig", came_from: "paid" }));
-  const soon = useQuery({
-    queryKey: ["leads", "queue", "soon", base],
-    queryFn: () => api.get("/leads", { params: { ...base, checkin_date_preset: "next_14d", page: 1, page_size: 200 } }).then(r => r.data as LeadsApiPage),
-    staleTime: 30_000,
+  // ONE call for every count above the list (it was six GET /leads calls, one fetching 200 full cards): the attended stage
+  // chips, New valid / needs details, not assigned, Instagram ads and "check-in in 2 weeks and not booked". Not attended =
+  // nobody from the team has replied or called yet (an agent's call the guest did not pick up counts as attended); New is
+  // split by the workspace's lead rules (owner, 14 Dec 2026).
+  const summary = useQuery<QueueSummary>({
+    queryKey: ["leads", "queue", "summary", base],
+    queryFn: () => api.get("/leads/queue-summary", { params: base }).then(r => r.data),
+    staleTime: 15_000, refetchInterval: 30_000, refetchOnWindowFocus: true,
   });
   const notBooked = (l: LeadCard) => !stageByKey[l.stage_key ?? ""]?.is_closed_won;
-  const meta: Record<string, StageMetaEntry> = summary.data?.stages ?? {};
+  const sum = summary.data;
+  const meta: Record<string, StageMetaEntry> = sum?.stages ?? {};
 
   const quick: QuickList[] = [
     { key: "new", name: "New, valid", rule: "Nobody from the team has replied or called yet, and they meet your lead rules. A guest who called and got no answer is here too.",
-      dot: "var(--haip-accent-ink)", count: freshValid.data?.total, params: { ...base, ...NEW_PARAMS.new }, waiting: false },
+      dot: "var(--haip-accent-ink)", count: sum?.fresh_valid, params: { ...base, ...NEW_PARAMS.new }, waiting: false },
     { key: "new_needs", name: "New, needs details", rule: "Nobody from the team has replied or called yet, and something your lead rules ask for is missing, like the travel date. Ask for it on the first call.",
-      dot: "var(--haip-status-warning-fg)", count: freshNeeds.data?.total, params: { ...base, ...NEW_PARAMS.new_needs }, waiting: false },
+      dot: "var(--haip-status-warning-fg)", count: sum?.fresh_needs, params: { ...base, ...NEW_PARAMS.new_needs }, waiting: false },
     { key: "late", name: "Late now", rule: "Past the time you promise to reply or call.", dot: "var(--haip-accent-ink)",
       count: att?.lists.late.length, params: { ...base, ids: (att?.lists.late ?? []).join(",") }, waiting: !att },
     { key: "unassigned", name: "Not assigned", rule: "Nobody owns these yet.", dot: "var(--haip-accent-ink)",
-      count: unassigned.data?.total, params: { ...base, assigned_to: "unassigned" }, waiting: false },
+      count: sum?.unassigned, params: { ...base, assigned_to: "unassigned" }, waiting: false },
     { key: "soon", name: `${cap(seg.start)} in 2 weeks`, rule: `Their ${seg.start} is within 14 days and they have not booked.`, dot: "var(--haip-status-warning-fg)",
-      count: soon.data ? soon.data.leads.filter(notBooked).length : undefined, params: { ...base, checkin_date_preset: "next_14d" }, waiting: false, keep: notBooked },
+      count: sum?.soon_not_booked, params: { ...base, checkin_date_preset: "next_14d" }, waiting: false, keep: notBooked },
     { key: "came_back", name: "Came back", rule: "Lost before, then wrote to you again.", dot: "var(--primary)",
       count: att?.lists.came_back.length, params: { ...base, ids: (att?.lists.came_back ?? []).join(",") }, waiting: !att },
     { key: "igads", name: "From Instagram ads", rule: "First reached you through an Instagram ad.", dot: "var(--haip-fg-subtle)",
-      count: igads.data?.total, params: { ...base, source: "meta_ig", came_from: "paid" }, waiting: false },
+      count: sum?.ig_ads, params: { ...base, source: "meta_ig", came_from: "paid" }, waiting: false },
   ];
-  const open = summary.data && freshValid.data && freshNeeds.data
-    ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), freshValid.data.total + freshNeeds.data.total)
+  const open = sum
+    ? mainStages.filter(s => !s.is_closed_won).reduce((n, s) => n + (meta[s.key]?.count ?? 0), (sum.fresh_valid ?? 0) + (sum.fresh_needs ?? 0))
     : undefined;
   return { stages, stagesPending, mainStages, otherStages, stageByKey, att, meta, summary, quick, open, stageBase,
-    unassignedCount: unassigned.data?.total };
+    unassignedCount: sum?.unassigned };
 }
 
 /** One stage's leads: the ones the work queue says need a person first (whatever page they are on), then the rest. */

@@ -38,8 +38,8 @@ log = structlog.get_logger()
 _JOB_POLL_INTERVAL_SECONDS = 5
 _JOB_TIMEOUT_SECONDS = 900
 
-# Cost: ~₹1 per minute at public pricing ≈ $0.0012/min (update when official)
-_COST_PER_MIN_USD = 0.0012
+# Cost: ~₹1 per minute at public pricing ≈ $0.012/min (at ~₹83/USD; update when official)
+_COST_PER_MIN_USD = 0.012
 
 
 def _sniff_audio_extension(audio_bytes: bytes) -> str:

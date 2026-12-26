@@ -223,6 +223,25 @@ def test_booking_gst_rates_is_the_invoice_rule(db, tenant_and_user):
     assert rates[a.id] == 5.0 and rates[b.id] == 0.0               # no GSTIN on the profile = no GST
 
 
+def test_ops_trip_account_uses_the_same_rate_as_accounts(db, tenant_and_user):
+    """The ops Trip / Stay Account Report (ops_money.gst_percent) and Accounts read ONE rule: the issued invoice's rate,
+    else the booking's own (here: the slab on it, else 0 with no GSTIN). It used to fall back to a fixed 18%."""
+    from app.services import ops_money
+
+    tenant = tenant_and_user["tenant"]
+    prop = _setup(db, tenant)
+    plain = _stay(db, tenant.id, prop, date(2026, 11, 1), date(2026, 11, 2), 1000, gst=None)
+    slab = _stay(db, tenant.id, prop, date(2026, 11, 3), date(2026, 11, 4), 1000, gst=5)
+    invoiced = _stay(db, tenant.id, prop, date(2026, 11, 5), date(2026, 11, 6), 1120, gst=18)
+    db.add(Invoice(tenant_id=tenant.id, stay_id=invoiced.id, kind="invoice", number="INV/2026-27/0007",
+                   financial_year="2026-27", status="issued", gst_rate=12, taxable_value=1000, cgst=60, sgst=60, igst=0,
+                   total=1120, buyer={"name": "Kabir S."}, issued_at=datetime(2026, 11, 5, 6, 0, tzinfo=UTC)))
+    db.flush()
+    stays = (plain, slab, invoiced)
+    assert [ops_money.gst_percent(db, s) for s in stays] == [Decimal(0), Decimal(5), Decimal(12)]
+    assert [pnl.booking_pnl(db, tenant, s.id, TODAY)["gst_percent"] for s in stays] == [0.0, 5.0, 12.0]
+
+
 def test_overhead_service_add_change_remove_audited(db, tenant_and_user):
     tenant, user = tenant_and_user["tenant"], tenant_and_user["user"]
     _setup(db, tenant)
@@ -301,3 +320,37 @@ def test_export_xlsx(client, db, tenant_and_user):
     assert "Operating profit" in labels and "Trips" in labels
     assert client.get(f"/api/v1/accounts/export.xlsx?month={NOV}",
                       headers=_role(db, tenant.id, "marketing")).status_code == 403   # no reports.export
+
+
+def _comp(db, stay, status, rupees=5000, approved=datetime(2026, 11, 15, 6, 0, tzinfo=UTC)):
+    from app.models.ops_files import GuestCompensation
+
+    c = GuestCompensation(id=gen_uuid(), tenant_id=stay.tenant_id, stay_id=stay.id, kind="discount",
+                          amount_paise=rupees * 100, reason="AC was warm", status=status,
+                          approved_at=approved if status in ("posted", "declined") else None)
+    db.add(c)
+    db.flush()
+    return c
+
+
+def test_posted_guest_compensation_is_a_contra_to_revenue_and_pending_or_declined_are_ignored(db, tenant_and_user):
+    tenant = tenant_and_user["tenant"]
+    prop = _setup(db, tenant)
+    s = _kabir(db, tenant, prop)
+    db.flush()
+    before = pnl.period(db, tenant, NOV, TODAY)
+    assert not any(r.get("key") == "contra:compensation" for r in before["statement"])
+    _comp(db, s, "pending", 7000)
+    _comp(db, s, "declined", 9000)
+    ignored = pnl.period(db, tenant, NOV, TODAY)
+    assert _row(ignored, "operating_profit")["amount"] == _row(before, "operating_profit")["amount"]
+
+    _comp(db, s, "posted", 5000)
+    out = pnl.period(db, tenant, NOV, TODAY)
+    assert (out["totals"]["revenue"], out["totals"]["gst"]) == (112000.0, 12000.0)       # gross revenue and GST untouched
+    assert _row(out, "contra:compensation")["amount"] == -5000.0 and _row(out, "contra:compensation")["label"] == "Less: guest compensation"
+    assert _row(out, "gross_profit")["amount"] == pytest.approx(_row(before, "gross_profit")["amount"] - 5000)
+    assert _row(out, "operating_profit")["amount"] == pytest.approx(_row(before, "operating_profit")["amount"] - 5000)
+    keys = [r.get("key") for r in out["statement"]]
+    assert keys.index("contra:compensation") == keys.index("net") + 1
+    assert out["bookings"][0]["profit"] == pytest.approx(79300.0 - 5000)

@@ -109,7 +109,7 @@ export function TripSheets({ file, kind, item, onClose, submit, busy }: {
 
       <Shell open={kind === "expense"} onClose={onClose} title="Add an expense" busy={busy} submitLabel="Add"
         description={`${file.flow === "trip" ? "Drivers" : "Staff"} can also send the bill photo on WhatsApp.`}
-        onSubmit={() => done(submit(`${base}/expenses`, { category: f.category, amount: num(f.amount ?? ""), vendor: f.vendor || undefined }))}>
+        onSubmit={() => done(submit(`${base}/expenses`, { category: f.category, amount: num(f.amount ?? ""), vendor: f.vendor || undefined, ops_item_id: f.ops_item_id || undefined }))}>
         <label className={label}>What for
           <select className={input} value={f.category ?? (file.flow === "trip" ? "fuel" : "groceries")} onChange={set("category")}>
             {Object.entries(EXPENSE_LABELS).filter(([k]) => file.flow === "trip" || !TRIP_ONLY_EXPENSES.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -117,6 +117,14 @@ export function TripSheets({ file, kind, item, onClose, submit, busy }: {
         </label>
         <label className={label}>Amount (₹, GST included)<input className={input} required inputMode="decimal" value={f.amount ?? ""} onChange={set("amount")} /></label>
         <label className={label}>Shop or vendor (optional)<input className={input} value={f.vendor ?? ""} onChange={set("vendor")} /></label>
+        {!!file.open_tickets?.length && (
+          <label className={label}>Linked request (optional)
+            <select className={input} value={f.ops_item_id ?? ""} onChange={set("ops_item_id")}>
+              <option value="">Not for a request</option>
+              {file.open_tickets.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </select>
+          </label>
+        )}
       </Shell>
 
       <Shell open={kind === "extra"} onClose={onClose} title="Something the guest asked for" busy={busy} submitLabel="Add for approval"

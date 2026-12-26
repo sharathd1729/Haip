@@ -77,9 +77,21 @@ ACK_KIND = "ai_holding"  # same kind as the consult's holding line: never a pers
 IDEM_PREFIX = "opi:"
 
 _NO = re.compile(
-    r"\b(no|nope|nah|not yet|not fixed|not working|still|nahi|nahin|nhi|broken|same problem|didn'?t)\b", re.IGNORECASE
+    r"\b(no|nope|nah|not (?:yet|fixed|working|ok|okay|fine|good|done|resolved|sorted|cooling)|still|nahi|nahin|nhi|broken"
+    r"|same problem|(?:nobody|never|no one) (?:came|come)|(?:smell|smoke|leak\w*|problem|issue|noise) (?:has |is )?(?:came |come )?back)\b|\bdid(?:n['\u2019]?t)\b"
+    r"|\b(?:is|has|was|does|wo)n['\u2019]?t (?:been )?(?:fixed|work\w*|sorted|resolved|come|done|ok|okay|fine|cool\w*)\b|\U0001f44e",
+    re.IGNORECASE,
 )
-_NOT_A_NO = re.compile(r"\bno (problem|problems|issue|issues|worries|complaints)\b", re.IGNORECASE)
+# After a safety problem anybody who says "but" or still asks for something is not fine yet.
+_STILL_ASKS = re.compile(
+    r"n['\u2019]t\b|\b(not|never|nothing|nobody|but|again|back|there|same|started|smell\w*|smoke|leak\w*|pain|cough\w*|dizzy|dont|nooo*|problems?|issues?|send|come|coming|help|hurry|urgent\w*|please|pl[sz]|worse|scared|check|waiting|bad|unwell|serious|without|unable)\b|[\u274c\U0001f198]",
+    re.IGNORECASE,
+)
+_NOT_A_NO = re.compile(
+    r"\bno (?:more )?(problems?|issues?|worries|complaints?)\b|\bnothing to worry\b|\bnot (?:an? )?(?:problem|issue|leaking|smelling|dripping)\b"
+    r"|\bno more (?:gas |burning |any )?(smoke|smell|leak\w*|sparks?|sparking|fire|snakes?)\b",
+    re.IGNORECASE,
+)
 _YES = re.compile(
     r"(\b(yes|yeah|yep|yup|ya|haan|han|ji|fixed|working|works|sorted|resolved|done|fine|all good|ok|okay|"
     r"thanks|thank you)\b|👍|✅)",
@@ -147,9 +159,18 @@ def issue_category(details: dict | None, escalation: dict | None) -> tuple[str |
     return _ESCALATION_ISSUE.get(esc_cat), legal
 
 
-def guest_answer(text: str) -> str | None:
-    """ "yes" / "no" to our "Is it fixed?", or None when the message is something else (left to the concierge)."""
+def guest_answer(text: str, safety: bool = False) -> str | None:
+    """ "yes" / "no" to our "Is it fixed?", or None when the message is something else (left to the concierge).
+    ``safety``: only plain good news is a yes."""
     t = (text or "").strip()
+    if safety:
+        from app.services import safety_watch
+
+        if safety_watch.good_news(t):
+            return "yes"
+        words = len(t.split())
+        t = safety_watch.THANKS.sub(" ", t)
+        return "no" if (words <= 25 or re.match(r"no\b", t, re.IGNORECASE)) and (_NO.search(_NOT_A_NO.sub(" ", t)) or _STILL_ASKS.search(_NOT_A_NO.sub(" ", t))) else None
     if not t or len(t.split()) > 12:
         return None
     if _NO.search(_NOT_A_NO.sub(" ", t)):
@@ -166,6 +187,7 @@ class TicketTurn:
     created: bool
     held: bool  # first alert held (quiet hours): the guest is told so, never "alerted now"
     critical: bool
+    owner_told: bool = True
 
 
 def _unit(db: Session, tenant_id: str, property_id: str | None) -> str:
@@ -194,6 +216,7 @@ def _turn(item: OpsItem, created: bool) -> TicketTurn:
         created=created,
         held=item.dispatched_step is None and item.dispatch_after is not None,
         critical=item.severity == "critical",
+        owner_told=item.stay_id is not None,  # without a booking the owner hears only if nobody answers
     )
 
 
@@ -214,9 +237,38 @@ def open_for_chat(
     no live stay, or a failure (logged: the consult path then runs as before). ``stay`` = the caller already knows the
     stay (the mid-stay check's reply), so the live-stay lookup is skipped."""
     category, legal = issue_category(details, escalation)
+    from app.services import escalation_policy
+
+    from app.services import safety_watch
+
+    if category == "safety" or escalation_policy.find_safety(burst_text):
+        said = safety_watch.still_said(burst_text)
+        if said != burst_text and escalation_policy.find_safety(said) is None:
+            # That danger is over. Only the good news is left out: the rest ("Ok" + "petrol fumes, help") counts as always.
+            if not said.strip():
+                return None
+            category, legal = issue_category(details, escalation_policy.detect_escalation(said))
+        else:
+            category = "safety"
+    if category == "safety" and stay and stay.check_out < _tenant_today(db, tenant.id) - timedelta(days=1):
+        category = "complaint"  # a review of a stay that is over, not an emergency now
     if category is None:
         return None
     try:
+        if category == "safety":
+            # safety_watch alerted people when the message arrived, also for a guest who comes tomorrow or has no booking.
+            from app.workers.tasks.ops_escalation import queue_delivery
+
+            said = safety_watch.danger_first(burst_text)
+            opened = safety_watch.open_item(db, tenant.id, guest_id, safety_watch.booking_now(db, tenant.id, guest_id))
+            if opened is not None and opened.severity == "critical":
+                # The AI understood words the list does not know: join now, else the guest is told people were alerted.
+                sends = safety_watch.join(db, opened, message_id, said, True, _now(now))
+                if (opened.summary or "") in burst_text.splitlines():  # "toilet is blocked" sent just before "geyser gives shock"
+                    opened.summary = said[:500]
+                db.commit()
+                queue_delivery(tenant.id, sends)
+                return _turn(opened, False)
         stay = stay or live_stay(db, tenant.id, guest_id)
         if stay is None:
             return None
@@ -253,7 +305,7 @@ def open_for_chat(
                     db,
                     tenant.id,
                     title=f"{_unit(db, tenant.id, stay.property_id)}: Guest reports {TITLE[category]}",
-                    summary=(burst_text or "").strip()[:500] or None,
+                    summary=(said if category == "safety" else burst_text or "").strip()[:500] or None,
                     kind="incident",
                     category=category,
                     severity=severity,
@@ -301,7 +353,7 @@ def ack_text(turn: TicketTurn) -> str:
     """What the guest is told. Honest about who knows; never a time no staff member confirmed."""
     if turn.critical:
         return (
-            "I'm so sorry. I've alerted our team and the owner right now. If anyone is hurt or in danger, please call "
+            f"I'm so sorry. I've alerted our team{' and the owner' if turn.owner_told else ''} right now. If anyone is hurt or in danger, please call "
             "112 straight away."
         )
     if not turn.created:
@@ -379,15 +431,19 @@ def link_service_request(
     if stay.status not in STAY_LIVE_STATUSES or stay.check_out < today:
         return []
     day = req.due_date or stay.check_in
+    from app.services import escalation_policy, safety_watch  # safety_watch imports this module: loaded late
+
+    said = f"{req.title} {req.notes or ''}"
+    hit = None if safety_watch.good_news(said) else escalation_policy.find_safety(said)
     item, send_ids = esc.create_item(
         db,
         tenant_id,
         title=f"{_unit(db, tenant_id, stay.property_id)}: {req.title}"[:200],
         summary=req.notes or None,
         kind="incident",
-        category="service_request",
-        severity="normal",
-        duty="front_desk",
+        category="safety" if hit else "service_request",
+        severity="critical" if hit else "normal",
+        duty="ops_manager" if hit else "front_desk",
         property_id=stay.property_id,
         stay_id=stay.id,
         guest_id=stay.guest_id,
@@ -395,9 +451,11 @@ def link_service_request(
         source="service_request",
         source_ref=f"ssr:{req.id}",
         created_by=created_by,
-        dispatch_after=_morning(db, tenant_id, day) if day > today else None,
+        dispatch_after=None if hit else (_morning(db, tenant_id, day) if day > today else None),
         now=now,
     )
+    if hit:  # danger is not held until morning
+        send_ids = send_ids + esc.notify_owners_now(db, item, now)
     _audit(db, item, "ops.item.guest_ticket_opened", "staff", {"service_request_id": req.id, "by": created_by})
     return send_ids
 
@@ -476,8 +534,9 @@ def _reopen(
     item.status = "open"
     item.resolved_at = item.resolved_by_staff_id = item.resolved_by_user_id = None
     item.acknowledged_at = item.acknowledged_by_staff_id = item.acknowledged_by_user_id = None
-    item.resolve_breached_at = None
+    item.resolve_breached_at = item.on_way_at = item.eta_minutes = None
     item.escalation_exhausted = False
+    item.repeat_count = 0  # else an item that used up its repeats reopens and tells nobody
     esc._event(db, item, "reopened", now, detail={"reason": reason})
     if sync_request:
         _sync_request(db, item, False)
@@ -493,8 +552,8 @@ def _reopen(
 
 
 def ask_confirmation(db: Session, item: OpsItem, now: datetime | None = None) -> str:
-    """After staff resolve a guest ticket: "Is it fixed?" to the guest. Returns "asked", or "closed" when it cannot be
-    asked (window closed, no WhatsApp, personal-bridge only). Commits."""
+    """After staff resolve a guest ticket: "Is it fixed?" to the guest. Returns "asked", or "ask_manually" when it cannot
+    be asked (window closed, no WhatsApp, personal-bridge only: the team calls the guest). Commits."""
     from app.models.guest import Guest
     from app.services import wa_booking_messages as wa
 
@@ -508,7 +567,7 @@ def ask_confirmation(db: Session, item: OpsItem, now: datetime | None = None) ->
     )
     label = (
         f'your request "{item.title.split(": ", 1)[-1]}"'
-        if item.source == "service_request"
+        if item.source in ("service_request", "guest_app")
         else f"the {(item.category or 'problem').replace('_', ' ')} issue you reported"
     )
     text = f"Our team says {label} is sorted. Is everything fine now? Please reply YES or NO."
@@ -532,9 +591,14 @@ def ask_confirmation(db: Session, item: OpsItem, now: datetime | None = None) ->
         _audit(db, item, "ops.item.confirmation_asked", "system", {"message_id": res.get("message_id")})
         db.commit()
         return "asked"
-    _close(db, item, f"not asked: {res.get('reason')}", "system", now)
+    if item.source == "guest_app":  # the app itself asks "Is it fixed?"; the 24 h timeout closes it
+        db.commit()
+        return "asked"
+    # No WhatsApp way to ask: it stays "confirming" so the Live board says "Ask the guest" (a phone call); the 24 h
+    # timeout closes it if nobody does.
+    esc._event(db, item, "confirm_unsendable", _now(now), detail={"reason": res.get("reason")})
     db.commit()
-    return "closed"
+    return "ask_manually"
 
 
 def on_guest_message(
@@ -559,7 +623,7 @@ def on_guest_message(
         )
         if item is None:
             return None
-        answer = guest_answer(body)
+        answer = guest_answer(body, safety=item.category == "safety")
         if answer is None:
             return None
         if answer == "yes":

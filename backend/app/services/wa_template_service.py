@@ -218,7 +218,8 @@ def validate_components(components: list) -> list[str]:
                 errors.append(f"Header type {fmt} is not supported.")
 
         elif ctype == "BODY":
-            if not text.strip():
+            # A sign-in code template has no words of its own: Meta writes "123456 is your verification code".
+            if not text.strip() and not comp.get("add_security_recommendation"):
                 errors.append("Body text is empty.")
             if len(text) > MAX_BODY:
                 errors.append(f"Body is over {MAX_BODY} characters.")
@@ -253,6 +254,10 @@ def validate_components(components: list) -> list[str]:
                     if not sample or len(sample) > MAX_COUPON or not re.fullmatch(r"[A-Za-z0-9]+", sample):
                         errors.append(f"An offer code button needs a sample code of up to {MAX_COUPON} letters and numbers.")
                     groups.append(_button_group(btype))
+                    continue
+                if btype == "OTP":  # the "Copy code" button of a sign-in code template
+                    if len(buttons) != 1 or not any(c.get("add_security_recommendation") for c in components):
+                        errors.append("A code button only goes on a sign-in code template, alone.")
                     continue
                 if btype not in ("QUICK_REPLY", "URL", "PHONE_NUMBER"):
                     errors.append(f"Button type {btype or '(none)'} is not supported.")

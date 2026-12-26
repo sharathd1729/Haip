@@ -59,6 +59,8 @@ export interface OpsAccount {
   extra_km_rate: string | null; rate_includes_gst: boolean; extra_km_charge: string; total_revenue: string; gst_percent: string;
   paid: string; outstanding: string; expenses_by_category: Record<string, string>; total_expenses: string; net_cash: string;
   deposit: { amount: string; status: string; deducted: string } | null; extras_waiting: number;
+  /** Guest compensation a manager approved (goodwill; reduces profit, not the bill). */
+  compensations_posted?: string; compensations_pending?: number; net_after_compensation?: string;
 }
 export interface OpsFileFull {
   id: string; pack: string; state: string; step: number; step_name: string; next: string;
@@ -78,6 +80,12 @@ export interface OpsFileFull {
   gate: { blocking: string[]; red: string[]; green: number; total: number; ready: boolean };
   checklist: ChecklistItem[];
   account: OpsAccount;
+  /** Last finished clean of the place, and serious faults still open there (Phase 1 Step 6). */
+  last_clean?: { cleaned: boolean; at: string | null; by: string | null };
+  open_critical_defects?: { id: string; title: string; fix_expected_on: string | null }[];
+  /** Requests of this booking, so a bill can be tied to one; and the compensation asked for on the booking. */
+  open_tickets?: { id: string; title: string }[];
+  compensations?: { id: string; kind: string; amount_rupees: number; reason: string; status: string }[];
   expenses: { id: string; category: string; amount: string; vendor: string | null; source: string; bill_date: string | null; has_photo: boolean }[];
   extras: { id: string; kind: string; label: string; amount: string; status: "proposed" | "approved" | "removed" }[];
   timeline: { at: string; text: string; auto: boolean }[];

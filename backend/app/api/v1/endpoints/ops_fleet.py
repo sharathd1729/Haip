@@ -4,7 +4,7 @@ GET    /ops/fleet                                   one card per vehicle (ops_fl
 GET    /ops/fleet/papers?staff_id=                  a person's papers
 POST   /ops/fleet/papers · DELETE /ops/fleet/papers/{id}
 POST   /ops/fleet/papers/{id}/file (multipart: file) · GET /ops/fleet/papers/{id}/file (a short-lived link)
-POST   /ops/fleet/defects · POST /ops/fleet/defects/{id}/close
+POST   /ops/fleet/defects · POST /ops/fleet/defects/{id}/close · POST /ops/fleet/defects/{id}/confirm
 POST   /ops/fleet/services · POST /ops/fleet/services/{id}/done · DELETE /ops/fleet/services/{id}
 POST   /ops/fleet/inventory · PATCH /ops/fleet/inventory/{id} · DELETE /ops/fleet/inventory/{id}
 
@@ -20,6 +20,7 @@ from app.models.ops_fleet import OpsPaper
 from app.models.user import User
 from app.schemas.ops_fleet import (
     DefectCloseIn,
+    DefectConfirmIn,
     DefectIn,
     InventoryCountIn,
     InventoryIn,
@@ -110,6 +111,13 @@ def paper_file(paper_id: str, user: User = Depends(_read), db: Session = Depends
 def add_defect(body: DefectIn, user: User = Depends(_write), db: Session = Depends(get_db)):
     fleet.add_defect(db, user.tenant_id, body, actor_id=user.id, today=_today(db, user))
     return _cards(db, user)
+
+
+@router.post("/defects/{defect_id}/confirm")
+def confirm_defect(defect_id: str, body: DefectConfirmIn, user: User = Depends(_manage), db: Session = Depends(get_db)):
+    out = fleet.confirm_defect_and_spawn_calls(db, user.tenant_id, defect_id, body.fix_expected_on, user.id)
+    db.commit()
+    return out
 
 
 @router.post("/defects/{defect_id}/close")

@@ -13,6 +13,7 @@ from app.core.tenancy import tenant_context_middleware
 from app.core.request_id import request_id_middleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.api.v1.router import api_router
+from app.api.v1.endpoints import vobiz_voice_twin
 from app.public_api.app import app as public_api_app
 import app.services.webhook_events  # noqa: F401  (registers webhook event listeners)
 from app.mcp.server import router as mcp_router, yaad_router as yaad_mcp_router
@@ -163,6 +164,7 @@ app.middleware("http")(request_id_middleware)         # inner
 app.middleware("http")(tenant_context_middleware)     # sets tenant_id on request.state
 
 app.include_router(api_router)
+app.include_router(vobiz_voice_twin.ws_router)   # WS /ws/vobiz/{tenant_slug} (signed token)
 # Local test mode only: fakes outbound calls and adds /dev/outbox + /dev/media. Absent (404) everywhere else.
 fake_services.install_if_enabled()
 if fake_services.enabled():

@@ -255,13 +255,18 @@ def test_no_reopens_and_escalates_one_level(db):
     assert db.query(AuditEvent).filter_by(tenant_id=t.id, action="ops.item.guest_reopened").count() == 1
 
 
-def test_no_window_closes_at_once_and_no_reply_times_out(db):
+def test_no_window_keeps_it_for_a_phone_call_and_no_reply_times_out(db):
     t, g, c, m = setup_thread(db, "AC broken", inbound_at=datetime.now(UTC) - timedelta(days=2))
     p, s = _live(db, t, g)
     item = _ticket(db, t, g, c, s)
     esc.resolve(db, item)
     db.commit()
-    assert got.ask_confirmation(db, item) == "closed" and item.status == "resolved"  # window closed: cannot ask
+    # window closed: it is not closed on a guess; the Live board says "Ask the guest" and 24 h closes it
+    assert got.ask_confirmation(db, item) == "ask_manually" and item.status == "confirming"
+    assert "confirm_unsendable" in _events(db, item)
+    item.resolved_at = datetime.now(UTC) - got.GUEST_CONFIRM_TIMEOUT - timedelta(minutes=1)
+    db.commit()
+    assert got.expire_confirmations(db, t.id) == 1 and item.status == "resolved"
 
     c2 = Conversation(id=str(uuid.uuid4()), tenant_id=t.id, guest_id=g.id, channel=c.channel, is_open=False)
     db.add(c2)
@@ -316,6 +321,19 @@ def test_service_request_opens_its_ticket_and_done_waits_for_the_guest(client, d
     assert client.delete(f"{base}/{req.id}", headers=_h(mgr)).status_code == 200
     db.refresh(item)
     assert item.status == "resolved"  # a closed ticket stays closed
+
+
+def test_a_safety_word_in_a_service_request_is_critical_and_never_held_until_morning(client, db):
+    t, g, c, m = setup_thread(db, "hi")
+    _, s, base = _booking(db, t, g, days_in=3, days_out=5)  # starts in 3 days: an ordinary request would be held
+    mgr = _user(db, t.id, UserRole.MANAGER)
+    r = client.post(
+        base, json={"title": "Gas smell", "notes": "There is a gas leak in the kitchen", "due_date": None}, headers=_h(mgr)
+    )
+    assert r.status_code == 201
+    (item,) = _items(db, t)
+    assert (item.category, item.severity, item.duty) == ("safety", "critical", "ops_manager")
+    assert item.dispatch_after is None and "owner_notified" in _events(db, item)
 
 
 def test_a_guest_no_reopens_the_service_request(client, db):

@@ -477,3 +477,36 @@ def test_api_villa_cross_tenant(client, db, v, api):
     assert client.post(f"/api/v1/ops/files/{fid}/people", json={}, headers=_h(om)).status_code == 404
     assert client.post(f"/api/v1/ops/files/{fid}/check-out", headers=_h(om)).status_code == 404
     assert client.get(f"/api/v1/ops/files/{fid}", headers=_h(om)).status_code == 404
+
+
+def test_check_in_stops_on_an_open_serious_fault_unless_a_manager_gives_a_reason(db, v):
+    from app.models.ops_fleet import OpsDefect
+    from app.schemas.ops_fleet import DefectIn
+    from app.services import ops_fleet_service as fleet
+
+    f = trips.ensure_file(db, v.t.id, v.stay)
+    _ready(db, f)
+    _deposit(db, v.stay)
+    d = fleet.add_defect(db, v.t.id, DefectIn(property_id=v.p.id, title="Geyser leaking", severity="critical"))
+    with pytest.raises(HTTPException) as e:
+        stays.check_in(db, f, CheckInIn(keys_handed=True, deposit_collected=True), "u1")
+    assert e.value.status_code == 409 and "Geyser leaking" in e.value.detail and f.state == "ready"
+    with pytest.raises(HTTPException):
+        stays.check_in(db, f, CheckInIn(keys_handed=True, deposit_collected=True, override_reason="   "), "u1")
+    stays.check_in(db, f, CheckInIn(keys_handed=True, deposit_collected=True, override_reason="Guest takes the other bathroom"), "u1")
+    assert f.state == "staying"
+    db.flush()
+    a = db.query(AuditEvent).filter_by(tenant_id=v.t.id, action="ops.stay.checkin_fault_override").one()
+    assert a.payload["defect_ids"] == [d.id] and a.payload["reason"] == "Guest takes the other bathroom"
+    assert db.query(OpsDefect).filter_by(id=d.id, status="open").count() == 1
+
+
+def test_check_out_opens_one_clean_after_job(db, v):
+    f = _welcomed(db, v)
+    stays.check_out(db, f, "u1")
+    [job] = db.query(OpsJob).filter_by(file_id=f.id, kind="clean_after").all()
+    assert job.status == "open" and job.property_id == v.p.id and job.source_key == f"clean_after:{v.stay.id}:{v.p.id}"
+    from app.services import ops_switch
+
+    assert ops_switch.schedule_clean_after(db, f)["job_id"] == job.id
+    assert db.query(OpsJob).filter_by(file_id=f.id, kind="clean_after").count() == 1

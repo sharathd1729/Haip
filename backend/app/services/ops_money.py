@@ -13,7 +13,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import append_audit
-from app.models.ops_files import OpsExpense, OpsExtra, OpsFile, OpsFileEvent
+from app.models.ops import OpsItem
+from app.models.ops_files import GuestCompensation, OpsExpense, OpsExtra, OpsFile, OpsFileEvent
 from app.models.property import Stay
 from app.models.stay_finance import StayAddOn, StayDeposit
 from app.schemas.ops_files import CaravanDetails, ExpenseIn, ExtraIn, VillaDetails
@@ -77,9 +78,13 @@ def stay_of(db: Session, f: OpsFile) -> Stay:
 
 
 def gst_percent(db: Session, stay: Stay) -> Decimal:
-    from app.services import ops_rates
+    """The booking's GST rate, by the ONE rule Accounts uses (invoice_service.booking_tax_rates): its issued invoice's
+    rate, else the slab on the booking, the paid quote's rate, the invoice profile's rate with a GSTIN, else 0. Never a
+    fixed default: it used to fall back to 18%, so the Trip Account Report could show GST the invoice never charged."""
+    from app.models.tenant import Tenant
+    from app.services import invoice_service
 
-    return ops_rates.for_stay(db, stay).gst_percent or Decimal(18)
+    return invoice_service.booking_tax_rates(db, db.get(Tenant, stay.tenant_id), [stay])[stay.id]
 
 
 def extra_km(d: CaravanDetails) -> tuple[int | None, int]:
@@ -102,7 +107,8 @@ def extra_km_charge(d: CaravanDetails, gst: Decimal) -> Decimal:
 def post_extra_km(db: Session, f: OpsFile) -> Decimal:
     """Write (or update, or drop) the booking's "Extra distance" line from the odometer readings. Idempotent."""
     d, stay = details(f), stay_of(db, f)
-    charge = extra_km_charge(d, gst_percent(db, stay))
+    gst = gst_percent(db, stay)
+    charge = extra_km_charge(d, gst)
     addon = (
         db.query(StayAddOn).filter(StayAddOn.id == d.extra_km_addon_id, StayAddOn.tenant_id == f.tenant_id).first()
         if d.extra_km_addon_id
@@ -116,7 +122,7 @@ def post_extra_km(db: Session, f: OpsFile) -> Decimal:
         return Decimal("0.00")
     dist, over = extra_km(d)
     note = f"{dist:,} km travelled, {int(d.allowance_km or 0):,} km included, {over:,} km x Rs {d.extra_km_rate}" + (
-        "" if d.rate_includes_gst else " + GST"
+        "" if d.rate_includes_gst or not gst else " + GST"
     )
     if addon is None:
         addon = StayAddOn(tenant_id=f.tenant_id, stay_id=f.stay_id, name=EXTRA_KM_ADDON, quantity=1)
@@ -153,6 +159,10 @@ def account(db: Session, f: OpsFile) -> dict:
         )
         .count()
     )
+    comps = db.query(GuestCompensation).filter(
+        GuestCompensation.tenant_id == f.tenant_id, GuestCompensation.stay_id == stay.id
+    ).all()
+    comp_posted = sum((Decimal(c.amount_paise) / 100 for c in comps if c.status == "posted"), Decimal(0))
     return {
         "package_total": _r(fin["stay_charge"]),
         "addons_total": _r(fin["addons_total"]),
@@ -182,6 +192,9 @@ def account(db: Session, f: OpsFile) -> dict:
             else None
         ),
         "extras_waiting": pending,
+        "compensations_posted": _r(comp_posted),
+        "compensations_pending": sum(1 for c in comps if c.status == "pending"),
+        "net_after_compensation": _r(revenue - total_exp - comp_posted),
     }
 
 
@@ -208,6 +221,10 @@ def add_expense(
             detail="This file is closed. Reopen is not possible; add the cost to the next trip.",
         )
     bd = date.fromisoformat(body.bill_date) if body.bill_date else None
+    if body.ops_item_id and (
+        db.query(OpsItem.id).filter(OpsItem.id == body.ops_item_id, OpsItem.tenant_id == f.tenant_id).first() is None
+    ):
+        raise HTTPException(status_code=404, detail="We could not find this request.")
     e = OpsExpense(
         tenant_id=f.tenant_id,
         file_id=f.id,
@@ -223,6 +240,7 @@ def add_expense(
         bill_key=bill_key(body.vendor, bd, body.amount),
         staff_id=staff_id,
         created_by=actor_id,
+        ops_item_id=body.ops_item_id,
     )
     db.flush()  # anything else pending fails on its own, never reported as a duplicate bill
     try:

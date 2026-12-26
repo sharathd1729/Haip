@@ -93,6 +93,19 @@ class ExpenseIn(_Strict):
     vendor: str | None = Field(default=None, max_length=120)
     bill_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     note: str | None = Field(default=None, max_length=300)
+    ops_item_id: str | None = Field(default=None, max_length=64)  # the guest request this bill is for
+
+
+class CompensationIn(_Strict):
+    stay_id: str
+    ops_item_id: str | None = None
+    kind: Literal["refund", "discount", "complimentary_addon", "voucher"]
+    amount_paise: int = Field(gt=0, le=1_000_000_000)
+    reason: str = Field(min_length=2, max_length=500)
+
+
+class CompensationDecisionIn(_Strict):
+    note: str | None = Field(default=None, max_length=300)
 
 
 class ExtraIn(_Strict):
@@ -153,6 +166,7 @@ class CheckInIn(_Strict):
     deposit_collected: bool
     deposit_amount: Decimal | None = Field(default=None, gt=0, le=Decimal(10000000))  # only when no deposit is on the booking
     note: str | None = Field(default=None, max_length=500)
+    override_reason: str | None = Field(default=None, max_length=300)  # a manager's reason to welcome a guest despite an open serious fault
 
 
 class MealIn(_Strict):

@@ -166,8 +166,8 @@ def run() -> None:
     password = os.environ.get("DEMO_PASSWORD") or secrets.token_urlsafe(9)
     hashed = get_password_hash(password)
     users = {}
-    for key, name, role in [("owner", "Olivia Owner", UserRole.OWNER), ("manager", "Manu Manager", UserRole.MANAGER),
-                            ("agent", "Asha Agent", UserRole.RESERVATIONS)]:
+    for key, name, role in [("owner", "Olivia Rao", UserRole.OWNER), ("manager", "Manu Menon", UserRole.MANAGER),
+                            ("agent", "Asha Kumar", UserRole.RESERVATIONS)]:
         users[key] = User(id=uid(), tenant_id=tid, email=f"{key}@wanderwheel.example", name=name, hashed_password=hashed,
                           role=role, is_active=True, consent_recorded_at=NOW)
         db.add(users[key])
@@ -442,10 +442,14 @@ def run() -> None:
     _demo_ig_toolkit.seed(db, tenant, owner)
     import _demo_accounts   # Accounts: six months of bookings, invoices, bills, overheads, ad spend
     _demo_accounts.seed(db, tenant, owner)
+    import _demo_guest_app   # Guest app links, staff phones and the operations screens
+    links = _demo_guest_app.seed(db, tenant, owner, make_photo)
 
     print(f"\nDemo tenant '{D.BRAND}' ({D.SLUG}) ready: {len(plan)} leads, {counts['messages']} messages, "
           f"{len(D.TRANSCRIPTS) + 2} calls, {n_stays} bookings, {n_pay} payments, {photos} photos, {clips} clips.")
     print(f"Website (v2 builder, published): {site_host}  (sites app: DEV_SITE_HOST={site_host})")
+    for who, link in links:
+        print(f"{who}: {link}")
     print("Sign in at http://localhost:3000 with owner@wanderwheel.example / manager@wanderwheel.example / agent@wanderwheel.example")
     print(f"Password (shown once): {password}")
     db.close()

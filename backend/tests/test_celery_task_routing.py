@@ -95,8 +95,6 @@ def test_every_registered_task_routes_to_a_consumed_queue(celery_app_instance):
 # new broken entry appears.
 _KNOWN_DEAD_BEAT = {
     "app.workers.tasks.retention_purge.nightly_purge": "retention.nightly_purge",
-    "app.workers.tasks.sync_all_pms.sync_retalwise_all_tenants": "sync_retalwise_all_tenants",
-    "app.workers.tasks.sync_all_pms.sync_hostaway_all_tenants": "sync_hostaway_all_tenants",
 }
 
 
@@ -200,3 +198,15 @@ def test_lead_assignment_tick_lands_on_a_consumed_queue(celery_app_instance):
     queue = app.amqp.router.route({}, "lead_assignment.tick").get("queue")
     queue_name = queue.name if hasattr(queue, "name") else queue
     assert queue_name in _CONSUMED_QUEUES, f"lead_assignment.tick routes to {queue_name!r}"
+
+
+def test_daily_jobs_tasks_and_morning_beat_land_on_a_consumed_queue(celery_app_instance):
+    import app.workers.tasks.ops_files  # noqa: F401
+
+    app = celery_app_instance
+    entry = app.conf.beat_schedule["ops-daily-jobs-morning"]
+    assert entry["task"] == "ops.daily_jobs_all"
+    for name in ("ops.daily_jobs_all", "ops.daily_jobs_tenant"):
+        assert name in app.tasks
+        assert _queue_of(app, name) == "default"
+    assert "ops-follow-files-5min" in app.conf.beat_schedule

@@ -1,6 +1,7 @@
 """Dograh voice AI webhook endpoint."""
 import json
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.adapters.voice.dograh import DograhAdapter
@@ -37,8 +38,10 @@ async def dograh_webhook(
     """
     # 1. Read raw body first (signature verification requires original bytes)
     body = await request.body()
-    headers = dict(request.headers)
+    return await run_in_threadpool(_dograh_sync, tenant_slug, body, dict(request.headers), db)
 
+
+def _dograh_sync(tenant_slug: str, body: bytes, headers: dict, db: Session):
     # 2. Resolve tenant
     tenant = db.query(Tenant).filter_by(slug=tenant_slug, is_active=True).first()
     if not tenant:

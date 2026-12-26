@@ -216,6 +216,10 @@ def open_defects(db: Session, tenant_id: str, property_id: str | None = None) ->
     return q.order_by(OpsDefect.created_at).all()
 
 
+def open_critical_defects(db: Session, tenant_id: str, property_id: str | None = None) -> list[OpsDefect]:
+    return [d for d in open_defects(db, tenant_id, property_id) if d.severity == "critical"]
+
+
 def dispatch_problems(db: Session, f: OpsFile) -> list[str]:
     """Why this vehicle may not leave on this trip, in plain words. Empty = nothing from the fleet stops it."""
     from app.services.booking_agenda_service import tenant_today
@@ -328,6 +332,67 @@ def close_defect(db: Session, tenant_id: str, defect_id: str, note: str | None, 
     return d
 
 
+def confirm_defect_and_spawn_calls(
+    db: Session, tenant_id: str, defect_id: str, fix_expected_on: date, actor_user_id: str
+) -> dict:
+    """A manager says when the fault will be fixed: the place stays off sale until then, and every booking that overlaps
+    gets a "call the guest" job for the front desk (one per booking, however often this is pressed)."""
+    from app.services import ops_jobs
+    from app.services.booking_agenda_service import tenant_today
+
+    d = _get(db, OpsDefect, tenant_id, defect_id, "Defect")
+    if d.status != "open":
+        raise HTTPException(status_code=409, detail="This defect is already closed.")
+    today = tenant_today(db, tenant_id)
+    d.fix_expected_on, d.confirmed_at, d.confirmed_by = fix_expected_on, _now(), actor_user_id
+    until = max(today + timedelta(days=BLOCK_DAYS), fix_expected_on).isoformat()
+    b = db.query(BlockedDate).filter_by(id=d.block_id, tenant_id=tenant_id).first() if d.block_id else None
+    if b is None:
+        _block(db, d, today)
+        b = db.query(BlockedDate).filter_by(id=d.block_id, tenant_id=tenant_id).first()
+    b.is_active = True
+    if b.blocked_to < until:
+        b.blocked_to = until
+    stays = (
+        db.query(Stay)
+        .filter(
+            Stay.tenant_id == tenant_id,
+            Stay.property_id == d.property_id,
+            Stay.status.in_(("confirmed", "checked_in")),
+            Stay.check_out >= today,
+            Stay.check_in <= fix_expected_on,
+        )
+        .order_by(Stay.check_in)
+        .all()
+    )
+    made = 0
+    for stay in stays:
+        f = db.query(OpsFile).filter_by(tenant_id=tenant_id, stay_id=stay.id).first()
+        _, new = ops_jobs._ensure_job(
+            db,
+            tenant_id,
+            source_key=f"call:{d.id}:{stay.id}",
+            kind="call",
+            property_id=d.property_id,
+            file_id=f.id if f else None,
+            due_at=_now(),
+            title=f"Call guest: {d.title}"[:160],
+            note=f"Expected fix: {fix_expected_on.isoformat()}",
+        )
+        made += new
+    append_audit(
+        db,
+        tenant_id=tenant_id,
+        action="ops.defect.confirmed",
+        actor_user_id=actor_user_id,
+        target_type="ops_defect",
+        target_id=d.id,
+        payload={"property_id": d.property_id, "fix_expected_on": fix_expected_on.isoformat(), "calls": made},
+    )
+    db.flush()
+    return {"defect_id": d.id, "call_jobs_created": made}
+
+
 def keep_blocks(db: Session, tenant_id: str, today: date) -> int:
     """Hourly: an open critical defect's block always reaches BLOCK_DAYS ahead, so the vehicle stays off sale."""
     n = 0
@@ -395,6 +460,10 @@ def add_service(db: Session, tenant_id: str, body: ServiceIn, actor_id: str | No
         note=body.note,
         status="open",
         created_by=actor_id,
+        repeat_days=body.repeat_days,
+        repeat_km=body.repeat_km,
+        staff_id=body.staff_id,
+        checklist=body.checklist,
     )
     db.add(s)
     db.flush()
@@ -410,6 +479,10 @@ def service_done(db: Session, tenant_id: str, service_id: str, body: ServiceDone
     if body.note:
         s.note = body.note
     db.flush()
+    if s.repeat_days or s.repeat_km:
+        from app.services import ops_jobs
+
+        ops_jobs.reschedule_repeating_service(db, s, done_on=today, done_km=s.done_km, actor_id=actor_id)
     return s
 
 

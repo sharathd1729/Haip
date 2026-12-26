@@ -42,6 +42,7 @@ def saleem(db):
             "helper": staff(db, t.id, "Raju", "driver"),
         },
     )()
+    w.stay.gst_percent = Decimal(18)  # the booking's slab (booking compose saves it): the report's GST follows the booking
     f = _ready_file(db, w)
     _green_all_critical(db, f)
     _pay(db, w.stay, "126732")
@@ -115,6 +116,17 @@ def test_report_has_the_saleem_figures(db, saleem):
     ) == ("Rs. 10,796.61", "Rs. 1,18,196.61", "Rs. 90,526.01")
     assert "Extras revenue excluding GST" not in gst
     assert _rows(rep, "7.")["Outstanding balance"] == "Rs. 0"
+
+
+def test_report_says_no_gst_when_the_booking_has_none(db, saleem):
+    """Same rule as Accounts: no slab, no paid quote rate, no GSTIN = 0%, never a fixed 18% (the old fallback)."""
+    saleem.stay.gst_percent = None
+    db.flush()
+    rep = report.build(db, saleem.f)
+    gst = _rows(rep, "6.")
+    assert gst["Revenue excluding GST"] == "Rs. 1,39,472" and gst["Net revenue excluding GST"] == "Rs. 1,11,801.40"
+    note = next(s["note"] for s in rep["sections"] if s["title"].startswith("6."))
+    assert note.startswith("No GST is charged")
 
 
 def test_contact_is_masked_and_draft_until_approved(db, saleem):

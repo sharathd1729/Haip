@@ -7,6 +7,7 @@ import { useAppPathname } from "@/lib/useAppPathname";
 import {
   BarChart2, Calendar, CalendarCheck, Home, MessageSquare, Phone, Settings, Sparkles, Sun, Truck, Users,
 } from "@/lib/icons";
+import { AudioLines } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type RouteIcon = ComponentType<{ size?: number; className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -21,6 +22,7 @@ export const ROUTE_ICONS = {
   "/dashboard/portfolio/calendar": Calendar,
   "/dashboard/bookings": CalendarCheck,
   "/dashboard/calls": Phone,
+  "/dashboard/echo": AudioLines,
   "/dashboard/reports": BarChart2,
   "/dashboard/marketing/studio": Sparkles,
   "/dashboard/settings": Settings,

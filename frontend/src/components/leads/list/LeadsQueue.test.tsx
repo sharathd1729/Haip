@@ -41,8 +41,9 @@ function route() {
     if (url === "/pipeline-stages") return Promise.resolve({ data: STAGES });
     if (url === "/leads/attention") return Promise.resolve({ data: ATTENTION });
     if (url === "/users/lite") return Promise.resolve({ data: [{ id: "u2", name: "Asha Agent" }] });
-    if (url !== "/leads") return Promise.resolve({ data: [] });
     const stages = { general_enquiry: { count: 4 }, active: { count: 2 }, sold: { count: 5 }, lost: { count: 3 }, unqualified: { count: 7 } };
+    if (url === "/leads/queue-summary") return Promise.resolve({ data: { stages, fresh_valid: 2, fresh_needs: 1, unassigned: 6, ig_ads: 0, soon_not_booked: 0 } });
+    if (url !== "/leads") return Promise.resolve({ data: [] });
     const page = (leads: unknown[], total = leads.length) => Promise.resolve({ data: { total, page: 1, page_size: 30, stages, leads } });
     if (p.assigned_to === "unassigned") return page([], 6);
     if (p.view === "new" && p.validity === "valid") return page([lead("n", "Meera"), lead("m", "Vikram", { stage_key: "active" })], 2);
@@ -78,6 +79,15 @@ describe("Leads list (desktop)", () => {
     expect(screen.getByRole("region", { name: "On track, 1" })).toBeTruthy();
     expect(screen.getAllByText("Not assigned").length).toBeGreaterThan(0);
     expect(screen.getByText("Not fixed")).toBeTruthy();                                    // Diya has no end date
+  });
+
+  it("asks for every count in one call and never fetches 200 cards for the check-in chip", async () => {
+    renderIt();
+    await screen.findByText(/9 open/);
+    const summaryCalls = get.mock.calls.filter(([u]) => u === "/leads/queue-summary");
+    expect(summaryCalls.length).toBe(1);
+    expect(get.mock.calls.some(([u, c]) => u === "/leads" && c?.params?.page_size === 200 && c?.params?.checkin_date_preset === "next_14d")).toBe(false);
+    expect(get.mock.calls.some(([u, c]) => u === "/leads" && c?.params?.page_size === 1)).toBe(false);   // no more count-only calls
   });
 
   it("opens a quick list with its rule, grouped by stage, and opens a lead", async () => {

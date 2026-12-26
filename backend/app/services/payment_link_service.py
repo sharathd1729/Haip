@@ -41,8 +41,10 @@ def razorpay_credentials(db: Session, tenant_id: str) -> Optional[dict]:
 
 def create_booking_link(db: Session, tenant_id: str, stay: Stay, amount: float, *, expires_in_days: int = 3,
                         created_by: Optional[str] = None, reason: str = "manual",
-                        expires_at: Optional[datetime] = None) -> StayPaymentLink:
-    """Calls Razorpay, stores the link and audits it. Flushes; the caller commits."""
+                        expires_at: Optional[datetime] = None,
+                        callback_url: Optional[str] = None) -> StayPaymentLink:
+    """Calls Razorpay, stores the link and audits it. Flushes; the caller commits. ``callback_url``: where the guest lands
+    after paying (the guest app); it proves nothing, only the signed webhook marks a link paid."""
     creds = razorpay_credentials(db, tenant_id)
     if not creds:
         raise PaymentLinkError("Razorpay is not connected. Add your keys in Settings > Payments first.")
@@ -66,6 +68,7 @@ def create_booking_link(db: Session, tenant_id: str, stay: Stay, amount: float, 
             customer_email=guest.email if guest else None,
             expire_by=int(expires.timestamp()) if expires.timestamp() > time.time() + 900 else None,
             notes={"haip_stay_id": stay.id, "haip_tenant_id": tenant_id},
+            **({"callback_url": callback_url} if callback_url else {}),
         )
     except rzp.RazorpayError as exc:
         raise PaymentLinkError(str(exc), status=502) from exc

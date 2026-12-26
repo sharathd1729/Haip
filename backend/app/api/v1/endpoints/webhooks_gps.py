@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.adapters import gps as adapters
@@ -23,6 +24,10 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks-gps"])
 @router.post("/gps/{tenant_slug}")
 async def gps_webhook(tenant_slug: str, request: Request, db: Session = Depends(get_db)):
     body = await request.body()
+    return await run_in_threadpool(_gps_sync, tenant_slug, body, dict(request.headers), db)
+
+
+def _gps_sync(tenant_slug: str, body: bytes, headers: dict, db: Session):
     if len(body) > webhook.MAX_BODY:
         raise HTTPException(status_code=413, detail="Body is larger than 512 KB.")
     tenant = db.query(Tenant).filter_by(slug=tenant_slug, is_active=True).first()
@@ -34,7 +39,7 @@ async def gps_webhook(tenant_slug: str, request: Request, db: Session = Depends(
         positions = adapters.parse_push(
             adapters.PROVIDERS["webhook"],
             body,
-            dict(request.headers),
+            headers,
             gps_service.webhook_secret(db, tenant.id),
             now=now,
         )

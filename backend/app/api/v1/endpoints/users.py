@@ -267,6 +267,9 @@ def create_invitation(
     if existing:
         raise HTTPException(status_code=400, detail="An active invitation already exists for this email.")
 
+    if db.query(User.id).filter_by(tenant_id=current_user.tenant_id, email=body.email, is_active=True, is_deleted=False).first():
+        raise HTTPException(status_code=400, detail="This email is already on your team. Change their role in the list instead.")
+
     access_roles_service.check_invite_role(db, current_user, body.role)
     role = coerce_role(body.role)
 

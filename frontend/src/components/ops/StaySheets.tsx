@@ -28,7 +28,7 @@ export function StaySheets({ file, kind, onClose, submit, busy }: {
   // Fresh values each time a sheet opens; a background refetch must not wipe what the person is typing.
   useEffect(() => {
     if (kind === "people") setF({ caretaker: d.caretaker_staff_id ?? "", cook: d.cook_staff_id ?? "", cleaner: d.cleaner_staff_id ?? "" });
-    else if (kind === "checkin") setF({ keys: "yes", deposit: dep ? "yes" : "no", amount: "", note: "" });
+    else if (kind === "checkin") setF({ keys: "yes", deposit: dep ? "yes" : "no", amount: "", note: "", override: "" });
     else if (kind === "meal") setF({ date: s.check_in.slice(0, 10), meal: "dinner", guests: String(s.adults + s.children), food: "veg", notes: "" });
     else if (kind === "deposit") setF({ decision: "refund", amount: "", reason: "" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,7 +67,7 @@ export function StaySheets({ file, kind, onClose, submit, busy }: {
         description="This tap starts the stay. Hand over the keys and collect the security deposit first."
         onSubmit={() => done(submit(`${base}/check-in`, {
           keys_handed: f.keys === "yes", deposit_collected: f.deposit === "yes",
-          deposit_amount: !dep && f.deposit === "yes" ? num(f.amount ?? "") : undefined, note: f.note || undefined,
+          deposit_amount: !dep && f.deposit === "yes" ? num(f.amount ?? "") : undefined, note: f.note || undefined, override_reason: f.override?.trim() || undefined,
         }))}>
         <label className={label}>Keys handed over?
           <select className={input} value={f.keys ?? "yes"} onChange={set("keys")}><option value="yes">Yes</option><option value="no">Not yet</option></select>
@@ -81,6 +81,7 @@ export function StaySheets({ file, kind, onClose, submit, busy }: {
           <label className={label}>Deposit amount (₹)<input className={input} required inputMode="decimal" value={f.amount ?? ""} onChange={set("amount")} /></label>
         )}
         <label className={label}>Note (optional)<input className={input} value={f.note ?? ""} onChange={set("note")} placeholder="Early arrival, 2 extra mattresses" /></label>
+        <label className={label}>Override reason (required only if a serious fault is open)<input className={input} maxLength={300} value={f.override ?? ""} onChange={set("override")} /></label>
       </Shell>
 
       <Shell open={kind === "meal"} onClose={onClose} title="Add a meal" busy={busy} submitLabel="Add meal"
