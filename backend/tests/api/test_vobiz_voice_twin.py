@@ -14,10 +14,22 @@ from app.services import vobiz_voice_session as vs
 from tests.conftest import *  # noqa: F401,F403
 
 
+SECRET = "echo-url-secret"
+
+
+def _connect_vobiz(db, tenant_id):
+    from app.core.encryption import encrypt_credentials
+    from app.models.integration import Integration
+    db.add(Integration(tenant_id=tenant_id, kind="vobiz", status="active", config={},
+                       credentials_kms_blob=encrypt_credentials({"webhook_secret": SECRET})))
+    db.commit()
+
+
 def _tenant(db):
     t = Tenant(id=str(uuid.uuid4()), name="T", slug=f"vt-{uuid.uuid4().hex[:6]}", plan="growth")
     db.add(t)
     db.commit()
+    _connect_vobiz(db, t.id)
     return t
 
 
@@ -66,13 +78,15 @@ def test_profile_falls_back_when_missing_or_corrupt(tmp_path):
 # 2 ── answer XML
 def test_answer_returns_stream_xml_with_a_valid_token(client, db):
     t = _tenant(db)
-    r = client.post(f"/api/v1/webhooks/vobiz/{t.slug}/answer", data={"CallUUID": "abc-123"})
+    r = client.post(f"/api/v1/webhooks/vobiz/{t.slug}/echo/{SECRET}/answer", data={"CallUUID": "abc-123"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/xml")
     for needle in ('<Stream', 'bidirectional="true"', 'keepCallAlive="true"', "16000", f"/ws/vobiz/{t.slug}?token="):
         assert needle in r.text
     token = r.text.split("token=")[1].split("<")[0]
     assert twin.verify_ws_token(token, t.slug) == "abc-123"
-    assert client.post("/api/v1/webhooks/vobiz/ghost/answer").status_code == 404
+    assert client.post("/api/v1/webhooks/vobiz/ghost/echo/x/answer").status_code == 404
+    assert client.post(f"/api/v1/webhooks/vobiz/{t.slug}/echo/wrong/answer", data={"CallUUID": "a"}).status_code == 401
+    assert client.post(f"/api/v1/webhooks/vobiz/{t.slug}/answer", data={"CallUUID": "a"}).status_code in (404, 405)
 
 
 # 3 ── WS token rejection
@@ -188,11 +202,11 @@ def test_hangup_closes_and_removes_the_session_idempotently(client, db):
     t = _tenant(db)
     s, ws = _session()
     vs.ACTIVE_SESSIONS["call-1"] = s
-    url = f"/api/v1/webhooks/vobiz/{t.slug}/hangup"
+    url = f"/api/v1/webhooks/vobiz/{t.slug}/echo/{SECRET}/hangup"
     assert client.post(url, data={"CallUUID": "call-1"}).json() == {"status": "ok", "cleaned": True}
     assert s.closed and ws.closed and "call-1" not in vs.ACTIVE_SESSIONS
     assert client.post(url, data={"CallUUID": "call-1"}).json() == {"status": "ok", "cleaned": False}
-    assert client.post("/api/v1/webhooks/vobiz/ghost/hangup", data={"CallUUID": "x"}).status_code == 404
+    assert client.post("/api/v1/webhooks/vobiz/ghost/echo/x/hangup", data={"CallUUID": "x"}).status_code == 404
 
 
 # 7 ── Sarvam 0.1.33 wire format guards

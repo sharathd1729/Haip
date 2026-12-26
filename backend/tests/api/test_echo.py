@@ -23,6 +23,17 @@ from tests.conftest import seed_capabilities
 from tests.test_increment1_defect_specs import _h, _user
 
 
+SECRET = "echo-url-secret"
+
+
+def _connect_vobiz(db, tenant_id):
+    from app.core.encryption import encrypt_credentials
+    from app.models.integration import Integration
+    db.add(Integration(tenant_id=tenant_id, kind="vobiz", status="active", config={},
+                       credentials_kms_blob=encrypt_credentials({"webhook_secret": SECRET})))
+    db.commit()
+
+
 def _setup(db, *, slug=None):
     t = Tenant(
         id=str(uuid.uuid4()),
@@ -33,6 +44,7 @@ def _setup(db, *, slug=None):
     )
     db.add(t)
     db.commit()
+    _connect_vobiz(db, t.id)
     seed_capabilities(db, t.id)
     owner = _h(_user(db, t.id, UserRole.OWNER))
     foh = _h(_user(db, t.id, UserRole.FOH))
@@ -68,13 +80,13 @@ def test_fleet_returns_four_cards_and_toggle_controls_answer_xml(client, db):
     # Pausing sales reroutes Vobiz answer XML to polite <Dial>
     off = client.patch("/api/v1/echo/agents/sales", json={"enabled": False}, headers=owner)
     assert off.status_code == 200 and off.json()["state"] == "paused"
-    ans = client.post(f"/api/v1/webhooks/vobiz/{t.slug}/answer", data={"CallUUID": "c-fwd"})
+    ans = client.post(f"/api/v1/webhooks/vobiz/{t.slug}/echo/{SECRET}/answer", data={"CallUUID": "c-fwd"})
     assert ans.status_code == 200 and "<Dial><Number>+919845001122</Number></Dial>" in ans.text
     assert "<Stream" not in ans.text
 
     # Re-enable restores Stream XML
     assert client.patch("/api/v1/echo/agents/sales", json={"enabled": True}, headers=owner).json()["enabled"] is True
-    ans2 = client.post(f"/api/v1/webhooks/vobiz/{t.slug}/answer", data={"CallUUID": "c-live"})
+    ans2 = client.post(f"/api/v1/webhooks/vobiz/{t.slug}/echo/{SECRET}/answer", data={"CallUUID": "c-live"})
     assert ans2.status_code == 200 and "<Stream" in ans2.text
 
     # Stored in tenants.ai_features["echo"] (Option A, no migration)
@@ -258,8 +270,8 @@ def test_hangup_writes_idempotent_echo_call_with_turns_tools_and_enqueues_record
 
     try:
         with patch("app.workers.tasks.echo_tasks.finalize_call_recording.delay") as enqueue:
-            h1 = client.post(f"/api/v1/webhooks/vobiz/{t1.slug}/hangup", data={"CallUUID": "echo-call-1"})
-            h2 = client.post(f"/api/v1/webhooks/vobiz/{t1.slug}/hangup", data={"CallUUID": "echo-call-1"})
+            h1 = client.post(f"/api/v1/webhooks/vobiz/{t1.slug}/echo/{SECRET}/hangup", data={"CallUUID": "echo-call-1"})
+            h2 = client.post(f"/api/v1/webhooks/vobiz/{t1.slug}/echo/{SECRET}/hangup", data={"CallUUID": "echo-call-1"})
         assert h1.status_code == 200 and h1.json()["cleaned"] is True
         assert h2.status_code == 200 and h2.json()["cleaned"] is False
         assert enqueue.call_count == 1
