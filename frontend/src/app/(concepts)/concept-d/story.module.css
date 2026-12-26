@@ -1,0 +1,169 @@
+/* The ruled line that becomes a timeline. Sits on the ink ground of #product. */
+
+.desk { display: block; }
+.phone { display: none; }
+
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-top: 1px solid var(--cd-bone);
+  margin-top: 8px;
+}
+
+.stop {
+  position: relative;
+  appearance: none;
+  background: none;
+  border: 0;
+  border-left: 1px solid rgba(239, 233, 221, 0.22);
+  color: var(--cd-on-ink-2);
+  text-align: left;
+  padding: 22px 16px 18px;
+  min-height: 96px;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.stop:first-child { border-left: 0; padding-left: 0; }
+.stop:hover { color: var(--cd-bone); background: rgba(239, 233, 221, 0.05); }
+.stop:focus-visible { outline: 2px solid var(--cd-bone); outline-offset: -2px; }
+
+.dot {
+  position: absolute;
+  top: -6px;
+  left: 16px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid var(--cd-bone);
+  background: var(--cd-ink);
+  transition: transform 200ms ease, background-color 200ms ease;
+}
+.stop:first-child .dot { left: 0; }
+.stopPast .dot { background: var(--cd-bone); }
+.stopOn { color: var(--cd-bone); }
+.stopOn .dot { background: var(--cd-ox-bright); border-color: var(--cd-ox-bright); transform: scale(1.45); }
+.stopOn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  height: 3px;
+  background: var(--cd-ox-bright);
+}
+.stop:first-child.stopOn::after { left: 0; }
+
+.time {
+  display: block;
+  font-family: var(--cd-display), Georgia, serif;
+  font-size: clamp(22px, 2.2vw, 32px);
+  line-height: 1;
+  white-space: nowrap;
+}
+.when { display: block; margin-top: 6px; font-size: 13px; }
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: clamp(24px, 4vw, 72px);
+  align-items: start;
+  margin-top: 48px;
+  min-height: 520px;
+}
+.panel:focus-visible { outline: 2px solid var(--cd-bone); outline-offset: 8px; }
+
+.copy, .mock { animation: cd-in 260ms ease both; }
+@keyframes cd-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.bigTime {
+  margin: 0 0 18px;
+  font-family: var(--cd-display), Georgia, serif;
+  font-size: clamp(64px, 7.4vw, 120px);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  color: var(--cd-bone);
+  white-space: nowrap;
+}
+.title {
+  margin: 0 0 12px;
+  font-family: var(--cd-display), Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(28px, 2.6vw, 38px);
+  line-height: 1.08;
+  color: var(--cd-bone);
+}
+.body { margin: 0; max-width: 40ch; color: var(--cd-on-ink-2); font-size: 17px; line-height: 1.6; }
+
+.count { margin: 28px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 13px; color: var(--cd-on-ink-2); }
+.next {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--cd-bone);
+  color: var(--cd-bone);
+  font: 600 14px/1 var(--cd-body), system-ui, sans-serif;
+  padding: 12px 0 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.next:hover { border-bottom-width: 2px; }
+.next:focus-visible { outline: 2px solid var(--cd-bone); outline-offset: 4px; }
+
+/* The mock is set lower than the copy: columns that deliberately do not line up. */
+.mock { padding-top: 64px; }
+
+@media (max-width: 1100px) {
+  .stop { padding: 20px 10px 16px; }
+  .panel { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; }
+  .mock { padding-top: 24px; }
+  .bigTime { font-size: 64px; }
+}
+@media (max-width: 900px) {
+  .panel { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .mock { padding-top: 0; }
+}
+
+/* Phone: vertical line, every moment visible. */
+@media (max-width: 767px) {
+  .desk { display: none; }
+  .phone {
+    display: block;
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0 0 0 22px;
+    border-left: 1px solid var(--cd-bone);
+  }
+  .item { position: relative; padding: 0 0 44px; }
+  .item::before {
+    content: "";
+    position: absolute;
+    left: -28px;
+    top: 9px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--cd-ox-bright);
+  }
+  .item:last-child { padding-bottom: 0; }
+  .itemTime {
+    margin: 0 0 6px;
+    font-family: var(--cd-display), Georgia, serif;
+    font-size: 34px;
+    line-height: 1;
+    color: var(--cd-bone);
+  }
+  .itemTime span { font-family: var(--cd-body), system-ui, sans-serif; font-size: 13px; color: var(--cd-on-ink-2); margin-left: 6px; }
+  .title { font-size: 26px; }
+  .body { font-size: 16px; }
+  .itemMock { margin-top: 18px; padding-right: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy, .mock { animation: none; }
+  .stop, .dot { transition: none; }
+}

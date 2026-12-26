@@ -5,8 +5,9 @@ Revenue = what the booking page and invoices bill: the booking's price (stays.to
 (booking_service.financials_for has the same total). Deposits are never revenue. Cancelled bookings are left out.
 Streams: the stay or trip itself ("core"), then each add-on by its catalogue type (property_addons.category), the
 "Extra distance" line (ops_money.EXTRA_KM_ADDON), an approved ops extra by its kind, else a few plain words in its name.
-GST inside a booking: invoice_service.booking_gst_rates (the invoice's own rule), or the rate printed on its current tax
-invoice when one is issued. Each line's GST = amount - amount / (1 + rate).
+GST inside a booking: invoice_service.booking_tax_rates (the rate printed on its current tax invoice when one is issued,
+else the invoice's own rule, booking_gst_rates); the ops trip / stay account reads the same function.
+Each line's GST = amount - amount / (1 + rate).
 Bills: ops_expenses on the booking's ops file (groceries count against food when the booking sold food, every other bill
 against the core stream); a bill on a unit with no booking counts by its bill date. Overheads: account_expenses (a monthly
 row counts once a month) plus Meta ad spend for the month (ad_metrics.spend, as Meta reports it).
@@ -34,7 +35,7 @@ from app.models.account_expense import AccountExpense
 from app.models.ad_metrics import AdMetric
 from app.models.guest import Guest
 from app.models.invoice import Invoice
-from app.models.ops_files import OpsExpense, OpsExtra, OpsFile
+from app.models.ops_files import GuestCompensation, OpsExpense, OpsExtra, OpsFile
 from app.models.property import Property, PropertyAddOn, Stay
 from app.models.stay_finance import StayAddOn, StayDeposit, StayPayment
 from app.models.tenant import Tenant
@@ -182,7 +183,10 @@ def _prev_month(start: date) -> date:
 
 
 def overhead_counts(e: AccountExpense, ms: date, me: date) -> bool:
-    """A one-off cost counts in the month of its date; a monthly one in every month from its first until it stops."""
+    """A one-off cost counts in the month of its date; a monthly one in every month from its first until it stops.
+    A bill still a draft, waiting for approval or rejected (``bill_state``) counts nowhere."""
+    if getattr(e, "bill_state", None):
+        return False
     if e.repeats == "monthly":
         return e.spent_on <= me and (e.ends_on is None or e.ends_on >= ms)
     return ms <= e.spent_on <= me
@@ -219,6 +223,7 @@ class _Booking:
     payments: list[StayPayment]
     file_id: str | None
     deposit: StayDeposit | None
+    compensations: list = field(default_factory=list)  # posted guest compensation: (rupees, day approved)
 
     @property
     def total(self) -> Decimal:
@@ -238,6 +243,8 @@ class _Data:
     overheads: list[AccountExpense]
     ad_spend: dict[date, Decimal]  # first of month -> spend
     unit_names: dict[str, str] = field(default_factory=dict)
+    real_fees: dict[str, tuple[Decimal, Decimal]] = field(default_factory=dict)  # stay payment id -> (fee, tax)
+    real_commission: dict[str, Decimal] = field(default_factory=dict)  # stay id -> commission from an OTA payout
 
 
 def unit_names(db: Session, tenant_id: str) -> dict[str, str]:
@@ -264,7 +271,6 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
         db.query(Guest.id, Guest.name).filter(Guest.tenant_id == tid, Guest.id.in_({s.guest_id for s in stays} or {""}))
     )
     units = unit_names(db, tid)
-    rates = invoice_service.booking_gst_rates(db, tenant, stays) if stays else {}
     invoices: dict[str, Invoice] = {}
     for inv in (
         db.query(Invoice)
@@ -274,6 +280,7 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
         .order_by(Invoice.issued_at.asc())
     ):
         invoices[inv.stay_id] = inv  # the newest issued one wins
+    rates = invoice_service.booking_tax_rates(db, tenant, stays, invoices)
     addons = (
         db.query(StayAddOn)
         .filter(StayAddOn.tenant_id == tid, StayAddOn.stay_id.in_(ids))
@@ -301,6 +308,17 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
         d.stay_id: d for d in db.query(StayDeposit).filter(StayDeposit.tenant_id == tid, StayDeposit.stay_id.in_(ids))
     }
     file_of = {stay_id: fid for fid, stay_id in files.items()}
+    comps: dict[str, list] = defaultdict(list)
+    posted = db.query(GuestCompensation).filter(
+        GuestCompensation.tenant_id == tid, GuestCompensation.stay_id.in_(ids), GuestCompensation.status == "posted"
+    ).all()
+    if posted:
+        from app.services import roster_service
+
+        tz = roster_service.tenant_tz(db, tid)
+        for c in posted:
+            at = c.approved_at if c.approved_at.tzinfo else c.approved_at.replace(tzinfo=UTC)
+            comps[c.stay_id].append((_d(c.amount_paise) / Decimal(100), at.astimezone(tz).date()))
     by_stay: dict[str, list[StayAddOn]] = defaultdict(list)
     for a in addons:
         by_stay[a.stay_id].append(a)
@@ -309,7 +327,7 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
     core = core_label(tenant)
     for s in stays:
         inv = invoices.get(s.id)
-        rate = _d(inv.gst_rate) if inv is not None else _d(rates.get(s.id, 0))
+        rate = _d(rates.get(s.id))
         lines = [_Line("core", units.get(s.property_id) or core, _d(s.total_amount))]
         for a in by_stay[s.id]:
             gross = _d(a.unit_price) * (a.quantity or 1)
@@ -332,6 +350,7 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
             payments=pays.get(s.id, []),
             file_id=file_of.get(s.id),
             deposit=deposits.get(s.id),
+            compensations=comps.get(s.id, []),
         )
 
     unit_bills = (
@@ -372,7 +391,38 @@ def _load(db: Session, tenant: Tenant, ws: date, we: date, *, stay_ids: list[str
         overheads=overheads,
         ad_spend=ad_spend,
         unit_names=units,
+        real_fees=_real_fees(db, tid, [p.id for ps in pays.values() for p in ps if p.method == "razorpay"]),
+        real_commission=real_commission(db, tid, list(out), cfg.claims_itc),
     )
+
+
+def real_commission(db: Session, tenant_id: str, stay_ids: list[str], itc: bool) -> dict[str, Decimal]:
+    """The commission an OTA payout says it took per booking (with its GST unless GST is claimed back). Replaces the
+    estimated channel % for those bookings (owner: real figures when HAIP has them)."""
+    from app.models.accounts_more import OtaPayout, OtaPayoutLine
+
+    if not stay_ids:
+        return {}
+    out: dict[str, Decimal] = defaultdict(lambda: D0)
+    for sid, c, g in (
+        db.query(OtaPayoutLine.stay_id, OtaPayoutLine.commission, OtaPayoutLine.commission_gst)
+        .join(OtaPayout, OtaPayout.id == OtaPayoutLine.payout_id)
+        .filter(OtaPayoutLine.tenant_id == tenant_id, OtaPayout.status == "posted", OtaPayoutLine.stay_id.in_(stay_ids))
+    ):
+        out[sid] += _d(c) + (D0 if itc else _d(g))
+    return dict(out)
+
+
+def _real_fees(db: Session, tenant_id: str, payment_ids: list[str]) -> dict[str, tuple[Decimal, Decimal]]:
+    from app.models.payables import PaymentFee
+
+    out: dict[str, tuple[Decimal, Decimal]] = {}
+    for i in range(0, len(payment_ids), 500):
+        for pid, fee, tax in db.query(PaymentFee.stay_payment_id, PaymentFee.fee, PaymentFee.tax).filter(
+            PaymentFee.tenant_id == tenant_id, PaymentFee.stay_payment_id.in_(payment_ids[i : i + 500])
+        ):
+            out[pid] = (_d(fee), _d(tax))
+    return out
 
 
 # ── One booking in one month ───────────────────────────────────────────────────────────────────────────────────────
@@ -401,6 +451,17 @@ def share(b: _Booking, basis: str, ms: date | None, me: date | None) -> Decimal:
 def _bill_cost(e: OpsExpense | AccountExpense, itc: bool) -> Decimal:
     amount = _d(e.amount)
     return amount - _d(e.gst_amount) if itc and e.gst_amount else amount
+
+
+def gateway_fee(data: _Data, p: StayPayment) -> Decimal:
+    """One Razorpay payment's gateway fee: the REAL fee once Razorpay's settlement report has it (payment_fees, its GST
+    left out when the client claims input credit), else the estimate % from the accounting choices."""
+    real = data.real_fees.get(p.id)
+    if real is not None:
+        fee, tax = real
+        return fee - tax if data.cfg.claims_itc else fee
+    pct = data.cfg.gateway_fee_percent
+    return _d(p.amount) * _d(pct) / 100 if pct else D0
 
 
 def booking_result(data: _Data, b: _Booking, ms: date | None = None, me: date | None = None) -> dict:
@@ -438,19 +499,25 @@ def booking_result(data: _Data, b: _Booking, ms: date | None = None, me: date | 
     pct = cfg.channel_fees.get(channel_key(b.stay.channel_source))
     full_net = sum(((ln.gross / (1 + rate / 100)) if rate else ln.gross for ln in b.lines), D0)
     commission = full_net * k * _d(pct) / 100 if pct else D0
-    gateway = D0
-    if cfg.gateway_fee_percent:
-        rzp = [p for p in b.payments if p.method == "razorpay" and p.kind != "refund"]
-        if cfg.basis == "payment" and ms is not None:
-            gateway = sum((_d(p.amount) for p in rzp if ms <= p.paid_on <= me), D0) * _d(cfg.gateway_fee_percent) / 100
-        else:
-            gateway = sum((_d(p.amount) for p in rzp), D0) * k * _d(cfg.gateway_fee_percent) / 100
+    if b.stay.id in data.real_commission:  # the OTA's own figure, from its payout
+        commission = data.real_commission[b.stay.id] * k
+    rzp = [p for p in b.payments if p.method == "razorpay" and p.kind != "refund"]
+    if cfg.basis == "payment" and ms is not None:
+        gateway = sum((gateway_fee(data, p) for p in rzp if ms <= p.paid_on <= me), D0)
+    else:
+        gateway = sum((gateway_fee(data, p) for p in rzp), D0) * k
     fees = commission + gateway
     if fees and net > 0:  # fees follow the revenue: each stream carries its share
         for st in streams.values():
             st["costs"] += fees * st["net"] / net
-    profit = net - bill_total - fees
+    # Goodwill given back to the guest (approved by a manager): a contra to revenue, on the day it was approved.
+    if cfg.basis == "payment" and ms is not None:
+        compensation = sum((amt for amt, day in b.compensations if ms <= day <= me), D0)
+    else:
+        compensation = sum((amt for amt, _ in b.compensations), D0) * k
+    profit = net - compensation - bill_total - fees
     return {
+        "compensation": compensation,
         "share": k,
         "revenue": revenue,
         "gst": revenue - net,
@@ -480,7 +547,7 @@ def _month(data: _Data, ms: date, me: date) -> dict:
     commission = gateway = D0
     for b in data.bookings.values():
         res = booking_result(data, b, ms, me)
-        has_bills_here = res["bill_count"] > 0
+        has_bills_here = res["bill_count"] > 0 or res["compensation"] != 0
         if res["share"] == 0 and not has_bills_here:
             continue
         results[b.stay.id] = res
@@ -506,6 +573,7 @@ def _month(data: _Data, ms: date, me: date) -> dict:
     net = sum((s["net"] for s in streams.values()), D0)
     direct = sum(bills_by_cat.values(), D0)
     fees = commission + gateway
+    compensation = sum((r["compensation"] for r in results.values()), D0)
 
     over_by_cat: dict[str, Decimal] = defaultdict(lambda: D0)
     over_gst = D0
@@ -520,7 +588,7 @@ def _month(data: _Data, ms: date, me: date) -> dict:
     if ads:
         over_by_cat[META_ADS] += ads
     overheads = sum(over_by_cat.values(), D0)
-    gross_profit = net - direct - fees
+    gross_profit = net - compensation - direct - fees
     operating = gross_profit - overheads
     return {
         "from": ms,
@@ -530,6 +598,7 @@ def _month(data: _Data, ms: date, me: date) -> dict:
         "revenue": revenue,
         "gst": revenue - net,
         "net": net,
+        "compensation": compensation,
         "bills_by_category": dict(bills_by_cat),
         "direct": direct,
         "bill_gst": bill_gst,
@@ -564,8 +633,18 @@ def _statement(tenant: Tenant, m: dict) -> list[dict]:
         {"kind": "total", "key": "revenue", "label": "Total revenue", "amount": _r(m["revenue"])},
         {"kind": "line", "key": "gst", "label": "Less GST collected", "amount": -_r(m["gst"])},
         {"kind": "result", "key": "net", "label": "Net revenue", "amount": _r(net), "pct": 100.0 if net > 0 else None},
-        {"kind": "group", "label": "Direct costs (bills on bookings)"},
     ]
+    if m.get("compensation"):
+        rows.append(
+            {
+                "kind": "line",
+                "key": "contra:compensation",
+                "label": "Less: guest compensation",
+                "amount": -_r(m["compensation"]),
+                "pct": _pct(m["compensation"], net),
+            }
+        )
+    rows.append({"kind": "group", "label": "Direct costs (bills on bookings)"})
     for cat, v in sorted(m["bills_by_category"].items(), key=lambda kv: -kv[1]):
         rows.append(
             {
@@ -581,7 +660,7 @@ def _statement(tenant: Tenant, m: dict) -> list[dict]:
             {
                 "kind": "line",
                 "key": "fee:commission",
-                "label": "Channel commission (estimated)",
+                "label": "Channel commission",
                 "amount": _r(m["commission"]),
                 "pct": _pct(m["commission"], net),
                 "estimate": True,
@@ -592,7 +671,7 @@ def _statement(tenant: Tenant, m: dict) -> list[dict]:
             {
                 "kind": "line",
                 "key": "fee:gateway",
-                "label": "Payment gateway fees (estimated)",
+                "label": "Payment gateway fees",
                 "amount": _r(m["gateway"]),
                 "pct": _pct(m["gateway"], net),
                 "estimate": True,
@@ -834,7 +913,7 @@ def expenses(db: Session, tenant: Tenant, month: str | None, today: date) -> dic
         for e in db.query(AccountExpense)
         .filter(AccountExpense.tenant_id == tenant.id, AccountExpense.repeats == "monthly")
         .order_by(AccountExpense.label)
-        if not overhead_counts(e, ms, me)
+        if not overhead_counts(e, ms, me) and not e.bill_state
     ]
     bill_count = sum(r["bill_count"] for r in m["results"].values()) + sum(
         1 for e in data.unit_bills if ms <= _bill_day(e) <= me
@@ -937,6 +1016,12 @@ def change_expense(db: Session, tenant: Tenant, actor_id: str | None, e: Account
 
 
 def remove_expense(db: Session, tenant: Tenant, actor_id: str | None, e: AccountExpense) -> None:
+    from fastapi import HTTPException
+
+    from app.services.payables import bill_has_payments
+
+    if bill_has_payments(db, tenant.id, e.id, "overhead"):
+        raise HTTPException(status_code=409, detail="This cost has vendor payments. Void them in Bills first.")
     append_audit(
         db,
         tenant_id=tenant.id,

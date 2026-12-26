@@ -263,6 +263,18 @@ name is added to the Vercel project, not to nginx:
 6. **Then** (after the code is deployed on Vercel) publish the Yaad APK built from this code (its address is `https://yaad.genhaip.com`, override with
    `YAAD_BASE_URL` at build time). Everyone signs in once on the new address; `www.genhaip.com/yaad/login` keeps working.
 
+## Jolliday's own address (jolliday.genhaip.com)
+
+The guest app, set up like Yaad's address above: guests and businesses never see a HAIP page there.
+
+1. **Vercel**: HAIP frontend project -> Settings -> Domains -> Add `jolliday.genhaip.com`.
+2. **DNS (Hostinger)**: add the `CNAME` named `jolliday` with the value Vercel shows.
+3. **Backend env**: add `GUEST_APP_URL=https://jolliday.genhaip.com` to `backend/.env`, then
+   `docker compose -f docker-compose.prod.yml up -d --force-recreate api worker worker_replies beat`. Do this BEFORE installing the
+   guest app's WhatsApp templates: Meta fixes the link's address when a template is approved.
+4. **Check**: `https://jolliday.genhaip.com/<workspace slug>` shows that business's sign-in page; `/dashboard` there shows
+   "This address is not right". Old `www.genhaip.com/r/app/...` links keep working.
+
 ## Publishing an Android app update (HAIP Calls, Yaad)
 
 The apps check `/api/v1/app/android/version` when they open (at most every 6 hours) and offer "Update available" when a newer

@@ -298,7 +298,7 @@ def on_duty(
 
 @router.get("/escalation-chains")
 def list_chains(user: User = Depends(_read), db: Session = Depends(get_db)):
-    rows = db.query(EscalationChain).filter_by(tenant_id=user.tenant_id).all()
+    rows = db.query(EscalationChain).filter_by(tenant_id=user.tenant_id, request_type=None).all()
     return {
         "default": DEFAULT_CHAIN,
         "chains": [{"id": r.id, "duty": r.duty, "property_id": r.property_id, "steps": r.steps} for r in rows],
@@ -318,7 +318,7 @@ def put_chain(
         if step.type == "role" and not step.role:
             raise HTTPException(status_code=422, detail="a role step needs a role")
     steps = [s.model_dump(exclude_none=True) for s in body.steps]
-    q = db.query(EscalationChain).filter_by(tenant_id=user.tenant_id, duty=body.duty)
+    q = db.query(EscalationChain).filter_by(tenant_id=user.tenant_id, duty=body.duty, request_type=None)
     row = (
         q.filter(EscalationChain.property_id == body.property_id).first()
         if body.property_id
@@ -440,11 +440,12 @@ def install_templates(user: User = Depends(_manage), db: Session = Depends(get_d
         TemplateStatus,
         WATemplate,
     )
-    from app.services.ops_templates import PACK
+    from app.services.guest_login import guest_app_url
+    from app.services.ops_templates import PACK, guest_pack
 
     language = esc.effective_settings(db, user.tenant_id)["template_language"]
     created = []
-    for name, spec in PACK.items():
+    for name, spec in {**PACK, **guest_pack(guest_app_url())}.items():
         if db.query(WATemplate.id).filter_by(tenant_id=user.tenant_id, name=name).first():
             continue
         db.add(

@@ -386,7 +386,7 @@ def _link_mobile_recording(db: Session, call: Call) -> None:
 # Calls shorter than this never reach transcription/AI scoring -- too short
 # to carry a real conversation (misdial, voicemail beep, an outbound leg
 # that connected for a fraction of a second before hanging up).
-_MIN_DURATION_FOR_AI_SECONDS = 10
+_MIN_DURATION_FOR_AI_SECONDS = 15
 
 
 def _merge_later_event(db: Session, call: Call, normalized, tenant_id: str, ivr_provider: str) -> bool:
@@ -582,10 +582,21 @@ def _do_fetch_recording(task_self, call_id: str, recording_url: str, tenant_id: 
         db.close()
 
 
+def _tenant_records_voicemail(db: Session, tenant_id: str) -> bool:
+    """True when the tenant configured a Vobiz voicemail prompt (webhooks_vobiz._voicemail_xml records up to 60 s)."""
+    from app.models.tenant import Tenant
+
+    tenant = db.query(Tenant).filter_by(id=tenant_id).first()
+    key = getattr(tenant, "ivr_voicemail_audio_key", None)
+    return isinstance(key, str) and bool(key.strip())
+
+
 def queue_transcription(db: Session, call: Call) -> None:
     """A recording was just stored on the call (IVR fetch, or a Calls-app upload): commit and start the same transcription
     -> AI chain for both. A transcription already queued, running or done is never reset: setting "queued" again on a
     "done" call defeated transcribe's only guard and paid for the same transcription (and analysis) twice."""
+    from app.services.call_status_service import is_missed_call
+
     if call.transcription_status in ("queued", "processing", "done"):
         db.commit()  # keep the recording fields the caller just set
         log.info("transcription_already_queued_or_done", call_id=call.id, status=call.transcription_status)
@@ -601,6 +612,14 @@ def queue_transcription(db: Session, call: Call) -> None:
         call.ai_score_status = "skipped_short_call"
         db.commit()
         log.info("recording_stored_call_too_short_for_ai", call_id=call.id, duration_seconds=call.duration_seconds)
+    elif is_missed_call(call) and not _tenant_records_voicemail(db, call.tenant_id):
+        # Unanswered inbound call (no-answer/timeout/busy/failed/cancel) on a workspace without a voicemail box:
+        # skip paying Sarvam for carrier/greeting audio. Workspaces with ivr_voicemail_audio_key keep recording
+        # guest voicemails, so those stay queued. Manual lead_evidence uploads bypass this helper entirely.
+        call.transcription_status = "skipped_missed_call"
+        call.ai_score_status = "skipped_missed_call"
+        db.commit()
+        log.info("recording_stored_missed_call_skipped", call_id=call.id, ivr_dial_status=call.ivr_dial_status)
     elif settings.TRANSCRIPTION_PAUSED or _calls_ai_paused(db, call.tenant_id):
         call.transcription_status = "pending"
         db.commit()

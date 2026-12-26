@@ -100,6 +100,9 @@ def test_caravan_and_villa_packs_unchanged():
     before = json.loads(SNAPSHOT.read_text())
     for pack in ("caravan_rv", "villa"):
         now = json.loads(json.dumps(packs.PACKS[pack]))
+        # Added for every pack on 25 Dec 2026: a daily round and a clean between guests.
+        assert set(now["checklists"]) - set(before[pack]["checklists"]) == {"daily", "turnover"}
+        now["checklists"] = {k: v for k, v in now["checklists"].items() if k in before[pack]["checklists"]}
         for key, value in before[pack].items():
             assert now[key] == value, (pack, key)
     assert packs.CANCELLABLE == tuple(before["_cancellable_all"])

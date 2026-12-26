@@ -207,6 +207,12 @@ def check_in(db: Session, f: OpsFile, body: CheckInIn, actor_id: str) -> OpsFile
     if f.state != "ready" or not trips.gate(trips.readiness_items(db, f))["ready"]:
         raise _conflict("Not ready to welcome: some critical checks are not green yet.")
     stay = money.stay_of(db, f)
+    from app.services import ops_fleet_service
+
+    faults = ops_fleet_service.open_critical_defects(db, f.tenant_id, stay.property_id)
+    override = (body.override_reason or "").strip()
+    if faults and not override:
+        raise _conflict("A serious fault is open: " + "; ".join(x.title for x in faults) + ". A manager can welcome the guest with a reason.")
     dep = db.query(StayDeposit).filter_by(tenant_id=f.tenant_id, stay_id=stay.id).first()
     today = booking_agenda_service.tenant_today(db, f.tenant_id)
     if body.deposit_collected:
@@ -260,6 +266,17 @@ def check_in(db: Session, f: OpsFile, body: CheckInIn, actor_id: str) -> OpsFile
     )
     from app.services import ops_form_c
 
+    if faults:
+        money.event(db, f, "Check-in overridden despite open fault: " + "; ".join(x.title for x in faults) + f". Reason: {override}", actor_id=actor_id)
+        append_audit(
+            db,
+            tenant_id=f.tenant_id,
+            action="ops.stay.checkin_fault_override",
+            actor_user_id=actor_id,
+            target_type="ops_file",
+            target_id=f.id,
+            payload={"defect_ids": [x.id for x in faults], "reason": override},
+        )
     ops_form_c.sync(db, f)  # the guests have arrived: Form C for anyone from abroad (due in 24 h)
     return f
 
@@ -295,6 +312,9 @@ def check_out(db: Session, f: OpsFile, actor_id: str | None) -> OpsFile:
         if j.status == "open":
             j.status = "cancelled"
     trips._open_job(db, f, "inspection", stay.property_id)
+    from app.services import ops_switch
+
+    ops_switch.schedule_clean_after(db, f, actor_id=actor_id)
     money.event(db, f, "Guest checked out. Check-out inspection opened", actor_id=actor_id)
     return f
 

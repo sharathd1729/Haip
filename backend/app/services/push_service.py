@@ -74,6 +74,8 @@ def send_to_tenant(
         q = db.query(PushSubscription).filter_by(tenant_id=tenant_id)
         if user_id:
             q = q.filter_by(user_id=user_id)
+        else:  # staff phones (no HAIP login) only get what is sent to them by name
+            q = q.filter(~PushSubscription.user_id.like("staff:%"))
         rows = q.all()
         for row in rows:
             try:

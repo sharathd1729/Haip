@@ -12,6 +12,7 @@ const MOVED_FROM_DASHBOARD = ["/dashboard/overview", "/dashboard/operations"];
 // Accounts (13 Dec 2026): money, so revenue.read, which owner, manager and marketing hold.
 const ADDED_SINCE: { href: string; roles: string[] }[] = [
   { href: "/dashboard/accounts", roles: ["owner", "manager", "marketing"] },
+  { href: "/dashboard/marketing/studio", roles: ["owner", "manager", "marketing"] },
 ];
 
 const visible = (role: string, businessType: string, caps: Set<string> | null) =>
@@ -22,6 +23,8 @@ describe("built-in roles keep exactly the menu they had", () => {
     const [businessType, role, loading] = key.split("/");
     it(`${role} (${businessType}${loading ? ", capabilities loading" : ""})`, () => {
       const added = ADDED_SINCE.filter(a => a.roles.includes(role)).map(a => a.href);
+      // The Operations area (25 Dec 2026): whoever saw the trip files.
+      if (before.includes("/dashboard/ops")) added.push("/dashboard/ops/live");
       const expected = [...before, ...(before.includes("/dashboard") ? MOVED_FROM_DASHBOARD : []), ...added].sort();
       expect(visible(role, businessType, loading ? null : new Set(DEFAULT_CAPS[role]))).toEqual(expected);
     });

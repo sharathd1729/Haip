@@ -102,6 +102,14 @@ class ServiceIn(_Strict):
     due_on: date | None = None
     due_km: int | None = Field(default=None, gt=0, lt=10_000_000)
     note: str | None = Field(default=None, max_length=500)
+    repeat_days: int | None = Field(default=None, ge=1, le=3650)
+    repeat_km: int | None = Field(default=None, ge=100, le=500_000)
+    staff_id: str | None = None
+    checklist: list[dict] | None = Field(default=None, max_length=50)
+
+
+class DefectConfirmIn(_Strict):
+    fix_expected_on: date
 
 
 class ServiceDoneIn(_Strict):

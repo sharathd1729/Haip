@@ -175,6 +175,73 @@ def lead_attention(
     return lead_attention.summary(db, tenant, scope)
 
 
+@router.get("/queue-summary")
+def queue_summary(
+    property_id: Optional[str] = Query(None),
+    assigned_to: Optional[str] = Query(None),
+    source: Optional[str] = Query(None),
+    occasion: Optional[str] = Query(None),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    enquiry_date_preset: Optional[str] = Query(None),
+    checkin_date_from: Optional[str] = Query(None),
+    checkin_date_to: Optional[str] = Query(None),
+    checkin_date_preset: Optional[str] = Query(None),
+    booked_date_from: Optional[str] = Query(None),
+    booked_date_to: Optional[str] = Query(None),
+    lead_type: Optional[str] = Query(None),
+    came_from: Optional[str] = Query(None),
+    validity: Optional[str] = Query(None),
+    tag: Optional[str] = Query(None),
+    people: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Every count above the Leads list in one call: stage chips, New (valid / needs details), not assigned, Instagram
+    ads, "check-in in 2 weeks and not booked". Same filters and the same visibility rule as GET /leads."""
+    from app.services import lead_list_extras
+    from app.services.lead_validity import check_value
+    from app.services.lead_tags import check as check_tag
+    try:
+        lead_list_extras.parse_types(lead_type)
+        lead_list_extras.check_came_from(came_from)
+        people = lead_list_extras.check_people(people)
+        check_value(validity)
+        tag = check_tag(tag)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    for preset, name in ((enquiry_date_preset, "enquiry_date_preset"), (checkin_date_preset, "checkin_date_preset")):
+        if preset and preset not in VALID_PRESETS:
+            raise HTTPException(status_code=422, detail=f"Invalid {name}: {preset}")
+    try:
+        date_from, date_to = resolve_range(enquiry_date_preset, date_from, date_to)
+        checkin_date_from, checkin_date_to = resolve_range(checkin_date_preset, checkin_date_from, checkin_date_to)
+        booked_date_from = clean_date_str(booked_date_from)
+        booked_date_to = clean_date_str(booked_date_to)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid date: {exc}")
+    return leads_service.get_queue_summary(
+        db, current_user.tenant_id, property_id=property_id, assigned_to=assigned_to, source=source,
+        occasion=occasion, date_from=date_from, date_to=date_to, checkin_date_from=checkin_date_from,
+        checkin_date_to=checkin_date_to, booked_date_from=booked_date_from, booked_date_to=booked_date_to,
+        scope_user_id=_visibility_scope(current_user, db), lead_type=lead_type, came_from=came_from,
+        validity=validity, tag=tag, people=people,
+    )
+
+
+@router.get("/stage-ids")
+def stage_ids(
+    stage: str = Query(..., min_length=1, max_length=80),
+    limit: int = Query(200, ge=1, le=200),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """One stage's lead ids (last changed first) and its total: for "lead 3 of 40" on the lead page."""
+    return leads_service.get_stage_ids(
+        db, current_user.tenant_id, stage, scope_user_id=_visibility_scope(current_user, db), limit=limit
+    )
+
+
 @router.get("/segments")
 def lead_segments(refresh: bool = Query(False), current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Ready-made segments (the campaign presets, same counts a campaign would reach) and open leads per AI tag

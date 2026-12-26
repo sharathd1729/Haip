@@ -65,6 +65,10 @@ class OpsDefect(Base, TimestampMixin, TenantMixin):
     closed_at = Column(DateTime(timezone=True), nullable=True)
     closed_by = Column(String, nullable=True)
     close_note = Column(Text, nullable=True)
+    # Phase 1 repair tracking & manager confirmation (migration 239).
+    fix_expected_on = Column(Date, nullable=True)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    confirmed_by = Column(String, nullable=True)
 
     __table_args__ = (Index("ix_ops_defects_open", "tenant_id", "property_id", "status"),)
 
@@ -86,6 +90,11 @@ class OpsService(Base, TimestampMixin, TenantMixin):
     note = Column(Text, nullable=True)
     created_by = Column(String, nullable=True)
     done_by = Column(String, nullable=True)
+    # Phase 1 repeating services (migration 239).
+    repeat_days = Column(Integer, nullable=True)
+    repeat_km = Column(Integer, nullable=True)
+    staff_id = Column(String, nullable=True)
+    checklist = Column(JSON, nullable=True)
 
 
 class OpsInventoryItem(Base, TimestampMixin, TenantMixin):
@@ -123,6 +132,9 @@ class OpsAutoMessage(Base, TimestampMixin, TenantMixin):
     attempts = Column(Integer, nullable=False, default=1)
     sent_at = Column(DateTime(timezone=True), nullable=True)
     response = Column(String(10), nullable=True)  # midstay_check: positive | problem; review_request: "1"-"5" | feedback
+    # Phase 1 booking-change correction tracking (migration 239).
+    told = Column(JSON, nullable=True)
+    corrected_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (UniqueConstraint("file_id", "kind", "recipient", name="uq_ops_auto_messages_once"),)
 

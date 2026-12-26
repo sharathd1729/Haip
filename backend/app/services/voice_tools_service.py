@@ -1,0 +1,206 @@
+"""Dograh live mid-call tools: availability + grounded quote, floor-enforced negotiation, idempotent hold + payment link.
+No LLM, no migrations. Errors: ValueError -> 422, LookupError -> 404, ConflictError -> 409, UpstreamError -> 502.
+Every call audits ``voice_tool.*`` (no phone or email in payloads). Prices are never returned when price_mode is "handoff"."""
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from app.core.audit import append_audit
+from app.models.audit_event import AuditEvent
+from app.models.guest import Guest
+from app.models.property import Property, Stay
+from app.models.task import Task
+from app.models.tenant import Tenant
+from app.services import (
+    booking_agenda_service, booking_hold_service, booking_service, identity_service, payment_link_service,
+    price_policy, quote_calc_catalog, vehicle_pool, wa_booking_messages, website_pricing,
+)
+from app.services.learning import limits
+
+log = logging.getLogger(__name__)
+HANDOFF_MESSAGE = "Exact pricing will be confirmed by our team on WhatsApp."
+_CENT = Decimal("0.01")
+
+
+class ConflictError(Exception):
+    pass
+
+
+class UpstreamError(Exception):
+    pass
+
+
+def _audit(db: Session, tenant_id: str, action: str, target_type: str, target_id: Optional[str], payload: dict) -> None:
+    append_audit(db, tenant_id=tenant_id, actor_user_id=None, action=f"voice_tool.{action}", target_type=target_type,
+                 target_id=target_id, payload=payload)
+
+
+def _dec(v) -> Decimal:
+    return Decimal(str(v))
+
+
+def _property(db: Session, tenant: Tenant, property_id: str) -> Property:
+    prop = db.query(Property).filter_by(id=property_id, tenant_id=tenant.id).first()
+    if prop is None:
+        raise LookupError("Property not found")
+    return prop
+
+
+def availability_quote(db: Session, tenant: Tenant, *, check_in: date, check_out: date, adults: int = 2, children: int = 0,
+                       property_id: Optional[str] = None, call_id: Optional[str] = None) -> dict:
+    today = booking_agenda_service.tenant_today(db, tenant.id)
+    if check_out <= check_in or check_in < today:
+        raise ValueError("Dates must be in the future and check-out after check-in.")
+    if property_id:
+        props = [_property(db, tenant, property_id)]
+    else:
+        props = db.query(Property).filter(Property.tenant_id == tenant.id, Property.is_active.is_(True)).order_by(Property.name).all()
+    props = [p for p in props if not vehicle_pool.is_placeholder_name(p.name)]
+    mode = price_policy.price_mode(tenant)
+    cfg = quote_calc_catalog.settings(db, tenant, today)
+    rows = []
+    for p in props:
+        free = not booking_service.find_conflicts(db, tenant.id, p.id, check_in, check_out)
+        row = {"property_id": p.id, "name": p.name, "available": free, "quote": None}
+        if free and mode != "handoff":
+            try:
+                q = website_pricing.quote(
+                    db, p, check_in=check_in, check_out=check_out, adults=adults, children=children, extras=[], today=today,
+                    inclusive=bool(cfg["prices_include_gst"]), gst_registered=True, mode="deposit",
+                    deposit_percent=int(cfg["advance_percent"]), balance_due_days=0)
+                row["quote"] = {"total": float(q.total), "stay_net": float(q.stay_net), "gst": float(q.gst),
+                                "deposit_amount": float(q.pay_now), "currency": "INR", "nights": len(q.nights)}
+            except website_pricing.QuoteRefused as exc:
+                row["quote_refused"] = exc.message
+        rows.append(row)
+    out = {"available": any(r["available"] for r in rows), "price_disclosure": mode, "properties": rows}
+    if mode == "handoff":
+        out["handoff_message"] = HANDOFF_MESSAGE
+    _audit(db, tenant.id, "availability_quote", "tenant", tenant.id,
+           {"check_in": check_in.isoformat(), "check_out": check_out.isoformat(), "available": out["available"],
+            "price_disclosure": mode, "call_id": call_id})
+    db.commit()
+    return out
+
+
+def _callback_task(db: Session, tenant: Tenant, title: str, call_id: Optional[str]) -> Task:
+    t = Task(tenant_id=tenant.id, title=title[:255], priority="high", kind="call")
+    db.add(t)
+    db.flush()
+    return t
+
+
+def negotiate(db: Session, tenant: Tenant, *, property_id: str, check_in: date, check_out: date, base_total, requested_total,
+              call_id: Optional[str] = None, guest_phone: Optional[str] = None) -> dict:
+    base, req = _dec(base_total), _dec(requested_total)
+    if base <= 0 or req <= 0 or req > base * 2:
+        raise ValueError("Amounts are out of range.")
+    if check_out <= check_in:
+        raise ValueError("Check-out must be after check-in.")
+    _property(db, tenant, property_id)
+    today = booking_agenda_service.tenant_today(db, tenant.id)
+    max_pct = _dec(quote_calc_catalog.settings(db, tenant, today)["max_discount_percent"])
+    floor = (base * (Decimal("100") - max_pct) / Decimal("100")).quantize(_CENT)
+    req_pct = float(((base - req) / base * 100).quantize(_CENT)) if req < base else 0.0
+    task_id, reason = None, None
+    if limits.is_peak(tenant, check_in, check_out):
+        decision, reason = "escalate", "peak_dates"
+        task_id = _callback_task(db, tenant, "Peak-date discount request from live call", call_id).id
+        out = {"decision": decision, "reason": reason, "approved_total": float(base), "floor_total": float(base),
+               "discount_percent": 0.0, "task_id": task_id}
+    elif req >= base:
+        out = {"decision": "accepted", "approved_total": float(base), "floor_total": float(floor), "discount_percent": 0.0}
+        decision = "accepted"
+    elif req >= floor:
+        decision = "accepted"
+        out = {"decision": decision, "approved_total": float(req), "floor_total": float(floor), "discount_percent": req_pct}
+    else:
+        decision, reason = "counter", "below_floor"
+        task_id = _callback_task(db, tenant, "Below-floor discount request from live call", call_id).id
+        out = {"decision": decision, "reason": reason, "approved_total": float(floor), "floor_total": float(floor),
+               "discount_percent": float(max_pct), "task_id": task_id}
+    _audit(db, tenant.id, "negotiate", "tenant", tenant.id,
+           {"decision": decision, "reason": reason, "max_discount_percent": float(max_pct), "requested_pct": req_pct,
+            "task_id": task_id, "call_id": call_id})
+    db.commit()
+    return out
+
+
+def _replay(db: Session, tenant_id: str, key: str) -> Optional[dict]:
+    ev = (db.query(AuditEvent).filter_by(tenant_id=tenant_id, action="voice_tool.send_hold_link", target_id=key)
+          .order_by(AuditEvent.created_at.desc()).first())
+    if ev is None:
+        return None
+    p = ev.payload or {}
+    return {"stay_id": p.get("stay_id"), "payment_link_url": p.get("payment_link_url"), "hold_until": p.get("hold_until"),
+            "whatsapp_status": p.get("whatsapp_status"), "replayed": True}
+
+
+def send_hold_link(db: Session, tenant: Tenant, *, idempotency_key: str, property_id: str, check_in: date, check_out: date,
+                   guest_phone: str, guest_name: Optional[str] = None, amount, hold_hours: Optional[int] = None,
+                   call_id: Optional[str] = None) -> dict:
+    prior = _replay(db, tenant.id, idempotency_key)
+    if prior:
+        return prior
+    marker = f"[dograh_hold:{idempotency_key}]"
+    stay0 = db.query(Stay).filter(Stay.tenant_id == tenant.id, Stay.internal_notes.like(f"{marker}%")).first()
+    if stay0:
+        return {"stay_id": stay0.id, "payment_link_url": None, "hold_until": stay0.hold_until.isoformat() if stay0.hold_until else None,
+                "whatsapp_status": None, "replayed": True}
+    amt = _dec(amount)
+    if amt < 1:
+        raise ValueError("Amount must be at least 1.")
+    if check_out <= check_in:
+        raise ValueError("Check-out must be after check-in.")
+    _property(db, tenant, property_id)
+    db.query(Property).filter_by(id=property_id, tenant_id=tenant.id).with_for_update().first()   # serialise holds on this unit
+    if booking_service.find_conflicts(db, tenant.id, property_id, check_in, check_out):
+        _audit(db, tenant.id, "send_hold_link_conflict", "property", property_id,
+               {"check_in": check_in.isoformat(), "check_out": check_out.isoformat(), "call_id": call_id})
+        db.commit()
+        raise ConflictError("Those dates are no longer available.")
+    try:
+        guest_id, _ = identity_service.resolve_person_by_phone(db, tenant.id, guest_phone, name=guest_name or "Guest", source="voice_ai")
+    except ValueError:
+        raise
+    guest = db.query(Guest).filter_by(id=guest_id, tenant_id=tenant.id).first()
+    stay = Stay(tenant_id=tenant.id, guest_id=guest_id, property_id=property_id, check_in=check_in, check_out=check_out,
+                status="confirmed", total_amount=amt, channel_source="voice_ai",
+                internal_notes=marker + (f" call:{call_id}" if call_id else ""))
+    db.add(stay)
+    db.flush()
+    hours = hold_hours if hold_hours is not None else (booking_hold_service.default_hours(tenant) or 2)
+    booking_hold_service.set_hold(db, stay, hours, None)
+    db.flush()
+    try:
+        link = payment_link_service.create_booking_link(db, tenant.id, stay, float(amt), expires_at=stay.hold_until,
+                                                        created_by=None, reason="dograh_hold")
+    except payment_link_service.PaymentLinkError as exc:
+        db.rollback()
+        raise UpstreamError(str(exc)) from exc
+    db.commit()                                              # the hold + link stand even if WhatsApp fails
+    status = "skipped"
+    try:
+        wa = wa_booking_messages.send_guest_text(
+            db, tenant.id, guest,
+            f"Your dates ({check_in:%d %b}–{check_out:%d %b}) are held until {booking_hold_service.when(tenant, stay.hold_until)}. "
+            f"Pay here to confirm: {link.short_url}",
+            target=wa_booking_messages.Target("booking", stay.id, "bk:", {"source": "dograh_hold", "idempotency_key": idempotency_key}, "booking"),
+            event=f"dghold:{idempotency_key[:16]}", sender_name="HAIP", autonomous=True)
+        status = wa.get("status", "skipped")
+    except Exception as exc:  # noqa: BLE001 -- never lose the hold over a message
+        db.rollback()
+        log.warning("voice_hold_wa_failed tenant=%s error=%s", tenant.id, str(exc)[:200])
+        status = "failed"
+    out = {"stay_id": stay.id, "payment_link_url": link.short_url,
+           "hold_until": stay.hold_until.isoformat() if stay.hold_until else None, "whatsapp_status": status, "replayed": False}
+    _audit(db, tenant.id, "send_hold_link", "booking", idempotency_key,
+           {"stay_id": stay.id, "payment_link_id": link.id, "payment_link_url": link.short_url, "hold_until": out["hold_until"],
+            "whatsapp_status": status})
+    db.commit()
+    return out

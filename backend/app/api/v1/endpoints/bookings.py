@@ -603,6 +603,19 @@ def update_booking(
                      target_type="booking", target_id=stay.id,
                      payload={"changes": changes, "forced": bool(payload.force and (moved or revived))})
     db.commit()
+    if any(k in changes for k in ("property_id", "check_in", "check_out", "check_in_time", "check_out_time", "status")):
+        try:
+            from app.models.ops_files import OpsFile
+            from app.services import ops_follow
+
+            ops_file = db.query(OpsFile).filter_by(tenant_id=tenant_id, stay_id=stay.id).first()
+            if ops_file is not None:
+                ops_follow.follow_file(db, ops_file)
+                db.commit()
+        except Exception as exc:  # noqa: BLE001 -- never break a booking edit; the 5-min beat retries
+            db.rollback()
+            import structlog
+            structlog.get_logger().warning("ops_follow_after_booking_update_failed", stay_id=stay.id, error=str(exc)[:200])
     db.refresh(stay)
 
     seq = _seq_for_stay(db, tenant_id, stay.id)

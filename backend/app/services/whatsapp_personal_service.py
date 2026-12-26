@@ -425,6 +425,12 @@ def ingest_chat_message(
     log.info("wa_personal_message_stored", guest_token=_phone_token(from_phone or chat_jid or ""), conversation=conversation.id,
              session_id=session.id, direction=direction, group=is_group, history=history, late=late, media=bool(media_key))
 
+    # An emergency is saved and alerted at once: the bridge never sends a message twice, so a failure below must not lose it.
+    if live_guest_message:
+        from app.services import safety_watch
+        safety_watch.on_inbound(db, session.tenant_id, guest_id=guest_id, conversation_id=conversation.id,
+                                message_id=message.id, text=body, personal=True)
+
     # -- a Lost lead comes back when the guest writes live (lead_reopen; the agent's own reply does not reopen it) ------
     if live_guest_message:
         from app.services import lead_reopen

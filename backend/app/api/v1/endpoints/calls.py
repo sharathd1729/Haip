@@ -420,7 +420,7 @@ def process_call_sync(
 
 
 @router.post("/upload")
-async def upload_call_recording(
+def upload_call_recording(
     file: UploadFile = File(...),
     guest_phone: str = Form("+910000000000"),
     agent_name: str = Form(""),
@@ -440,7 +440,7 @@ async def upload_call_recording(
     if content_type not in ALLOWED_AUDIO_TYPES and ext not in ALLOWED_AUDIO_EXTS:
         raise HTTPException(status_code=400, detail=f"Unsupported audio format '{ext}'. Use MP3, WAV, M4A, OGG, AAC, FLAC.")
 
-    audio_bytes = await file.read()
+    audio_bytes = file.file.read()
     size_mb = len(audio_bytes) / (1024 * 1024)
     if size_mb > MAX_FILE_MB:
         raise HTTPException(status_code=400, detail=f"File too large ({size_mb:.1f} MB). Max {MAX_FILE_MB} MB.")

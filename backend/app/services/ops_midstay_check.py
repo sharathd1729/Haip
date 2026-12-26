@@ -32,6 +32,7 @@ from app.services import ops_escalation_service as esc
 from app.services import ops_money as money
 from app.services import ops_pack_catalog as packs
 from app.services import wa_booking_pack as pack
+from app.services.safety_watch import good_news
 
 log = structlog.get_logger()
 
@@ -251,7 +252,7 @@ def on_guest_message(
     sent = row.sent_at if row.sent_at is None or row.sent_at.tzinfo else row.sent_at.replace(tzinfo=UTC)
     if sent is None or now - sent > ANSWER_WINDOW:
         return None
-    answer = "positive" if is_positive(text) else "problem"
+    answer = "positive" if is_positive(text) or good_news(text) else "problem"
     claimed = db.execute(
         update(OpsAutoMessage)
         .where(OpsAutoMessage.id == row.id, OpsAutoMessage.response.is_(None))

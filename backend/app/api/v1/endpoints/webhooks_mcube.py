@@ -2,6 +2,7 @@
 import json
 import secrets
 from fastapi import APIRouter, Request, HTTPException, Depends
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.adapters.ivr import get_ivr_adapter
@@ -19,6 +20,11 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
 @router.post("/mcube/{tenant_slug}/{url_secret}")
 async def mcube_webhook(tenant_slug: str, url_secret: str, request: Request, db: Session = Depends(get_db)):
+    body = await request.body()
+    return await run_in_threadpool(_mcube_sync, tenant_slug, url_secret, body, dict(request.headers), db)
+
+
+def _mcube_sync(tenant_slug: str, url_secret: str, body: bytes, headers: dict, db: Session):
     """
     Mcube documents no request-signing/shared-secret scheme (unlike
     CallerDesk/Acefone's HMAC signatures) -- authentication instead relies
@@ -27,8 +33,6 @@ async def mcube_webhook(tenant_slug: str, url_secret: str, request: Request, db:
     with a constant-time comparison, same webhook_secret field the
     connect-key flow already collects for every IVR provider.
     """
-    body = await request.body()
-
     aliases = dict(pair.split(":", 1) for pair in settings.MCUBE_WEBHOOK_SLUG_ALIASES.replace(" ", "").split(",") if ":" in pair)
     if tenant_slug in aliases:
         log.info("mcube_webhook_slug_alias", from_slug=tenant_slug, to_slug=aliases[tenant_slug])
@@ -60,7 +64,7 @@ async def mcube_webhook(tenant_slug: str, url_secret: str, request: Request, db:
     # verify_webhook_signature() is a documented no-op for this provider
     # (see McubeAdapter) -- the URL-path secret check above IS the auth.
     adapter = get_ivr_adapter("mcube")
-    if not adapter.verify_webhook_signature(body, dict(request.headers)):
+    if not adapter.verify_webhook_signature(body, headers):
         raise HTTPException(status_code=401, detail="Invalid signature")
 
     payload = json.loads(body)

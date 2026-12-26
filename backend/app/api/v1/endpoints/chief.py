@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.services.authz_service import require_capability
+from app.services.authz_service import get_capabilities, require_capability
 from app.core.database import get_db
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -178,8 +178,15 @@ def reject(proposal_id: str, body: RejectIn, current_user: User = Depends(_setti
 
 
 @router.get("/approvals")
-def approvals_inbox(current_user: User = Depends(_readers), db: Session = Depends(get_db)):
-    return approvals.pending(db, _tenant(db, current_user))
+def approvals_inbox(
+    source: str | None = Query(default=None),
+    current_user: User = Depends(_readers),
+    db: Session = Depends(get_db),
+):
+    if source is not None and source not in approvals.SOURCES:
+        raise HTTPException(status_code=422, detail=f"Unknown source: {source}")
+    caps = get_capabilities(db, current_user)
+    return approvals.pending(db, _tenant(db, current_user), source=source, caps=caps)
 
 
 @router.post("/templates")

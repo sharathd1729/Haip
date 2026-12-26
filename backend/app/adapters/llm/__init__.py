@@ -177,14 +177,15 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     # (reasoning used the whole output budget; live: brand voice, finish_reason MAX_TOKENS, 0 output tokens), and the
     # owner chose Gemini for these steps. Structured output via one tool; every result is re-validated and reviewed by
     # a person before anything leaves HAIP. Budgets in marketing_ai_service.MAX_TOKENS leave room for thinking.
-    "marketing_audit":   ("gemini", "gemini-3.6-flash"),
+    # Internal/grounded/draft-only steps moved to gemini-3.1-flash-lite (25 Dec 2026, before 3.6 Flash doubles Jan 1).
+    "marketing_audit":   ("gemini", "gemini-3.1-flash-lite"),
     "marketing_plan":    ("gemini", "gemini-3.6-flash"),
     "marketing_content": ("gemini", "gemini-3.6-flash"),
     # Agency M3: the owner may pick the stronger writer for copy. Falls back to marketing_content on any error.
     "marketing_content_premium": ("gemini", "gemini-3.6-flash"),
     "marketing_research": ("gemini", "gemini-3.6-flash"),
-    "marketing_review":   ("gemini", "gemini-3.6-flash"),     # brand editor: advisory findings on one draft
-    "marketing_brand_dna": ("gemini", "gemini-3.6-flash"),    # brand voice DRAFT from the business's own published text
+    "marketing_review":   ("gemini", "gemini-3.1-flash-lite"), # brand editor: advisory findings on one draft
+    "marketing_brand_dna": ("gemini", "gemini-3.1-flash-lite"), # brand voice DRAFT from the business's own published text
     # Small Studio steps run on the low model (owner, 25 Oct 2026: "generic work or small tasks use low models"); live
     # check: correct tags and a usable review reply in ~2 s with ~140 output tokens (3.6 Flash: ~700, it thinks).
     "marketing_review_reply": ("gemini", "gemini-3.1-flash-lite"), # a reply to a public Google review; a person posts it
@@ -192,11 +193,11 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     # Studio plan phase 1: tags each post / ad from its text (marketing_tagging), and explains the weekly Insights
     # report whose numbers code computed (marketing_insights_report; a sentence with an unknown number is dropped).
     "marketing_tagging":  ("gemini", "gemini-3.1-flash-lite"),
-    "marketing_insights": ("gemini", "gemini-3.6-flash"),
+    "marketing_insights": ("gemini", "gemini-3.1-flash-lite"),
     # Studio plan phase 3: shoot & collab brief (creative text over the radar's evidence) and the monthly deck's prose
     # over code-computed facts (numbers grounded like the analyst's).
     "marketing_brief": ("gemini", "gemini-3.6-flash"),
-    "marketing_deck":  ("gemini", "gemini-3.6-flash"),
+    "marketing_deck":  ("gemini", "gemini-3.1-flash-lite"),
     # Website builder AI developer (website_ai_service): structured JSON operations on the site draft via one tool,
     # every operation re-validated against website_blocks.json; never publishes. Same tool-calling tier as marketing_*.
     "website_content": ("nvidia", "thinkingmachines/inkling-2-mini"),

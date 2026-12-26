@@ -155,3 +155,90 @@ def test_other_workspace_never_shows(client, db, tenant_and_user, capabilities_s
     h = {"Authorization": f"Bearer {tenant_and_user['access_token']}"}
     assert foreign.id not in client.get("/api/v1/leads/attention", headers=h).json()["leads"]
     assert client.get(f"/api/v1/leads?ids={foreign.id}", headers=h).json()["leads"] == []
+
+
+def _attend(db, tid, inq):
+    """A person replied: the lead leaves New and counts in its stage."""
+    conv = db.query(Conversation).filter_by(tenant_id=tid, guest_id=inq.guest_id).first()
+    db.add(Message(id=str(uuid.uuid4()), tenant_id=tid, conversation_id=conv.id, direction="outbound", sender_kind="human",
+                   channel=ChannelType.WHATSAPP, body="Yes, it is free.", created_at=datetime.now(timezone.utc) - timedelta(minutes=30)))
+
+
+def test_queue_summary_gives_every_count_the_list_shows(client, db, tenant_and_user, capabilities_seeded):
+    from datetime import date
+
+    tid = tenant_and_user["tenant"].id
+    stage = _stage(db, tid)
+    won = PipelineStage(id=str(uuid.uuid4()), tenant_id=tid, key="sold", label="Sold", order=2, category="valid",
+                        color="#145441", is_closed_won=True)
+    db.add(won); db.flush()
+    valid_new = _lead(db, tid, stage, name="Valid new")
+    valid_new.check_in = (date.today() + timedelta(days=20)).isoformat()
+    needs_new = _lead(db, tid, stage, name="Needs details")
+    soon = _lead(db, tid, stage, minutes=90, name="Soon")
+    soon.check_in = (date.today() + timedelta(days=5)).isoformat()
+    soon.quoted_amount = 50000
+    booked = _lead(db, tid, won, minutes=90, name="Booked")
+    booked.check_in = (date.today() + timedelta(days=6)).isoformat()
+    for inq in (soon, booked):
+        _attend(db, tid, inq)
+    db.commit()
+    h = {"Authorization": f"Bearer {tenant_and_user['access_token']}"}
+
+    body = client.get("/api/v1/leads/queue-summary", headers=h).json()
+    assert body["fresh_valid"] == 1 and body["fresh_needs"] == 1                  # valid_new / needs_new
+    assert body["stages"]["general_enquiry"] == {"count": 1, "potential_revenue": 50000.0}
+    assert body["stages"]["sold"]["count"] == 1 and "general_enquiry" in body["stages"]
+    assert body["unassigned"] == 4 and body["ig_ads"] == 0
+    assert body["soon_not_booked"] == 1                                           # "Booked" is closed-won, "Valid new" is 20 days out
+
+    # the same numbers GET /leads gives (what the chips used to be)
+    total = lambda qs: client.get(f"/api/v1/leads?page_size=1&{qs}", headers=h).json()["total"]
+    assert total("view=new&validity=valid") == body["fresh_valid"] and total("view=new&validity=invalid") == body["fresh_needs"]
+    assert total("assigned_to=unassigned") == body["unassigned"]
+    attended = client.get("/api/v1/leads?view=attended&page_size=1", headers=h).json()["stages"]
+    assert {k: v["count"] for k, v in attended.items()} == {k: v["count"] for k, v in body["stages"].items()}
+
+    # filters narrow it like they narrow the list
+    narrowed = client.get("/api/v1/leads/queue-summary?assigned_to=nobody-here", headers=h).json()
+    assert narrowed["fresh_valid"] == 0 and narrowed["stages"] == {} and narrowed["soon_not_booked"] == 0
+    assert client.get("/api/v1/leads/queue-summary?came_from=nonsense", headers=h).status_code == 422
+
+
+def test_queue_summary_and_stage_ids_follow_the_visibility_scope(client, db, tenant_and_user, capabilities_seeded):
+    tid = tenant_and_user["tenant"].id
+    stage = _stage(db, tid)
+    agent = User(id=str(uuid.uuid4()), tenant_id=tid, name="Agent", email=f"a-{uuid.uuid4().hex[:6]}@t.com",
+                 role=UserRole.CONCIERGE, is_active=True)
+    peer = User(id=str(uuid.uuid4()), tenant_id=tid, name="Peer", email=f"p-{uuid.uuid4().hex[:6]}@t.com",
+                role=UserRole.CONCIERGE, is_active=True)
+    db.add_all([agent, peer]); db.flush()
+    mine = _lead(db, tid, stage, assigned_to=agent.id, name="Mine", minutes=90)
+    open_one = _lead(db, tid, stage, name="Unclaimed", minutes=90)
+    theirs = _lead(db, tid, stage, assigned_to=peer.id, name="Theirs", minutes=90)
+    for inq in (mine, open_one, theirs):
+        _attend(db, tid, inq)
+    db.commit()
+
+    owner = {"Authorization": f"Bearer {tenant_and_user['access_token']}"}
+    assert client.get("/api/v1/leads/queue-summary", headers=owner).json()["stages"]["general_enquiry"]["count"] == 3
+    assert client.get("/api/v1/leads/queue-summary", headers=_headers(agent)).json()["stages"]["general_enquiry"]["count"] == 2
+
+    full = client.get("/api/v1/leads/stage-ids?stage=general_enquiry", headers=owner).json()
+    assert full["total"] == 3 and set(full["ids"]) == {mine.id, open_one.id, theirs.id}
+    seen = client.get("/api/v1/leads/stage-ids?stage=general_enquiry", headers=_headers(agent)).json()
+    assert seen["total"] == 2 and set(seen["ids"]) == {mine.id, open_one.id} and theirs.id not in seen["ids"]
+    assert client.get("/api/v1/leads/stage-ids?stage=general_enquiry&limit=1", headers=owner).json()["ids"].__len__() == 1
+    assert client.get("/api/v1/leads/stage-ids?stage=nope", headers=owner).json() == {"total": 0, "ids": []}
+    assert client.get("/api/v1/leads/stage-ids?stage=general_enquiry").status_code == 401
+
+
+def test_stage_ids_never_show_another_workspace(client, db, tenant_and_user, capabilities_seeded):
+    other = Tenant(id=str(uuid.uuid4()), name="Other", slug=f"la-{uuid.uuid4().hex[:6]}", plan="growth")
+    db.add(other); db.flush()
+    foreign = _lead(db, other.id, _stage(db, other.id), minutes=90)
+    _attend(db, other.id, foreign)
+    db.commit()
+    h = {"Authorization": f"Bearer {tenant_and_user['access_token']}"}
+    assert client.get("/api/v1/leads/stage-ids?stage=general_enquiry", headers=h).json() == {"total": 0, "ids": []}
+    assert client.get("/api/v1/leads/queue-summary", headers=h).json()["stages"] == {}

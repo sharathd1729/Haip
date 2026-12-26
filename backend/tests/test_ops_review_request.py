@@ -407,3 +407,101 @@ def test_google_review_url_from_location_metadata():
     assert review_url({"newReviewUri": LINK, "placeId": "x"}) == LINK
     assert review_url({"placeId": "ChIJ_abc-1"}) == "https://search.google.com/local/writereview?placeid=ChIJ_abc-1"
     assert review_url({"newReviewUri": "http://evil.example", "placeId": "a b"}) is None and review_url(None) is None
+
+
+# ── Pre-checkout recovery check (Phase 1 Step 5) ────────────────────────────
+
+from app.services import ops_recovery_check as rec  # noqa: E402
+
+RECOVERY_NOW = datetime.combine(TODAY, time(14, 0), tzinfo=IST).astimezone(UTC)  # check-out is tomorrow 11:00: 21 h ahead
+
+
+def _recovery_world(db, auto_work=True, severity="high", status="resolved"):
+    t, stay, f = _world(db, checked_out_days_ago=-1)
+    row = db.query(OpsSettings).filter_by(tenant_id=t.id).first() or OpsSettings(tenant_id=t.id)
+    row.auto_work_on = auto_work
+    db.add(row)
+    db.add(OpsItem(tenant_id=t.id, title="AC not cooling", kind="incident", category="maintenance", severity=severity,
+                   duty="maintenance", stay_id=stay.id, source="guest_chat", status=status))
+    db.commit()
+    _guest_writes(db, t, stay, "hello", RECOVERY_NOW)  # opens the guest's 24 h window
+    return t, stay, f
+
+
+def _recovery_msgs(db, t, f):
+    return db.query(Message).filter_by(tenant_id=t.id, idempotency_key=f"ops:{f.id}:{rec.KIND}").all()
+
+
+def _recovery_row(db, f):
+    return db.query(OpsAutoMessage).filter_by(file_id=f.id, kind=rec.KIND).one_or_none()
+
+
+def _reply(db, t, stay, body):
+    conv_id, msg_id = _guest_writes(db, t, stay, body, RECOVERY_NOW)
+    with patch("app.workers.tasks.ops_escalation.queue_delivery") as q:
+        out = rec.on_guest_message(db, t.id, stay.guest_id, conv_id, body, now=RECOVERY_NOW + timedelta(hours=2), message_id=msg_id)
+    return out, q
+
+
+def test_recovery_check_is_off_without_the_switch_and_sends_once_when_on(db):
+    t, stay, f = _recovery_world(db, auto_work=False)
+    _run(db, t.id, RECOVERY_NOW)
+    assert _recovery_row(db, f) is None and _recovery_msgs(db, t, f) == []
+    db.query(OpsSettings).filter_by(tenant_id=t.id).one().auto_work_on = True
+    db.commit()
+    _, txt = _run(db, t.id, RECOVERY_NOW)
+    txt.assert_called_once()
+    [m] = _recovery_msgs(db, t, f)
+    assert m.body.startswith("Earlier we fixed") and "comfortable ahead of checkout" in m.body
+    assert _recovery_row(db, f).status == "sent"
+    _run(db, t.id, RECOVERY_NOW + timedelta(hours=1))
+    assert len(_recovery_msgs(db, t, f)) == 1
+
+
+def test_recovery_check_needs_a_serious_fixed_or_reopened_issue_in_the_window(db):
+    t, stay, f = _recovery_world(db, severity="normal")
+    _run(db, t.id, RECOVERY_NOW)
+    assert _recovery_row(db, f) is None
+    _run(db, t.id, RECOVERY_NOW - timedelta(hours=10))  # 31 h ahead: too early
+    assert _recovery_row(db, f) is None
+    item = db.query(OpsItem).filter_by(stay_id=stay.id).one()
+    from app.models.ops import OpsEscalationEvent
+
+    db.add(OpsEscalationEvent(tenant_id=t.id, item_id=item.id, event="reopened", created_at=datetime.now(UTC)))
+    db.commit()
+    assert rec.qualifying_issue(db, t.id, stay.id).id == item.id  # a reopened ticket counts whatever its severity
+    _run(db, t.id, RECOVERY_NOW)
+    assert _recovery_row(db, f).status == "sent"
+
+
+def test_a_positive_reply_clears_the_hold_and_a_negative_one_flags_the_manager(db):
+    t, stay, f = _recovery_world(db)
+    _run(db, t.id, RECOVERY_NOW)
+    assert rec.pending_or_unresolved(db, t.id, stay.id) and rev._hold(db, f, stay) == rev.RECOVERY_HOLD  # unanswered
+    out, _ = _reply(db, t, stay, "all good thanks")
+    assert out == "positive" and _recovery_row(db, f).response == "ok"
+    assert not rec.pending_or_unresolved(db, t.id, stay.id) and rev._hold(db, f, stay) is None
+    assert _reply(db, t, stay, "all good")[0] is None  # only the first answer counts
+
+
+def test_a_negative_reply_opens_a_high_ops_manager_ticket_and_holds_the_review_ask(db):
+    t, stay, f = _recovery_world(db)
+    _approve(db, t.id)
+    _run(db, t.id, RECOVERY_NOW)
+    out, queued = _reply(db, t, stay, "The AC is still making noise")
+    assert out == "flagged" and _recovery_row(db, f).response == "flagged"
+    row = _recovery_row(db, f)
+    ticket = db.query(OpsItem).filter_by(tenant_id=t.id, source_ref=f"recovery:{row.id}").one()
+    assert (ticket.severity, ticket.duty, ticket.category) == ("high", "ops_manager", "complaint") and "AC is still" in ticket.summary
+    queued.assert_called_once()
+    assert rev._hold(db, f, stay) == rev.TICKET_HOLD  # the new ticket is open: it holds first
+    ticket.status = "resolved"
+    db.commit()
+    assert rev._hold(db, f, stay) == rev.RECOVERY_HOLD  # then the unresolved check does
+    after = datetime.combine(TODAY + timedelta(days=2), time(10, 30), tzinfo=IST).astimezone(UTC)  # day after check-out
+    tpl, txt = _run(db, t.id, after)
+    tpl.assert_not_called(), txt.assert_not_called()
+    assert _row(db, f).reason == rev.RECOVERY_HOLD
+    late = datetime.combine(TODAY + timedelta(days=6), time(10, 30), tzinfo=IST).astimezone(UTC)  # past the 3-day cap
+    tpl, txt = _run(db, t.id, late)
+    tpl.assert_not_called(), txt.assert_not_called()

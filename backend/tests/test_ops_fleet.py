@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.models.audit_event import AuditEvent
-from app.models.ops_fleet import OpsDefect, OpsPaper
+from app.models.ops_fleet import OpsDefect, OpsPaper, OpsService
 from app.models.property import BlockedDate
 from app.models.user import UserRole
 from app.schemas.ops import StaffCreate, StaffUpdate
@@ -338,3 +338,39 @@ def test_api_staff_carries_the_licence(client, db, w, api):
 def test_paper_dates_are_dates(db, w):
     p = fleet.add_paper(db, w.t.id, PaperIn(property_id=w.p.id, kind="fc", expires_on=date(2030, 1, 1)))
     assert p.expires_on == date(2030, 1, 1)
+
+
+def test_confirming_a_defect_keeps_the_block_and_calls_each_overlapping_guest_once(client, db, w, api):
+    from app.models.ops_files import OpsJob
+    from tests.test_ops_files import _stay
+
+    d = fleet.add_defect(db, w.t.id, DefectIn(property_id=w.p.id, title="AC dead", severity="critical"), today=TODAY)
+    later = _stay(db, w.t, w.p, start=40, nights=2)  # well after the fix: no call
+    fix = TODAY + timedelta(days=20)
+    url = f"/api/v1/ops/fleet/defects/{d.id}/confirm"
+    assert client.post(url, json={"fix_expected_on": fix.isoformat()}, headers=_h(api.foh)).status_code == 403
+    r = client.post(url, json={"fix_expected_on": fix.isoformat()}, headers=_h(api.mgr))
+    assert r.status_code == 200, r.text
+    assert r.json() == {"defect_id": d.id, "call_jobs_created": 1}
+    db.refresh(d)
+    assert d.fix_expected_on == fix and d.confirmed_at is not None
+    b = db.get(BlockedDate, d.block_id)
+    assert b.is_active and b.blocked_to == fix.isoformat()
+    [call] = db.query(OpsJob).filter_by(tenant_id=w.t.id, kind="call").all()
+    assert call.title == "Call guest: AC dead" and call.note == f"Expected fix: {fix.isoformat()}" and call.source_key == f"call:{d.id}:{w.stay.id}"
+    assert client.post(url, json={"fix_expected_on": fix.isoformat()}, headers=_h(api.mgr)).json()["call_jobs_created"] == 0
+    assert db.query(AuditEvent).filter_by(tenant_id=w.t.id, action="ops.defect.confirmed").count() == 2
+    other = _tenant(db)
+    seed_capabilities(db, other.id)
+    assert client.post(url, json={"fix_expected_on": fix.isoformat()}, headers=_h(_user(db, other.id, UserRole.MANAGER))).status_code == 404
+    assert later.id != w.stay.id
+
+
+def test_a_repeating_service_opens_its_next_one_when_done(db, w):
+    s = fleet.add_service(db, w.t.id, ServiceIn(property_id=w.p.id, name="Oil", due_on=TODAY, repeat_days=30, repeat_km=5000, staff_id=w.driver.id), "u1")
+    fleet.service_done(db, w.t.id, s.id, ServiceDoneIn(done_km=20000), "u1", TODAY)
+    [nxt] = [x for x in db.query(OpsService).filter_by(tenant_id=w.t.id, status="open")]
+    assert (nxt.name, nxt.due_on, nxt.due_km, nxt.repeat_days, nxt.repeat_km, nxt.staff_id) == ("Oil", TODAY + timedelta(days=30), 25000, 30, 5000, w.driver.id)
+    plain = fleet.add_service(db, w.t.id, ServiceIn(property_id=w.p.id, name="Wash", due_on=TODAY), "u1")
+    fleet.service_done(db, w.t.id, plain.id, ServiceDoneIn(), "u1", TODAY)
+    assert db.query(OpsService).filter_by(tenant_id=w.t.id, name="Wash", status="open").count() == 0

@@ -116,7 +116,9 @@ def _process_value(value: dict):
         set_tenant_context(db, str(tenant.id))
 
         messages = value.get("messages", [])
+        tenant_id = str(tenant.id)
         for msg in messages:
+            set_tenant_context(db, tenant_id)   # a commit inside the previous message ends the RLS setting
             _handle_inbound_message(db, tenant, msg, value.get("contacts", []))
 
         # Handle delivery status callbacks (sent/delivered/read/failed)
@@ -283,7 +285,11 @@ def _handle_staff_message(db, tenant: Tenant, staff, msg: dict, msg_type: str) -
     payload = _button_payload(msg, msg_type)
     text = msg.get("text", {}).get("body", "") if msg_type == "text" else _describe_other_message(msg_type, msg)
     if msg_type == "text":
-        from app.services import lead_alert_sender, ops_photo_intake
+        from app.services import guest_login, lead_alert_sender, ops_photo_intake
+        if guest_login.on_staff_message(db, tenant, staff, text):                  # "My jobs" -> their private page
+            if msg.get("id"):
+                set_cached(dedup_key, "1", ttl=86400)
+            return
         out = ops_photo_intake.handle_text(db, str(tenant.id), staff, text)      # "issue ..." -> incident for the manager
         if out is not None:
             db.commit()
@@ -457,6 +463,13 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
         log.info("wa_message_duplicate_skipped", wa_msg_id=wa_msg_id)
         return
 
+    # An emergency alerts people now, before the photo download, STOP, flows, keyword replies and the AI. Only what the guest
+    # typed: a shared place or contact ("Apollo Hospital") is not a cry for help.
+    if body and (msg_type == "text" or media_id):
+        from app.services import safety_watch
+        safety_watch.on_inbound(db, str(tenant.id), guest_id=guest_id, conversation_id=conversation.id,
+                                message_id=message.id, text=body)
+
     # T1.2: fetch + persist media now that message.id exists (used as the
     # storage key). Best-effort -- a media fetch failure must not roll back
     # the message itself, the text/caption still has value on its own.
@@ -617,6 +630,18 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
         except Exception as exc:
             log.error("opt_out_detection_failed", error=str(exc))
 
+    # ── Guest app: "My trip" is answered with the guest's private link (sign-in without a code) ──
+    if body and body.strip():
+        try:
+            from app.services import guest_login
+            if guest_login.on_guest_message(db, tenant, guest, body, message.id):
+                message.automation_outcome = "guest_app_link"
+                db.commit()
+                return
+        except Exception as exc:  # noqa: BLE001 -- fall through to the normal reply
+            db.rollback()
+            log.warning("guest_app_link_failed", tenant_id=tenant.id, error=str(exc)[:200])
+
     # ── Guest ops ticket waiting for "Is it fixed?": YES closes it, NO reopens + escalates (guest_ops_tickets). The
     # concierge still answers the message as usual. A message that answered a ticket is not also read as the mid-stay
     # check's answer below (a "no, still broken" would open a second ops item).
@@ -641,6 +666,21 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
         except Exception as exc:  # noqa: BLE001 -- fall through to the normal AI reply
             db.rollback()
             log.warning("ops_midstay_check_reply_failed", tenant_id=tenant.id, error=str(exc)[:200])
+
+    # ── Ops: the guest's answer to the pre-checkout recovery check (ops_recovery_check) ──
+    # "all good" = noted, no AI reply; anything else flags the manager and the AI still answers.
+    if ticket_answer is None and midstay_answer is None:
+        try:
+            from app.services import ops_recovery_check
+            if ops_recovery_check.on_guest_message(
+                db, tenant.id, guest.id, conversation.id, body, message_id=message.id
+            ) == "positive":
+                message.automation_outcome = "recovery_check_positive"
+                db.commit()
+                return
+        except Exception as exc:  # noqa: BLE001 -- fall through to the normal AI reply
+            db.rollback()
+            log.warning("ops_recovery_check_reply_failed", tenant_id=tenant.id, error=str(exc)[:200])
 
     # ── Ops: the guest's answer to the day-after-check-out review request (ops_review_request) ──
     # Any answer gets thanks + the Google review link (no gating); 1-3 also opens a guest ticket. No AI reply.

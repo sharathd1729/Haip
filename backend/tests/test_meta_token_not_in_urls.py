@@ -157,3 +157,97 @@ def test_marketing_meta_token_debug_token():
         marketing_meta_token.connect(None, "t1", TOKEN, "u1", http=httpx.Client(transport=httpx.MockTransport(handler)))
     assert TOKEN not in str(err.value) and TOKEN not in repr(err.value.__dict__)
     _no_token_in_urls(seen, allow_input_token=True)
+
+
+def test_check_meta_credentials_header_only(monkeypatch):
+    from app.workers.tasks import check_meta_credentials as cmc
+
+    seen = _graph(monkeypatch, cmc)
+    monkeypatch.setattr("app.workers.tasks.whatsapp._get_wa_access_token", lambda db, t: TOKEN)
+
+    class _Q:
+        def __init__(self, row): self.row = row
+        def filter(self, *a, **k): return self
+        def filter_by(self, *a, **k): return self
+        def first(self): return self.row
+
+    class _Row:
+        config = {"phone_number_id": "pn1", "instagram_business_account_id": "ig1"}
+        credentials_kms_blob = b"x"
+        status = "active"
+
+    class _Db:
+        def query(self, *a): return _Q(_Row())
+
+    monkeypatch.setattr(cmc, "decrypt_credentials", lambda b: {"access_token": TOKEN, "instagram_business_account_id": "ig1"},
+                        raising=False)
+    monkeypatch.setattr("app.core.encryption.decrypt_credentials",
+                        lambda b: {"access_token": TOKEN, "instagram_business_account_id": "ig1"})
+    cmc._check_whatsapp(_Db(), "t1")
+    cmc._check_instagram(_Db(), "t1")
+    cmc._check_instagram_dm_access(_Db(), "t1")
+    _no_token_in_urls(seen)
+    assert len(seen) == 3
+
+    def broken(url, **kw):
+        raise httpx.ConnectError(f"could not reach {url}?access_token={TOKEN}")
+
+    monkeypatch.setattr(cmc.httpx, "get", broken)
+    with capture_logs() as logs:
+        assert cmc._check_whatsapp(_Db(), "t1") is None
+        assert cmc._check_instagram(_Db(), "t1") is None
+        assert cmc._check_instagram_dm_access(_Db(), "t1") is None
+    assert logs and TOKEN not in repr(logs)
+
+
+def test_marketing_research_fb_get_header_only(monkeypatch):
+    from app.api.v1.endpoints import marketing_research as mr
+
+    seen = _graph(monkeypatch, mr, answer={"data": []}, status=200)
+    mr._fb_get("me/accounts", {"fields": "name"}, headers=mr.bearer(TOKEN))
+    _no_token_in_urls(seen)
+
+    def broken(url, **kw):
+        raise httpx.ConnectError(f"could not reach {url}?access_token={TOKEN}")
+
+    monkeypatch.setattr(mr.httpx, "get", broken)
+    with capture_logs() as logs:
+        try:
+            mr._fb_get("me/accounts", {}, headers=mr.bearer(TOKEN))
+        except httpx.HTTPError as exc:
+            mr.log.warning("fb_oauth_exchange_failed", error=mr.safe_error(exc))
+    assert logs and TOKEN not in repr(logs)
+
+
+def test_integrations_health_checks_header_only(monkeypatch):
+    from app.api.v1.endpoints import integrations as integ
+
+    seen = _graph(monkeypatch, integ, answer={"id": "1"}, status=200)
+
+    class _Row:
+        credentials_kms_blob = b"x"
+        status = "active"
+        last_health_at = None
+        config = {}
+
+    class _Q:
+        def filter_by(self, **k): return self
+        def first(self): return _Row()
+
+    class _Db:
+        def query(self, *a): return _Q()
+        def commit(self): pass
+
+    class _User:
+        tenant_id = "t1"
+        id = "u1"
+
+    creds = {"access_token": TOKEN, "phone_number_id": "pn1", "instagram_business_account_id": "ig1"}
+    monkeypatch.setattr(integ, "decrypt_credentials", lambda b: creds)
+    for kind in ("whatsapp_meta", "instagram"):
+        try:
+            integ.test_integration(kind, current_user=_User(), db=_Db())
+        except Exception:  # only the outgoing request matters here
+            pass
+    _no_token_in_urls(seen)
+    assert len(seen) == 2

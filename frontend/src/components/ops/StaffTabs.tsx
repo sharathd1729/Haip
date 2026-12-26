@@ -10,7 +10,8 @@ import { useCan } from "@/lib/access";
 const LINKS = [
   { href: "/dashboard/ops/staff", label: "People", short: "People", manage: false },
   { href: "/dashboard/ops/staff/duty", label: "Who is on duty", short: "On duty", manage: true },
-  { href: "/dashboard/ops/staff/alerts", label: "If nobody answers", short: "No answer", manage: true },
+  { href: "/dashboard/ops/alerts", label: "Who gets alerted", short: "Alerts", manage: true },
+  { href: "/dashboard/ops/staff/alerts", label: "Everything else", short: "Other", manage: true },
 ];
 
 export function StaffTabs() {

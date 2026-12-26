@@ -20,7 +20,7 @@ const TONE = {
   alert: "bg-[var(--haip-status-danger-fg)]",
 };
 const LINE_TOKEN = { track: "--primary", planned: "--haip-accent", detour: "--haip-status-warning-fg" } as const;
-const OSM_STYLE = {
+export const OSM_STYLE = {
   version: 8 as const,
   sources: {
     osm: {

@@ -72,7 +72,7 @@ function Editor({ out, canEdit, onSaved }: { out: SettingsOut; canEdit: boolean;
 
       <section className="flex flex-col gap-2">
         <h3 className={head}>Estimated fees</h3>
-        <p className={hint}>HAIP does not read OTA statements, so these are estimates from your rates. Leave empty for none.</p>
+        <p className={hint}>Estimates until you add that channel&apos;s payout on the Bank tab; then its real commission is used. Leave empty for none.</p>
         <label className="flex min-h-12 items-center justify-between gap-3">
           <span className="font-semibold">Payment gateway fee <span className={hint}>(on online payments)</span></span>
           <span className="flex items-center gap-1.5">

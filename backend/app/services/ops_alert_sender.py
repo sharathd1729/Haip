@@ -132,6 +132,13 @@ def _fail(db: Session, send: OpsAlertSend, reason: str) -> list[str]:
     return esc.on_send_failed(db, send)
 
 
+def office_url(item: OpsItem) -> str:
+    """Where the office opens it: a guest's request on Live, a paid extra on Extras, the team's own issue on Jobs."""
+    if item.source in esc.GUEST_SOURCES:
+        return f"/dashboard/ops/live/{item.id}"
+    return "/dashboard/ops/extras" if (item.source_ref or "").startswith("gao-paid:") else "/dashboard/ops/jobs"
+
+
 def deliver(db: Session, send_id: str, tenant_id: str) -> list[str]:
     """Send one queued alert. Returns follow-up send ids (from escalation after a failure) to deliver next."""
     send = db.query(OpsAlertSend).filter_by(id=send_id, tenant_id=tenant_id).first()
@@ -154,8 +161,9 @@ def deliver(db: Session, send_id: str, tenant_id: str) -> list[str]:
             tenant_id,
             title=f"Ops {item.severity.upper()}: {item.title}",
             body=_clean(item.summary or _property_name(db, item), 120),
-            url=f"/dashboard/ops?item={item.id}",
-            tag=f"ops-{item.id}",
+            url="/r/team" if (send.user_id or "").startswith("staff:") else office_url(item),
+            # Critical: its own tag, so a second alert rings again instead of quietly replacing the first one.
+            tag=f"ops-{item.id}-{send.id}" if item.severity == "critical" else f"ops-{item.id}",
             user_id=send.user_id,
         )
         send.status = "sent"  # push is best-effort; send_to_tenant never raises

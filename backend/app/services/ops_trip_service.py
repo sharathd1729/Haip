@@ -118,25 +118,10 @@ def ensure_file(db: Session, tenant_id: str, stay: Stay, pack: str | None = None
 
 
 def sync_files(db: Session, tenant_id: str, today: date) -> dict:
-    """Create files for live bookings not yet ended; mark files of cancelled bookings (only before the trip leaves)."""
-    created = cancelled = 0
-    have = {sid for (sid,) in db.query(OpsFile.stay_id).filter(OpsFile.tenant_id == tenant_id)}
-    for stay in db.query(Stay).filter(Stay.tenant_id == tenant_id, Stay.status.in_(LIVE_STAY), Stay.check_out >= today):
-        if stay.id not in have and ensure_file(db, tenant_id, stay) is not None:
-            created += 1
-    for f, _status in (
-        db.query(OpsFile, Stay.status)
-        .join(Stay, Stay.id == OpsFile.stay_id)
-        .filter(
-            OpsFile.tenant_id == tenant_id,
-            OpsFile.state.in_(packs.CANCELLABLE),
-            Stay.status == "cancelled",
-        )
-    ):
-        f.state = "cancelled"
-        money.event(db, f, "Booking cancelled in HAIP", auto=True)
-        cancelled += 1
-    return {"created": created, "cancelled": cancelled}
+    """Create files for live bookings not yet ended; reconcile cancellations/reopens/changes via ops_follow."""
+    from app.services import ops_follow
+
+    return ops_follow.sync_all_files(db, tenant_id, today)
 
 
 def get_file(db: Session, tenant_id: str, file_id: str) -> OpsFile:

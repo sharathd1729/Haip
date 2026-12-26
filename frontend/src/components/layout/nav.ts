@@ -17,12 +17,12 @@ import {
   AskBubble, MessageCircle, Palette, Phone, Send, Settings, Shield, ShieldCheck, Shuffle, Sparkles, Target, TrendingUp, UserCircle,
   UsersRound, Wallet, Workflow, Zap,
 } from "@/lib/icons";
-import { GitBranch, UserCheck } from "lucide-react";
+import { ConciergeBell, GitBranch, UserCheck } from "lucide-react";
 import { ROUTE_ICONS as I } from "./PageIcon";
 import { OPS_READ_ROLES } from "@/lib/ops";
 import { SOPS_READ_ROLES } from "@/lib/sops";
 import { BOOKING_READ_ROLES, QUOTE_WRITE_ROLES, REVENUE_READ_ROLES, canSeeNav, navByRole, type Resource } from "@/lib/permissions";
-import { useBusinessType, usePersonalMode } from "@/components/providers/WorkspaceProvider";
+import { useBusinessType, usePersonalMode, useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { OPS_BUSINESS_TYPES, segmentFor } from "@/lib/segments";
 import { useInboxStore } from "@/store/inbox";
 import { canWith, useCapabilities } from "@/lib/access";
@@ -46,6 +46,8 @@ export interface NavLink {
   /** The built-in roles keep the role rule above (what they saw before capabilities); `cap` decides only for roles the
    *  owner made. For links that had no capability before, so no built-in role gains or loses a page. */
   builtInByRole?: boolean;
+  /** Workspace module code (e.g. "marketing_studio"). Hidden once workspace context loads if not in active_modules. */
+  module?: string;
 }
 export interface NavSection {
   title: string;
@@ -125,6 +127,7 @@ const MARKETING_GROUPS: { title: string; links: NavLink[] }[] = [
     { label: "Growth tools", href: "/dashboard/messaging/growth", icon: Link2, resource: "campaigns", onlyRoles: MARKETERS, cap: "wa_campaigns.read" },
   ] },
   { title: "Content", links: [
+    { label: "Marketing Studio", href: "/dashboard/marketing/studio", icon: Sparkles, resource: "analytics", onlyRoles: MARKETERS, cap: "marketing.read", module: "marketing_studio" },
     { label: "Website", href: "/dashboard/marketing/website", icon: Globe, resource: "analytics", onlyRoles: MARKETERS, cap: "website.read" },
     { label: "Get found", href: "/dashboard/marketing/sops", icon: ListChecks, resource: "inbox", onlyRoles: SOPS_READ_ROLES, cap: "sops.read" },
   ] },
@@ -149,6 +152,7 @@ export const NAV_SECTIONS: NavSection[] = [
     { label: "All conversations", href: "/dashboard/inbox", icon: I["/dashboard/inbox"], resource: "inbox", cap: "conversations.read" },
     { label: "AI conversations", href: "/dashboard/inbox?ch=ai", icon: Sparkles, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "conversations.read" },
     { label: "Calls", href: "/dashboard/calls", icon: I["/dashboard/calls"], resource: "calls", cap: "calls.read", builtInByRole: true },
+    { label: "Echo", href: "/dashboard/echo", icon: I["/dashboard/echo"], resource: "calls", onlyRoles: MANAGERS, cap: "ai.read" },
     { label: "Personal WhatsApp", href: "/dashboard/settings/whatsapp-personal", icon: MessageCircle, resource: "whatsapp_personal", cap: "conversations.personal", builtInByRole: true },
   ] },
   { key: "leads", title: "Leads", icon: I["/dashboard/leads"], links: [
@@ -163,6 +167,10 @@ export const NAV_SECTIONS: NavSection[] = [
     { label: "Money", href: "/dashboard/ops/money", icon: Wallet, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES, cap: "ops.read" },
     { label: "Vehicle map", href: "/dashboard/ops/map", icon: MapPin, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: ["caravan"], cap: "ops.read" },
     { label: "Channel manager", href: "/dashboard/inbox/channel-manager", icon: Building2, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "bookings.read", builtInByRole: true },
+  ] },
+  // The Operations area has its own menu (components/ops/portal/OpsRail): one way in from here.
+  { key: "operations", title: "Ops", icon: ConciergeBell, links: [
+    { label: "Operations", href: "/dashboard/ops/live", icon: ConciergeBell, resource: "inbox", onlyRoles: OPS_READ_ROLES, onlyForBusinessTypes: OPS_BUSINESS_TYPES, cap: "ops.read" },
   ] },
   { key: "marketing", title: "Marketing", icon: Megaphone, groups: MARKETING_GROUPS, links: MARKETING_GROUPS.flatMap(g => g.links) },
   { key: "reports", title: "Reports", icon: BarChart2, links: [
@@ -207,7 +215,8 @@ export const PERSONAL_SECTIONS: NavSection[] = [
 const PERSONAL_TABS = [PERSONAL_HOME, "/dashboard/me/ask", "/dashboard/me/reminders", "/dashboard/me/calendar"];
 
 export function isVisible(link: NavLink, role: string, businessType: string | null | undefined,
-                          caps: Set<string> | null = null): boolean {
+                          caps: Set<string> | null = null, modules: Set<string> | null = null): boolean {
+  if (link.module && modules && !modules.has(link.module)) return false;
   const allowed = link.cap && caps && !(link.builtInByRole && BUILT_IN_ROLES.includes(role))
     ? canWith(caps, role, link.cap)
     : canSeeNav(role, link.resource) && (!link.onlyRoles || link.onlyRoles.includes(role)) && (!link.ownerOnly || role === "owner");
@@ -243,9 +252,9 @@ export function areaFor(sections: NavSection[], pathname: string, search = ""): 
 }
 
 export function filterSection(s: NavSection, role: string, businessType: string | null | undefined,
-                              caps: Set<string> | null): NavSection {
+                              caps: Set<string> | null, modules: Set<string> | null = null): NavSection {
   const booking = segmentFor(businessType).booking.one;   // "{booking}" in a label = the segment's word: trip | stay
-  const keep = (l: NavLink) => isVisible(l, role, businessType, caps);
+  const keep = (l: NavLink) => isVisible(l, role, businessType, caps, modules);
   const word = (l: NavLink) => {
     if (!l.label.includes("{booking}")) return l;
     const label = l.label.replace("{booking}", booking);
@@ -260,7 +269,7 @@ export function filterSection(s: NavSection, role: string, businessType: string 
 const LANDING: { caps: string[]; href?: string; area?: string }[] = [
   { caps: ["conversations.read"], href: "/dashboard/inbox" },
   { caps: ["ads.read", "wa_campaigns.read", "marketing.read", "ig_automations.read", "website.read"], area: "marketing" },
-  { caps: ["ops.read"], href: "/dashboard/ops" },
+  { caps: ["ops.read"], href: "/dashboard/ops/live" },
   { caps: ["leads.read"], href: "/dashboard/leads" },
   { caps: ["bookings.read"], href: "/dashboard/bookings" },
   { caps: ["reports.read", "analytics.read"], area: "reports" },
@@ -278,6 +287,7 @@ export function landingPage(sections: NavSection[], can: (keys: string[]) => boo
 
 /** Everything the shell needs: visible areas, a lookup by href, live badge counts, the active area and the active test. */
 export function useNav(role: string) {
+  const workspace = useWorkspace();
   const businessType = useBusinessType();
   const pathname = useAppPathname();
   const search = useSearchParams()?.toString() ?? "";
@@ -285,6 +295,7 @@ export function useNav(role: string) {
   const personal = usePersonalMode() || pathname === PERSONAL_HOME || pathname.startsWith(PERSONAL_HOME + "/");
   const { conversations } = useInboxStore();
   const caps = useCapabilities();
+  const modules = workspace ? new Set(workspace.active_modules) : null;
   const canSeeQueue = (caps ? canWith(caps, role, "conversations.read") : canSeeNav(role, "inbox")) && !personal;
   // Same source and query key as Today's queue block and Everyone waiting, so the badge and the lists always agree.
   const { data: queue } = useQuery<{ total: number; people_waiting?: number; severity?: { stale?: number } }>({
@@ -295,9 +306,9 @@ export function useNav(role: string) {
     enabled: canSeeQueue,
   });
   const sections = (personal ? PERSONAL_SECTIONS : NAV_SECTIONS)
-    .map(s => filterSection(s, role, businessType, caps))
+    .map(s => filterSection(s, role, businessType, caps, modules))
     .filter(s => s.links.length > 0);
-  const account = ACCOUNT_LINKS.filter(l => isVisible(l, role, businessType, caps));
+  const account = ACCOUNT_LINKS.filter(l => isVisible(l, role, businessType, caps, modules));
   const byHref = new Map([...sections.flatMap(s => s.links), ...account].map(l => [l.href, l]));
   const unread = conversations.filter(c => (c as { unread_count?: number }).unread_count! > 0).length;
   // People, not rows (one person with a missed call and a task is one), and not the cold tail: work_queue_service

@@ -167,7 +167,7 @@ def quote_gst_rate(db: Session, tenant_id: str, stay_id: str) -> Optional[float]
 def booking_gst_rates(db: Session, tenant: Tenant, stays: list[Stay], profile: Optional[InvoiceProfile] = None) -> dict[str, float]:
     """The GST rate each booking is taxed at, by stay id: the slab saved on the booking, else the paid rate-calculator
     quote's rate (quote_gst_rate, batched), else the seller profile's rate when it has a GSTIN, else 0. The ONE rule:
-    issue_invoice and Accounts (services/accounts_pnl.py) both use it."""
+    issue_invoice uses it, and money reports through booking_tax_rates (an issued invoice's rate first)."""
     from app.models.inquiry_360 import InquiryQuote
     from app.models.stay_finance import StayPaymentLink
     profile = profile or get_profile(tenant)
@@ -186,6 +186,26 @@ def booking_gst_rates(db: Session, tenant: Tenant, stays: list[Stay], profile: O
     for sid in rest:
         out.setdefault(sid, default)
     return out
+
+
+def booking_tax_rates(db: Session, tenant: Tenant, stays: list[Stay],
+                      invoices: Optional[dict[str, Invoice]] = None) -> dict[str, Decimal]:
+    """THE GST rate a money report uses for each booking, by stay id: the rate printed on its current tax invoice (the
+    newest issued one) when there is one, else booking_gst_rates. Accounts (accounts_pnl) and the ops trip / stay account
+    (ops_money.gst_percent, so the Trip and Stay Account Reports) both read it; never a second rule or a fixed default.
+    `invoices` = {stay_id: newest issued invoice} when the caller already has them."""
+    if not stays:
+        return {}
+    if invoices is None:
+        invoices = {}
+        for inv in (db.query(Invoice)
+                    .filter(Invoice.tenant_id == tenant.id, Invoice.stay_id.in_([s.id for s in stays]),
+                            Invoice.kind == "invoice", Invoice.status == "issued")
+                    .order_by(Invoice.issued_at.asc())):
+            invoices[inv.stay_id] = inv  # the newest issued one wins, as in current_invoice
+    rates = booking_gst_rates(db, tenant, stays)
+    return {s.id: Decimal(str(invoices[s.id].gst_rate if s.id in invoices else rates.get(s.id, 0)))
+            for s in stays}
 
 
 def seller_snapshot(profile: InvoiceProfile, tenant: Tenant) -> dict:

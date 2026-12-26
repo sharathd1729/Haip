@@ -156,7 +156,7 @@ class TestFetchAndStoreRecording:
         assert "specific error" in (call.recording_error or "")
 
     def test_short_call_skips_transcription_and_scoring(self):
-        """Calls under 10s never carry a real conversation -- shouldn't
+        """Calls under 15s never carry a real conversation -- shouldn't
         burn a transcription/scoring API call, and previously sat at
         transcription_status='queued' forever since nothing dequeued them."""
         call = _make_call()
@@ -167,11 +167,53 @@ class TestFetchAndStoreRecording:
         # Recording itself still gets stored -- only AI processing is skipped.
         assert call.recording_status == RecordingStatus.AVAILABLE
 
+    def test_call_just_under_threshold_is_skipped(self):
+        call = _make_call()
+        call.duration_seconds = 14
+        _run_fetch(call)
+        assert call.transcription_status == "skipped_short_call"
+        assert call.ai_score_status == "skipped_short_call"
+
     def test_call_at_exactly_threshold_is_not_skipped(self):
         call = _make_call()
-        call.duration_seconds = 10
+        call.duration_seconds = 15
         _run_fetch(call)
         assert call.transcription_status != "skipped_short_call"
+        assert call.transcription_status == "queued"
+
+    def test_missed_inbound_call_without_voicemail_skips_transcription(self):
+        call = _make_call()
+        call.direction = "inbound"
+        call.duration_seconds = 45
+        call.human_disposition = None
+        call.ai_disposition = None
+        call.ivr_dial_status = "no-answer"
+        with patch("app.workers.tasks.call_ingest._tenant_records_voicemail", return_value=False):
+            _run_fetch(call)
+        assert call.transcription_status == "skipped_missed_call"
+        assert call.ai_score_status == "skipped_missed_call"
+        assert call.recording_status == RecordingStatus.AVAILABLE
+
+    def test_missed_inbound_call_with_voicemail_enabled_is_still_transcribed(self):
+        call = _make_call()
+        call.direction = "inbound"
+        call.duration_seconds = 45
+        call.human_disposition = None
+        call.ai_disposition = None
+        call.ivr_dial_status = "no-answer"
+        with patch("app.workers.tasks.call_ingest._tenant_records_voicemail", return_value=True):
+            _run_fetch(call)
+        assert call.transcription_status == "queued"
+
+    def test_outbound_no_answer_is_not_marked_skipped_missed_call(self):
+        call = _make_call()
+        call.direction = "outbound"
+        call.duration_seconds = 45
+        call.human_disposition = None
+        call.ai_disposition = None
+        call.ivr_dial_status = "no-answer"
+        with patch("app.workers.tasks.call_ingest._tenant_records_voicemail", return_value=False):
+            _run_fetch(call)
         assert call.transcription_status == "queued"
 
     def test_call_with_zero_duration_is_skipped(self):

@@ -294,11 +294,17 @@ def run_tenant(db: Session, tenant_id: str, now: datetime | None = None) -> list
     from app.services import ops_midstay_check
 
     ops_midstay_check.run_tenant(db, tenant_id, now, tz)
+    from app.services import ops_recovery_check
+
+    ops_recovery_check.run_tenant(db, tenant_id, now, tz)
     from app.services import ops_review_request
 
     ops_review_request.run_tenant(db, tenant_id, now, tz)
     from app.services import ops_form_c
 
+    from app.services import guest_app_messages
+
+    guest_app_messages.run_tenant(db, tenant_id, now, tz)
     ops_form_c.run_tenant(db, tenant_id, now)  # check-in date reached with a guest from abroad: Form C due
     return sends
 

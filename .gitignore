@@ -65,3 +65,8 @@ agent_bench_reports/
 
 # Android APKs served for the in-app update (VPS only)
 /downloads/
+
+# Gemini/Claude planning files (private)
+docs/ai/
+brag-output*/
+/reports/

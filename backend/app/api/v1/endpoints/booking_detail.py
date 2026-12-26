@@ -291,6 +291,21 @@ def add_payment(booking_id: str, body: PaymentCreate, current_user: User = Depen
         received = bsvc.financials_for(db, tid, [stay])[stay.id]["paid"]
         if body.amount > received + 0.005:
             raise HTTPException(status_code=422, detail=f"Cannot refund more than has been received (Rs {received:,.2f}).")
+        from app.models.tenant import Tenant
+        from app.services import approvals
+
+        tenant = db.get(Tenant, tid)
+        steps = approvals.needed(tenant, "refund", body.amount)
+        if steps:  # refunds need an OK first: nothing is recorded until it is approved
+            req = approvals.request(
+                db, tenant, current_user.id, "refund", f"stay:{stay.id}:{paid_on.isoformat()}:{body.amount}", body.amount,
+                f"Refund ₹{body.amount:,.2f} on a booking", steps,
+                payload={"stay_id": stay.id, "amount": body.amount, "method": body.method, "reference": body.reference,
+                         "paid_on": paid_on.isoformat(), "notes": body.notes},
+            )
+            db.commit()
+            approvals.notify(db, tenant, req)
+            return {**_detail(db, tid, _get_stay(db, current_user, booking_id)), "waiting_for_approval": req.id}
     pay = StayPayment(tenant_id=tid, stay_id=stay.id, kind=body.kind, amount=body.amount, method=body.method,
                       reference=body.reference, paid_on=paid_on, notes=body.notes, created_by=current_user.id)
     db.add(pay)

@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     # Yaad's own address (https://yaad.genhaip.com); empty = FRONTEND_URL. Yaad email links + Google sign-in return here.
     YAAD_URL: str = ""
+    # The guest app's own address (https://jolliday.genhaip.com); empty = FRONTEND_URL. Read it through guest_app_url.
+    GUEST_APP_URL: str = ""
     # Public API base URL used in webhook-info responses (no trailing slash)
     API_BASE_URL: str = ""
     # Public origin of the MCP server + its OAuth (https://api.genhaip.com). API_BASE_URL can point at the web app
@@ -85,6 +87,8 @@ class Settings(BaseSettings):
     # (scripts/compare_sarvam_models.py). SARVAM_KEYTERMS = comma-separated names/brands to bias v4 toward (max 50; v4 only).
     SARVAM_STT_MODEL: str = "saaras:v3"
     SARVAM_KEYTERMS: str = ""
+    # Sales Voice Twin folder (style_dna.json, sarvam_voice.json, fillers/*.pcm; per-workspace subfolder = tenant slug). Empty = fallback persona.
+    SALES_TWIN_DIR: str = ""
     # Folder holding the Android APKs and their version files for the in-app update (endpoints/app_releases.py).
     APP_DOWNLOADS_DIR: str = "downloads"
     # Operational kill switch: when true, new call recordings are stored but

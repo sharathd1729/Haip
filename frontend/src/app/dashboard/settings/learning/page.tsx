@@ -44,6 +44,48 @@ function Toggle({ label, hint, checked, disabled, onChange }: { label: string; h
   );
 }
 
+interface KbProposal { id: string; category: string; question: string | null; content: string; source_ref: string | null }
+
+/** Entries the nightly miner proposed (review_status "pending"): nothing reaches replies until a person approves it. */
+function PendingKb({ canView, canEdit }: { canView: boolean; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const q = useQuery<{ items: KbProposal[]; total: number }>({
+    queryKey: ["kb-pending"], retry: false, enabled: canView,
+    queryFn: () => api.get("/knowledge", { params: { review_status: "pending", limit: 20 } }).then(r => r.data),
+  });
+  const decide = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`/knowledge/${id}`, body).then(r => r.data),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["kb-pending"] }); toast({ variant: "success", title: "Saved" }); },
+    onError: () => toast({ variant: "error", title: "Couldn't save", description: "Try again." }),
+  });
+  if (!q.data) return null;
+  const btn = "min-h-[44px] rounded-full border border-[var(--haip-border)] px-4 text-[13px] font-semibold disabled:opacity-60";
+  return (
+    <Card>
+      <CardHeader title="Pending KB proposals" description={`${q.data.total} waiting. Nothing is used in replies until you approve it.`} />
+      <CardBody>
+        {q.data.items.length === 0 && <p className="text-sm text-[var(--haip-fg-muted)]">Nothing waiting.</p>}
+        {q.data.items.map(it => (
+          <div key={it.id} className="border-t border-[var(--haip-border)] py-3 first:border-t-0 first:pt-0">
+            <p className="text-sm font-semibold text-[var(--haip-fg)]">{it.question || it.category}</p>
+            <p className="mt-0.5 line-clamp-2 text-xs text-[var(--haip-fg-subtle)]">{it.content}</p>
+            {it.source_ref && <span className="mt-1 inline-block rounded-full bg-[var(--haip-surface)] px-2 py-0.5 text-[11px] text-[var(--haip-fg-muted)]">{it.source_ref.split(":")[0]}</span>}
+            {canEdit && (
+              <div className="mt-2 flex gap-2">
+                <button type="button" className={cn(btn, "bg-[var(--haip-primary-tint)] text-[var(--haip-fg)]")} disabled={decide.isPending}
+                  onClick={() => decide.mutate({ id: it.id, body: { review_status: "approved" } })}>Approve</button>
+                <button type="button" className={cn(btn, "text-[var(--haip-fg-muted)]")} disabled={decide.isPending}
+                  onClick={() => decide.mutate({ id: it.id, body: { is_active: false } })}>Dismiss</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function LearningSettingsPage() {
   const { data: session } = useSession();
   const tripWords = useSegment().sections.bookingDetail.route;
@@ -124,6 +166,7 @@ export default function LearningSettingsPage() {
             <p className="text-xs text-[var(--haip-fg-subtle)]">Peak dates with no discount: {cfg.peak_dates.map(p => `${p.start} to ${p.end}`).join(", ") || "none"}. A change is kept only when it is better with p &lt; {cfg.experiments.keep_p}.</p>
           </CardBody>
         </Card>
+        <PendingKb canView={canView} canEdit={canEdit} />
         {canEdit && (
           <div className="flex justify-end">
             <button type="button" onClick={() => save.mutate()} disabled={save.isPending}

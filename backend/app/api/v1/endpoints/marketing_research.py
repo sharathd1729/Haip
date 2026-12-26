@@ -22,6 +22,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.adapters.meta_http import bearer, safe_error
 from app.api.v1.deps import get_current_user, require_module
 from app.core.config import settings
 from app.core.database import get_db
@@ -161,8 +162,8 @@ def fb_oauth_start(token: str = Query(...), db: Session = Depends(get_db)):
     return RedirectResponse(f"{FB_DIALOG}?{urlencode(params)}", status_code=302)
 
 
-def _fb_get(path: str, params: dict) -> dict:
-    r = httpx.get(FB_GRAPH + path, params=params, timeout=20, follow_redirects=False)
+def _fb_get(path: str, params: dict, headers: dict | None = None) -> dict:
+    r = httpx.get(FB_GRAPH + path, params=params, headers=headers, timeout=20, follow_redirects=False)
     if r.status_code != 200:
         raise ValueError(f"Facebook {r.status_code}: {r.text[:200]}")
     return r.json()
@@ -187,9 +188,10 @@ def fb_oauth_callback(code: str = Query(None), state: str = Query(None), error: 
         long_ = _fb_get("oauth/access_token", {"grant_type": "fb_exchange_token", "client_id": settings.META_APP_ID,
                                                "client_secret": settings.META_APP_SECRET, "fb_exchange_token": short["access_token"]})
         token = long_["access_token"]
-        pages = _fb_get("me/accounts", {"fields": "name,instagram_business_account{id,username}", "access_token": token})
+        pages = _fb_get("me/accounts", {"fields": "name,instagram_business_account{id,username}"},
+                       headers=bearer(token))
     except (ValueError, KeyError, httpx.HTTPError) as exc:
-        log.warning("fb_oauth_exchange_failed", tenant_id=ctx["tenant_id"], error=str(exc)[:200])
+        log.warning("fb_oauth_exchange_failed", tenant_id=ctx["tenant_id"], error=safe_error(exc))
         return _back("error", "Facebook did not accept the login.")
     linked = next((p for p in pages.get("data", []) if p.get("instagram_business_account")), None)
     if linked is None:

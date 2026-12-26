@@ -75,6 +75,20 @@ def template(db: Session, tenant_id: str, pack: str, kind: str, property_id: str
     return default_template(db, tenant_id, pack, kind)
 
 
+def current_name(db: Session, tenant_id: str, pack: str, kind: str) -> str:
+    """What the business calls this checklist. Reads only."""
+    row = _row(db, tenant_id, pack, kind, None)
+    return row.name if row else packs.get(pack)["checklists"][kind]["name"]
+
+
+def line_order(db: Session, tenant_id: str, template_ids: set[str]) -> dict[str, dict[str, int]]:
+    """{template id: {line key: position}}: a job's lines in the order the business wrote them."""
+    rows = db.query(OpsChecklistTemplate).filter(
+        OpsChecklistTemplate.tenant_id == tenant_id, OpsChecklistTemplate.id.in_(template_ids or ["-"])
+    )
+    return {t.id: {it["key"]: n for n, it in enumerate(t.items or [])} for t in rows}
+
+
 def save_template(
     db: Session, tenant_id: str, pack: str, kind: str, name: str, items: list[dict], property_id: str | None = None
 ) -> OpsChecklistTemplate:

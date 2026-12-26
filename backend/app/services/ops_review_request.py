@@ -52,6 +52,7 @@ TICKET_WAIT_DAYS = 3  # an open guest ticket holds the ask this many days past t
 ANSWER_WINDOW = timedelta(days=3)
 COMP_CHANNELS = ("creator",)  # marketing_creators: barter stays booked at Rs 0
 TICKET_HOLD = "a guest ticket on this stay is still open"
+RECOVERY_HOLD = "pre-checkout recovery check is pending or unresolved"
 LOW = 3  # 1-3 = the team hears (a ticket), the guest still gets the link
 
 _OUT_OF_5 = re.compile(r"(?<!\d)([1-5])\s*(?:/|out of|of)\s*5(?!\d)", re.IGNORECASE)
@@ -122,7 +123,11 @@ def _hold(db: Session, f: OpsFile, stay: Stay) -> str | None:
         )
         .first()
     )
-    return TICKET_HOLD if open_ticket else None
+    if open_ticket:
+        return TICKET_HOLD
+    from app.services import ops_recovery_check
+
+    return RECOVERY_HOLD if ops_recovery_check.pending_or_unresolved(db, f.tenant_id, stay.id) else None
 
 
 def _target(f: OpsFile):
@@ -157,7 +162,7 @@ def _send(db: Session, f: OpsFile, stay: Stay, unit_name: str | None, days_after
     row = auto._row(db, f, KIND, "guest")
     if row is None:
         return
-    if days_after > 1 and (row.id is None or row.reason != TICKET_HOLD):
+    if days_after > 1 and (row.id is None or row.reason not in (TICKET_HOLD, RECOVERY_HOLD)):
         return  # only a ticket hold carries the ask past the day after check-out
     if days_after > 1 + TICKET_WAIT_DAYS:
         return
@@ -298,8 +303,9 @@ def on_guest_message(
     elif not stars:
         from app.services.escalation_policy import detect_escalation
         from app.services.guest_ops_tickets import _ESCALATION_ISSUE
+        from app.services.safety_watch import good_news
 
-        found = detect_escalation(text)
+        found = None if good_news(text) else detect_escalation(text)
         if found and found.get("category") in _ESCALATION_ISSUE:
             ticket = {"details": None, "escalation": found}
     if ticket:

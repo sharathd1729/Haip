@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 
+import pytest
+
 from app.models.ops import OpsAlertSend, OpsEscalationEvent, OpsItem, OpsSettings
 from app.models.user import UserRole
 from app.services import ops_escalation_service as esc
@@ -82,6 +84,32 @@ def test_button_ack_acknowledges_and_starts_resolve_clock(db):
     esc.handle_staff_inbound(db, t.id, tech, payload=esc.button_payload(send, "ack"), now=later)
     assert item.status == "acknowledged" and item.acknowledged_by_staff_id == tech.id
     assert _a(item.resolve_due_at) == later + timedelta(minutes=240) and item.ack_due_at is None
+    assert _a(item.first_promise_at) == later + timedelta(minutes=240)
+
+
+def test_atomic_acknowledge_single_winner_and_preserves_first_promise(db):
+    t, p, tech, boss, _ = _team(db)
+    item, _ = _new(db, t, p)
+    t1 = NOON + timedelta(minutes=2)
+    t2 = NOON + timedelta(minutes=10)
+    assert esc.acknowledge(db, item, staff_id=tech.id, via="app", now=t1) is True
+    first_promise = _a(item.first_promise_at)
+    assert first_promise == t1 + timedelta(minutes=240)
+
+    # Second concurrent accept loses cleanly without changing holder, promise, or adding an event.
+    assert esc.acknowledge(db, item, staff_id=boss.id, via="app", now=t2) is False
+    db.refresh(item)
+    assert item.acknowledged_by_staff_id == tech.id
+    assert _a(item.first_promise_at) == first_promise
+    assert _events(db, item).count("acknowledged") == 1
+
+    # Reopen and re-accept later: resolve_due_at moves, first_promise_at stays pinned to the first accept.
+    item.status = "open"
+    db.commit()
+    t3 = NOON + timedelta(minutes=30)
+    assert esc.acknowledge(db, item, staff_id=boss.id, via="app", now=t3) is True
+    assert _a(item.resolve_due_at) == t3 + timedelta(minutes=240)
+    assert _a(item.first_promise_at) == first_promise
 
 
 def test_button_with_wrong_nonce_or_wrong_staff_is_ignored(db):
@@ -202,3 +230,69 @@ def test_tick_is_tenant_isolated(db):
     assert esc.tick(db, t2.id, NOON + timedelta(hours=2)) == []
     assert item.current_step == 0
     assert db.query(OpsItem).filter_by(tenant_id=t2.id).count() == 0
+
+
+def test_pre_breach_prompt_asks_the_holder_for_a_new_time_once(db):
+    t, p, tech, _, _ = _team(db)
+    item, _ = _new(db, t, p)
+    esc.acknowledge(db, item, staff_id=tech.id, now=NOON)  # promised for NOON + 240 min
+    promise = _a(item.first_promise_at)
+    assert esc.tick(db, t.id, NOON + timedelta(minutes=229)) == [] and item.new_time_asked_at is None
+    esc.tick(db, t.id, NOON + timedelta(minutes=231))
+    assert _a(item.new_time_asked_at) == NOON + timedelta(minutes=231)
+    asked = _sends(db, item, step=esc.RESOLVE_BREACH_STEP)
+    assert [s.staff_id for s in asked] == [tech.id] and _events(db, item).count("new_time_asked") == 1
+    esc.tick(db, t.id, NOON + timedelta(minutes=235))
+    assert _events(db, item).count("new_time_asked") == 1 and len(_sends(db, item, step=esc.RESOLVE_BREACH_STEP)) == 1
+    assert _a(item.first_promise_at) == promise
+
+
+def _guest_item(db, t, p):
+    item, _ = _new(db, t, p)
+    item.source, item.guest_id = "guest_app", "guest-1"
+    db.commit()
+    return item
+
+
+def test_the_guest_is_told_about_a_delay_only_when_the_workspace_asks_for_it(db):
+    t, p, tech, _, _ = _team(db)
+    item = _guest_item(db, t, p)
+    esc.acknowledge(db, item, staff_id=tech.id, now=NOON)
+    _, late = esc.tick_with_late(db, t.id, NOON + timedelta(minutes=241))
+    assert late == [] and item.late_told_at is None  # auto_work_on is off: nothing is sent, nothing is stamped
+    db.add(OpsSettings(tenant_id=t.id, auto_work_on=True))
+    db.commit()
+    _, late = esc.tick_with_late(db, t.id, NOON + timedelta(minutes=242))
+    assert late == [item.id] and _a(item.late_told_at) == NOON + timedelta(minutes=242)
+    assert esc.tick_with_late(db, t.id, NOON + timedelta(minutes=250))[1] == []  # once
+    assert _events(db, item).count("late_told") == 1
+
+
+def test_an_item_nobody_accepted_also_gets_the_single_delay_notice(db):
+    t, p, _, _, _ = _team(db)
+    db.add(OpsSettings(tenant_id=t.id, auto_work_on=True))
+    item = _guest_item(db, t, p)
+    assert item.status == "open"
+    _, late = esc.tick_with_late(db, t.id, NOON + timedelta(minutes=241))
+    assert late == [item.id] and item.late_told_at is not None
+
+
+def test_a_new_time_clears_the_checks_and_never_moves_the_first_promise(db):
+    t, p, tech, _, _ = _team(db)
+    db.add(OpsSettings(tenant_id=t.id, auto_work_on=True))
+    item = _guest_item(db, t, p)
+    esc.acknowledge(db, item, staff_id=tech.id, now=NOON)
+    promise = _a(item.first_promise_at)
+    esc.tick_with_late(db, t.id, NOON + timedelta(minutes=241))
+    assert item.late_told_at and item.resolve_breached_at
+    late_at = NOON + timedelta(minutes=250)
+    esc.extend_promise(db, item, 30, staff_id=tech.id, now=late_at)
+    assert _a(item.resolve_due_at) == late_at + timedelta(minutes=30)
+    assert item.late_told_at is None and item.new_time_asked_at is None and item.resolve_breached_at is None
+    assert _a(item.first_promise_at) == promise and "time_extended" in _events(db, item)
+    for bad in (20, 0, 90):
+        with pytest.raises(ValueError):
+            esc.extend_promise(db, item, bad, now=late_at)
+    item.status = "resolved"
+    with pytest.raises(ValueError):
+        esc.extend_promise(db, item, 15, now=late_at)

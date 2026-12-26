@@ -242,6 +242,10 @@ def process_instagram_dm(self, payload: dict) -> dict:
         if not conversation.last_message_at or str(conversation.last_message_at) < new_last:
             conversation.last_message_at = new_last
         db.flush()
+        from app.services import safety_watch
+        if text and not payload.get("suppress_automation") and not safety_watch.too_old(occurred_at):
+            safety_watch.on_inbound(db, tenant_id, guest_id=guest_id, conversation_id=conversation.id,
+                                    message_id=message.id, text=text)
         db.commit()
 
         logger.info(

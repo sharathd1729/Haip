@@ -27,6 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import structlog
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
@@ -38,7 +39,9 @@ from app.models.ops import OpsItem
 from app.models.property import Property, PropertyAddOn, Stay
 from app.models.stay_finance import StayPaymentLink
 from app.models.tenant import Tenant
+from app.schemas.guest_app import AddonDetails
 from app.services import booking_service as bsvc
+from app.services import media_storage
 from app.services.booking_agenda_service import tenant_today
 
 log = structlog.get_logger()
@@ -48,6 +51,7 @@ OPEN_STATUSES = ("awaiting_approval", "awaiting_payment")
 UNITS = {"per_night": "a night", "per_person": "a person", "per_unit": "each", "per_stay": "once"}
 DUTY_FOR = {"meal": "fnb", "transfer": "driver", "stay": "front_desk"}  # anything else: front_desk
 MAX_QTY = 20
+PAID_NOTE = "Guest add-on, paid online"  # stay_addons.notes of an extra bought here
 
 
 # ── The link ────────────────────────────────────────────────────────────────
@@ -145,13 +149,31 @@ def _addons(db: Session, stay: Stay) -> list[PropertyAddOn]:
     )
 
 
+def details_of(addon: PropertyAddOn) -> AddonDetails:
+    try:
+        return AddonDetails.model_validate(addon.details or {})
+    except ValidationError:
+        log.error("guest_addon_details_unreadable", tenant_id=addon.tenant_id, addon_id=addon.id)
+        return AddonDetails()
+
+
+def days_for(db: Session, stay: Stay) -> list[date]:
+    """The evenings a guest can still pick: every night of the stay from today on."""
+    first = max(stay.check_in, tenant_today(db, stay.tenant_id))
+    return [first + timedelta(days=i) for i in range(max(0, (stay.check_out - first).days))][:31]
+
+
 def offers(db: Session, stay: Stay) -> list[dict]:
     """The stay property's active add-ons with what the page needs. Empty for a closed stay."""
     if not stay_open(db, stay):
         return []
     out = []
+    days = [d.isoformat() for d in days_for(db, stay)]
     for a in _addons(db, stay):
         ok, why = available(db, stay, a)
+        more = details_of(a)
+        if more.pick_day and not days:
+            ok, why = False, "The last evening is over."
         out.append(
             {
                 "id": a.id,
@@ -167,6 +189,13 @@ def offers(db: Session, stay: Stay) -> list[dict]:
                 "stay_change": a.stay_change,
                 "available": ok,
                 "unavailable_reason": why,
+                "tagline": more.tagline,
+                "includes": more.includes,
+                "group": more.group,
+                "ready_time": more.ready_time,
+                "new_time": more.new_time,
+                "photo": media_storage.get_presigned_media_url(more.photo_key) if more.photo_key else None,
+                "days": days if more.pick_day else [],
             }
         )
     return out
@@ -187,6 +216,9 @@ def _order_out(db: Session, o: GuestAddonOrder, with_url: bool = True) -> dict:
         "decline_reason": o.decline_reason,
         "created_at": o.created_at.isoformat() if o.created_at else None,
         "paid_at": o.paid_at.isoformat() if o.paid_at else None,
+        "wanted_on": o.wanted_on.isoformat() if o.wanted_on else None,
+        "progress": o.progress,
+        "refund_status": o.refund_status,
     }
 
 
@@ -229,20 +261,45 @@ def staff_view(db: Session, stay: Stay) -> dict:
 # ── Guest places an order ───────────────────────────────────────────────────
 
 
+def _back_url(db: Session, stay: Stay, order: GuestAddonOrder) -> str | None:
+    """After paying, back to the order in the guest app (when the business uses the app)."""
+    from app.services import guest_app_config, guest_login
+
+    if not guest_app_config.for_tenant(db, stay.tenant_id).enabled:
+        return None
+    return f"{guest_login.link_for(db, stay)}/order/{order.id}"
+
+
 def _make_link(db: Session, stay: Stay, order: GuestAddonOrder, actor_id: str | None) -> None:
     from app.services.payment_link_service import create_booking_link
 
     days = max(1, min(3, (stay.check_out - tenant_today(db, stay.tenant_id)).days))
     link = create_booking_link(
-        db, stay.tenant_id, stay, float(order.amount), expires_in_days=days, created_by=actor_id, reason="guest_addons"
+        db,
+        stay.tenant_id,
+        stay,
+        float(order.amount),
+        expires_in_days=days,
+        created_by=actor_id,
+        reason="guest_addons",
+        callback_url=_back_url(db, stay, order),
     )
     order.payment_link_id = link.id
     order.status = "awaiting_payment"
 
 
-def _line(a: PropertyAddOn, qty: int) -> dict:
+def _line(a: PropertyAddOn, qty: int, day: date | None = None) -> dict:
     unit = round(float(a.price), 2)
+    more = details_of(a)
+    extra = {
+        "wanted_on": day.isoformat() if day else None,
+        "ready_time": more.ready_time,
+        "new_time": more.new_time,
+        "photo_key": more.photo_key,
+        "includes": more.includes,
+    }
     return {
+        **{k: v for k, v in extra.items() if v},
         "addon_id": a.id,
         "name": a.name,
         "quantity": qty,
@@ -252,6 +309,85 @@ def _line(a: PropertyAddOn, qty: int) -> dict:
         "needs_approval": bool(a.needs_approval),
         "stay_change": a.stay_change,
     }
+
+
+def offer_stay_change(
+    db: Session,
+    stay: Stay,
+    *,
+    actor_user_id: str,
+    stay_change: str,
+    addon_id: str | None = None,
+    amount: float | None = None,
+    new_time: str | None = None,
+    note: str | None = None,
+) -> dict:
+    """Staff offer an early check-in, late check-out or extra night: one order, one Razorpay link. Commits."""
+    from app.models.ops_files import OpsFile, OpsFileEvent
+    from app.services.payment_link_service import PaymentLinkError
+
+    if not stay_open(db, stay):
+        raise HTTPException(status_code=409, detail="This booking can't take a change any more.")
+    q = db.query(PropertyAddOn).filter(
+        PropertyAddOn.tenant_id == stay.tenant_id,
+        PropertyAddOn.property_id == stay.property_id,
+        PropertyAddOn.is_active.is_(True),
+        PropertyAddOn.stay_change == stay_change,
+    )
+    if addon_id:
+        addon = q.filter(PropertyAddOn.id == addon_id).first()
+        if addon is None:
+            raise HTTPException(status_code=404, detail="We could not find this add-on for this booking.")
+    else:
+        addon = q.filter(PropertyAddOn.price > 0).order_by(PropertyAddOn.sort_order, PropertyAddOn.name).first()
+    if addon is None and not amount:
+        raise HTTPException(status_code=422, detail="There is no price for this change yet. Enter an amount.")
+    blocked, why = (
+        (not _night_free(db, stay, stay.check_in - timedelta(days=1)), "Another guest leaves that morning.")
+        if stay_change == "early_check_in"
+        else (not _night_free(db, stay, stay.check_out), "Another guest arrives that day.")
+    )
+    if blocked:
+        raise HTTPException(status_code=409, detail=why)
+    price = round(float(addon.price) if addon is not None else float(amount), 2)
+    at = new_time or (details_of(addon).new_time if addon is not None else None)
+    names = {"early_check_in": "Early check-in", "late_check_out": "Late check-out", "extra_night": "Extra night"}
+    item = {
+        "addon_id": addon.id if addon is not None else None,
+        "name": addon.name if addon is not None else names[stay_change],
+        "quantity": 1,
+        "unit_price": price,
+        "line_total": price,
+        "category": "stay",
+        "needs_approval": False,
+        "stay_change": stay_change,
+        "new_time": at,
+    }
+    order = GuestAddonOrder(
+        id=str(uuid.uuid4()), tenant_id=stay.tenant_id, stay_id=stay.id, items=[item], amount=price, status="awaiting_payment"
+    )
+    db.add(order)
+    db.flush()
+    try:
+        _make_link(db, stay, order, actor_user_id)
+    except PaymentLinkError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    f = db.query(OpsFile).filter_by(tenant_id=stay.tenant_id, stay_id=stay.id).first()
+    if note and f is not None:
+        db.add(OpsFileEvent(tenant_id=stay.tenant_id, file_id=f.id, at=datetime.now(UTC), text=f"{item['name']} offered: {note}"[:2000], auto=False, actor_id=actor_user_id))
+    append_audit(
+        db,
+        tenant_id=stay.tenant_id,
+        actor_user_id=actor_user_id,
+        action="guest_addons.stay_change_offered",
+        target_type="booking",
+        target_id=stay.id,
+        payload={"order_id": order.id, "stay_change": stay_change, "amount": price, "new_time": at, "note": note},
+    )
+    db.commit()
+    out = _order_out(db, order)
+    return {"order": out, "pay_url": out["pay_url"], "stay_change": stay_change, "amount": price, "new_time": at}
 
 
 def place_order(db: Session, stay: Stay, picks: list[dict]) -> dict:
@@ -279,7 +415,13 @@ def place_order(db: Session, stay: Stay, picks: list[dict]) -> dict:
         ok, why = available(db, stay, a)
         if not ok:
             raise HTTPException(status_code=409, detail=f"{a.name} is not available: {why}")
-        (ask_lines if a.needs_approval else now_lines).append(_line(a, qty))
+        day = p.get("wanted_on")
+        if details_of(a).pick_day:
+            if day not in days_for(db, stay):
+                raise HTTPException(status_code=400, detail=f"Choose which evening you want {a.name}.")
+        else:
+            day = None
+        (ask_lines if a.needs_approval else now_lines).append(_line(a, qty, day))
 
     pay = request = None
     try:
@@ -291,6 +433,7 @@ def place_order(db: Session, stay: Stay, picks: list[dict]) -> dict:
                 items=now_lines,
                 amount=round(sum(x["line_total"] for x in now_lines), 2),
                 status="awaiting_payment",
+                wanted_on=_first_day(now_lines),
             )
             db.add(pay)
             db.flush()
@@ -310,6 +453,7 @@ def place_order(db: Session, stay: Stay, picks: list[dict]) -> dict:
             items=ask_lines,
             amount=round(sum(x["line_total"] for x in ask_lines), 2),
             status="awaiting_approval",
+            wanted_on=_first_day(ask_lines),
         )
         db.add(request)
         db.flush()
@@ -330,6 +474,11 @@ def place_order(db: Session, stay: Stay, picks: list[dict]) -> dict:
     return {"pay": _order_out(db, pay) if pay else None, "request": _order_out(db, request) if request else None}
 
 
+def _first_day(lines: list[dict]) -> date | None:
+    days = sorted(x["wanted_on"] for x in lines if x.get("wanted_on"))
+    return date.fromisoformat(days[0]) if days else None
+
+
 def _names(items: list[dict]) -> str:
     return ", ".join(f"{x['name']}" + (f" x{x['quantity']}" if x["quantity"] > 1 else "") for x in items)[:150]
 
@@ -348,6 +497,7 @@ def _ask_staff(db: Session, stay: Stay, order: GuestAddonOrder) -> list[str]:
         property_id=stay.property_id,
         stay_id=stay.id,
         guest_id=stay.guest_id,
+        ring_now=order.wanted_on == tenant_today(db, stay.tenant_id),
         source="guest_addons",
         source_ref=f"gao:{order.id}",
         summary="Approve or decline on the booking's ops file (Add-ons). Approving sends the guest a payment link.",
@@ -489,3 +639,79 @@ def send_link(db: Session, stay: Stay, actor_id: str) -> dict:
         actor_user_id=actor_id,
         sender_kind="human",
     )
+
+
+# ── When the team cannot deliver a paid extra ───────────────────────────────
+
+
+def move_order(db: Session, order: GuestAddonOrder, action: str, actor_id: str, day: date | None, note: str) -> dict:
+    """another_day = the same extra on another evening of the stay. refund = the extra comes off the bill and the guest sees
+    "We are refunding you"; a person makes the refund in Razorpay and records it on the booking; refund_done = it is
+    back with the guest. Commits."""
+    from app.models.stay_finance import StayAddOn
+
+    stay = db.get(Stay, order.stay_id)
+    if order.status != "paid" or stay is None:
+        raise HTTPException(status_code=409, detail="Only a paid extra can be moved or refunded.")
+    if action == "refund_done":
+        if order.refund_status != "due":
+            raise HTTPException(status_code=409, detail="No refund is waiting on this extra.")
+        order.refund_status = "done"
+    elif order.refund_status:
+        raise HTTPException(status_code=409, detail="This extra is already being refunded.")
+    elif action == "another_day":
+        if day not in days_for(db, stay):
+            raise HTTPException(status_code=422, detail="Choose an evening of this stay that is still to come.")
+        order.items = [{**x, "wanted_on": day.isoformat()} for x in order.items]
+        order.wanted_on, order.progress = day, None
+    else:
+        for x in order.items:
+            row = (
+                db.query(StayAddOn)
+                .filter_by(
+                    tenant_id=order.tenant_id, stay_id=order.stay_id, addon_id=x["addon_id"], quantity=x["quantity"]
+                )
+                .filter(StayAddOn.notes == PAID_NOTE)
+                .order_by(StayAddOn.created_at.desc())
+                .first()
+            )
+            if row is not None:
+                db.delete(row)
+        order.refund_status, order.progress = "due", None
+        from app.services import ops_escalation_service as esc
+
+        item = db.query(OpsItem).filter_by(tenant_id=order.tenant_id, source_ref=f"gao-paid:{order.id}").first()
+        if item is not None and item.status not in ("resolved", "cancelled"):
+            esc.cancel(db, item, user_id=actor_id, note="Refunding the guest")
+    append_audit(
+        db,
+        tenant_id=order.tenant_id,
+        actor_user_id=actor_id,
+        action=f"guest_addons.{action}",
+        target_type="booking",
+        target_id=order.stay_id,
+        payload={"order_id": order.id, "amount": float(order.amount), "day": day.isoformat() if day else None},
+    )
+    db.commit()
+    _tell_moved(db, stay, order, action, day, note, actor_id)
+    return _order_out(db, order)
+
+
+def _tell_moved(db, stay, order, action, day, note, actor_id) -> None:
+    from app.services.guest_names import best_first_name
+    from app.services.wa_booking_messages import send_guest_text
+
+    names = _names(order.items)
+    said = {
+        "another_day": f"we moved your {names} to {day:%A %d %B}" if day else "",
+        "refund": f"we are sorry, we can't do your {names} this time. We are sending your Rs {float(order.amount):,.0f} back",
+        "refund_done": f"your Rs {float(order.amount):,.0f} for {names} is on its way back to you",
+    }[action]
+    text = f"Hello {best_first_name(db, stay.tenant_id, stay.guest)}, {said}." + (f" {note.strip()}" if note.strip() else "")
+    try:
+        event = f"{action}:{order.id}:{day or ''}"
+        kw = {"target": _target(stay), "event": event, "actor_user_id": actor_id, "sender_kind": "human"}
+        send_guest_text(db, stay.tenant_id, stay.guest, text, **kw)
+    except Exception as exc:  # noqa: BLE001 -- the app shows it anyway
+        db.rollback()
+        log.warning("guest_addons_moved_message_failed", tenant_id=stay.tenant_id, order_id=order.id, error=str(exc)[:200])

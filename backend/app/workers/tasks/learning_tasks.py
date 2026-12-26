@@ -53,6 +53,38 @@ def evaluate_all() -> dict:
     return {"tenants_queued": len(ids)}
 
 
+@shared_task(name="learning.nightly_mine_tenant")
+def nightly_mine_tenant(tenant_id: str) -> dict:
+    from app.services.learning import nightly_miner
+    db = SessionLocal()
+    try:
+        set_tenant_context(db, tenant_id)
+        tenant = db.query(Tenant).filter_by(id=tenant_id).first()
+        if tenant is None:
+            return {"status": "no_tenant"}
+        out = nightly_miner.mine_tenant(db, tenant)
+        db.commit()
+        return out
+    except Exception:
+        db.rollback()
+        log.exception("learning_nightly_mine_failed", tenant_id=tenant_id)
+        raise
+    finally:
+        db.close()
+
+
+@shared_task(name="learning.nightly_mine_all")
+def nightly_mine_all() -> dict:
+    db = SessionLocal()
+    try:
+        ids = [r[0] for r in db.query(Tenant.id).filter(Tenant.is_active.is_(True)).all()]
+    finally:
+        db.close()
+    for tid in ids:
+        nightly_mine_tenant.delay(tid)
+    return {"tenants_queued": len(ids)}
+
+
 @shared_task(name="learning.start_experiment")
 def start_experiment(tenant_id: str, experiment_id: str, actor_id: Optional[str] = None) -> dict:
     from app.services.learning import experiments

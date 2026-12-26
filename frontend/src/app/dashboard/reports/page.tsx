@@ -15,13 +15,14 @@ import { LeadSources } from "@/components/reports/LeadSources";
 import { LeadsReport } from "@/components/reports/leads/LeadsReport";
 import { BookingsTab, MarketingTab, PaymentsTab, SalesTab } from "@/components/reports/area/SalesMoneyTabs";
 import { CallsTeamTab, ConciergeTab } from "@/components/reports/area/TeamTabs";
+import { UnitEconomicsTab } from "@/components/reports/area/UnitEconomicsTab";
 import { ChevronDown } from "@/lib/icons";
 
 interface Access { tabs: string[]; scope: "workspace" | "own"; money: boolean; qa: boolean; targets: boolean }
 
 const LABELS: Record<string, string> = {
   sales: "Sales", calls: "Calls & team", concierge: "AI Concierge", bookings: "Bookings & revenue",
-  payments: "Payments", marketing: "Marketing", leads: "Leads", lead_source: "Daily report", lead_check: "Lead check", export: "Custom export",
+  payments: "Payments", marketing: "Marketing", unit_economics: "Unit economics", leads: "Leads", lead_source: "Daily report", lead_check: "Lead check", export: "Custom export",
 };
 const DEFAULT_PERIOD = "this_month";
 const isPeriod = (v: string | null): v is string => PERIOD_PRESETS.some(p => p.value === v);
@@ -98,6 +99,7 @@ export default function ReportsPage() {
       {tab === "bookings" && <BookingsTab preset={period} />}
       {tab === "payments" && <PaymentsTab preset={period} />}
       {tab === "marketing" && <MarketingTab preset={period} />}
+      {tab === "unit_economics" && <UnitEconomicsTab preset={period} />}
       {tab === "leads" && <LeadsReport onOpen={open} />}
       {tab === "lead_source" && <LeadSourceDaily date={params.get("date")} onDate={d => open("lead_source", d)} onSources={() => open("sources")} />}
       {tab === "sources" && <LeadSources onBack={() => open("leads")} />}

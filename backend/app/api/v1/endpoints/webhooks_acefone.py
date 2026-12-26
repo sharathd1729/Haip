@@ -1,6 +1,7 @@
 """Acefone IVR webhook."""
 import json
 from fastapi import APIRouter, Request, HTTPException, Depends
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.adapters.ivr import get_ivr_adapter
@@ -17,7 +18,10 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 @router.post("/acefone/{tenant_slug}")
 async def acefone_webhook(tenant_slug: str, request: Request, db: Session = Depends(get_db)):
     body = await request.body()
-    headers = dict(request.headers)
+    return await run_in_threadpool(_acefone_sync, tenant_slug, body, dict(request.headers), db)
+
+
+def _acefone_sync(tenant_slug: str, body: bytes, headers: dict, db: Session):
 
     tenant = db.query(Tenant).filter_by(slug=tenant_slug, is_active=True).first()
     if not tenant:

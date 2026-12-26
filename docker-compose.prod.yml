@@ -6,6 +6,23 @@ version: "3.9"
 # External services: Supabase (Postgres, DATABASE_URL in backend/.env) + Cloudflare R2 (media). Redis runs here (haip_redis).
 
 services:
+  # One-shot schema migration runner: executes once per `up` so API crash-loops never re-run Alembic.
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: haip_migrate
+    restart: "no"
+    env_file: ./backend/.env
+    environment:
+      - ENVIRONMENT=production
+      - DB_POOL_SIZE=1
+      - DB_MAX_OVERFLOW=1
+    command: alembic upgrade head
+    mem_limit: 512m
+    healthcheck:
+      disable: true
+
   api:
     build:
       context: ./backend
@@ -15,13 +32,28 @@ services:
     env_file: ./backend/.env
     environment:
       - ENVIRONMENT=production
+      # 1 Gunicorn/Uvicorn worker so in-process Vobiz ACTIVE_SESSIONS stays coherent across WS and hangup webhooks.
+      - DB_POOL_SIZE=4
+      - DB_MAX_OVERFLOW=4
+    command: >
+      gunicorn app.main:app
+      --worker-class uvicorn.workers.UvicornWorker
+      --workers 1
+      --bind 0.0.0.0:8000
+      --timeout 120
+      --keep-alive 5
+      --access-logfile -
+      --error-logfile -
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    mem_limit: 1024m
     volumes:
       - uploads:/app/uploads
       # Android APKs for the in-app update (HAIP Calls, Yaad): scripts/publish_android_release.py writes here.
       - ./downloads:/app/downloads
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       whatsapp-bridge:
@@ -55,6 +87,7 @@ services:
       --loglevel=info
       --concurrency=2
       --queues=transcription,ai_scoring,whatsapp,call_ingest,default
+    mem_limit: 1280m
     volumes:
       - uploads:/app/uploads
     depends_on:
@@ -90,6 +123,7 @@ services:
       --concurrency=2
       --queues=replies,personal
       -n replies@%h
+    mem_limit: 640m
     volumes:
       - uploads:/app/uploads
     depends_on:
@@ -114,6 +148,7 @@ services:
       - ENVIRONMENT=production
       - DB_POOL_SIZE=1
       - DB_MAX_OVERFLOW=1
+    mem_limit: 512m
     depends_on:
       redis:
         condition: service_healthy
@@ -139,7 +174,8 @@ services:
       # to forward /api/v1/* to the FastAPI container. Must be the Docker service name.
       - BACKEND_URL=${BACKEND_URL:-http://haip_api:8000}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    mem_limit: 640m
     depends_on:
       - api
 
@@ -165,6 +201,7 @@ services:
       dockerfile: Dockerfile
     container_name: haip_whatsapp_bridge
     restart: unless-stopped
+    mem_limit: 256m
     environment:
       # Personal/Business-app WhatsApp bridge (whatsmeow, unofficial --
       # Phase 1 read-only capture only). Plain `postgres://` DSN, same
@@ -198,6 +235,7 @@ services:
     container_name: haip_tailscale_egress
     hostname: haip-bridge-egress
     restart: unless-stopped
+    mem_limit: 128m
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
       - TS_STATE_DIR=/var/lib/tailscale
@@ -211,7 +249,8 @@ services:
     image: redis:7-alpine
     container_name: haip_redis
     restart: unless-stopped
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly yes --appendfsync everysec
+    command: redis-server --maxmemory 512mb --maxmemory-policy noeviction --appendonly yes --appendfsync everysec --no-appendfsync-on-rewrite yes
+    mem_limit: 640m
     volumes:
       - redis_data:/data
     healthcheck:
@@ -236,6 +275,7 @@ services:
       celery -A app.workers.celery_app beat
       --loglevel=info
       --scheduler celery.beat.PersistentScheduler
+    mem_limit: 256m
     volumes:
       - uploads:/app/uploads
     depends_on:
@@ -259,6 +299,7 @@ services:
       --basic_auth=${FLOWER_USER:-admin}:${FLOWER_PASSWORD:-changeme}
     ports:
       - "127.0.0.1:5555:5555"
+    mem_limit: 256m
     depends_on:
       - redis
     healthcheck:

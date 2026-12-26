@@ -390,6 +390,63 @@ def test_one_approvals_inbox_and_tenant_isolation(client, db):
     assert client.get(f"{R}/approvals", headers=_h(w.foh)).status_code == 403
 
 
+def _seed_waiting(db, w):
+    """One waiting row of each of the five newer approval sources, on this workspace's booking."""
+    from app.models.guest_addons import GuestAddonOrder
+    from app.models.lead_autopilot import LeadAutopilotEvent
+    from app.models.ops_files import GuestCompensation, OpsExtra, OpsFile
+
+    f = OpsFile(id=str(uuid.uuid4()), tenant_id=w.t.id, stay_id=w.stay.id, pack="caravan_rv", state="handed_over", details={})
+    db.add(f)
+    db.flush()
+    ids = {
+        "lead_autopilot": LeadAutopilotEvent(id=str(uuid.uuid4()), tenant_id=w.t.id, inquiry_id=w.inqs[0].id, to_stage_id=str(uuid.uuid4()),
+                                             source="rule", rule="dates_passed", reason="The dates have passed.", status="suggested", mode="suggest"),
+        "guest_compensation": GuestCompensation(id=str(uuid.uuid4()), tenant_id=w.t.id, stay_id=w.stay.id, kind="discount",
+                                                amount_paise=250000, reason="AC was warm", status="pending"),
+        "addon_order": GuestAddonOrder(id=str(uuid.uuid4()), tenant_id=w.t.id, stay_id=w.stay.id, items=[], amount=3000, status="awaiting_approval"),
+        "ops_extra": OpsExtra(id=str(uuid.uuid4()), tenant_id=w.t.id, file_id=f.id, kind="upsell", label="Bonfire kit", amount=1500, status="proposed"),
+        "knowledge": KnowledgeEntry(id=str(uuid.uuid4()), tenant_id=w.t.id, category="faq", question="Is breakfast included?",
+                                    content="Yes, from 8 to 10.", review_status="pending", is_active=True),
+    }
+    db.add_all(ids.values())
+    db.commit()
+    return {k: v.id for k, v in ids.items()}, f
+
+
+def test_approvals_inbox_lists_the_five_newer_sources_filters_and_stays_in_its_workspace(client, db):
+    w, other = world(db, brand_config=ON), world(db, brand_config=ON)
+    ids, f = _seed_waiting(db, w)
+    _seed_waiting(db, other)
+    items = client.get(f"{R}/approvals", headers=_h(w.owner)).json()
+    got = {i["source"]: i for i in items if i["source"] in ids}
+    assert {k: v["id"] for k, v in got.items()} == ids
+    assert got["lead_autopilot"]["href"] == f"/dashboard/leads/{w.inqs[0].id}" and got["lead_autopilot"]["title"] == "Move lead: dates_passed"
+    assert got["guest_compensation"]["href"] == f"/dashboard/bookings/{w.stay.id}" and "2,500.00" in got["guest_compensation"]["detail"]
+    assert got["addon_order"]["href"] == "/dashboard/ops/extras" and got["ops_extra"]["href"] == f"/dashboard/ops/files/{f.id}"
+    assert got["knowledge"]["href"] == "/dashboard/settings/knowledge" and got["knowledge"]["title"] == "Is breakfast included?"
+    mine = {i["id"] for i in client.get(f"{R}/approvals", headers=_h(other.owner)).json()}
+    assert not (mine & set(ids.values()))
+    only = client.get(f"{R}/approvals", params={"source": "guest_compensation"}, headers=_h(w.owner)).json()
+    assert [i["source"] for i in only] == ["guest_compensation"]
+    assert client.get(f"{R}/approvals", params={"source": "bogus"}, headers=_h(w.owner)).status_code == 422
+
+
+def test_approvals_inbox_hides_what_the_viewer_may_not_see_and_masks_money(client, db):
+    w = world(db, brand_config=ON)
+    _seed_waiting(db, w)
+    with patch("app.api.v1.endpoints.chief.get_capabilities", return_value={"ai.read"}):
+        assert {i["source"] for i in client.get(f"{R}/approvals", headers=_h(w.owner)).json()} == set()
+    with patch("app.api.v1.endpoints.chief.get_capabilities", return_value={"ai.read", "ops.read"}):
+        got = {i["source"]: i for i in client.get(f"{R}/approvals", headers=_h(w.owner)).json()}
+    assert set(got) == {"guest_compensation", "addon_order", "ops_extra"}
+    assert got["guest_compensation"]["detail"] == "AC was warm"
+    assert got["addon_order"]["detail"] == "Waiting for approval" and got["ops_extra"]["detail"] == "upsell"
+    assert not any("Rs" in i["detail"] for i in got.values())
+    with patch("app.api.v1.endpoints.chief.get_capabilities", return_value={"ai.read", "leads.read", "settings.manage"}):
+        assert {i["source"] for i in client.get(f"{R}/approvals", headers=_h(w.owner)).json()} == {"lead_autopilot", "knowledge"}
+
+
 def test_approval_template_is_only_a_draft(client, db):
     w = world(db)
     got = client.post(f"{R}/templates", headers=_h(w.mgr)).json()

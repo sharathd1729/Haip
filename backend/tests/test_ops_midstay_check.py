@@ -204,7 +204,15 @@ def _sent_check(db):
     return t, stay, f
 
 
-@pytest.mark.parametrize("reply", ["1", "All good", "ok thanks!", "👍"])
+@pytest.mark.parametrize(
+    "reply", ["Current gone", "current is gone", "no current now", "Gas is over", "gas is gone", "No more gas"]
+)
+def test_a_power_cut_or_an_empty_cylinder_is_a_problem(db, reply):
+    t, stay, f = _sent_check(db)
+    assert mid.on_guest_message(db, t.id, stay.guest_id, None, reply, now=DAY2 + timedelta(hours=1)) == "problem"
+
+
+@pytest.mark.parametrize("reply", ["1", "All good", "ok thanks!", "👍", "The gas smell is gone, thank you"])
 def test_a_positive_reply_is_noted_and_raises_no_ticket(db, reply):
     t, stay, f = _sent_check(db)
     assert mid.on_guest_message(db, t.id, stay.guest_id, None, reply, now=DAY2 + timedelta(hours=1)) == "positive"

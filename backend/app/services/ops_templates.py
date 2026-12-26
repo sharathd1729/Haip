@@ -89,3 +89,33 @@ PACK |= {
 }
 
 ACK_INDEX, DECLINE_INDEX = 0, 1
+
+
+def guest_pack(frontend_url: str) -> dict[str, dict]:
+    """Guest app templates. The two with a link carry this server's own address, so they are built when installed.
+
+    haip_sign_in_code_v1     Meta's own code template: it writes the words, the button copies the code
+    haip_trip_link_v1        the private link and the reminders: {{1}} first name {{2}} trip and dates {{3}} what to do
+    haip_request_update_v1   {{1}} first name {{2}} what they asked for {{3}} who is on it
+    """
+    base = f"{frontend_url.rstrip('/')}/r/app/"
+    button = {
+        "type": "BUTTONS",
+        "buttons": [{"type": "URL", "text": "Open", "url": base + "{{1}}", "example": [base + "aB3dE5fG7hJ9kL2m"]}],
+    }
+    link = _trip("Hello {{1}}, this is your page for {{2}}.\n{{3}}\nPlease don't share the link.",
+                 ["Asha", "Coorg, 27 December to 29 December", "Check in, choose extras and ask us anything here."])
+    update = _trip("Hello {{1}}, about your request: {{2}}.\n{{3}}. You can follow it here.",
+                   ["Asha", "Something is broken", "Ravi is looking after it"])
+    return {
+        "haip_sign_in_code_v1": {
+            "category": "AUTHENTICATION",
+            "components": [
+                {"type": "BODY", "add_security_recommendation": True},
+                {"type": "FOOTER", "code_expiration_minutes": 10},
+                {"type": "BUTTONS", "buttons": [{"type": "OTP", "otp_type": "COPY_CODE", "text": "Copy code"}]},
+            ],
+        },
+        "haip_trip_link_v1": {**link, "components": [*link["components"], button]},
+        "haip_request_update_v1": {**update, "components": [*update["components"], button]},
+    }

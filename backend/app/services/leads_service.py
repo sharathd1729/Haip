@@ -1087,6 +1087,121 @@ def _build_stage_summary(
     return result
 
 
+def get_queue_summary(
+    db: Session,
+    tenant_id: str,
+    *,
+    property_id: Optional[str] = None,
+    assigned_to: Optional[str] = None,
+    source: Optional[str] = None,
+    occasion: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    checkin_date_from: Optional[str] = None,
+    checkin_date_to: Optional[str] = None,
+    booked_date_from: Optional[str] = None,
+    booked_date_to: Optional[str] = None,
+    scope_user_id: Optional[str] = None,
+    lead_type: Optional[str] = None,
+    came_from: Optional[str] = None,
+    validity: Optional[str] = None,
+    tag: Optional[str] = None,
+    people: Optional[str] = "leads",
+) -> dict:
+    """Every count the Leads list shows above its rows, in one call (it used to be six GET /leads calls, one of them
+    fetching 200 full cards). ``stages`` = the attended stage chips; ``fresh_valid`` / ``fresh_needs`` = not attended
+    yet, split by the lead rules; ``unassigned``; ``ig_ads``; ``soon_not_booked`` = a check-in in the next 14 days
+    (IST) and not in a closed-won stage. The "not attended" ids and the lead rules are worked out once. Same
+    visibility scope and same base filters as GET /leads."""
+    from sqlalchemy import func
+    from app.services import lead_validity
+    from app.services.date_presets import resolve_range
+    from app.services.work_queue_service import new_lead_inquiry_ids
+
+    base = dict(property_id=property_id, source=source, occasion=occasion, date_from=date_from, date_to=date_to,
+                checkin_date_from=checkin_date_from, checkin_date_to=checkin_date_to,
+                booked_date_from=booked_date_from, booked_date_to=booked_date_to)
+
+    def query(assigned=assigned_to, src=source, came=came_from, checkin=None):
+        q = db.query(func.count(Inquiry.id)).filter(Inquiry.tenant_id == tenant_id,
+                                                    Inquiry.qualification_status != "unqualified")
+        b = {**base, "source": src}
+        if checkin:
+            b["checkin_date_from"], b["checkin_date_to"] = checkin
+        if b["property_id"]:
+            q = q.filter(Inquiry.property_id == b["property_id"])
+        if scope_user_id:
+            q = q.filter(or_(Inquiry.assigned_to == scope_user_id, Inquiry.assigned_to.is_(None)))
+        if assigned == UNASSIGNED:
+            q = q.filter(Inquiry.assigned_to.is_(None))
+        elif assigned:
+            q = q.filter(Inquiry.assigned_to == assigned)
+        if b["source"]:
+            q = q.filter(Inquiry.source == b["source"])
+        if b["occasion"]:
+            q = q.filter(Inquiry.occasion.ilike(f"%{b['occasion']}%"))
+        if tag:
+            from app.services.lead_tags import has_tag
+            q = q.filter(has_tag(Inquiry.tags, tag))
+        start, end = _ist_bounds(b["date_from"], b["date_to"])
+        if start:
+            q = q.filter(Inquiry.created_at >= start)
+        if end:
+            q = q.filter(Inquiry.created_at <= end)
+        if b["checkin_date_from"]:
+            q = q.filter(Inquiry.check_in >= b["checkin_date_from"])
+        if b["checkin_date_to"]:
+            q = q.filter(Inquiry.check_in <= b["checkin_date_to"])
+        if b["booked_date_from"] or b["booked_date_to"]:
+            q = q.filter(Inquiry.id.in_(_booked_inquiry_ids(db, tenant_id, b["booked_date_from"], b["booked_date_to"])))
+        return lead_list_extras.apply_filters(db, q, tenant_id, lead_type, came, validity=validity, people=people)
+
+    stages = _build_stage_summary(
+        db, tenant_id, None, property_id, assigned_to, source, scope_user_id, occasion, date_from, date_to,
+        checkin_date_from, checkin_date_to, booked_date_from, booked_date_to, lead_type, came_from, validity,
+        people, tag, "attended",
+    )
+    fresh = new_lead_inquiry_ids(db, tenant_id)
+    valid = lead_validity.valid_inquiry_ids(db, tenant_id, fresh)
+    fresh_valid = query().filter(Inquiry.id.in_(list(valid) or ["-"])).scalar() or 0
+    fresh_needs = query().filter(Inquiry.id.in_(list(fresh - valid) or ["-"])).scalar() or 0
+    won = db.query(PipelineStage.id).filter(PipelineStage.tenant_id == tenant_id, PipelineStage.is_closed_won.is_(True))
+    soon = query(checkin=resolve_range("next_14d", None, None)).filter(
+        or_(Inquiry.stage_id.is_(None), Inquiry.stage_id.notin_(won))
+    )
+    return {
+        "stages": {k: {"count": v.count, "potential_revenue": v.potential_revenue} for k, v in stages.items()},
+        "fresh_valid": fresh_valid,
+        "fresh_needs": fresh_needs,
+        "unassigned": query(assigned=UNASSIGNED).scalar() or 0,
+        "ig_ads": query(src="meta_ig", came="paid").scalar() or 0,
+        "soon_not_booked": soon.scalar() or 0,
+    }
+
+
+def get_stage_ids(db: Session, tenant_id: str, stage_key: str, *, scope_user_id: Optional[str] = None,
+                  limit: int = 200) -> dict:
+    """The ids of one stage's leads, last changed first, and how many there are: all the lead page's "position in the
+    list" needs (no cards, no batches). Same people and scope as GET /leads?stage=."""
+    from sqlalchemy import func
+
+    limit = max(1, min(limit, 200))
+    stage_id = db.query(PipelineStage.id).filter_by(tenant_id=tenant_id, key=stage_key).scalar()
+    if stage_id is None:
+        return {"total": 0, "ids": []}
+
+    def narrowed(q):
+        q = q.filter(Inquiry.tenant_id == tenant_id, Inquiry.qualification_status != "unqualified",
+                     Inquiry.stage_id == stage_id)
+        if scope_user_id:
+            q = q.filter(or_(Inquiry.assigned_to == scope_user_id, Inquiry.assigned_to.is_(None)))
+        return lead_list_extras.apply_filters(db, q, tenant_id, people="leads")
+
+    total = narrowed(db.query(func.count(Inquiry.id))).scalar() or 0
+    ids = [i for (i,) in narrowed(db.query(Inquiry.id)).order_by(desc(Inquiry.updated_at)).limit(limit).all()]
+    return {"total": total, "ids": ids}
+
+
 # ── Detail query ──────────────────────────────────────────────────────────────
 
 def get_lead_detail(

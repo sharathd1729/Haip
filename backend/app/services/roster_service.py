@@ -174,15 +174,24 @@ def duty_holders(
     return _ordered(ids, _staff_by_ids(db, tenant_id, set(ids)))
 
 
-def chain_for(db: Session, tenant_id: str, duty: str, property_id: str | None) -> list[dict]:
-    """Property-specific chain, else the tenant-wide chain for the duty, else the default. Always ends with the owner."""
-    q = db.query(EscalationChain).filter(EscalationChain.tenant_id == tenant_id, EscalationChain.duty == duty)
-    chain = None
-    if property_id:
+def chain_for(
+    db: Session, tenant_id: str, duty: str, property_id: str | None, request_type: str | None = None
+) -> list[dict]:
+    """The guest request type's own chain (Team page), else the property's chain for the duty, else the tenant-wide one,
+    else the default. Always ends with the owner."""
+    every = db.query(EscalationChain).filter(EscalationChain.tenant_id == tenant_id)
+    q = every.filter(EscalationChain.duty == duty, EscalationChain.request_type.is_(None))
+    chain = every.filter(EscalationChain.request_type == request_type).first() if request_type else None
+    if chain is None and property_id:
         chain = q.filter(EscalationChain.property_id == property_id).first()
     if chain is None:
         chain = q.filter(EscalationChain.property_id.is_(None)).first()
     steps = list(chain.steps) if chain and chain.steps else [dict(s) for s in DEFAULT_CHAIN]
+    if request_type and not (chain and chain.steps):
+        # A guest's request with no shifts set for this duty: whoever does the job hears first, not only the managers.
+        shifts = db.query(ShiftPattern.id).filter_by(tenant_id=tenant_id, duty=duty).first()
+        if shifts is None:
+            steps[0] = {"type": "duty", "duty": duty}
     if not any(s.get("type") == "role" and s.get("role") == "owner" for s in steps):
         steps.append(dict(OWNER_FALLBACK))  # never drop an alert: the owner is always the last step
     return steps
@@ -288,8 +297,9 @@ def recipients_for_step(
     step: int,
     severity: str = "normal",
     at: datetime | None = None,
+    request_type: str | None = None,
 ) -> StepResolution:
-    steps = chain_for(db, tenant_id, duty, property_id)
+    steps = chain_for(db, tenant_id, duty, property_id, request_type)
     if step >= len(steps):
         return StepResolution(step=step, spec={}, recipients=[])
     spec = steps[step]
@@ -307,8 +317,10 @@ def recipients_for_step(
     return StepResolution(step=step, spec=spec, recipients=_dedupe(recipients))
 
 
-def chain_length(db: Session, tenant_id: str, duty: str, property_id: str | None) -> int:
-    return len(chain_for(db, tenant_id, duty, property_id))
+def chain_length(
+    db: Session, tenant_id: str, duty: str, property_id: str | None, request_type: str | None = None
+) -> int:
+    return len(chain_for(db, tenant_id, duty, property_id, request_type))
 
 
 def first_step_with_recipients(
@@ -319,11 +331,12 @@ def first_step_with_recipients(
     start: int,
     severity: str = "normal",
     at: datetime | None = None,
+    request_type: str | None = None,
 ) -> tuple[StepResolution | None, list[int]]:
     """The first step at or after `start` that has anyone to alert, plus the steps skipped because they were empty."""
     skipped: list[int] = []
-    for step in range(start, chain_length(db, tenant_id, duty, property_id)):
-        res = recipients_for_step(db, tenant_id, duty, property_id, step, severity, at)
+    for step in range(start, chain_length(db, tenant_id, duty, property_id, request_type)):
+        res = recipients_for_step(db, tenant_id, duty, property_id, step, severity, at, request_type)
         if res.recipients:
             return res, skipped
         skipped.append(step)

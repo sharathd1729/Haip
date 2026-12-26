@@ -48,6 +48,36 @@ def sync_files_tenant(tenant_id: str):
     return out
 
 
+@shared_task(name="ops.daily_jobs_all")
+def daily_jobs_all():
+    """Daily 06:05: fan out the daily checks and due services to every business with an ops pack."""
+    from app.models.tenant import Tenant
+    from app.services import ops_pack_catalog as packs
+
+    with SessionLocal() as db:
+        ids = [t.id for t in db.query(Tenant.id, Tenant.business_type) if packs.pack_for_business_type(t.business_type)]
+    for tenant_id in ids:
+        daily_jobs_tenant.delay(tenant_id)
+    return len(ids)
+
+
+@shared_task(name="ops.daily_jobs_tenant")
+def daily_jobs_tenant(tenant_id: str):
+    from app.services import ops_jobs
+
+    with SessionLocal() as db:
+        set_tenant_context(db, tenant_id)
+        try:
+            out = ops_jobs.sync_tenant_jobs(db, tenant_id)
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            log.error("ops_daily_jobs_failed", tenant_id=tenant_id, error=str(exc)[:300])
+            raise
+    log.info("ops_daily_jobs_done", tenant_id=tenant_id, **out)
+    return out
+
+
 @shared_task(name="ops.auto_messages_all")
 def auto_messages_all():
     """Hourly: the automatic trip messages (ops_auto_messages) and the defect blocks, for every business with an ops pack."""

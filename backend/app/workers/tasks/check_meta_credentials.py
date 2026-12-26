@@ -20,6 +20,7 @@ dead token doesn't spam an inbox on every run.
 import httpx
 
 from app.adapters.instagram.meta_graph import base_for as _ig_base
+from app.adapters.meta_http import bearer, safe_error
 import structlog
 from celery import shared_task
 
@@ -65,7 +66,8 @@ def _check_whatsapp(db, tenant_id: str):
     try:
         resp = httpx.get(
             f"https://graph.facebook.com/v20.0/{phone_number_id}",
-            params={"fields": "id", "access_token": access_token},
+            params={"fields": "id"},
+            headers=bearer(access_token),
             timeout=10,
         )
         if resp.status_code in (401, 403):
@@ -77,7 +79,7 @@ def _check_whatsapp(db, tenant_id: str):
     except Exception as exc:
         # Network/timeout errors are not proof the token is dead -- don't
         # alert on transient connectivity issues, just skip this run.
-        log.warning("meta_credential_check_network_error", tenant_id=tenant_id, channel="whatsapp", error=str(exc))
+        log.warning("meta_credential_check_network_error", tenant_id=tenant_id, channel="whatsapp", error=safe_error(exc))
         return None
 
 
@@ -98,7 +100,8 @@ def _check_instagram(db, tenant_id: str):
     try:
         resp = httpx.get(
             f"{_ig_base(access_token)}/{ig_account_id}",   # Facebook's host for a Meta Business page token
-            params={"fields": "id", "access_token": access_token},
+            params={"fields": "id"},
+            headers=bearer(access_token),
             timeout=10,
         )
         if resp.status_code in (401, 403):
@@ -108,7 +111,7 @@ def _check_instagram(db, tenant_id: str):
     except httpx.HTTPStatusError as exc:
         return False, f"HTTP {exc.response.status_code}: {exc.response.text[:200]}"
     except Exception as exc:
-        log.warning("meta_credential_check_network_error", tenant_id=tenant_id, channel="instagram", error=str(exc))
+        log.warning("meta_credential_check_network_error", tenant_id=tenant_id, channel="instagram", error=safe_error(exc))
         return None
 
 
@@ -282,11 +285,12 @@ def _check_instagram_dm_access(db, tenant_id: str):
     try:
         resp = httpx.get(
             "https://graph.facebook.com/v21.0/me/conversations" if token.startswith("EAA") else f"{_IG_GRAPH}/me/conversations",
-            params={"limit": 1, "access_token": token, **({"platform": "instagram"} if token.startswith("EAA") else {})},
+            params={"limit": 1, **({"platform": "instagram"} if token.startswith("EAA") else {})},
+            headers=bearer(token),
             timeout=10,
         )
     except Exception as exc:
-        log.warning("instagram_dm_access_probe_network_error", tenant_id=tenant_id, error=str(exc))
+        log.warning("instagram_dm_access_probe_network_error", tenant_id=tenant_id, error=safe_error(exc))
         return None
 
     if resp.status_code == 200:

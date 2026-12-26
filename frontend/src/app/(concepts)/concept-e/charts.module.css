@@ -1,0 +1,70 @@
+/* Small data figures (pillars + properties). */
+.fig { margin: 0; display: grid; gap: 10px; min-width: 0; }
+.cap { display: grid; gap: 2px; }
+.capTitle { font-size: 14px; font-weight: 600; color: var(--ink); }
+.capMeta { font-family: var(--font-e-mono), ui-monospace, monospace; font-size: 11.5px; color: var(--ink3); }
+.svg { display: block; width: 100%; height: auto; overflow: visible; }
+.grid { stroke: var(--line); stroke-width: 1; }
+.axis { stroke: var(--line2); stroke-width: 1; }
+.tick { fill: var(--ink3); font-family: var(--font-e-mono), ui-monospace, monospace; font-size: 10px; }
+.tickSmall { fill: var(--ink3); font-family: var(--font-e-mono), ui-monospace, monospace; font-size: 9px; }
+.val { fill: var(--ink); font-family: var(--font-e-mono), ui-monospace, monospace; font-size: 10.5px; }
+.target { stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.targetLabel { fill: var(--ink); font-family: var(--font-e-mono), ui-monospace, monospace; font-size: 10px; }
+.num { font-family: var(--font-e-mono), ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.foot { margin: 0; font-size: 13px; color: var(--ink3); }
+.srOnly {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* Chart palette: teal, blue, ochre, slate, pale slate, red. Each passes 3:1 against white except pale slate (fill only). */
+.c1 { fill: var(--accent); background: var(--accent); }
+.c2 { fill: var(--blue); background: var(--blue); }
+.c3 { fill: var(--amber); background: var(--amber); }
+.c4 { fill: #8b97a6; background: #8b97a6; }
+.c5 { fill: #c5cdd7; background: #c5cdd7; }
+.c6 { fill: var(--red); background: var(--red); }
+
+.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.sw { width: 10px; height: 10px; border-radius: 2px; }
+
+.arrivals { margin: 0; padding: 0; list-style: none; display: grid; }
+.arrivals li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 110px;
+  grid-template-areas: "day who segs" "day note note";
+  gap: 4px 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.arrivals li:first-child { border-top: 0; }
+.arrDay { grid-area: day; align-self: start; font-family: var(--font-e-mono), ui-monospace, monospace; font-size: 12px; color: var(--ink2); padding-top: 2px; }
+.arrWho { grid-area: who; display: grid; min-width: 0; }
+.arrWhere { font-size: 14px; font-weight: 600; }
+.arrGuest { font-size: 12.5px; color: var(--ink3); }
+.segs { grid-area: segs; width: 100%; height: auto; }
+.segOn { fill: var(--accent); }
+.segOff { fill: #d6dde5; }
+.arrNote { grid-area: note; font-size: 12.5px; }
+.ok { color: var(--accentInk); }
+.amber { color: var(--amberInk); }
+.red { color: var(--red); }
+
+.table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.table th, .table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.table th:first-child { text-align: left; white-space: normal; font-weight: 400; color: var(--ink2); }
+.table thead th { font-family: var(--font-e-mono), ui-monospace, monospace; font-size: 11px; font-weight: 500; color: var(--ink3); }
+.table td { font-family: var(--font-e-mono), ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.totalRow th, .totalRow td { font-weight: 600; color: var(--ink); border-bottom: 2px solid var(--ink); }

@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { WORKSPACE_TZ } from "@/lib/opsRoster";
 import { useHydrated } from "@/lib/bookingAgenda";
 import { useSegment } from "@/lib/segments";
 import { DOWNLOAD_TIMEOUT_MS, downloadErrorMessage, saveBlob, toBlob } from "@/lib/download";
@@ -18,7 +19,7 @@ import { Card, CardBody, CardHeader, EmptyState, PageHeader, StatusPill } from "
 import { TripSheets, type SheetKind } from "./TripSheets";
 import { AddonsCard } from "./AddonsCard";
 import { GuestFormCard, MessagesList, ReturnCheckCard } from "./TripCards";
-import { StayFile } from "./StayFile";
+import { StayChangeOffer, StayFile } from "./StayFile";
 import { TripGps } from "./TripGps";
 import { FileMoneyCard } from "./money/FileMoneyCard";
 import { BookingThread } from "@/components/bookings/BookingThread";
@@ -164,6 +165,8 @@ export function TripFile({ id }: { id: string }) {
         </section>
       )}
 
+      {f.last_clean && <p className="px-1 text-[13px] text-[var(--haip-fg-subtle)]">{f.last_clean.cleaned ? `Cleaned${f.last_clean.at ? `, ${new Date(f.last_clean.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: false, timeZone: WORKSPACE_TZ })}` : ""}${f.last_clean.by ? ` by ${f.last_clean.by}` : ""}` : "Not cleaned yet"}{!!f.open_critical_defects?.length && <span className="haip-badge-red ml-2">Serious fault open: {f.open_critical_defects.map(x => x.title).join(", ")}</span>}</p>}
+
       <Card id="ops-checklist">
         <CardHeader title="Ready to leave" description={`${f.gate.green} of ${f.gate.total} green${f.gate.blocking.length ? `, ${f.gate.blocking.length} critical still open` : ""}`} />
         <CardBody className="px-4 pb-2">
@@ -213,7 +216,7 @@ export function TripFile({ id }: { id: string }) {
 
       <FileMoneyCard fileId={f.id} guest={s.guest_name} total={Number(a.total_revenue)} paid={Number(a.paid)}
         outstanding={Number(a.outstanding)} word="trip"
-        headerAction={write && f.state !== "closed" ? <button type="button" className="haip-btn-secondary min-h-11" onClick={() => setSheet("expense")}>Add expense</button> : undefined}
+        headerAction={write && f.state !== "closed" ? <div className="flex flex-wrap gap-2"><StayChangeOffer fileId={f.id} /><button type="button" className="haip-btn-secondary min-h-11" onClick={() => setSheet("expense")}>Add expense</button></div> : undefined}
         footer={<div className="flex flex-col gap-2">
           {f.state === "on_trip" && (
             <button type="button" className="haip-btn-secondary min-h-12 w-full" onClick={() => setSheet("return")}>Vehicle is back: enter odometer</button>
@@ -233,6 +236,8 @@ export function TripFile({ id }: { id: string }) {
         {a.deposit && <Row label="Deposit" value={rupees(a.deposit.amount)} hint={a.deposit.status === "held" ? "Held, refund within 48 h of return" : a.deposit.status} />}
         {Object.entries(a.expenses_by_category).map(([k, v]) => <Row key={k} label={`Expense: ${EXPENSE_LABELS[k] ?? k}`} value={rupees(v)} />)}
         <Row label="Net after expenses" value={rupees(a.net_cash)} />
+        {Number(a.compensations_posted) > 0 && <Row label="Guest compensation" value={rupees(a.compensations_posted!)} />}
+        {Number(a.compensations_posted) > 0 && <Row label="Net after compensation" value={rupees(a.net_after_compensation ?? a.net_cash)} />}
       </FileMoneyCard>
 
       {!beforeRoad && f.state !== "cancelled" && <TripGps fileId={f.id} live={f.state === "on_trip"} />}

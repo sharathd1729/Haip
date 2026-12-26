@@ -86,3 +86,10 @@ def fetch_payment_link(key_id: str, key_secret: str, link_id: str) -> dict:
     """The link as Razorpay sees it now: status (created | partially_paid | paid | expired | cancelled), amount_paid and
     `payments` (payment_id, amount in paise, method, status, created_at). Used when a webhook never arrived."""
     return _request("GET", f"/payment_links/{link_id}", key_id, key_secret)
+
+
+def settlement_recon(key_id: str, key_secret: str, year: int, month: int, day: int, skip: int = 0, count: int = 1000) -> list[dict]:
+    """One day's settlement report: every payment, refund and adjustment settled that day with its fee, GST on the fee,
+    settlement id and UTR (amounts in paise). Read-only."""
+    path = f"/settlements/recon/combined?year={year}&month={month}&day={day}&count={count}&skip={skip}"
+    return _request("GET", path, key_id, key_secret).get("items") or []

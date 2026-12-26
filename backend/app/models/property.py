@@ -192,6 +192,8 @@ class PropertyAddOn(Base, TimestampMixin, TenantMixin):
     # page checks availability before offering it.
     needs_approval = Column(Boolean, nullable=False, default=False, server_default="false")
     stay_change = Column(String(20), nullable=True)
+    # Guest app (migration 238, schemas/guest_app.py AddonDetails): photo, what is included, ready-by time, evening picker.
+    details = Column(JSON, nullable=True)
 
     property = relationship("Property", back_populates="addons")
 

@@ -47,7 +47,7 @@ class Call(Base, TimestampMixin, TenantMixin):
     # Calls HAIP records itself (a recording uploaded on the Calls page or a lead, a call logged by hand, a staff phone's
     # call log from the Calls app) come from no IVR, so they stay visible whichever IVR is the tenant's active one. Only a
     # disconnected IVR's history is hidden.
-    OWN_PROVIDERS = ("manual", "upload", "mobile_app")
+    OWN_PROVIDERS = ("manual", "upload", "mobile_app", "echo")
 
     @classmethod
     def shown_for(cls, active_provider: str):

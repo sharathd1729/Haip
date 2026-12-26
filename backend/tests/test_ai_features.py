@@ -572,3 +572,83 @@ def test_settings_ai_counts_transcription_under_its_own_switch(db):
     assert usage["call_transcription"]["uses"] == 1 and usage["call_transcription"]["cost_usd"] == 0.0019
     row = next(f for f in ai_features.view(db, t)["features"] if f["key"] == "call_transcription")
     assert row["cost_usd"] == 0.0019 and "cost_note" not in row
+
+
+# ── Automation gears (Phase 3 Step 1) ────────────────────────────────────────
+
+
+def _owner_and_staff(db, tenant):
+    from app.models.user import UserRole
+    from tests.conftest import seed_capabilities
+    from tests.test_increment1_defect_specs import _h, _user
+
+    seed_capabilities(db, tenant.id)
+    return _h(_user(db, tenant.id, UserRole.OWNER)), _h(_user(db, tenant.id, UserRole.MANAGER)), _h(_user(db, tenant.id, UserRole.FOH))
+
+
+def test_gears_read_each_modules_own_state(client, db):
+    t = _tenant(db, wa_ai_mode_default="autonomous", ig_ai_mode_default="off", ig_comment_ai_mode_default="shadow")
+    owner, mgr, foh = _owner_and_staff(db, t)
+    body = client.get("/api/v1/settings/automation-gears", headers=mgr).json()
+    gears = {g["key"]: g for g in body["gears"]}
+    assert list(gears) == ["concierge_replies", "lead_autopilot", "marketing_agency", "ops_auto_work", "learning_loop"]
+    assert gears["concierge_replies"]["gear"] == "autopilot"            # the highest channel shows, none is hidden
+    assert gears["concierge_replies"]["meta"]["channels"] == {"whatsapp_replies": "autopilot", "instagram_dm_replies": "manual", "instagram_comment_replies": "suggest"}
+    assert gears["lead_autopilot"]["gear"] == "suggest" and gears["marketing_agency"]["meta"]["paused"] is False
+    assert gears["ops_auto_work"]["gear"] == "manual" and gears["ops_auto_work"]["choices"] == ["manual", "autopilot"]
+    assert gears["learning_loop"]["gear"] == "autopilot" and gears["learning_loop"]["choices"] == ["manual", "suggest", "autopilot"]
+    assert client.get("/api/v1/settings/automation-gears", headers=foh).status_code == 403
+
+
+def test_owner_moves_every_gear_through_the_modules_own_config(client, db):
+    from app.models.audit_event import AuditEvent
+    from app.models.ops import OpsSettings
+    from app.services import marketing_agency_service as agency
+    from app.services.learning import settings as learning
+
+    t = _tenant(db)
+    owner, mgr, foh = _owner_and_staff(db, t)
+    url = "/api/v1/settings/automation-gears"
+    r = client.put(url, headers=owner, json={"gears": {"concierge_replies": "autopilot", "lead_autopilot": "autopilot", "marketing_agency": "autopilot",
+                                                        "ops_auto_work": "autopilot", "learning_loop": "manual"}})
+    assert r.status_code == 200, r.text
+    assert sorted(r.json()["changed"]) == sorted(["concierge_replies", "lead_autopilot", "marketing_agency", "ops_auto_work", "learning_loop"])
+    db.expire_all()
+    t = db.get(Tenant, t.id)
+    assert (t.wa_ai_mode_default, t.ig_ai_mode_default, t.ig_comment_ai_mode_default) == ("autonomous",) * 3
+    assert t.brand_config["lead_autopilot"]["mode"] == "autopilot"
+    assert agency.get_agency(t)["roles"]["publish"] == "autopilot"
+    assert db.query(OpsSettings).filter_by(tenant_id=t.id).one().auto_work_on is True
+    areas = learning.get(t).areas
+    assert [areas[a] for a in ("replies", "prices", "routes")] == ["watch"] * 3
+    up = client.put(url, headers=owner, json={"gears": {"learning_loop": "autopilot"}})
+    assert up.json()["changed"] == ["learning_loop"]
+    db.expire_all()
+    areas = learning.get(db.get(Tenant, t.id)).areas
+    assert [areas[a] for a in ("replies", "prices", "routes")] == ["act"] * 3
+    assert [areas[a] for a in ("holds_payments", "policy_rules", "ads_budget")] == ["suggest"] * 3     # the ceilings hold
+    actions = {a for (a,) in db.query(AuditEvent.action).filter_by(tenant_id=t.id)}
+    assert {"automation_gears.updated", "ai.feature_changed", "lead_autopilot.settings_changed", "marketing.agency.updated",
+            "ops.settings_changed", "learning.settings_changed"} <= actions
+
+    again = client.put(url, headers=owner, json={"gears": {"lead_autopilot": "autopilot"}}).json()
+    assert again["changed"] == []                                           # nothing moved: no summary row either
+    down = client.put(url, headers=owner, json={"gears": {"concierge_replies": "manual", "ops_auto_work": "manual", "learning_loop": "manual", "lead_autopilot": "manual"}})
+    assert down.status_code == 200
+    db.expire_all()
+    t = db.get(Tenant, t.id)
+    assert t.wa_ai_mode_default == "off" and db.query(OpsSettings).filter_by(tenant_id=t.id).one().auto_work_on is False
+    assert [learning.get(t).areas[a] for a in ("replies", "prices", "routes")] == ["watch"] * 3
+
+
+def test_gear_changes_are_checked_and_owner_only(client, db):
+    t = _tenant(db)
+    owner, mgr, foh = _owner_and_staff(db, t)
+    url = "/api/v1/settings/automation-gears"
+    assert client.put(url, headers=owner, json={"gears": {"nope": "manual"}}).status_code == 422
+    assert client.put(url, headers=owner, json={"gears": {"lead_autopilot": "turbo"}}).status_code == 422
+    assert client.put(url, headers=owner, json={"gears": {"ops_auto_work": "suggest"}}).status_code == 422   # on or off only
+    assert client.put(url, headers=owner, json={"gears": {"lead_autopilot": "manual"}, "extra": 1}).status_code == 422
+    for h in (mgr, foh):
+        assert client.put(url, headers=h, json={"gears": {"lead_autopilot": "manual"}}).status_code == 403
+    assert client.get(url, headers=owner).json()["gears"][1]["gear"] == "suggest"

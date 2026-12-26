@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAIP homepage concepts</title>
+<meta name="claude:search" content="Five homepage design concepts for HAIP, hospitality software, shown side by side at desktop and phone width. Each concept has its own design language, palette and type, and the same named sections so they can be mixed later. A comparison board for choosing or combining a direction.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#F4F5F6;--card:#FFFFFF;--ink:#15171A;--muted:#5A6068;--rule:#DFE2E6;--focus:#1F4FD8}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--ink)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--rule)}
+.bar{max-width:1440px;margin:0 auto;padding:12px max(16px,3vw);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bar strong{font-size:17px;margin-right:auto}
+.bar nav{display:flex;gap:6px;overflow-x:auto}
+.bar nav a{flex:none;text-decoration:none;font-size:14px;padding:10px 12px;border-radius:8px;border:1px solid var(--rule);min-height:44px;display:inline-flex;align-items:center}
+.bar nav a:hover{background:var(--bg)}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;border:0;background:var(--card);padding:0 14px;min-height:44px;cursor:pointer;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+main{max-width:1440px;margin:0 auto;padding:24px max(16px,3vw) 64px}
+.intro{max-width:760px;margin-bottom:28px}
+.intro h1{font-size:clamp(28px,3vw,40px);line-height:1.1;margin:0 0 10px}
+.intro p{margin:0 0 8px;color:var(--muted)}
+.concept{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:20px;margin-bottom:28px}
+.head{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.head h2{margin:0;font-size:24px;line-height:1.2}
+.head a{font-size:14px;font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+.lede{margin:0 0 14px;color:var(--muted);max-width:900px}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.facts li{font-size:13px;background:var(--bg);border-radius:999px;padding:4px 12px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:2px;border:1px solid rgba(0,0,0,.15)}
+.views{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+body[data-view=desk] .views{grid-template-columns:minmax(0,1fr)}
+body[data-view=desk] .phone{display:none}
+body[data-view=phone] .views{grid-template-columns:repeat(auto-fill,300px)}
+body[data-view=phone] .desk{display:none}
+.frame{position:relative;overflow:hidden;border:1px solid var(--rule);border-radius:10px;background:#fff}
+.frame iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0}
+.lbl{font-size:13px;color:var(--muted);margin:0 0 6px}
+.desk .frame{aspect-ratio:1440/900}
+.phone .frame{width:300px;aspect-ratio:390/844}
+details{margin:0 0 16px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.notes{display:grid;grid-template-columns:180px minmax(0,1fr);gap:8px 20px;margin:8px 0 0;max-width:1000px}.notes dt{font-weight:600}.notes dd{margin:0;color:var(--muted)}
+@media(max-width:640px){.notes{grid-template-columns:minmax(0,1fr)}.notes dd{margin-bottom:8px}}
+.mix{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:20px}
+.mix h2{margin:0 0 6px;font-size:24px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600}
+@media(max-width:760px){.views{grid-template-columns:minmax(0,1fr)}.phone .frame{width:100%;max-width:340px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body data-view="both">
+<header>
+  <div class="bar">
+    <strong>HAIP homepage concepts</strong>
+    <nav aria-label="Concepts" id="jump"></nav>
+    <div class="seg" role="group" aria-label="Show">
+      <button type="button" data-v="both" aria-pressed="true">Desktop and phone</button>
+      <button type="button" data-v="desk" aria-pressed="false">Desktop</button>
+      <button type="button" data-v="phone" aria-pressed="false">Phone</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <h1>Five homepage directions for HAIP</h1>
+    <p>Each concept is a full homepage with its own design language. Each frame is the real page at 1440 by 900 (desktop) and 390 by 844 (phone), scaled down; scroll inside a frame, or open the full page.</p>
+    <p>No winner is picked. Every concept uses the same section names, so a hero from one and a story from another can be combined later (table at the end). All product screens show sample data; facts follow the product as built on 16 December 2026.</p>
+  </div>
+  <div id="list"></div>
+  <section class="mix" id="mix" aria-labelledby="mixh">
+    <h2 id="mixh">Sections to mix</h2>
+    <p class="lede">Every concept has these sections. Open any one directly to compare like with like.</p>
+    <div class="scroll"><table id="mixt"></table></div>
+  </section>
+</main>
+<script>
+{
+const C=[
+ {id:"a",file:"a-broadsheet.html",name:"A. The Broadsheet",tag:"Editorial front page",
+  lede:"An owner opens HAIP the way they open the morning paper: what happened overnight, who is waiting, what money came in. The homepage is set as a front page: masthead, columns, rules and an index. Authority from typography, not decoration.",
+  type:"Newsreader + Public Sans",sw:["#FFFFFF","#111214","#1F4FD8"]},
+ {id:"b",file:"b-control-room.html",name:"B. Control Room",tag:"Switchboard and instrument panel",
+  lede:"Messages, calls, arrivals and payments arrive at once. HAIP is the control room that routes each signal to the right person, and the one that needs you lights up red. Steel panels, black rules, one alarm colour.",
+  type:"Inter Tight + Inter",sw:["#D9DEE2","#0B0C0E","#E8321E"]},
+ {id:"c",file:"c-transit-map.html",name:"C. Transit Map",tag:"The ecosystem as a metro network",
+  lede:"Growth, Operations and Finance are three lines; capabilities are stations; the guest record, the booking and the payment are interchanges. Unbuilt parts are drawn as dashed lines under construction, so the map stays honest.",
+  type:"Red Hat Display + Red Hat Text",sw:["#E8890C","#2447C8","#0E7A55"]},
+ {id:"d",file:"d-around-the-clock.html",name:"D. Around the Clock",tag:"24 hours at a property",
+  lede:"Guests write at 2 AM, call at lunch and pay at midnight. The page is one day at a villa, hour by hour, with the sky changing from night to dawn to dusk. Each hour shows what HAIP did and what a person decided.",
+  type:"Manrope",sw:["#0F1B2D","#CFE6F5","#0B6E6E"]},
+ {id:"e",file:"e-travel-papers.html",name:"E. Travel Papers",tag:"The stay as the documents it produces",
+  lede:"Hospitality runs on paper: enquiry slips, quotes, receipts, GST invoices, ID forms, checklists, P&L. HAIP makes each one itself. The page is a desk of finished documents, each a working piece of the product.",
+  type:"Instrument Serif + Manrope",sw:["#12403C","#FFFFFF","#D8345F"]}
+];
+const N={
+a:[["Philosophy","The owner's morning paper. Authority comes from typography, columns and rules, not decoration. Calm, dense and readable: the homepage behaves like the product, which opens on what happened and what needs you."],
+["Palette","Paper white #FFFFFF, ink #111214, secondary ink #4A4D52, rules #D9D6CF, one signal colour cobalt #1F4FD8 for links, the needs-you marker and the main button."],
+["Type","Newsreader (optical sizes, 600-700) for the masthead, headlines and deck lines; Public Sans for body and UI; tabular figures for times and money."],
+["Hero","Front-page lead story: a plain h1 naming the category and the buyers, a deck line, Book a demo and See how it works. Beside it a live panel, Overnight at Casa Kokum: five timed entries from 2:14 AM to 7:48 AM, from an Instagram reply drafted to a pool flagged by the caretaker's photo."],
+["Navigation","A masthead: dateline strip, two front-page ears, the large serif wordmark, then a ruled section bar with links and Book a demo. Phone: one row with wordmark, Book a demo and a menu button opening a full-screen menu."],
+["Product storytelling","An inside-pages spread (Inbox with a draft waiting for approval, a call write-up with transcript and checklist score, Ops today), then a long read with timestamps in the margin following one guest from a reel comment to a line in the month's P&L, with a side box listing where a person stepped in."],
+["Modules","Growth, Operations and Finance as newspaper desks with briefs, then an index page listing every capability in one line."],
+["Visual assets","No pictures at all: HTML product panels set like newspaper items, rules, columns, and the masthead. Nothing to commission."],
+["Motion","One moment: the overnight entries print one after another on load, once. Link underlines draw on hover. Off under reduced motion."],
+["Responsive","Phone becomes one reading column with section bars as dividers; product panels keep their key rows and drop secondary ones."]],
+b:[["Philosophy","A property business is a live system with many signals at once. HAIP is the control room that routes each one to the right person; the one that needs you lights up. Precise, engineered, interface-native."],
+["Palette","Steel #D9DEE2 panel ground with a faint grid, white modules, black #0B0C0E ink and heavy rules, grey #5B6168, one dark band #141619, and signal red #E8321E only for needs-a-person and the main button (black label for contrast)."],
+["Type","Inter Tight 600-700 for headlines, Inter for body, tabular numerals for readouts. No monospace."],
+["Hero","Plain h1, sub line, both buttons and a three-line facts panel (messages, calls, money). Beside it the switchboard, Signals today: five incoming signals, each with where HAIP routed it and its state; one row is red, Needs you."],
+["Navigation","Panel-header bar with wordmark, links, Sign in and a red Book a demo, plus a thin strip naming the connected channels. Phone: full-screen panel menu."],
+["Product storytelling","Three readout panels (Inbox, Call read with a QA gauge, Ops today), then the signal path: a wiring diagram from enquiry to P&L in ten steps on a dark band."],
+["Modules","Three channel rails with toggle rows for Growth, Operations and Finance, then a patch bay: every module as a labelled socket, grouped by pillar."],
+["Visual assets","Drawn switches, wires, jack sockets and gauges in CSS and SVG. No photographs."],
+["Motion","One moment: every 3.6 s the next signal row lights, draws its routing wire and settles; Pause button; stops when the tab is hidden and under reduced motion. Buttons press 1px."],
+["Responsive","Switchboard becomes stacked signal cards with the route under each; the wiring runs vertically; the patch bay drops to one or two columns."]],
+c:[["Philosophy","An ecosystem is hard to picture; a metro map makes it obvious. Growth, Operations and Finance are lines, capabilities are stations, and the guest record, booking and payment are interchanges. Unbuilt parts are dashed, so the map stays honest."],
+["Palette","White ground, ink #15171A, grey #5E636B; line colours saffron #E8890C (Growth), ultramarine #2447C8 (Operations), emerald #0E7A55 (Finance); interchanges as white circles with an ink ring."],
+["Type","Red Hat Display 700-800 for headlines and station names, Red Hat Text for body: signage lettering."],
+["Hero","Plain h1 (Hospitality software for villas, resorts and homestays), sub line, both buttons, a network status board (3 lines, 20 stations, channel manager under construction) and a hand-drawn SVG network map: three lines, three interchanges, and a dashed spur for the channel manager that is not built."],
+["Navigation","A station-sign wordmark plate, links, Sign in and an ink Book a demo. Phone: full-screen menu laid out like a line diagram."],
+["Product storytelling","Three station panels (Inbox with a draft waiting for approval, Accounts for the month, a bookings calendar with a hold from an Airbnb calendar link), then one guest's trip across the map with each stop marked by its line."],
+["Modules","Each pillar as a line strip like the map above train doors, then a full network index of every capability by line."],
+["Visual assets","One SVG map drawn at 45 and 90 degrees with rounded corners; product panels in HTML. No photographs."],
+["Motion","One moment: the three lines draw along their paths on load, then stations appear; hovering a station highlights its line. Off under reduced motion."],
+["Responsive","The map turns vertical with labels beside stations; strips stack."]],
+d:[["Philosophy","Hospitality never closes, and that is the owner's real problem. The page is one day at a villa, hour by hour, and the sky changes with it. Each hour shows what HAIP did and what a person decided. Warm and atmospheric, with crisp product UI."],
+["Palette","Flat sky bands that follow the day: night #0F1B2D, dawn #F6C9A8, morning sky #CFE6F5, noon white, sand #F3E3B8, dusk #E98A6B, night again; ink #14181F, teal #0B6E6E for buttons; pillar tags teal, brown and blue."],
+["Type","Manrope 600-800 for headlines and the large hour times; Inter for body."],
+["Hero","Night band: plain h1 (Software for villas and resorts, around the clock), sub line, buttons, three short facts, and a drawn pool villa at night with a phone showing a 2:14 AM Instagram DM and the reply, the price question held for the team."],
+["Navigation","See-through over the night hero, white once you scroll. Phone: full-screen night-coloured menu."],
+["Product storytelling","The clock: nine hour bands from 2:14 AM to 10:00 PM, each with the time, its pillar, what HAIP did, what a person decided and a mock card. Then three screens behind the day: Inbox, Ops today, Accounts."],
+["Modules","Three pillar columns on a white band, then every capability in one line."],
+["Visual assets","One drawn SVG villa scene (night), drawn photo comparison for the check-out inspection, mock cards. Could later take real photographs of a property at each hour."],
+["Motion","One moment: a 24-hour dial on the right (desktop) or a thin line under the nav (phone) follows which hour is on screen; window lights flicker slowly. Off under reduced motion."],
+["Responsive","Hour bands stack the time above the content; the dial becomes a progress line under the nav."]],
+e:[["Philosophy","Hospitality runs on paper the guest never sees and the owner never stops chasing. HAIP makes every document itself, correct and on time. The page is a desk of finished documents, each a working piece of the product. Tactile, warm, India-specific."],
+["Palette","Forest-teal desk #12403C for the hero and closing band, white and pale mint #F2F6F4 and peach #FDF1E7 papers, ink #16201E, secondary #4C5A57, one accent hibiscus #D8345F for stamps, paid marks and the main button."],
+["Type","Instrument Serif for headlines and document titles, Manrope for body and document fields, tabular figures for amounts."],
+["Hero","Plain h1, sub line, both buttons and one hard fact. Beside it a fanned stack: WhatsApp enquiry slip, quote with a Razorpay advance, GST tax invoice with the CGST and SGST split, and a Paid stamp."],
+["Navigation","On the dark desk: wordmark, links, Sign in, hibiscus Book a demo. Phone: full-screen menu."],
+["Product storytelling","The paperwork, done: a call summary, a guest details form with the Form C helper, a photo checklist with one item flagged. Then one stay as eleven ticket stubs joined by perforations."],
+["Modules","Three open folders (Growth, Operations, Finance), then an index-card box of every capability."],
+["Visual assets","All documents drawn in HTML and CSS with perforations, notches, a barcode and a stamp. No photographs."],
+["Motion","One moment: the hero papers settle one after another and the Paid stamp lands. Documents lift 2px on hover. Off under reduced motion."],
+["Responsive","The hero stack sits small and tidy under the copy; stubs run vertically; folders stack."]]};
+const B=[["hero","Hero"],["proof","The product working"],["pillars","Growth, Operations, Finance"],["story","One enquiry to a booked rupee"],["modules","Every capability"],["connect","Integrations and what is not built"],["setup","How we start"],["cta","Closing call to action"]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.getElementById("jump").innerHTML=C.map(c=>`<a href="#${c.id}">${esc(c.name.split(". ")[1])}</a>`).join("")+`<a href="#mix">Sections</a>`;
+document.getElementById("list").innerHTML=C.map(c=>`
+<section class="concept" id="${c.id}" aria-labelledby="h-${c.id}">
+ <div class="head"><h2 id="h-${c.id}">${esc(c.name)}</h2><a href="${c.file}">Open the full page</a></div>
+ <p class="lede">${esc(c.lede)}</p>
+ <ul class="facts"><li>${esc(c.tag)}</li><li>Type: ${esc(c.type)}</li><li>Colour: ${c.sw.map(s=>`<span class="sw" style="background:${s}"></span>`).join(" ")}</li></ul>
+ <details><summary>Design notes</summary><dl class="notes">${N[c.id].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+ <div class="views">
+  <div class="desk"><p class="lbl">Desktop, 1440 wide</p><div class="frame" data-w="1440"><iframe src="${c.file}" width="1440" height="900" title="${esc(c.name)} at desktop width" loading="lazy"></iframe></div></div>
+  <div class="phone"><p class="lbl">Phone, 390 wide</p><div class="frame" data-w="390"><iframe src="${c.file}" width="390" height="844" title="${esc(c.name)} at phone width" loading="lazy"></iframe></div></div>
+ </div>
+</section>`).join("");
+document.getElementById("mixt").innerHTML=`<thead><tr><th>Section</th>${C.map(c=>`<th>${esc(c.name.split(". ")[1])}</th>`).join("")}</tr></thead><tbody>`+
+ B.map(([k,l])=>`<tr><td>${esc(l)}</td>${C.map(c=>`<td><a href="${c.file}#${k}">Open</a></td>`).join("")}</tr>`).join("")+`</tbody>`;
+const fit=f=>{const i=f.querySelector("iframe");i.style.transform=`scale(${f.clientWidth/Number(f.dataset.w)})`};
+const ro=new ResizeObserver(es=>es.forEach(e=>fit(e.target)));
+document.querySelectorAll(".frame").forEach(f=>ro.observe(f));
+document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{
+ document.body.dataset.view=b.dataset.v;
+ document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+}));
+}
+</script>
+</body>
+</html>

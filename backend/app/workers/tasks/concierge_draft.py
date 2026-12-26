@@ -1425,11 +1425,18 @@ def concierge_draft(self, message_id: str, conversation_id: str, tenant_id: str,
             _intent,
             tenant,
         )
+        if escalation and escalation["category"] == "safety_medical":
+            from app.services import safety_watch
+            said = safety_watch.still_said(burst_text)
+            if said != burst_text:  # "yes, the gas leak is fixed" is good news
+                escalation = escalation_policy.should_escalate(said, _intent, tenant) if said else None
         if escalation:
             log.warning(
                 "draft_escalated_to_human",
                 conversation_id=conversation_id, message_id=message_id,
-                category=escalation["category"], keyword=escalation["keyword"],
+                # A safety phrase is the guest's own words: never in the logs.
+                category=escalation["category"],
+                keyword=None if escalation["category"] == "safety_medical" else escalation["keyword"],
             )
             needs_human = True
             hard_block = True

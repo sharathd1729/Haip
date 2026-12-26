@@ -66,6 +66,11 @@ _CLIENT_SITE_PREFIXES = ("/api/v1/public/sites/", "/api/v1/public/preview/")
 _CLIENT_SITE_READ_LIMIT: Tuple[int, int] = (240, 60)
 _CLIENT_SITE_WRITE_LIMIT: Tuple[int, int] = (10, 60)
 _CLIENT_SITE_VIEW_LIMIT: Tuple[int, int] = (120, 60)
+# The guest app and the staff phone page: per private link (a hotel's guests share one Wi-Fi address), looks every few
+# seconds while open. Sign-in codes stay per IP and tight; guest_login also counts them per phone number.
+_APP_PREFIXES = ("/api/v1/public/app/", "/api/v1/public/team/")
+_APP_LIMIT: Tuple[int, int] = (120, 60)
+_APP_SIGNIN_LIMIT: Tuple[int, int] = (10, 60)
 _PUBLIC_LEAD_PATHS = ("/api/v1/public/leads",)
 _PUBLIC_LEAD_LIMIT: Tuple[int, int] = (10, 60)    # 10/min per IP: lead POSTs
 _PUBLIC_SITE_LIMIT: Tuple[int, int] = (30, 60)    # 30/min per IP: estimates, report reads
@@ -232,6 +237,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 allowed, retry_after = _check_limit(r, f"rl:ip:{ip}:clientsite:{tier}", limit, window, strict=False)
                 if not allowed:
                     log.warning("rate_limit_exceeded", path=path, tier=f"client_site_{tier}")
+                    return _rate_limit_response(retry_after)
+            return await call_next(request)
+
+        # ── Guest app + staff phones: per private link, sign-in per IP ────────
+        if path.startswith(_APP_PREFIXES):
+            if r is not None:
+                part = path.split("/")[5]
+                signin = part == "site" and request.method == "POST"
+                who = ip if part == "site" else hashlib.sha256(part.encode()).hexdigest()[:16]
+                limit, window = _APP_SIGNIN_LIMIT if signin else _APP_LIMIT
+                tier = "signin" if signin else "open"
+                allowed, retry_after = _check_limit(r, f"rl:app:{who}:{tier}", limit, window, strict=signin)
+                if not allowed:
+                    log.warning("rate_limit_exceeded", tier=f"guest_app_{tier}")  # never the path: it holds the link
                     return _rate_limit_response(retry_after)
             return await call_next(request)
 

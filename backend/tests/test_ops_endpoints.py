@@ -247,6 +247,7 @@ def test_settings_and_template_install(client, db, w):
         "ops_escalation_v1",
         "ops_crew_brief_v1",
         "ops_helper_chase_v1",
+        "haip_sign_in_code_v1", "haip_trip_link_v1", "haip_request_update_v1",
         "ops_guest_pretrip_v1",
     }
     assert r.json()["template_status"]["ops_alert_v1"] == "draft"

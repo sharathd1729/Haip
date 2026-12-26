@@ -19,6 +19,107 @@ const KEY = ["settings-ai"];
 
 type Patch = { features?: Record<string, boolean>; reply_modes?: Record<string, Mode>; thresholds?: Record<string, number> };
 
+type Gear = "manual" | "suggest" | "autopilot";
+interface GearRow { key: string; label: string; description: string; gear: Gear; choices: Gear[]; meta: Record<string, unknown> }
+const GEAR_LABELS: Record<Gear, string> = { manual: "Manual", suggest: "Suggest", autopilot: "Autopilot" };
+const GEARS_KEY = ["automation-gears"];
+
+/** One dial per AI area (GET/PUT /settings/automation-gears). Each row writes the module's own setting; nothing is stored twice. */
+function AutomationGears({ canView, canEdit }: { canView: boolean; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const q = useQuery<{ gears: GearRow[] }>({ queryKey: GEARS_KEY, queryFn: () => api.get("/settings/automation-gears").then(r => r.data), enabled: canView });
+  const save = useMutation({
+    mutationFn: (gears: Record<string, Gear>) => api.put("/settings/automation-gears", { gears }).then(r => r.data),
+    onSuccess: fresh => {
+      qc.setQueryData(GEARS_KEY, fresh);
+      qc.invalidateQueries({ queryKey: GEARS_KEY });
+      qc.invalidateQueries({ queryKey: KEY });
+      toast({ variant: "success", title: "Saved", description: "Automation gears updated." });
+    },
+    onError: (e: unknown) => {
+      const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      toast({ variant: "error", title: "Couldn't save", description: typeof detail === "string" ? detail : "Try again." });
+    },
+  });
+  if (!q.data) return null;
+  return (
+    <Card>
+      <CardHeader title="Automation gears" description="Manual: a person does it. Suggest: the AI proposes and a person decides. Autopilot: the AI acts on its own." />
+      <CardBody>
+        {q.data.gears.map(g => (
+          <div key={g.key} className="border-t border-[var(--haip-border)] py-4 first:border-t-0 first:pt-0">
+            <p className="text-sm font-semibold text-[var(--haip-fg)]">{g.label}</p>
+            <p className="mt-0.5 text-xs text-[var(--haip-fg-subtle)]">{g.description}</p>
+            <div className="mt-2 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={`${g.label} gear`}>
+              {g.choices.map(m => {
+                const on = g.gear === m;
+                return (
+                  <button key={m} type="button" role="radio" aria-checked={on} disabled={!canEdit || save.isPending}
+                    onClick={() => !on && save.mutate({ [g.key]: m })}
+                    className={cn("min-h-[44px] rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:opacity-60",
+                      on ? "border-primary bg-[var(--haip-primary-tint)] text-[var(--haip-fg)]"
+                        : "border-[var(--haip-border)] text-[var(--haip-fg-muted)] hover:bg-[var(--haip-surface)]")}>
+                    {GEAR_LABELS[m]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  );
+}
+
+interface AgentRow { key: string; label: string; gear: Gear; pending_approvals: number; runs_24h: number }
+const AGENTS_KEY = ["agents-status"];
+const OUTCOME_TEXT: Record<string, string> = {
+  blocked_manual: "Blocked: this agent is on Manual.", suggested: "Suggest only: nothing was changed.", ran: "Ran.",
+  skipped: "Skipped: already running or switched off.", dry_run: "Dry run: nothing was changed.",
+};
+
+/** The four domain agents and what each is allowed to do (their gear). "Run now" goes through POST /agents/{key}/tick. */
+function Agents({ canView, canRun }: { canView: boolean; canRun: boolean }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const q = useQuery<{ agents: AgentRow[] }>({ queryKey: AGENTS_KEY, queryFn: () => api.get("/agents/status").then(r => r.data), enabled: canView });
+  const run = useMutation({
+    mutationFn: (key: string) => api.post(`/agents/${key}/tick`, {}).then(r => r.data),
+    onSuccess: (d: { outcome: string }) => {
+      qc.invalidateQueries({ queryKey: AGENTS_KEY });
+      toast({ variant: "success", title: OUTCOME_TEXT[d.outcome] ?? d.outcome });
+    },
+    onError: (e: unknown) => {
+      const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      toast({ variant: "error", title: "Couldn't run", description: typeof detail === "string" ? detail : "Try again." });
+    },
+  });
+  if (!q.data) return null;
+  return (
+    <Card>
+      <CardHeader title="Agents" description="Each agent follows its gear above. Run now does one pass." />
+      <CardBody>
+        {q.data.agents.map(a => (
+          <div key={a.key} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--haip-border)] py-3 first:border-t-0 first:pt-0">
+            <div>
+              <p className="text-sm font-semibold text-[var(--haip-fg)]">{a.label}</p>
+              <p className="text-xs text-[var(--haip-fg-subtle)]">{a.pending_approvals} waiting for approval · {a.runs_24h} runs in 24 h</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-[var(--haip-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--haip-fg-muted)]">{GEAR_LABELS[a.gear]}</span>
+              {canRun && (
+                <button type="button" disabled={run.isPending} onClick={() => run.mutate(a.key)}
+                  className="min-h-[44px] rounded-full border border-[var(--haip-border)] px-4 text-[13px] font-semibold text-[var(--haip-fg)] disabled:opacity-60">Run now</button>
+              )}
+            </div>
+          </div>
+        ))}
+      </CardBody>
+    </Card>
+  );
+}
+
 function ReplyLine({ row, rate, disabled, onChange }: {
   row: ReplyRow; rate: number; disabled: boolean; onChange: (p: Patch) => void;
 }) {
@@ -139,6 +240,9 @@ export default function AiSettingsPage() {
             {rupees(data.total_cost_usd, rate)}
           </span>
         </Card>
+
+        <AutomationGears canView={canView} canEdit={can("settings.manage")} />
+        <Agents canView={canView} canRun={can("ai.manage")} />
 
         <Card>
           <CardHeader title="Replies to guests"
