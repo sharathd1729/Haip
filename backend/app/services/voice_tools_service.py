@@ -4,6 +4,7 @@ Every call audits ``voice_tool.*`` (no phone or email in payloads). Prices are n
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
@@ -16,6 +17,7 @@ from app.models.guest import Guest
 from app.models.property import Property, Stay
 from app.models.task import Task
 from app.models.tenant import Tenant
+from app.services import phone_identity
 from app.services import (
     booking_agenda_service, booking_hold_service, booking_service, identity_service, payment_link_service,
     price_policy, quote_calc_catalog, vehicle_pool, wa_booking_messages, website_pricing,
@@ -49,6 +51,64 @@ def _property(db: Session, tenant: Tenant, property_id: str) -> Property:
     if prop is None:
         raise LookupError("Property not found")
     return prop
+
+
+_DIGIT_WORDS = {
+    "zero": "0", "shunya": "0", "o": "0", "oh": "0", "one": "1", "ek": "1", "two": "2", "do": "2", "three": "3", "teen": "3", "four": "4", "char": "4",
+    "chaar": "4", "five": "5", "paanch": "5", "panch": "5", "six": "6", "chhe": "6", "chhah": "6", "cheh": "6", "seven": "7",
+    "saat": "7", "sat": "7", "eight": "8", "aath": "8", "nine": "9", "nau": "9",
+}
+_REPEATERS = {"double": 2, "triple": 3, "dabal": 2}
+
+
+def spoken_phone_to_e164(raw: Optional[str]) -> Optional[str]:
+    """A phone number as it comes off a call ('98450 12345', '+91-98450-12345', 'nine eight four five double one two...') as E.164,
+    or None. Without an explicit '+', only the shapes an Indian caller really says are accepted (10 digits starting 6-9, 0 + 10,
+    91 + 10, 091 + 10, 0091 + 10): an extra or misheard digit must never turn into a number in another country."""
+    if not raw:
+        return None
+    text = str(raw).strip().lower()
+    tokens, out, repeat = re.split(r"[\s,.\-–()]+", text), [], 1
+    for tok in tokens:
+        if tok in _REPEATERS:
+            repeat = _REPEATERS[tok]
+            continue
+        piece = _DIGIT_WORDS.get(tok, re.sub(r"[^\d+]", "", tok))
+        if piece:
+            out.append(piece * repeat if piece in _DIGIT_WORDS.values() and len(piece) == 1 else piece)
+        repeat = 1
+    digits = re.sub(r"\D", "", "".join(out))
+    if not digits:
+        return None
+    if text.startswith("+"):
+        return phone_identity.normalize("+" + digits)
+    if digits.startswith("00") and len(digits) == 14:
+        digits = digits[2:]
+    if len(digits) == 13 and digits.startswith("091"):
+        digits = digits[1:]
+    if len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) == 10 and digits[0] in "6789":
+        digits = "91" + digits
+    if not (len(digits) == 12 and digits.startswith("91") and digits[2] in "6789"):
+        return None
+    return phone_identity.normalize("+" + digits)
+
+
+def guest_number_on_call(from_number: str, to_number: str, did_number: Optional[str]) -> Optional[str]:
+    """The guest's number: the one end of the call that is not the workspace's own line (From on an inbound call, To on an outbound
+    one). Fails closed: unknown own line, or not exactly one other end, means None and the caller is asked."""
+    own = re.sub(r"\D", "", did_number or "")[-10:]
+    if not own:
+        return None
+    others = [n for n in (from_number, to_number) if n and re.sub(r"\D", "", n)[-10:] != own]
+    if len(others) != 1:
+        return None
+    indian = spoken_phone_to_e164(others[0])                  # bare 10 digits / 0 + 10 / 91 + 10
+    if indian:
+        return indian
+    digits = re.sub(r"\D", "", others[0])
+    return phone_identity.normalize("+" + digits) if digits else None   # an international number sent without its "+"
 
 
 def roll_dates_forward(check_in: date, check_out: date, today: date) -> tuple[date, date, bool]:
@@ -176,6 +236,10 @@ def send_hold_link(db: Session, tenant: Tenant, *, idempotency_key: str, propert
     if stay0:
         return {"stay_id": stay0.id, "payment_link_url": None, "hold_until": stay0.hold_until.isoformat() if stay0.hold_until else None,
                 "whatsapp_status": None, "replayed": True}
+    phone = spoken_phone_to_e164(guest_phone)
+    if not phone:
+        raise ValueError("That is not a usable phone number. Ask the caller to say their ten-digit number again.")
+    guest_phone = phone
     amt = _dec(amount)
     if amt < 1:
         raise ValueError("Amount must be at least 1.")

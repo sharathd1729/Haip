@@ -810,3 +810,68 @@ def test_the_greeting_question_and_an_earlier_question_in_the_reply_keep_their_y
 def test_rupee_amounts_with_lakh_and_crore_read_naturally():
     assert vs.sanitize_for_tts("It is ₹1.5 lakh in total") == "It is 1.5 lakh rupees in total"
     assert vs.sanitize_for_tts("Rs. 2 crore deal") == "2 crore rupees deal"
+
+
+# ── phone capture, rarer backchannels, no filler acknowledgments ─────────────────────────────────────────────────────────
+@pytest.mark.parametrize("spoken,e164", [
+    ("98450 12345", "+919845012345"), ("+91-98450-12345", "+919845012345"), ("091 98450 12345", "+919845012345"),
+    ("nine eight four five zero one two three four five", "+919845012345"),
+    ("nine eight four five double zero one two three four", "+919845001234"),
+    ("ek do teen char paanch", None), ("12345", None), ("", None), (None, None), ("call me tomorrow", None),
+    ("nine eight four five zero one two three four five five five", None), ("double five 9845012345", None),     # extra digits: never abroad
+    ("98450 12345 5", None), ("0091 98450 12345", "+919845012345"), ("91 98450 12345", "+919845012345"),
+    ("nine eight four five o one two three four five", "+919845012345"), ("+1 415 555 2671", "+14155552671"),
+])
+def test_spoken_indian_numbers_become_e164(spoken, e164):
+    from app.services.voice_tools_service import spoken_phone_to_e164
+    assert spoken_phone_to_e164(spoken) == e164
+
+
+def test_the_guest_is_the_end_of_the_call_that_is_not_our_own_line_and_never_a_guess():
+    from app.services.voice_tools_service import guest_number_on_call as g
+    assert g("919845012345", "918071581336", "+918071581336") == "+919845012345"       # inbound: From
+    assert g("918071581336", "919845012345", "918071581336") == "+919845012345"        # outbound test call: To
+    assert g("919845012345", "", "918071581336") == "+919845012345"                    # one end missing, the other is not ours
+    assert g("919845012345", "", None) is None                                         # our own line unknown: ask, do not guess
+    assert g("", "918071581336", "918071581336") is None                               # only our own line known
+    assert g("919845012345", "919811112222", "918071581336") is None                   # two foreign ends (a staff leg?): ask
+    assert g("", "", "918071581336") is None
+    assert g("9845012345", "918071581336", "918071581336") == "+919845012345"          # bare ten digits from the webhook
+    assert g("14155552671", "918071581336", "918071581336") == "+14155552671"          # international digits without a "+"
+
+
+def test_send_hold_link_uses_the_number_on_the_call_unless_the_caller_gives_another(db):
+    from app.core.encryption import encrypt_credentials
+    from app.models.integration import Integration
+    t = _echo_call(db)[0]
+    db.add(Integration(tenant_id=t.id, kind="vobiz", credentials_kms_blob=encrypt_credentials({"did_number": "918071581336"})))
+    db.commit()
+    seen = []
+    base = {"idempotency_key": "k" * 8, "property_id": "p", "check_in": "2027-03-10", "check_out": "2027-03-12", "amount": 50}
+    vs._KNOWN["send_hold_link"] = lambda db_, t_, **kw: seen.append(kw["guest_phone"]) or {"ok": 1}
+    try:
+        for extra in ({}, {"guest_phone": "98450 12345"}):
+            vs.dispatch_tool(t.slug, "send_hold_link", {**base, **extra}, call_id="c1", from_number="918071581336",
+                             to_number="918179631737", db_factory=lambda: db)
+    finally:
+        vs._KNOWN["send_hold_link"] = vs.tools.send_hold_link
+    assert seen == ["+918179631737", "+919845012345"]                           # no number said -> To; a spoken number wins
+    out = vs.dispatch_tool(t.slug, "send_hold_link", {**base, "guest_phone": "garbled words"}, call_id="c1",
+                           from_number="918071581336", to_number="918179631737", db_factory=lambda: db)
+    assert "not a usable phone number" in out["error"] and len(seen) == 2          # a number the caller gave is never swapped
+    out = vs.dispatch_tool(t.slug, "send_hold_link", dict(base), call_id="c1", from_number="", to_number="", db_factory=lambda: db)
+    assert "Ask the caller for their ten-digit" in out["error"] and len(seen) == 2  # nothing known: ask, never guess
+
+
+def test_the_prompt_says_the_number_is_known_and_the_schema_no_longer_requires_it():
+    s, _ = _session(from_number="919845012345", to_number="918071581336")
+    assert "never ask for it" in s._prompt() and "guest_phone" in s._prompt()
+    fn = next(f for f in vs.GEMINI_TOOLS[0]["function_declarations"] if f["name"] == "send_hold_link")
+    assert "guest_phone" not in fn["parameters"]["required"]
+
+
+def test_backchannels_are_rare_and_filler_acknowledgments_are_forbidden(monkeypatch):
+    monkeypatch.undo()
+    assert vs.BACKCHANNEL_MIN_TALK_S == 5.0 and vs.BACKCHANNEL_COOLDOWN_S == 20.0
+    text = twin.TwinProfile("A", None, "hi-IN", {}, "x").prompt_for("en-IN")
+    assert "never start or end a reply with a filler acknowledgment" in text and "Got it" in text and "the same way" in text
