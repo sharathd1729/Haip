@@ -24,10 +24,10 @@ def _get_tenant(db: Session, slug: str) -> Tenant | None:
     return db.query(Tenant).filter_by(slug=slug, is_active=True).first()
 
 
-async def _require_tenant(db: Session, slug: str) -> Tenant:
-    tenant = await run_in_threadpool(_get_tenant, db, slug)
-    if tenant is None:
-        raise HTTPException(status_code=404, detail="Tenant not found")
+async def _require_tenant(db: Session, slug: str, url_secret: str) -> Tenant:
+    """Same per-tenant secret in the path as the IVR webhooks (constant-time compare); 404 unknown tenant, 401 bad secret."""
+    from app.api.v1.endpoints.webhooks_vobiz import _resolve_tenant_and_creds
+    tenant, _creds = await run_in_threadpool(_resolve_tenant_and_creds, db, slug, url_secret)
     return tenant
 
 
@@ -98,9 +98,9 @@ def _load_profile_with_behavior(tenant_slug: str) -> twin.TwinProfile:
         db.close()
 
 
-@webhook_router.post("/{tenant_slug}/answer")
-async def answer(tenant_slug: str, request: Request, db: Session = Depends(get_db)):
-    tenant = await _require_tenant(db, tenant_slug)
+@webhook_router.post("/{tenant_slug}/echo/{url_secret}/answer")
+async def answer(tenant_slug: str, url_secret: str, request: Request, db: Session = Depends(get_db)):
+    tenant = await _require_tenant(db, tenant_slug, url_secret)
     if not echo_service.is_agent_enabled(tenant, echo_service.LIVE_AGENT):
         fwd = echo_service.escalation_number_for(tenant, echo_service.LIVE_AGENT)
         if fwd:
@@ -123,9 +123,9 @@ async def answer(tenant_slug: str, request: Request, db: Session = Depends(get_d
     return Response(content=xml, media_type="application/xml")
 
 
-@webhook_router.post("/{tenant_slug}/hangup")
-async def hangup(tenant_slug: str, request: Request, db: Session = Depends(get_db)):
-    tenant = await _require_tenant(db, tenant_slug)
+@webhook_router.post("/{tenant_slug}/echo/{url_secret}/hangup")
+async def hangup(tenant_slug: str, url_secret: str, request: Request, db: Session = Depends(get_db)):
+    tenant = await _require_tenant(db, tenant_slug, url_secret)
     data = await _request_data(request)
     call_id = str(data.get("CallUUID") or data.get("call_id") or "")
     if not call_id:
