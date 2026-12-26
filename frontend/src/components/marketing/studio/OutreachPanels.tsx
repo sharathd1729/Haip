@@ -3,6 +3,7 @@
 // email newsletters from approved posts. Backend: endpoints/marketing_channels.py.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ErrorState } from "@/components/ui/kit";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import api from "@/lib/api";
@@ -39,7 +40,9 @@ export function WhatsAppDraft({ item }: { item: ContentItem }) {
     onSuccess: r => { qc.invalidateQueries({ queryKey: ["studio-whatsapp"] }); toast({ variant: "success", title: "Draft campaign made",
       description: `${r.data.recipients} people, about ${inr(r.data.total_inr)}. Launch it from WhatsApp › Campaigns.` }); },
     onError: e => toast({ variant: "error", title: "Not made", description: studioError(e, "Try again.") }) });
-  if (item.kind !== "promo" || !["approved", "scheduled", "published"].includes(item.status) || !wa.data) return null;
+  if (item.kind !== "promo" || !["approved", "scheduled", "published"].includes(item.status)) return null;
+  if (wa.isError && !wa.data) return <ErrorState inline title="Couldn't load WhatsApp campaign options" onRetry={() => wa.refetch()} retrying={wa.isFetching} />;
+  if (!wa.data) return null;
   return (
     <section className="space-y-2 rounded-xl border border-[var(--haip-border)] p-3">
       <h3 className="text-[13px] font-bold">WhatsApp campaign</h3>
@@ -155,6 +158,7 @@ export function WhatsAppDefaults() {
     onError: e => toast({ variant: "error", title: "Not saved", description: studioError(e, "Try again.") }),
   });
   const s = wa.data?.settings;
+  if (wa.isError && !wa.data) return <ErrorState inline title="Couldn't load WhatsApp defaults" onRetry={() => wa.refetch()} retrying={wa.isFetching} />;
   if (!wa.data || !s) return null;
   return (
     <form className="grid gap-2 sm:grid-cols-[1fr_1fr_8rem_auto] sm:items-end" onSubmit={e => { e.preventDefault(); save.mutate(); }}>

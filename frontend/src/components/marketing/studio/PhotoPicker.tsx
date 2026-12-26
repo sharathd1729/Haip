@@ -3,6 +3,7 @@
 // Any JPEG, PNG or WebP works: what is posted is a JPEG drawn from it (backend services/marketing_render.py).
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { ErrorState } from "@/components/ui/kit";
 import { STUDIO, inputCls, type Asset } from "./types";
 
 type Media = { asset_id?: string | null; alt_text?: string | null };
@@ -17,6 +18,7 @@ export function PhotoPicker({ value, onChange, disabled, clips }: { value: Media
     .sort((a, b) => Number(isClip(b)) - Number(isClip(a)));
   const chosen = usable.find(a => a.id === value?.asset_id);
   const label = (a: Asset) => `${isClip(a) ? `Clip ${seconds(a.duration_ms)}` : a.source === "ai" ? "AI image" : a.source === "template" ? "Creative" : a.source === "canva" ? "Canva design" : "Photo"}${a.alt_text ? ` · ${a.alt_text.slice(0, 40)}` : ""} · ${new Date(a.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
+  if (q.isError && !q.data) return <ErrorState inline title="Couldn't load your photos" onRetry={() => q.refetch()} retrying={q.isFetching} />;
   return (
     <div className="flex items-center gap-2">
       {chosen?.url && isClip(chosen) ? <video src={chosen.url} muted playsInline preload="metadata" className="size-11 shrink-0 rounded-lg object-cover" aria-label={chosen.alt_text ?? "Clip"} />

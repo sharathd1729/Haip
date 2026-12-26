@@ -26,7 +26,7 @@ export default function GoogleProfilePage() {
           {back.status === "connected" ? "Search Console is connected. HAIP reads the last 16 months over the next few hours." : `Search Console was not connected. ${back.reason}`}</p>}
         <GoogleConnections canManage={role === "owner" || role === "manager"} />
         <Card><CardBody className="grid gap-2 text-[15px]">
-          <p>Most guests find a stay on Google Maps before they visit a website. The Business Profile checklist is in Get found, with each step tracked for your team.</p>
+          <p>Most guests find a stay on Google Maps before they visit a website. The Business Profile checklist is in SEO &amp; Growth, with each step tracked for your team.</p>
           {site.data && <p>Your website: <a className="font-semibold underline underline-offset-4" href={site.data.url} target="_blank" rel="noopener noreferrer">{site.data.url}</a></p>}
           <Link href="/dashboard/marketing/sops" className="haip-btn-secondary inline-flex min-h-11 w-fit items-center">Open Get found</Link>
         </CardBody></Card>

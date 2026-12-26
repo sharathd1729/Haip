@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { useSegment } from "@/lib/segments";
-import { Card, CardBody, Drawer } from "@/components/ui/kit";
+import { Card, CardBody, Drawer, ErrorState } from "@/components/ui/kit";
 import { ContentDrawer } from "./ContentDrawer";
 import { STUDIO, btn, btnPrimary, studioError, type ContentItem } from "./types";
 
@@ -20,6 +20,7 @@ export function SimpleStudio({ go, onMore }: { go: (leaf: string) => void; onMor
   const waiting = useQuery<ContentItem[]>({ queryKey: ["studio-content", "in_review"],
     queryFn: () => api.get(`${STUDIO}/content`, { params: { status: "in_review" } }).then(r => r.data) });
   const n = waiting.data?.length ?? 0;
+  const waitingFailed = waiting.isError && !waiting.data;   // never show "no approvals" when we simply could not ask
 
   const steps: Step[] = [
     { n: 1, title: "Set up", text: "Your brand voice, logo and colours, and the photos and videos HAIP can use.",
@@ -52,6 +53,7 @@ export function SimpleStudio({ go, onMore }: { go: (leaf: string) => void; onMor
                 <div>
                   <h2 className="text-lg font-semibold">{s.title}</h2>
                   <p className="text-sm text-[var(--haip-fg-muted)]">{s.text}</p>
+                  {s.n === 5 && waitingFailed && <ErrorState inline className="mt-2" title="Couldn't check what's waiting for your OK" onRetry={() => waiting.refetch()} retrying={waiting.isFetching} />}
                   {s.note && <p className="mt-1 text-sm font-semibold text-[var(--haip-status-warning-fg)]">{s.note}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
