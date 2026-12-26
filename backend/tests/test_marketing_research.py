@@ -222,7 +222,7 @@ def test_oauth_callback_connects_once_and_rejects_replay(client, db, ws, fb_env,
     fb_env.d["oauth:fb:nonce1"] = json.dumps({"tenant_id": ws["tenant"].id, "user_id": ws["owner"].id})
     answers = iter([{"access_token": "short"}, {"access_token": "long", "expires_in": 5184000},
                     {"data": [{"name": "Ratha Page", "instagram_business_account": {"id": "17841", "username": "ratha"}}]}])
-    monkeypatch.setattr("app.api.v1.endpoints.marketing_research._fb_get", lambda path, params: next(answers))
+    monkeypatch.setattr("app.api.v1.endpoints.marketing_research._fb_get", lambda path, params, **kw: next(answers))
     r = client.get(f"{R}/facebook/oauth-callback", params={"code": "c", "state": "nonce1"}, follow_redirects=False)
     assert r.status_code == 302 and "fb=connected" in r.headers["location"]
     integ = research.fb_connection(db, ws["tenant"].id)
@@ -236,7 +236,7 @@ def test_oauth_callback_connects_once_and_rejects_replay(client, db, ws, fb_env,
 def test_oauth_callback_without_linked_instagram_fails_cleanly(client, ws, fb_env, monkeypatch):  # noqa: F811
     fb_env.d["oauth:fb:n2"] = json.dumps({"tenant_id": ws["tenant"].id, "user_id": ws["owner"].id})
     answers = iter([{"access_token": "s"}, {"access_token": "l"}, {"data": [{"name": "Page only"}]}])
-    monkeypatch.setattr("app.api.v1.endpoints.marketing_research._fb_get", lambda path, params: next(answers))
+    monkeypatch.setattr("app.api.v1.endpoints.marketing_research._fb_get", lambda path, params, **kw: next(answers))
     r = client.get(f"{R}/facebook/oauth-callback", params={"code": "c", "state": "n2"}, follow_redirects=False)
     assert "fb=error" in r.headers["location"] and "Instagram" in r.headers["location"]
 
