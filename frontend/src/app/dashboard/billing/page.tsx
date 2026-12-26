@@ -5,6 +5,7 @@ import { CreditCard, Zap, CheckCircle, ArrowUpRight, Download, AlertCircle, Cloc
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
+import { ErrorState } from "@/components/ui/kit";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -325,9 +326,9 @@ function Plans() {
 
 /* ── Invoices ─────────────────────────────────────────────────────────────── */
 function Invoices() {
-  const { data: invoices = [], isLoading } = useQuery<Invoice[]>({
+  const { data: invoices = [], isLoading, isError, refetch, isFetching } = useQuery<Invoice[]>({
     queryKey: ["billing-invoices"],
-    queryFn: () => api.get("/billing/invoices").then(r => r.data).catch(() => []),
+    queryFn: () => api.get("/billing/invoices").then(r => r.data),
     staleTime: 60_000,
   });
 
@@ -354,6 +355,8 @@ function Invoices() {
               </div>
             ))}
           </div>
+        ) : isError && invoices.length === 0 ? (
+          <ErrorState inline title="Invoices did not load" detail="Your history is safe." onRetry={() => void refetch()} retrying={isFetching} className="m-4" />
         ) : invoices.length === 0 ? (
           <div className="py-16 text-center">
             <FileText size={36} className="mx-auto mb-3 text-[var(--haip-fg-subtle)]/70" />

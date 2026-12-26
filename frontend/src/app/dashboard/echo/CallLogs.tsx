@@ -6,6 +6,7 @@ import {
   BottomSheet,
   CompactRow,
   EmptyState,
+  ErrorState,
   FilterBar,
   FilterChip,
   FilterSearch,
@@ -137,6 +138,8 @@ export function CallLogs() {
 
       {listQuery.isLoading ? (
         <div className="h-72 rounded-[calc(var(--radius)+4px)] border border-[var(--haip-border)] bg-[var(--haip-surface)]" />
+      ) : listQuery.isError && !listQuery.data ? (
+        <ErrorState title="Could not load Echo calls" onRetry={() => void listQuery.refetch()} retrying={listQuery.isFetching} />
       ) : items.length === 0 ? (
         <EmptyState
           title="No Echo calls yet"
@@ -170,6 +173,8 @@ export function CallLogs() {
                 onPrev={() => selectIndex(selectedIdx - 1)}
                 onNext={() => selectIndex(selectedIdx + 1)}
               />
+            ) : selectedId && detailQuery.isError ? (
+              <ErrorState inline title="Could not load this call" onRetry={() => void detailQuery.refetch()} retrying={detailQuery.isFetching} />
             ) : (
               <div className="flex h-full min-h-[420px] items-center justify-center text-[13.5px] text-[var(--haip-fg-subtle)]">
                 Select a call to inspect its audio, transcript, and tool calls.
@@ -179,12 +184,15 @@ export function CallLogs() {
 
           <div className="lg:hidden">
             <BottomSheet
-              open={!!selectedId && !!detailQuery.data}
+              open={!!selectedId && (!!detailQuery.data || detailQuery.isError)}
               onOpenChange={open => {
                 if (!open) updateUrl({ call: null });
               }}
               title={detailQuery.data?.guest_name || detailQuery.data?.guest_phone_masked || "Call"}
             >
+              {detailQuery.isError && !detailQuery.data && (
+                <ErrorState inline title="Could not load this call" onRetry={() => void detailQuery.refetch()} retrying={detailQuery.isFetching} />
+              )}
               {detailQuery.data && (
                 <TranscriptInspector
                   call={detailQuery.data}
