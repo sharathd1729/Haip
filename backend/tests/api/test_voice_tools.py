@@ -151,3 +151,19 @@ def test_other_tenants_property_is_404_everywhere(client, db, pay):
     assert _post(client, a, "availability-quote", {**_dates(pb)}).status_code == 404
     assert _post(client, a, "negotiate", {**_dates(pb), "base_total": 1000, "requested_total": 900}).status_code == 404
     assert _post(client, a, "send-hold-link", _hold(pb)).status_code == 404
+
+
+def test_a_past_date_is_moved_to_the_next_future_one_instead_of_refused(client, db):
+    t, p = _tenant(db, price_disclosure="grounded")
+    past_in, past_out = date(date.today().year - 1, 1, 1), date(date.today().year - 1, 1, 2)
+    r = _post(client, t, "availability-quote", {"check_in": past_in.isoformat(), "check_out": past_out.isoformat()})
+    d = r.json()
+    assert r.status_code == 200 and d["dates_used"]["check_in"] >= date.today().isoformat() and "Do not ask the caller for the year" in d["dates_note"]
+
+
+def test_a_hold_link_for_dates_that_have_passed_is_refused(client, db, pay):
+    t, p = _tenant(db, price_disclosure="grounded")
+    past = date(date.today().year - 1, 1, 1)
+    body = {**_hold(p), "check_in": past.isoformat(), "check_out": date(past.year, 1, 2).isoformat(), "idempotency_key": "past-dates-0001"}
+    r = _post(client, t, "send-hold-link", body)
+    assert r.status_code in (400, 422) and "already passed" in r.text

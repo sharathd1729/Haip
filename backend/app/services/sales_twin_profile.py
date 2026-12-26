@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+from datetime import date
 import logging
 import time
 from dataclasses import dataclass, field
@@ -16,13 +17,11 @@ from app.core.config import settings
 
 log = logging.getLogger(__name__)
 MAX_FILLERS, MAX_FILLER_BYTES = 10, 512 * 1024
-# Domain facts and light guidance from style_dna.json. opening_patterns are left out (the greeting is separate) and the Hindi
-# connectors are added only when the caller speaks Hindi (see compile_system_prompt).
+MAX_BACKCHANNELS, MAX_BACKCHANNEL_BYTES = 12, 40 * 1024      # 16 kHz s16le: 40 KB is 1.25 s; a backchannel is well under one second
+# Only domain facts from style_dna.json reach the live prompt. Tone cues, opening lines, call-flow scripts, discovery questions and
+# Hindi catchphrases are left out on purpose: the model repeated them as verbal tics and re-asked questions already answered.
 _BACKGROUND = (
-    ("tone_markers", "Light tone cues"),
-    ("discovery_questions", "Questions you may ask, one at a time, only if not already answered"),
     ("objection_playbooks", "Domain facts and how to handle common objections (prices still come only from availability_quote)"),
-    ("ideal_call_flow", "Typical order of a call, loosely"),
     ("forbidden_habits", "Never do"),
 )
 
@@ -40,16 +39,27 @@ class TwinProfile:
     barge_in: int = 3
     prompt_version: int = 1
     persona_prompt: str = ""
+    room_tone: bytes = b""                                                    # optional workspace room_tone.pcm; else a generated one
+    backchannels_by_lang: dict[str, list[bytes]] = field(default_factory=dict)   # tiny "mm-hmm" clips played while the caller talks
+    _bc_turn: int = 0
     fillers_by_lang: dict[str, list[bytes]] = field(default_factory=dict)   # "en-IN" / "hi-IN" -> clips; files without a prefix serve both
     tts_pace: float = 1.0                                                     # voice speed (sarvam_voice.json "tts_pace", 0.8-1.5)
     greeting_text: str = ""                                                   # spoken first, in English, before the caller says anything
     greeting_pcm: bytes = b""
     _filler_turn: int = 0
 
-    def prompt_for(self, language: str) -> str:
-        """The system prompt for the caller's current language (Hindi connectors only when they speak Hindi)."""
+    def prompt_for(self, language: str, today: Optional[date] = None, facts: str = "") -> str:
+        """The system prompt for the caller's current language, today's date and what the caller has already told us."""
         return compile_system_prompt(self.style_dna, rep_name=self.rep_name, persona_prompt=self.persona_prompt,
-                                     allowed_tools=self.allowed_tools, language=language, greeting_text=self.greeting_text)
+                                     allowed_tools=self.allowed_tools, language=language, greeting_text=self.greeting_text,
+                                     today=today, facts=facts)
+
+    def backchannel_for(self, language: str) -> Optional[bytes]:
+        pool = self.backchannels_by_lang.get(language)
+        if not pool:
+            return None
+        self._bc_turn += 1
+        return pool[self._bc_turn % len(pool)]
 
     def filler_for(self, language: str) -> Optional[bytes]:
         """Next calm hold clip in the caller's language; any clip as a last resort; None when there are none."""
@@ -74,7 +84,10 @@ HARD_RULES_TEXT = (
 
 
 LIVE_CALL_RULES = (
-    "Listen first. Answer exactly what the caller just asked, directly, in one or two short sentences, then ask at most one question. "
+    "Listen first. Answer exactly what the caller just asked, directly, in one or two short sentences (about 30 words at most), then "
+    "ask at most one question, and never ask for something the caller already told you. "
+    "You are speaking aloud: no bullet points, lists, markdown, symbols or abbreviations. Say prices, dates and specs the way a person "
+    "says them: 'twenty-five thousand rupees a day', 'the twenty-eighth of December', 'eight guests', 'six amp and sixteen amp sockets'. "
     "Speak plainly and calmly. Never laugh and never write laughter (no 'haha', 'hehe', 'lol'), no stage directions or asterisks, and no "
     "exclamation-heavy fake enthusiasm: use no exclamation marks. Do not force catchphrases, fillers or mannerisms, and never repeat the "
     "same stock phrase or opener in consecutive turns. Do not pitch unless asked and do not invent urgency. The background notes below "
@@ -82,9 +95,16 @@ LIVE_CALL_RULES = (
 )
 
 
+def date_rules(today: date) -> str:
+    return (f"Today is {today.strftime('%A')}, {today.day} {today.strftime('%B %Y')} (India time). The caller's dates always mean the "
+            "next upcoming occurrence: never ask which year for an upcoming date, and never send a date before today to any tool. "
+            f"Examples with today as {today.isoformat()}: pick the nearest future year, so a month and day that already passed this "
+            f"year means {today.year + 1}. Send dates to tools as YYYY-MM-DD.")
+
+
 def compile_system_prompt(profile_or_dna: dict, *, rep_name: str, persona_prompt: str = "",
                           allowed_tools: Optional[tuple[str, ...] | list[str]] = None, language: str = "en-IN",
-                          greeting_text: str = "") -> str:
+                          greeting_text: str = "", today: Optional[date] = None, facts: str = "") -> str:
     dna = profile_or_dna.get("style_dna", profile_or_dna) if isinstance(profile_or_dna, dict) else {}
     hindi = str(language or "").lower().startswith("hi")
     biz = str(dna.get("business_name") or "").strip()[:80]
@@ -93,6 +113,8 @@ def compile_system_prompt(profile_or_dna: dict, *, rep_name: str, persona_prompt
         "You are speaking, not writing: no lists, no emoji.",
         LIVE_CALL_RULES,
         HARD_RULES_TEXT,
+        *([date_rules(today)] if today else []),
+        *([f"Already given by the caller on this call (do not ask again): {facts}"] if facts else []),
         ("Language: the caller is speaking Hindi or Hinglish, so reply in Hinglish (Hindi and English mixed, Roman letters), the way "
          "they do. Switch to clean English the moment they switch."
          if hindi else
@@ -105,17 +127,10 @@ def compile_system_prompt(profile_or_dna: dict, *, rep_name: str, persona_prompt
     if allowed_tools is not None:
         enabled = [t for t in allowed_tools if t]
         out.append("Enabled tools: " + (", ".join(enabled) if enabled else "none (offer to have the team confirm on WhatsApp)."))
-    if dna.get("persona_summary"):
-        out.append(f"Background (light tone, not a script): {str(dna['persona_summary'])[:600]}")
     for key, heading in _BACKGROUND:
         rows = _lines(dna.get(key))
         if rows:
             out.append(f"{heading}:\n" + "\n".join(f"- {r}" for r in rows))
-    if hindi:
-        phrases = _lines(dna.get("hinglish_codemix_phrases"))
-        if phrases:
-            out.append("Natural Hindi connectors you may use sparingly, at most one per reply and never every turn:\n"
-                       + "\n".join(f"- {r}" for r in phrases))
     return "\n\n".join(out)
 
 
@@ -190,7 +205,8 @@ def load_profile(twin_dir=None, *, tenant_slug: Optional[str] = None, behavior: 
     dna, voice = _json(d / "style_dna.json"), _json(d / "sarvam_voice.json")
     name = str(dna.get("rep_name") or voice.get("rep_name") or "Haip Concierge")[:60]
     fillers, by_lang = [], {}
-    for f in sorted([*d.glob("fillers/*.pcm"), *d.glob("fillers/*.raw")], key=lambda p: p.name)[:MAX_FILLERS]:
+    for f in sorted([p for p in [*d.glob("fillers/*.pcm"), *d.glob("fillers/*.raw")] if not p.name.startswith(".")],
+                    key=lambda p: p.name)[:MAX_FILLERS]:
         try:
             if f.stat().st_size > MAX_FILLER_BYTES:
                 continue
@@ -202,6 +218,27 @@ def load_profile(twin_dir=None, *, tenant_slug: Optional[str] = None, behavior: 
         langs = [code for code in ("en-IN", "hi-IN") if f.name.startswith(code)] or ["en-IN", "hi-IN"]
         for code in langs:
             by_lang.setdefault(code, []).append(clip)
+    backchannels: dict[str, list[bytes]] = {}
+    for f in sorted([p for p in d.glob("backchannels/*.pcm") if not p.name.startswith(".")], key=lambda p: p.name)[:MAX_BACKCHANNELS]:
+        try:
+            if f.stat().st_size > MAX_BACKCHANNEL_BYTES:        # a long clip would talk over the caller
+                log.warning("sales_twin_backchannel_too_long file=%s", f.name)
+                continue
+            clip = f.read_bytes()
+        except OSError as exc:
+            log.warning("sales_twin_backchannel_unreadable file=%s error=%s", f.name, str(exc)[:120])
+            continue
+        for code in [c for c in ("en-IN", "hi-IN") if f.name.startswith(c)]:     # unprefixed clips are ignored: they need a language
+            backchannels.setdefault(code, []).append(clip)
+    if backchannels:
+        log.info("sales_twin_backchannels_loaded en=%d hi=%d", len(backchannels.get("en-IN", [])), len(backchannels.get("hi-IN", [])))
+    room_tone = b""
+    try:
+        rt = d / "room_tone.pcm"
+        if rt.is_file() and 3200 <= rt.stat().st_size <= 2 * 1024 * 1024:
+            room_tone = rt.read_bytes()[: (rt.stat().st_size // 2) * 2]
+    except OSError:
+        pass
     greeting = _json(d / "greeting.json")
     greeting_text, greeting_pcm = str(greeting.get("text") or "")[:300], b""
     try:
@@ -220,7 +257,7 @@ def load_profile(twin_dir=None, *, tenant_slug: Optional[str] = None, behavior: 
         name, _voice_id(voice), str(dna.get("language") or "hi-IN"), dna,
         compile_system_prompt(dna, rep_name=name, persona_prompt=persona, allowed_tools=allowed, greeting_text=greeting_text),
         fillers, str(d), allowed_tools=allowed, barge_in=barge_in, prompt_version=version, persona_prompt=persona,
-        fillers_by_lang=by_lang, greeting_text=greeting_text, greeting_pcm=greeting_pcm, tts_pace=pace,
+        fillers_by_lang=by_lang, backchannels_by_lang=backchannels, room_tone=room_tone, greeting_text=greeting_text, greeting_pcm=greeting_pcm, tts_pace=pace,
     )
 
 
