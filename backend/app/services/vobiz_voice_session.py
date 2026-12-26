@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+from zoneinfo import ZoneInfo
 import tempfile
 import time
 from datetime import date, datetime, timezone
@@ -31,7 +32,18 @@ MAX_SPOOL_BYTES = 120 * 1024 * 1024   # ~62 min of 16 kHz mono s16le PCM safety 
 CHUNK = 3200                      # 100 ms of 16 kHz mono s16le
 MAX_TOOL_ROUNDS = 4
 GEMINI_MODEL = "gemini-3.6-flash"
-END_OF_SPEECH_WAIT_S = 0.7        # wait for the caller's full thought; fragments inside the window merge into one turn
+BACKCHANNEL_MIN_TALK_S = 3.3      # the caller must have talked this long without a break before Echo says "mm-hmm"
+BACKCHANNEL_COOLDOWN_S = 9.0      # and never more often than this
+BACKCHANNEL_MAX_SPEECH_S = 45.0   # a "speech active" flag older than this is a missed end event, not a caller still talking
+BARGE_IN_MIN_SPEECH_S = 0.45      # a noise shorter than this never cancels Echo's speech
+BARGE_IN_MIN_WORDS = 2            # ... and neither does a single word
+COMFORT_NOISE = True              # a very quiet room tone in the silent gaps, so the line never sounds dead
+COMFORT_NOISE_DBFS = -48.0
+COMFORT_CHUNK_S = 0.06            # sent in real time with this much lead, so real speech never queues behind much noise
+PROMPT_TZ = "Asia/Kolkata"      # 'today' in the prompt; the workspace calendar for Ratha
+COMPLETE_WAIT_S = 0.35           # the caller finished a thought (answer or question): reply this soon after the final transcript
+HESITATION_WAIT_S = 1.1          # the caller trailed off ("so", "um", "and"): give them time to finish before replying
+END_OF_SPEECH_WAIT_S = COMPLETE_WAIT_S  #        # wait for the caller's full thought; fragments inside the window merge into one turn
 TTS_TEMPERATURE = 0.35            # Sarvam's default is 0.6; lower = steadier delivery, fewer invented laughs or inflections
 LANG_MIN_CONFIDENCE = 0.6         # below this the STT's language guess is ignored and the previous language stays
 OPENING_LANGUAGE = "en-IN"
@@ -82,7 +94,64 @@ def dispatch_tool(tenant_slug: str, name: str, args: dict, *, call_id: str, db_f
 
 
 # ── text clean-up before it reaches the voice ────────────────────────────────────────────────────────────────────────────
-_STAGE_RE = re.compile(r"\*[^*\n]{0,80}\*|\([^)\n]{0,40}(?:laugh|chuckl|giggl|sigh|smil|pause)[^)\n]*\)|\[[^\]\n]{0,40}(?:laugh|chuckl|giggl|sigh|smil|pause)[^\]\n]*\]", re.I)
+_HESITATION_WORDS = frozenset({"um", "umm", "uh", "uhh", "er", "erm", "hmm", "so", "and", "like", "for", "about", "maybe", "but", "or",
+                               "because", "the", "a", "to", "with", "if", "then", "also", "ya", "toh", "aur", "matlab", "ki"})
+_LISTENER_CUES = frozenset({"okay", "ok", "yeah", "yes", "yep", "hmm", "mm", "mmm", "haan", "han", "hanji", "achha", "acha", "right",
+                            "hm", "uh-huh", "mhm", "sure", "theek", "ji"})
+_WORD_RE = re.compile(r"[A-Za-z\u0900-\u097F0-9']+")
+
+
+def make_room_tone(seconds: float = 2.0, dbfs: float = COMFORT_NOISE_DBFS, rate: int = 16000, seed: int = 7) -> bytes:
+    """A soft, seamless office-style room tone (low-passed noise) at `dbfs` RMS, as 16 kHz mono s16le. The loop point is crossfaded
+    so it never clicks. Deterministic, and neutral (no client-specific content)."""
+    import array
+    import math
+    import random
+    rng = random.Random(seed)
+    n = int(seconds * rate)
+    raw, y = [], 0.0
+    for _ in range(n):
+        y += 0.12 * (rng.uniform(-1, 1) - y)               # one-pole low-pass: warm hiss, not white static
+        raw.append(y)
+    fade = int(0.1 * rate)
+    for i in range(fade):                                   # wrap-around crossfade: the end blends into the start
+        w = i / fade
+        raw[i] = raw[i] * w + raw[n - fade + i] * (1 - w)
+    raw = raw[: n - fade]                                   # the loop is n - fade long; its end flows into its start
+    rms = math.sqrt(sum(v * v for v in raw) / len(raw)) or 1.0
+    gain = (10 ** (dbfs / 20) * 32767) / rms
+    return array.array("h", (max(-32768, min(32767, int(v * gain))) for v in raw)).tobytes()
+
+
+def real_words(text: str) -> list[str]:
+    return [w.lower() for w in _WORD_RE.findall(text or "")]
+
+
+def is_listener_cue(text: str) -> bool:
+    """One or two throwaway words such as "okay", "yeah", "hmm", "haan ji": the caller is listening, not taking over."""
+    words = real_words(text)
+    return 0 < len(words) <= 2 and all(w in _LISTENER_CUES for w in words)
+
+
+def only_cues(text: str) -> bool:
+    """Every word is a listener cue, however many ("yeah yeah yeah"): never a takeover."""
+    words = real_words(text)
+    return bool(words) and all(w in _LISTENER_CUES for w in words)
+
+
+def wait_after(text: str) -> float:
+    """How long to wait after this final transcript before replying: longer when it ends mid-thought."""
+    words = real_words(text)
+    if not words:
+        return HESITATION_WAIT_S
+    if (text or "").rstrip().endswith("?"):                # a question is a finished thought (the STT puts full stops on hesitations)
+        return COMPLETE_WAIT_S
+    if words[-1] in _HESITATION_WORDS or (text or "").rstrip().endswith(("...", "-", ",")):
+        return HESITATION_WAIT_S
+    return COMPLETE_WAIT_S
+
+
+_STAGE_RE = re.compile(r"\*[^*\n]{0,80}(?:laugh|chuckl|giggl|sigh|smil|pause|grin|nod)[^*\n]{0,40}\*|\([^)\n]{0,40}(?:laugh|chuckl|giggl|sigh|smil|pause)[^)\n]*\)|\[[^\]\n]{0,40}(?:laugh|chuckl|giggl|sigh|smil|pause)[^\]\n]*\]", re.I)
 _LAUGH_RE = re.compile(r"\b(?:ha(?:[\s,.-]*ha)+h?|he(?:[\s,.-]*he)+h?|hah|lol|lmao|rofl)\b", re.I)
 _SENT_RE = re.compile(r"(?<=[.!?।])\s+")
 MIN_SENTENCE_CHARS = 15           # shorter pieces ("Rs.", "Mr.") join the next one instead of being spoken alone
@@ -92,6 +161,12 @@ def sanitize_for_tts(text: str) -> str:
     """No laughter tokens, stage directions, asterisks or exclamation marks reach the voice."""
     t = _STAGE_RE.sub(" ", text or "")
     t = _LAUGH_RE.sub(" ", t).replace("*", " ").replace("!", ".")
+    t = re.sub(r"(?m)^\s*(?:[-•·]|\d+[.)])\s+", "", t)                       # list bullets
+    t = re.sub(r"[`#_~|<>\[\]{}]", " ", t)                                  # markdown and odd symbols
+    t = re.sub(r"(?:₹|\bRs\.?\s*)\s*(\d+(?:,\d+)*(?:\.\d+)?)(\s*(?:lakhs?|crores?|thousand|k)\b)?", r"\1\2 rupees", t)    # ₹25,000 -> 25,000 rupees
+    t = t.replace("%", " percent").replace("&", " and ").replace("@", " at ").replace("+", " plus ")
+    t = re.sub(r"(?<=\d)\s*[–—]\s*(?=\d)|(?<=\d)\s+-\s+(?=\d)", " to ", t)   # 1–2 -> 1 to 2, 5,000–6,000 -> 5,000 to 6,000
+    t = re.sub(r"\s*[–—]\s*", ", ", t)
     t = re.sub(r"\.{2,}", ".", t)
     t = re.sub(r"\s+([.,?])", r"\1", t)
     t = re.sub(r"\s+", " ", t).strip()
@@ -160,8 +235,9 @@ class _SarvamTTS:
     It is dropped and reopened on a failure, and after an interrupted reply so stale audio is never played into the next one."""
     URL = "wss://api.sarvam.ai/voices/clone/ws"
 
-    def __init__(self, pace: float = 1.0):
+    def __init__(self, pace: float = 1.0, temperature: float = TTS_TEMPERATURE):
         self._ws, self._lang, self._lock, self._pace = None, None, asyncio.Lock(), pace
+        self._temperature = temperature
 
     async def _open(self) -> None:
         import websockets
@@ -170,7 +246,7 @@ class _SarvamTTS:
 
     async def _config(self, voice_id: str, language: str) -> None:
         data = {"voice_id": voice_id, "target_language_code": language, "output_audio_codec": "linear16",
-                "speech_sample_rate": 16000, "temperature": TTS_TEMPERATURE}
+                "speech_sample_rate": 16000, "temperature": self._temperature}
         if self._pace != 1.0:
             data["pace"] = self._pace
         await self._ws.send(json.dumps({"type": "config", "data": data}))
@@ -263,8 +339,16 @@ class _SarvamSTT:
     async def _handle_event(self, ev: Any) -> None:
         event = ev.get("event") if isinstance(ev, dict) else getattr(ev, "event", None)
         if event == "vad.speech_start":
-            await self.session.handle_barge_in()
+            self.session.note_speech_started()
+        elif event == "transcript.partial":
+            get = (lambda k: ev.get(k)) if isinstance(ev, dict) else (lambda k: getattr(ev, k, None))
+            await self.session.note_partial(get("text") or "")
+        elif event == "vad.speech_end":
+            self.session.note_speech_ended()
         elif event == "transcript.final":
+            self.session.note_speech_ended()
+            get_text = ev.get("text") if isinstance(ev, dict) else getattr(ev, "text", None)
+            await self.session.note_partial(get_text or "")
             get = (lambda k: ev.get(k)) if isinstance(ev, dict) else (lambda k: getattr(ev, k, None))
             if (get("text") or "").strip():
                 self.session.on_transcript(get("text"), get("language"), get("language_confidence"))
@@ -320,6 +404,17 @@ class VobizVoiceSession:
         self.llm_stream_fn = llm_stream_fn or _gemini_stream
         self.tool_dispatcher = tool_dispatcher or dispatch_tool
         self.lang = OPENING_LANGUAGE
+        self._barge_task: Optional[asyncio.Task] = None
+        self._noise_task: Optional[asyncio.Task] = None
+        self._speech_until = 0.0                             # same, for Echo's words only (not room tone or backchannels)
+        self._audio_until = 0.0                              # monotonic time when everything sent to Vobiz has finished playing
+        self._speech_started_at: Optional[float] = None      # caller is talking since (monotonic); None between utterances
+        self._last_backchannel = 0.0
+        self._backchannel_task: Optional[asyncio.Task] = None
+        self.facts: dict[str, Any] = {}                      # what the caller has already told us (dates, guests); re-sent each turn
+        self._asked_question = False                         # some sentence of this reply was a question
+        self._last_spoken = ""                               # the last sentence Echo said; a "yes" after a question is an answer
+        self._wait_s = COMPLETE_WAIT_S
         self._pending: list[str] = []                        # caller fragments waiting out END_OF_SPEECH_WAIT_S
         self._last_final = 0.0
         self._debounce_task: Optional[asyncio.Task] = None
@@ -385,6 +480,10 @@ class VobizVoiceSession:
                 asyncio.create_task(self._tts.warm(self.profile.voice_id, self.lang))
             if self.profile.greeting_pcm:
                 asyncio.create_task(self._greet())
+            if COMFORT_NOISE:
+                self._noise_task = asyncio.create_task(self._comfort_noise_loop())
+            if self.profile.backchannels_by_lang:
+                self._backchannel_task = asyncio.create_task(self._backchannel_loop())
             try:
                 self.stt = await self.stt_factory(self)
             except Exception:  # noqa: BLE001 -- the call stays up (silent) rather than dropping
@@ -399,18 +498,108 @@ class VobizVoiceSession:
         elif event == "stop":
             await self.close()
 
+    def note_speech_started(self) -> None:
+        self._speech_started_at = time.monotonic()
+        if self._playing():                                   # only worth watching while Echo is talking
+            if self._barge_task is not None and not self._barge_task.done():
+                self._barge_task.cancel()
+            self._barge_task = asyncio.create_task(self._barge_in_if_sustained(self._speech_started_at))
+
+    async def _barge_in_if_sustained(self, started: float) -> None:
+        """Speech that is still going 450 ms later is a person talking, not a cough or a click."""
+        await asyncio.sleep(BARGE_IN_MIN_SPEECH_S)
+        if self._speech_started_at == started:
+            await self.handle_barge_in()
+
+    async def note_partial(self, text: str) -> None:
+        """Two or more real words (not just listener cues) while Echo talks: the caller is taking the floor."""
+        words = real_words(text)
+        if self._playing() and len(words) >= BARGE_IN_MIN_WORDS and not only_cues(text):
+            await self.handle_barge_in()
+
+    def note_speech_ended(self) -> None:
+        self._speech_started_at = None
+
+    def _backchannel_due(self, now: float) -> bool:
+        started = self._speech_started_at
+        return (
+            started is not None
+            and BACKCHANNEL_MIN_TALK_S <= now - started <= BACKCHANNEL_MAX_SPEECH_S
+            and now - self._last_backchannel >= BACKCHANNEL_COOLDOWN_S
+            and not self._playing()                                   # Echo never talks over itself (nor queues behind itself) ...
+            and not self._pending                                     # ... nor while a reply is about to start
+            and (self._turn_task is None or self._turn_task.done())
+            and (self._debounce_task is None or self._debounce_task.done())
+            and not self.closed
+        )
+
+    async def _backchannel_loop(self) -> None:
+        """A tiny "mm-hmm" while the caller keeps talking. It is not a turn: no history, no transcript, no STT or LLM reset."""
+        while not self.closed:
+            await asyncio.sleep(0.25)
+            now = time.monotonic()
+            if not self._backchannel_due(now):
+                continue
+            clip = self.profile.backchannel_for(self.lang)
+            if not clip:
+                continue
+            self._last_backchannel = now
+            try:
+                await self.play_pcm(clip, cancellable=False)
+                log.info("echo_backchannel call=%s lang=%s talked_s=%.1f", self.call_id, self.lang, now - (self._speech_started_at or now))
+            except Exception:  # noqa: BLE001 -- a failed "mm-hmm" must never touch the call
+                log.warning("echo_backchannel_failed call=%s", self.call_id)
+
     async def handle_barge_in(self) -> None:
-        if not self.speaking:
+        if not self._playing():
             return
         self.cancel_tts.set()
         self.speaking = False
         self._cancel_turn()
+        self._audio_cleared()
         await self.ws.send_json({"event": "clearAudio", "streamId": self.stream_id})
 
-    async def play_pcm(self, pcm: bytes) -> None:
-        for i in range(0, len(pcm), CHUNK):
-            if self.cancel_tts.is_set() or self.closed:
+    def _note_sent(self, nbytes: int, speech: bool = True) -> None:
+        """Vobiz buffers frames sent faster than real time: remember when what we sent will finish playing."""
+        now = time.monotonic()
+        self._audio_until = max(self._audio_until, now) + nbytes / 32000
+        if speech:
+            self._speech_until = max(self._speech_until, now) + nbytes / 32000
+
+    def _playing(self) -> bool:
+        """Echo's own words (reply, greeting, hold clip) are still audible, even if every frame has already been sent."""
+        return self.speaking or time.monotonic() < self._speech_until
+
+    def _audio_cleared(self) -> None:
+        self._audio_until = self._speech_until = time.monotonic()
+
+    async def _comfort_noise_loop(self) -> None:
+        """Streams the room tone in real time, only when nothing else is playing or about to play."""
+        tone = self.profile.room_tone or make_room_tone()
+        loop = tone + tone                                     # so a chunk can wrap past the end with a plain slice
+        step, pos = int(COMFORT_CHUNK_S * 16000) * 2, 0
+        while not self.closed:
+            await asyncio.sleep(COMFORT_CHUNK_S / 2)
+            now = time.monotonic()
+            if self.speaking or now < self._audio_until - COMFORT_CHUNK_S or not self.stream_id:
+                continue
+            if (self._turn_task is not None and not self._turn_task.done()) or self._pending \
+                    or (self._debounce_task is not None and not self._debounce_task.done()):
+                continue                                       # a reply is being prepared: keep the line free for it
+            chunk = loop[pos:pos + step]
+            pos = (pos + step) % len(tone)
+            try:
+                await self.ws.send_json({"event": "playAudio", "media": {"contentType": "audio/x-l16", "sampleRate": 16000,
+                                                                        "payload": base64.b64encode(chunk).decode()}})
+            except Exception:  # noqa: BLE001 -- room tone is decoration: never let it touch the call
                 return
+            self._note_sent(len(chunk), speech=False)
+
+    async def play_pcm(self, pcm: bytes, cancellable: bool = True) -> None:
+        for i in range(0, len(pcm), CHUNK):
+            if (cancellable and self.cancel_tts.is_set()) or self.closed:
+                return
+            self._note_sent(min(CHUNK, len(pcm) - i), speech=cancellable)
             await self.ws.send_json({"event": "playAudio", "media": {
                 "contentType": "audio/x-l16", "sampleRate": 16000, "payload": base64.b64encode(pcm[i:i + CHUNK]).decode()}})
             await asyncio.sleep(0)
@@ -419,6 +608,7 @@ class VobizVoiceSession:
         """The pre-rendered English opening, played at once so the caller never meets silence."""
         self.cancel_tts.clear()
         self.speaking = True
+        self._last_spoken = self.profile.greeting_text
         ts = self._elapsed()
         try:
             await self.play_pcm(self.profile.greeting_pcm)
@@ -459,14 +649,19 @@ class VobizVoiceSession:
         if not text or self.closed:
             return
         self._update_language(language, confidence)
+        if (self._playing() or (self._turn_task is not None and not self._turn_task.done())) and is_listener_cue(text) \
+                and not self._pending and not self._last_spoken.rstrip().endswith("?"):
+            log.info("echo_listener_cue_ignored call=%s", self.call_id)
+            return                                            # "okay" / "haan" while Echo talks is a listener cue, not a new turn
         self._pending.append(text)
         self._last_final = time.monotonic()
+        self._wait_s = wait_after(text)
         if self._debounce_task is None or self._debounce_task.done():
             self._debounce_task = asyncio.create_task(self._wait_then_start())
 
     async def _wait_then_start(self) -> None:
         while True:
-            remaining = self._last_final + END_OF_SPEECH_WAIT_S - time.monotonic()
+            remaining = self._last_final + self._wait_s - time.monotonic()
             if remaining <= 0:
                 break
             await asyncio.sleep(remaining)
@@ -484,8 +679,9 @@ class VobizVoiceSession:
         if task is not None and not task.done():
             task.cancel()
             self.cancel_tts.set()
-            if self.speaking:
+            if self._playing():
                 self.speaking = False
+                self._audio_cleared()
                 asyncio.create_task(self.ws.send_json({"event": "clearAudio", "streamId": self.stream_id}))
 
     async def _run_turn_safely(self, text: str) -> None:
@@ -540,11 +736,73 @@ class VobizVoiceSession:
             if item is None:
                 return
             if isinstance(item, bytes):
-                await self.play_pcm(item)
+                if self.cancel_tts.is_set():                  # the caller spoke over this turn: no clip over them
+                    continue
+                timing["audio"] = timing.get("audio") or time.monotonic()      # the hold clip is the first thing the caller hears
+                self.speaking = True                          # so a caller who starts talking cancels the clip (barge-in)
+                try:
+                    await self.play_pcm(item)
+                finally:
+                    self.speaking = False
                 continue
             text = sanitize_for_tts(item)
-            if text and await self._say(text, timing):
-                spoken.append(text)
+            if text:
+                self._last_spoken = text if not self._asked_question else self._last_spoken
+                self._asked_question = self._asked_question or text.rstrip().endswith(("?", "।"))
+                if self._asked_question:
+                    self._last_spoken = text if text.rstrip().endswith(("?", "।")) else self._last_spoken
+                if await self._say(text, timing):
+                    spoken.append(text)
+
+    _WORD_NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
+    _GUESTS_RE = re.compile(r"\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)\s*(?:guests?|people|persons?|adults?|pax|members?)\b", re.I)
+
+    _TOTAL_RE = re.compile(r"\b(?:total(?:\s+of)?\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)\b"
+                           r"|(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:in\s+all|in\s+total|altogether|of\s+us))", re.I)
+    _MIXED_RE = re.compile(r"\b(?:kids?|child(?:ren)?|infants?|rooms?|per\s+room|each)\b", re.I)
+
+    def _note_facts_from_speech(self, text: str) -> None:
+        """Only a clear total is taken from speech ("total 8", "8 in all", "8 guests"); a mixed phrase like "2 adults and 6 kids"
+        is left to the tool call, which sums adults + children."""
+        text = text or ""
+        raw = None
+        totals = [g for m in self._TOTAL_RE.findall(text) for g in m if g]
+        if totals:
+            raw = totals[-1]
+        elif not self._MIXED_RE.search(text):
+            plain = self._GUESTS_RE.findall(text)
+            raw = plain[-1] if plain else None
+        if raw:
+            n = int(raw) if raw.isdigit() else self._WORD_NUMBERS.get(raw.lower())
+            if n and 0 < n <= 30:
+                self.facts["guests"] = n
+
+    def _note_facts_from_tool(self, args: dict, result: dict) -> None:
+        """Only a successful tool call updates the facts; dates come from what the tool actually used (never the model's raw args)."""
+        try:
+            if not isinstance(result, dict) or result.get("error"):
+                return
+            used = result.get("dates_used")
+            if isinstance(used, dict) and used.get("check_in") and used.get("check_out"):
+                self.facts["check_in"], self.facts["check_out"] = str(used["check_in"]), str(used["check_out"])
+            if name_has_guests := ("adults" in args or "children" in args):
+                total = sum(int(v) for v in (args.get("adults"), args.get("children")) if str(v).strip().isdigit())
+                if name_has_guests and total > 0:
+                    self.facts["guests"] = total
+        except (TypeError, ValueError):                       # an odd tool argument must never end the turn
+            log.warning("echo_facts_update_skipped call=%s", self.call_id)
+
+    def _facts_text(self) -> str:
+        f, parts = self.facts, []
+        if f.get("check_in") and f.get("check_out"):
+            parts.append(f"dates {f['check_in']} to {f['check_out']}")
+        if f.get("guests"):
+            parts.append(f"{f['guests']} guests")
+        return ", ".join(parts)
+
+    def _prompt(self) -> str:
+        today = datetime.now(ZoneInfo(PROMPT_TZ)).date()
+        return self.profile.prompt_for(self.lang, today=today, facts=self._facts_text())
 
     def _log_timing(self, timing: dict) -> None:
         if timing.get("audio") is None:
@@ -562,7 +820,10 @@ class VobizVoiceSession:
             last["parts"][0]["text"] += " " + user_text       # an earlier fragment was never answered: one user message, not two
         else:
             self.history.append({"role": "user", "parts": [{"text": user_text}]})
-        prompt = self.profile.prompt_for(self.lang)
+        self.cancel_tts.clear()                               # a stale barge-in flag must not mute this turn's first hold clip
+        self._last_spoken, self._asked_question = "", False
+        self._note_facts_from_speech(user_text)
+        prompt = self._prompt()
         q: asyncio.Queue = asyncio.Queue()
         spoken_all: list[str] = []
         round_spoken: list[str] = []
@@ -573,6 +834,7 @@ class VobizVoiceSession:
                 if self.closed:
                     return
                 buf, call, parts = "", None, None
+                prompt = self._prompt()
                 round_start = len(spoken_all)
                 async for ev in self._llm_events(prompt):
                     if ev.get("text"):
@@ -610,6 +872,7 @@ class VobizVoiceSession:
                         if isinstance(res[0], dict):
                             fr["response"] = res[0]
                         raise
+                self._note_facts_from_tool(dict(call.get("args") or {}), result)
                 ok, summary = self._summarize_tool_result(name, result)
                 self.tool_calls.append({"name": name, "at": self._elapsed(), "ok": ok, "summary": summary})
                 # call and response go in together: a reply cancelled mid-lookup must not leave a call without its answer
@@ -647,7 +910,7 @@ class VobizVoiceSession:
         self.closed = True
         self.ended_at = datetime.now(timezone.utc).isoformat()
         self.cancel_tts.set()
-        for task in (self._debounce_task, self._turn_task):
+        for task in (self._debounce_task, self._turn_task, self._backchannel_task, self._barge_task, self._noise_task):
             if task is not None and not task.done():
                 task.cancel()
         if self._tts is not None:

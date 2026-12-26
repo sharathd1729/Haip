@@ -51,11 +51,30 @@ def _property(db: Session, tenant: Tenant, property_id: str) -> Property:
     return prop
 
 
+def roll_dates_forward(check_in: date, check_out: date, today: date) -> tuple[date, date, bool]:
+    """A callers' "Jan 1 to 2" reaches the tool with a past year when the model guesses it. Move the stay to the next future
+    occurrence of the same month/day (same length). Returns (check_in, check_out, moved)."""
+    if check_out <= check_in or check_in >= today:
+        return check_in, check_out, False
+    span = check_out - check_in
+    year = today.year
+    while True:
+        try:
+            moved = check_in.replace(year=year)
+        except ValueError:                       # 29 Feb in a non-leap year
+            moved = check_in.replace(year=year, day=28)
+        if moved >= today:
+            return moved, moved + span, True
+        year += 1
+
+
 def availability_quote(db: Session, tenant: Tenant, *, check_in: date, check_out: date, adults: int = 2, children: int = 0,
                        property_id: Optional[str] = None, call_id: Optional[str] = None) -> dict:
     today = booking_agenda_service.tenant_today(db, tenant.id)
+    asked = (check_in, check_out)
+    check_in, check_out, moved = roll_dates_forward(check_in, check_out, today)
     if check_out <= check_in or check_in < today:
-        raise ValueError("Dates must be in the future and check-out after check-in.")
+        raise ValueError("Check-out must be after check-in.")
     if property_id:
         props = [_property(db, tenant, property_id)]
     else:
@@ -78,7 +97,11 @@ def availability_quote(db: Session, tenant: Tenant, *, check_in: date, check_out
             except website_pricing.QuoteRefused as exc:
                 row["quote_refused"] = exc.message
         rows.append(row)
-    out = {"available": any(r["available"] for r in rows), "price_disclosure": mode, "properties": rows}
+    out = {"available": any(r["available"] for r in rows), "price_disclosure": mode, "properties": rows,
+           "dates_used": {"check_in": check_in.isoformat(), "check_out": check_out.isoformat()}}
+    if moved:
+        out["dates_note"] = (f"The dates asked ({asked[0].isoformat()} to {asked[1].isoformat()}) had already passed, so these are the "
+                             f"next upcoming dates: {check_in.isoformat()} to {check_out.isoformat()}. Do not ask the caller for the year.")
     if mode == "handoff":
         out["handoff_message"] = HANDOFF_MESSAGE
     _audit(db, tenant.id, "availability_quote", "tenant", tenant.id,
@@ -104,6 +127,7 @@ def negotiate(db: Session, tenant: Tenant, *, property_id: str, check_in: date, 
         raise ValueError("Check-out must be after check-in.")
     _property(db, tenant, property_id)
     today = booking_agenda_service.tenant_today(db, tenant.id)
+    check_in, check_out, _ = roll_dates_forward(check_in, check_out, today)
     max_pct = _dec(quote_calc_catalog.settings(db, tenant, today)["max_discount_percent"])
     floor = (base * (Decimal("100") - max_pct) / Decimal("100")).quantize(_CENT)
     req_pct = float(((base - req) / base * 100).quantize(_CENT)) if req < base else 0.0
@@ -157,6 +181,8 @@ def send_hold_link(db: Session, tenant: Tenant, *, idempotency_key: str, propert
         raise ValueError("Amount must be at least 1.")
     if check_out <= check_in:
         raise ValueError("Check-out must be after check-in.")
+    if check_in < booking_agenda_service.tenant_today(db, tenant.id):       # money action: never guess a new year, make the model re-quote
+        raise ValueError("Those dates have already passed. Run availability_quote again for the upcoming dates, then use those.")
     _property(db, tenant, property_id)
     db.query(Property).filter_by(id=property_id, tenant_id=tenant.id).with_for_update().first()   # serialise holds on this unit
     if booking_service.find_conflicts(db, tenant.id, property_id, check_in, check_out):

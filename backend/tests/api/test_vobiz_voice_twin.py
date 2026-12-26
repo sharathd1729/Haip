@@ -64,7 +64,7 @@ def test_profile_loads_files_and_compiles_the_prompt(tmp_path):
     (tmp_path / "sarvam_voice.json").write_text(json.dumps({"status": "success", "data": {"voice_id": "svc-live-9"}}))
     assert twin.load_profile(tmp_path).voice_id == "svc-live-9"
     assert p.fillers[0].startswith(b"\x02") and len(p.fillers) == 2                   # sorted by name
-    assert "Warm and quick" in p.system_prompt and "no jargon" in p.system_prompt
+    assert "no jargon" in p.system_prompt and "Warm and quick" not in p.system_prompt   # tone text stays out; domain rules stay
     assert "never invent a price" in p.system_prompt and "availability_quote" in p.system_prompt and "send_hold_link" in p.system_prompt
 
 
@@ -240,7 +240,7 @@ def test_sarvam_stt_uses_real_sdk_wire_format():
         await stt._handle_event(RealtimeTranscriptFinal(utterance_idx=0, text="Hello ji", language="hi-IN", language_confidence=0.9))
         await stt._handle_event(RealtimeError(code="invalid_config", is_fatal=False, message="ignored"))
         await asyncio.sleep(0)
-        assert barge == [True] and calls == [("Hello ji", "hi-IN", 0.9)]
+        assert barge == [] and calls == [("Hello ji", "hi-IN", 0.9)]      # Echo is silent here, so nothing to cut off
     asyncio.run(go())
 
 
