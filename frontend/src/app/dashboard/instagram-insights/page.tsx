@@ -8,6 +8,7 @@ import {
 import { Eye, Users, UserPlus, Instagram, Heart, MessageSquare, Send, Image as ImageIcon } from "@/lib/icons";
 import { KpiCard } from "@/components/analytics/KpiCard";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/kit";
 import api from "@/lib/api";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -94,7 +95,7 @@ function DemographicBar({ title, results }: { title: string; results: Demographi
 }
 
 export default function InstagramInsightsPage() {
-  const { data: s, isLoading } = useQuery<InstagramInsightsResponse>({
+  const { data: s, isLoading, isError, refetch, isFetching } = useQuery<InstagramInsightsResponse>({
     queryKey: ["instagram-insights"],
     queryFn: () => api.get("/instagram-insights", { params: { range_days: 30 } }).then(r => r.data),
     staleTime: 5 * 60_000,
@@ -120,7 +121,9 @@ export default function InstagramInsightsPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto haip-scrollbar px-6 py-5 space-y-5">
-        {!s?.connected ? (
+        {isError && !s ? (
+          <ErrorState title="Instagram insights did not load" onRetry={() => void refetch()} retrying={isFetching} />
+        ) : !s?.connected ? (
           <div className="haip-card rounded-2xl p-8 text-center" style={{ border: "1px solid var(--haip-border)" }}>
             <Instagram size={28} style={{ color: PINK, margin: "0 auto" }} className="mb-3" />
             <p className="text-sm font-semibold text-[var(--haip-fg-2)] mb-1">No Instagram insights yet</p>

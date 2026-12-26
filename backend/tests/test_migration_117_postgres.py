@@ -85,7 +85,7 @@ def test_alembic_head_is_117_and_118_is_not_auto_applied():
     migration; 119 follows 117 directly because number 118 is reserved for the proposed RLS migration.
     """
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert script.get_heads() == ["240"]   # 240 CRM composite indexes
+    assert script.get_heads() == ["241"]   # 241 repair of the 233/234 expense columns
     assert script.get_revision("240").down_revision == "239"
     assert script.get_revision("239").down_revision == "238"   # 239 ops follow sync + guest_compensations
     assert script.get_revision("238").down_revision == "237"   # 238 guest app
@@ -302,3 +302,15 @@ def test_a_blocked_alter_fails_fast_instead_of_freezing_calls(narrow_column):
         with Operations.context(MigrationContext.configure(conn)):
             mod.upgrade()
     assert _width() == 40
+
+
+def test_241_repairs_every_expense_column_233_and_234_add():
+    """Production lacked these (ops_expenses.party_id 503). 241 must carry each ALTER, idempotently."""
+    import re
+    from pathlib import Path
+    v = Path(__file__).resolve().parents[1] / "alembic" / "versions"
+    repair = (v / "241_repair_expense_columns.py").read_text()
+    assert 'down_revision = "240"' in repair and "ADD COLUMN IF NOT EXISTS" in repair
+    for col in ("party_id", "bill_number", "due_on", "settle", "paid_from_account_id",
+                "due_days", "receipt_key", "bill_state", "receipt_amount", "source_ref"):
+        assert re.search(rf"\b{col}\b", repair), col

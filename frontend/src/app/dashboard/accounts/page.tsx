@@ -10,7 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { Card, EmptyState, PageHeader, Tabs } from "@/components/ui/kit";
+import { Card, EmptyState, ErrorState, PageHeader, Tabs } from "@/components/ui/kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Camera, ChevronLeft, ChevronRight, Download, IndianRupee, Plus, SlidersHorizontal, Upload } from "@/lib/icons";
 import { useCan } from "@/lib/access";
@@ -65,10 +65,7 @@ function Loading() {
 }
 
 function Failed({ what, onRetry }: { what: string; onRetry: () => void }) {
-  return (
-    <Card><EmptyState title={`${what} didn't load`} hint="Check your connection and try again."
-      action={<button type="button" className="haip-btn-primary min-h-12 px-5" onClick={onRetry}>Try again</button>} /></Card>
-  );
+  return <ErrorState title={`${what} didn't load`} detail="Check your connection and try again." onRetry={onRetry} />;
 }
 
 export default function AccountsPage() {
@@ -172,12 +169,12 @@ export default function AccountsPage() {
 
   let body;
   if (tab === "pnl" || tab === "bookings") {
-    body = pnl.isPending ? <Loading /> : pnl.isError || !data ? <Failed what="Accounts" onRetry={() => pnl.refetch()} />
+    body = pnl.isPending ? <Loading /> : !data ? <Failed what="Accounts" onRetry={() => pnl.refetch()} />
       : tab === "pnl" ? (phone ? <PnlPhone data={data} onNoBills={showNoBills} /> : <PnlTab data={data} onNoBills={showNoBills} />)
       : phone ? <BookingsPhone data={data} filter={filter} onFilter={setFilter} onOpen={setBooking} />
       : <BookingsTab data={data} filter={filter} onFilter={setFilter} onOpen={setBooking} />;
   } else if (tab === "expenses") {
-    body = !month || expenses.isPending ? <Loading /> : expenses.isError || !expenses.data ? <Failed what="Expenses" onRetry={() => expenses.refetch()} />
+    body = !month || expenses.isPending ? <Loading /> : !expenses.data ? <Failed what="Expenses" onRetry={() => expenses.refetch()} />
       : <ExpensesTab data={expenses.data} canEdit={canEdit} onAdd={() => setEditing({ expense: null })}
           onEdit={e => setEditing({ expense: e })} onShowBills={() => setTab("bookings")} />;
   } else if (tab === "bills") {
@@ -194,7 +191,7 @@ export default function AccountsPage() {
   } else if (tab === "books") {
     body = <BooksTab month={month} canEdit={canEdit} isOwner={isOwner} />;
   } else {
-    body = !month || gst.isPending ? <Loading /> : gst.isError || !gst.data ? <Failed what="GST" onRetry={() => gst.refetch()} /> : <GstTab data={gst.data} />;
+    body = !month || gst.isPending ? <Loading /> : !gst.data ? <Failed what="GST" onRetry={() => gst.refetch()} /> : <GstTab data={gst.data} />;
   }
 
   return (

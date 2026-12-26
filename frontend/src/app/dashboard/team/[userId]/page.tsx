@@ -10,6 +10,7 @@ import { ShieldAlert, Phone, MessageSquare, LayoutGrid, ArrowLeft } from "@/lib/
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/kit";
 import { DateRangeFilterBar, DateRangeValue } from "@/components/dashboard/DateRangeFilterBar";
 
 // Agent Profile page -- everything one sales agent handled (leads, calls
@@ -75,19 +76,19 @@ export default function AgentProfilePage() {
 
   const allowed = isSelf || isOwnerView;
 
-  const { data: scorecard, isLoading: scorecardLoading } = useQuery<Scorecard>({
+  const { data: scorecard, isLoading: scorecardLoading, isError: scorecardError, refetch: refetchScorecard } = useQuery<Scorecard>({
     queryKey: ["agent-scorecard", userId, dateParams],
     queryFn: () => api.get(`/users/${userId}/scorecard`, { params: dateParams }).then(r => r.data),
     enabled: allowed,
   });
 
-  const { data: calls, isLoading: callsLoading } = useQuery<CallRow[]>({
+  const { data: calls, isLoading: callsLoading, isError: callsError, refetch: refetchCalls } = useQuery<CallRow[]>({
     queryKey: ["agent-calls", userId, dateParams],
     queryFn: () => api.get("/calls", { params: { ...dateParams, agent_id: userId } }).then(r => r.data.items ?? []),
     enabled: allowed && tab === "calls",
   });
 
-  const { data: messages, isLoading: messagesLoading } = useQuery<MessageRow[]>({
+  const { data: messages, isLoading: messagesLoading, isError: messagesError, refetch: refetchMessages } = useQuery<MessageRow[]>({
     queryKey: ["agent-messages", userId, dateParams],
     queryFn: () => api.get(`/users/${userId}/messages`, { params: dateParams }).then(r => r.data),
     enabled: allowed && tab === "messages",
@@ -144,6 +145,8 @@ export default function AgentProfilePage() {
         {tab === "overview" && (
           scorecardLoading ? (
             <Skeleton className="h-32 w-full" />
+          ) : scorecardError && !scorecard ? (
+            <ErrorState title="Scorecard did not load" onRetry={() => void refetchScorecard()} />
           ) : scorecard ? (
             <div className="flex flex-wrap gap-3">
               <StatTile label="Leads handled" value={scorecard.leads_handled} />
@@ -159,6 +162,8 @@ export default function AgentProfilePage() {
           <div className="space-y-2">
             {callsLoading ? (
               <Skeleton className="h-32 w-full" />
+            ) : callsError && !calls ? (
+              <ErrorState title="Calls did not load" onRetry={() => void refetchCalls()} />
             ) : !calls?.length ? (
               <p className="text-sm text-[var(--haip-fg-subtle)]">No calls in this period.</p>
             ) : calls.map(c => (
@@ -183,6 +188,8 @@ export default function AgentProfilePage() {
           <div className="space-y-2">
             {messagesLoading ? (
               <Skeleton className="h-32 w-full" />
+            ) : messagesError && !messages ? (
+              <ErrorState title="Messages did not load" onRetry={() => void refetchMessages()} />
             ) : !messages?.length ? (
               <p className="text-sm text-[var(--haip-fg-subtle)]">No conversations replied to in this period.</p>
             ) : messages.map(m => (

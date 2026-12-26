@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { notFound } from "next/navigation";
 import PreviewStrip from "./_shared/PreviewStrip";
 
 // Homepage design concepts (16 Dec 2026): preview routes /concept-a..e and /concepts, for the owner to compare.
@@ -16,6 +17,8 @@ export const viewport: Viewport = {
 };
 
 export default function ConceptsLayout({ children }: { children: React.ReactNode }) {
+  // Design previews only: a 404 in production, like /dashboard/dev-kit.
+  if (process.env.NODE_ENV === "production") notFound();
   return (
     <>
       <PreviewStrip />

@@ -1,6 +1,7 @@
 // Design lab: six UI directions for HAIP on the same synthetic data. Development only (each page 404s in production), not
 // linked from the app, and never talks to the backend.
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import "./design-lab.css";
 import {
   Archivo, Barlow_Semi_Condensed, Bricolage_Grotesque, Figtree, Geist, Geist_Mono, JetBrains_Mono, Manrope, Onest,
@@ -25,5 +26,6 @@ const FONT_VARS = [publicSans, barlowSemi, archivo, spectral, manrope, geist, ge
   .map(f => f.variable).join(" ");
 
 export default function DesignLabLayout({ children }: { children: React.ReactNode }) {
+  if (process.env.NODE_ENV === "production") notFound();
   return <div className={FONT_VARS}>{children}</div>;
 }

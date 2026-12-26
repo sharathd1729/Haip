@@ -6,7 +6,7 @@ import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { Tabs } from "@/components/ui/kit";
+import { ErrorState, Tabs } from "@/components/ui/kit";
 import { PERIOD_PRESETS, PeriodBar } from "@/components/dashboard/PeriodBar";
 import { CustomExport } from "@/components/reports/CustomExport";
 import { LeadCheck } from "@/components/reports/LeadCheck";
@@ -81,6 +81,10 @@ export default function ReportsPage() {
           {access.data?.scope === "own" ? "Your own work, compared with the period before." : "How the business did, compared with the period before. Tap any number to see the list behind it."}
         </p>
       </div>
+
+      {access.isError && (
+        <ErrorState inline title="Reports are limited" detail="Could not check your report access, so only Export is shown." onRetry={() => void access.refetch()} retrying={access.isFetching} />
+      )}
 
       {/* Phone: one row, two pickers (report + period). Wider: tabs, then the shared period bar. */}
       <div className="flex gap-2 sm:hidden">

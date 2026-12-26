@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { errorMessage } from "@/lib/bookings";
-import { Card, CardHeader, EmptyState, StatusPill, Stat, Tabs } from "@/components/ui/kit";
+import { Card, CardHeader, EmptyState, ErrorState, StatusPill, Stat, Tabs } from "@/components/ui/kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -32,8 +32,7 @@ function Loading() {
   return <div className="flex flex-col gap-3" aria-busy="true"><Skeleton className="h-28" /><Skeleton className="h-72" /></div>;
 }
 function Failed({ what, onRetry }: { what: string; onRetry: () => void }) {
-  return <Card><EmptyState title={`${what} didn't load`} hint="Check your connection and try again."
-    action={<button type="button" className="haip-btn-primary min-h-12 px-5" onClick={onRetry}>Try again</button>} /></Card>;
+  return <ErrorState title={`${what} didn't load`} detail="Check your connection and try again." onRetry={onRetry} />;
 }
 
 function StartBooks({ status, canEdit, onDone }: { status: BooksStatus; canEdit: boolean; onDone: () => void }) {
@@ -107,7 +106,7 @@ function Overview({ status, month, canEdit }: { status: BooksStatus; month: stri
     onError: e => toast({ title: errorMessage(e, "Couldn't post now."), variant: "error" }),
   });
   if (chart.isPending) return <Loading />;
-  if (chart.isError || !chart.data) return <Failed what="The books" onRetry={() => chart.refetch()} />;
+  if (!chart.data) return <Failed what="The books" onRetry={() => chart.refetch()} />;
   const by = (key: string) => chart.data.accounts.filter(a => a.group === key).reduce((s, a) => s + (a.balance ?? 0), 0);
   const money = moneyBalance(chart.data.accounts);
   const banks = chart.data.accounts.filter(a => (a.group === "bank" || a.group === "cash") && a.balance);
@@ -126,7 +125,7 @@ function Overview({ status, month, canEdit }: { status: BooksStatus; month: stri
         <Card className="overflow-hidden">
           <CardHeader tone="plain" title={month ? `${monthName(month)}: your P&L beside the books` : "Your P&L beside the books"}
             description="The Profit and loss tab switches to the books only once they agree everywhere." />
-          {check.isPending ? <div className="p-5"><Skeleton className="h-40" /></div> : check.isError || !c ? (
+          {check.isPending ? <div className="p-5"><Skeleton className="h-40" /></div> : !c ? (
             <EmptyState title="The check didn't load" action={<button type="button" className="haip-btn-secondary min-h-11 px-4" onClick={() => check.refetch()}>Try again</button>} />
           ) : (
             <div className="flex flex-col gap-3 px-4 pb-4 sm:px-5">
@@ -238,7 +237,7 @@ function Entries({ onOpen }: { onOpen: (id: string) => void }) {
         </label>
         {q.data && <span className="ml-auto text-[13px] text-[var(--haip-fg-subtle)]">{q.data.total} entr{q.data.total === 1 ? "y" : "ies"}</span>}
       </div>
-      {q.isPending ? <div className="p-5"><Skeleton className="h-64" /></div> : q.isError || !q.data ? (
+      {q.isPending ? <div className="p-5"><Skeleton className="h-64" /></div> : !q.data ? (
         <EmptyState title="Entries didn't load" action={<button type="button" className="haip-btn-secondary min-h-11 px-4" onClick={() => q.refetch()}>Try again</button>} />
       ) : q.data.entries.length === 0 ? <EmptyState title="No entries yet" hint="They appear within 15 minutes of a payment, booking or bill." /> : (
         <ul className="divide-y divide-[var(--haip-border)] border-t border-[var(--haip-border)]">
@@ -285,7 +284,7 @@ function Trial({ status, onAccount }: { status: BooksStatus; onAccount: (a: Ledg
         {q.data && <StatusPill tone={q.data.balanced ? "success" : "highlight"}>{q.data.balanced ? "Debits equal credits" : "Does not balance"}</StatusPill>}
         <span className="ml-auto text-[13px] text-[var(--haip-fg-subtle)] max-sm:hidden">Tap an account to see its lines</span>
       </div>
-      {q.isPending ? <div className="p-5"><Skeleton className="h-64" /></div> : q.isError || !q.data ? (
+      {q.isPending ? <div className="p-5"><Skeleton className="h-64" /></div> : !q.data ? (
         <EmptyState title="The trial balance didn't load" action={<button type="button" className="haip-btn-secondary min-h-11 px-4" onClick={() => q.refetch()}>Try again</button>} />
       ) : q.data.rows.length === 0 ? <EmptyState title="Nothing posted in these dates" /> : (
         <div className="overflow-x-auto border-t border-[var(--haip-border)]">
@@ -328,7 +327,7 @@ function Trial({ status, onAccount }: { status: BooksStatus; onAccount: (a: Ledg
 function ChartView({ status, canEdit, onAccount, onAdd }: { status: BooksStatus; canEdit: boolean; onAccount: (a: LedgerAccount, from: string, to: string) => void; onAdd: () => void }) {
   const q = useQuery<Chart>({ queryKey: ["ledger-chart"], queryFn: () => api.get("/accounts/ledger/accounts").then(r => r.data) });
   if (q.isPending) return <Loading />;
-  if (q.isError || !q.data) return <Failed what="The chart of accounts" onRetry={() => q.refetch()} />;
+  if (!q.data) return <Failed what="The chart of accounts" onRetry={() => q.refetch()} />;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -380,7 +379,7 @@ function Opening({ status, canEdit }: { status: BooksStatus; canEdit: boolean })
     onError: e => toast({ title: errorMessage(e, "Couldn't save the balances."), variant: "error" }),
   });
   if (chart.isPending || saved.isPending) return <Loading />;
-  if (chart.isError || saved.isError || !chart.data || !saved.data) return <Failed what="Opening balances" onRetry={() => { chart.refetch(); saved.refetch(); }} />;
+  if (!chart.data || !saved.data) return <Failed what="Opening balances" onRetry={() => { chart.refetch(); saved.refetch(); }} />;
   // Balance-sheet accounts only (income and costs start at zero); the difference account is HAIP's to fill.
   const accounts = chart.data.accounts.filter(a => a.is_active && !["income", "expense"].includes(a.kind) && a.system_key !== "equity:opening_difference");
   const current: Record<string, OpeningLine> = edit ?? Object.fromEntries(saved.data.lines.map(l => [l.account_id, { account_id: l.account_id, debit: l.debit ? String(l.debit) : "", credit: l.credit ? String(l.credit) : "" }]));
@@ -449,7 +448,7 @@ export function BooksTab({ month, canEdit, isOwner }: { month: string | null; ca
   });
 
   if (status.isPending) return <Loading />;
-  if (status.isError || !status.data) return <Failed what="The books" onRetry={() => status.refetch()} />;
+  if (!status.data) return <Failed what="The books" onRetry={() => status.refetch()} />;
   const s = status.data;
   if (!s.on) return <StartBooks status={s} canEdit={canEdit} onDone={refresh} />;
   const openAccount = (a: LedgerAccount, from: string, to: string) => setAccount({ a, from, to });
