@@ -32,8 +32,8 @@ MAX_SPOOL_BYTES = 120 * 1024 * 1024   # ~62 min of 16 kHz mono s16le PCM safety 
 CHUNK = 3200                      # 100 ms of 16 kHz mono s16le
 MAX_TOOL_ROUNDS = 4
 GEMINI_MODEL = "gemini-3.6-flash"
-BACKCHANNEL_MIN_TALK_S = 3.3      # the caller must have talked this long without a break before Echo says "mm-hmm"
-BACKCHANNEL_COOLDOWN_S = 9.0      # and never more often than this
+BACKCHANNEL_MIN_TALK_S = 5.0      # the caller must have talked this long without a break before Echo says "mm-hmm"
+BACKCHANNEL_COOLDOWN_S = 20.0     # and never more often than this
 BACKCHANNEL_MAX_SPEECH_S = 45.0   # a "speech active" flag older than this is a missed end event, not a caller still talking
 BARGE_IN_MIN_SPEECH_S = 0.45      # a noise shorter than this never cancels Echo's speech
 BARGE_IN_MIN_WORDS = 2            # ... and neither does a single word
@@ -59,15 +59,23 @@ GEMINI_TOOLS = [{"function_declarations": [
     {"name": "negotiate", "description": "Ask whether a lower total can be offered. Say only what it returns.",
      "parameters": {"type": "object", "required": ["property_id", "check_in", "check_out", "base_total", "requested_total"], "properties": {
          "property_id": _STR, "check_in": _DATE, "check_out": _DATE, "base_total": _NUM, "requested_total": _NUM, "guest_phone": _STR}}},
-    {"name": "send_hold_link", "description": "Hold the dates and WhatsApp a payment link. Only after the guest agrees.",
-     "parameters": {"type": "object", "required": ["idempotency_key", "property_id", "check_in", "check_out", "guest_phone", "amount"],
+    {"name": "send_hold_link", "description": "Hold the dates and WhatsApp a payment link. Only after the guest agrees. Leave guest_phone out to use the number they are calling on; pass it only if they ask for a different number.",
+     "parameters": {"type": "object", "required": ["idempotency_key", "property_id", "check_in", "check_out", "amount"],
                     "properties": {"idempotency_key": _STR, "property_id": _STR, "check_in": _DATE, "check_out": _DATE,
                                    "guest_phone": _STR, "guest_name": _STR, "amount": _NUM, "hold_hours": _INT}}},
 ]}]
 _KNOWN = {"availability_quote": tools.availability_quote, "negotiate": tools.negotiate, "send_hold_link": tools.send_hold_link}
 
 
-def dispatch_tool(tenant_slug: str, name: str, args: dict, *, call_id: str, db_factory=SessionLocal) -> dict:
+def _own_line(db, tenant_id: str) -> Optional[str]:
+    from app.core.encryption import get_credential
+    from app.models.integration import Integration
+    row = db.query(Integration).filter_by(tenant_id=tenant_id, kind="vobiz").first()
+    return get_credential(row.credentials_kms_blob, "did_number") if row and row.credentials_kms_blob else None
+
+
+def dispatch_tool(tenant_slug: str, name: str, args: dict, *, call_id: str, from_number: str = "", to_number: str = "",
+                  db_factory=SessionLocal) -> dict:
     """Sync (run it in a thread). Never raises: an error comes back as {"error": ...} for the model to say politely."""
     fn = _KNOWN.get(name)
     if fn is None:
@@ -78,6 +86,21 @@ def dispatch_tool(tenant_slug: str, name: str, args: dict, *, call_id: str, db_f
         if tenant is None:
             return {"error": "Workspace not found"}
         kw = dict(args or {})
+        if name in ("send_hold_link", "negotiate"):
+            # A number the caller read out is normalised; none (or an unusable one) means the number they are calling on.
+            said = str(kw.get("guest_phone") or "").strip()
+            if said:
+                phone = tools.spoken_phone_to_e164(said)
+                if not phone:                                  # never swap a number the caller gave for a different one
+                    return {"error": "That is not a usable phone number. Ask the caller to say their ten-digit mobile number again."}
+            else:
+                phone = tools.guest_number_on_call(from_number, to_number, _own_line(db, tenant.id))
+            if phone:
+                kw["guest_phone"] = phone
+            elif name == "send_hold_link":
+                return {"error": "I do not have a number for the link. Ask the caller for their ten-digit mobile number."}
+            else:
+                kw.pop("guest_phone", None)
         for k in ("check_in", "check_out"):
             if isinstance(kw.get(k), str):
                 kw[k] = date.fromisoformat(kw[k])
@@ -798,6 +821,9 @@ class VobizVoiceSession:
             parts.append(f"dates {f['check_in']} to {f['check_out']}")
         if f.get("guests"):
             parts.append(f"{f['guests']} guests")
+        if self.from_number or self.to_number:
+            parts.append("their own WhatsApp number (the line they are calling on; never ask for it, leave guest_phone out of "
+                         "send_hold_link unless they want the link on a different number)")
         return ", ".join(parts)
 
     def _prompt(self) -> str:
@@ -861,7 +887,8 @@ class VobizVoiceSession:
                     if hold:
                         q.put_nowait(hold)                    # plays after any words already queued, while the tool runs
                     tool = asyncio.ensure_future(run_in_threadpool(
-                        self.tool_dispatcher, self.tenant_slug, name, dict(call.get("args") or {}), call_id=self.call_id))
+                        self.tool_dispatcher, self.tenant_slug, name, dict(call.get("args") or {}), call_id=self.call_id,
+                        from_number=self.from_number, to_number=self.to_number))
                     try:
                         result = await asyncio.shield(tool)
                     except asyncio.CancelledError:             # the side effect still happens: record it so the model knows

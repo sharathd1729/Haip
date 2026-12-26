@@ -148,7 +148,7 @@ def test_llm_turn_calls_the_tool_in_process_plays_filler_then_speaks():
             seen["history"] = list(history)
             return next(script)
 
-        def dispatcher(slug, name, args, *, call_id):
+        def dispatcher(slug, name, args, *, call_id, **_):
             seen["call"] = (slug, name, args, call_id)
             return {"available": True}
 
