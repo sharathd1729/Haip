@@ -16,7 +16,15 @@ from app.core.config import settings
 
 log = logging.getLogger(__name__)
 MAX_FILLERS, MAX_FILLER_BYTES = 10, 512 * 1024
-_LISTS = ("tone_markers", "opening_patterns", "hinglish_codemix_phrases", "discovery_questions", "objection_playbooks", "forbidden_habits")
+# Domain facts and light guidance from style_dna.json. opening_patterns are left out (the greeting is separate) and the Hindi
+# connectors are added only when the caller speaks Hindi (see compile_system_prompt).
+_BACKGROUND = (
+    ("tone_markers", "Light tone cues"),
+    ("discovery_questions", "Questions you may ask, one at a time, only if not already answered"),
+    ("objection_playbooks", "Domain facts and how to handle common objections (prices still come only from availability_quote)"),
+    ("ideal_call_flow", "Typical order of a call, loosely"),
+    ("forbidden_habits", "Never do"),
+)
 
 
 @dataclass
@@ -31,6 +39,25 @@ class TwinProfile:
     allowed_tools: tuple[str, ...] = ("availability_quote", "negotiate", "send_hold_link")
     barge_in: int = 3
     prompt_version: int = 1
+    persona_prompt: str = ""
+    fillers_by_lang: dict[str, list[bytes]] = field(default_factory=dict)   # "en-IN" / "hi-IN" -> clips; files without a prefix serve both
+    tts_pace: float = 1.0                                                     # voice speed (sarvam_voice.json "tts_pace", 0.8-1.5)
+    greeting_text: str = ""                                                   # spoken first, in English, before the caller says anything
+    greeting_pcm: bytes = b""
+    _filler_turn: int = 0
+
+    def prompt_for(self, language: str) -> str:
+        """The system prompt for the caller's current language (Hindi connectors only when they speak Hindi)."""
+        return compile_system_prompt(self.style_dna, rep_name=self.rep_name, persona_prompt=self.persona_prompt,
+                                     allowed_tools=self.allowed_tools, language=language, greeting_text=self.greeting_text)
+
+    def filler_for(self, language: str) -> Optional[bytes]:
+        """Next calm hold clip in the caller's language; any clip as a last resort; None when there are none."""
+        pool = self.fillers_by_lang.get(language) or self.fillers
+        if not pool:
+            return None
+        self._filler_turn += 1
+        return pool[self._filler_turn % len(pool)]
 
 
 def _lines(v) -> list[str]:
@@ -46,25 +73,49 @@ HARD_RULES_TEXT = (
 )
 
 
+LIVE_CALL_RULES = (
+    "Listen first. Answer exactly what the caller just asked, directly, in one or two short sentences, then ask at most one question. "
+    "Speak plainly and calmly. Never laugh and never write laughter (no 'haha', 'hehe', 'lol'), no stage directions or asterisks, and no "
+    "exclamation-heavy fake enthusiasm: use no exclamation marks. Do not force catchphrases, fillers or mannerisms, and never repeat the "
+    "same stock phrase or opener in consecutive turns. Do not pitch unless asked and do not invent urgency. The background notes below "
+    "are light guidance on tone and domain facts, not a script; where a note and a rule here conflict, the rule here wins."
+)
+
+
 def compile_system_prompt(profile_or_dna: dict, *, rep_name: str, persona_prompt: str = "",
-                          allowed_tools: Optional[tuple[str, ...] | list[str]] = None) -> str:
+                          allowed_tools: Optional[tuple[str, ...] | list[str]] = None, language: str = "en-IN",
+                          greeting_text: str = "") -> str:
     dna = profile_or_dna.get("style_dna", profile_or_dna) if isinstance(profile_or_dna, dict) else {}
+    hindi = str(language or "").lower().startswith("hi")
+    biz = str(dna.get("business_name") or "").strip()[:80]
     out = [
-        f"You are {rep_name}, a sales rep on a live phone call for a hospitality business in India. You are speaking, not writing: "
-        "short sentences, one question at a time, casual Hinglish (Hindi and English mixed the way people talk), no lists, no emoji.",
+        f"You are {rep_name}, a sales rep on a live phone call for {biz + ', ' if biz else ''}a hospitality business in India. "
+        "You are speaking, not writing: no lists, no emoji.",
+        LIVE_CALL_RULES,
         HARD_RULES_TEXT,
+        ("Language: the caller is speaking Hindi or Hinglish, so reply in Hinglish (Hindi and English mixed, Roman letters), the way "
+         "they do. Switch to clean English the moment they switch."
+         if hindi else
+         "Language: reply in clean Indian English. If the caller switches to Hindi or Hinglish, reply in Hinglish; otherwise stay in English."),
     ]
+    if greeting_text:
+        out.append(f'You already greeted the caller with: "{greeting_text[:300]}". Do not greet again.')
     if persona_prompt and persona_prompt.strip():
         out.append(f"Workspace persona instructions:\n{persona_prompt.strip()[:2000]}")
     if allowed_tools is not None:
         enabled = [t for t in allowed_tools if t]
         out.append("Enabled tools: " + (", ".join(enabled) if enabled else "none (offer to have the team confirm on WhatsApp)."))
     if dna.get("persona_summary"):
-        out.append(f"Persona: {str(dna['persona_summary'])[:600]}")
-    for key in _LISTS:
+        out.append(f"Background (light tone, not a script): {str(dna['persona_summary'])[:600]}")
+    for key, heading in _BACKGROUND:
         rows = _lines(dna.get(key))
         if rows:
-            out.append(f"{key.replace('_', ' ').capitalize()}:\n" + "\n".join(f"- {r}" for r in rows))
+            out.append(f"{heading}:\n" + "\n".join(f"- {r}" for r in rows))
+    if hindi:
+        phrases = _lines(dna.get("hinglish_codemix_phrases"))
+        if phrases:
+            out.append("Natural Hindi connectors you may use sparingly, at most one per reply and never every turn:\n"
+                       + "\n".join(f"- {r}" for r in phrases))
     return "\n\n".join(out)
 
 
@@ -134,21 +185,42 @@ def load_profile(twin_dir=None, *, tenant_slug: Optional[str] = None, behavior: 
         return TwinProfile(
             name, None, "hi-IN", dna,
             compile_system_prompt(dna, rep_name=name, persona_prompt=persona, allowed_tools=allowed),
-            allowed_tools=allowed, barge_in=barge_in, prompt_version=version,
+            allowed_tools=allowed, barge_in=barge_in, prompt_version=version, persona_prompt=persona,
         )
     dna, voice = _json(d / "style_dna.json"), _json(d / "sarvam_voice.json")
     name = str(dna.get("rep_name") or voice.get("rep_name") or "Haip Concierge")[:60]
-    fillers = []
+    fillers, by_lang = [], {}
     for f in sorted([*d.glob("fillers/*.pcm"), *d.glob("fillers/*.raw")], key=lambda p: p.name)[:MAX_FILLERS]:
         try:
-            if f.stat().st_size <= MAX_FILLER_BYTES:
-                fillers.append(f.read_bytes())
+            if f.stat().st_size > MAX_FILLER_BYTES:
+                continue
+            clip = f.read_bytes()
         except OSError as exc:
             log.warning("sales_twin_filler_unreadable file=%s error=%s", f.name, str(exc)[:120])
+            continue
+        fillers.append(clip)
+        langs = [code for code in ("en-IN", "hi-IN") if f.name.startswith(code)] or ["en-IN", "hi-IN"]
+        for code in langs:
+            by_lang.setdefault(code, []).append(clip)
+    greeting = _json(d / "greeting.json")
+    greeting_text, greeting_pcm = str(greeting.get("text") or "")[:300], b""
+    try:
+        gp = d / "greeting.pcm"
+        if greeting_text and gp.is_file() and gp.stat().st_size <= MAX_FILLER_BYTES * 2:
+            greeting_pcm = gp.read_bytes()
+    except OSError as exc:
+        log.warning("sales_twin_greeting_unreadable error=%s", str(exc)[:120])
+    if not greeting_pcm:
+        greeting_text = ""
+    try:
+        pace = max(0.8, min(1.5, float(voice.get("tts_pace", 1.0))))
+    except (TypeError, ValueError):
+        pace = 1.0
     return TwinProfile(
         name, _voice_id(voice), str(dna.get("language") or "hi-IN"), dna,
-        compile_system_prompt(dna, rep_name=name, persona_prompt=persona, allowed_tools=allowed),
-        fillers, str(d), allowed_tools=allowed, barge_in=barge_in, prompt_version=version,
+        compile_system_prompt(dna, rep_name=name, persona_prompt=persona, allowed_tools=allowed, greeting_text=greeting_text),
+        fillers, str(d), allowed_tools=allowed, barge_in=barge_in, prompt_version=version, persona_prompt=persona,
+        fillers_by_lang=by_lang, greeting_text=greeting_text, greeting_pcm=greeting_pcm, tts_pace=pace,
     )
 
 

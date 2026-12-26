@@ -57,8 +57,17 @@ def finalize_call_recording(self, call_id: str, tenant_id: str, spool_path: str)
         call = db.query(Call).filter_by(id=call_id, tenant_id=tenant_id).first()
         if call is None:
             return {"status": "missing_call"}
+        if call.recording_status == RecordingStatus.AVAILABLE:      # a redelivered task must not undo a finished upload
+            if spool_path:
+                Path(spool_path).unlink(missing_ok=True)
+            return {"status": "already_done"}
         p = Path(spool_path) if spool_path else None
         if not p or not p.is_file() or p.stat().st_size == 0:
+            # Say so on the call instead of leaving it "pending" forever (the file must sit on the volume api and worker share).
+            call.recording_status = RecordingStatus.PERMANENTLY_MISSING
+            call.recording_error = "Call audio file was not found by the worker"
+            db.commit()
+            log.warning("echo_recording_audio_missing call=%s path=%s", call_id, spool_path)
             return {"status": "no_audio"}
         pcm_bytes = p.read_bytes()
         peaks = echo_service.compute_peaks_from_pcm16(pcm_bytes)
@@ -76,18 +85,21 @@ def finalize_call_recording(self, call_id: str, tenant_id: str, spool_path: str)
         call.ai_insights = insights
         flag_modified(call, "ai_insights")
         db.commit()
+        p.unlink(missing_ok=True)                    # the spool is a temporary copy; R2 now holds the recording
         return {"status": "ok", "s3_key": s3_key, "peaks": len(peaks), "bytes": len(wav_bytes)}
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         log.warning("echo_recording_finalize_failed call=%s err=%s", call_id, str(exc)[:200])
+        if self.request.retries >= self.max_retries:                # out of retries: say so instead of staying "pending"
+            call = db.query(Call).filter_by(id=call_id, tenant_id=tenant_id).first()
+            if call is not None:
+                call.recording_status = RecordingStatus.PERMANENTLY_MISSING
+                call.recording_error = f"Upload failed: {str(exc)[:150]}"
+                db.commit()
+            raise
         raise self.retry(exc=exc, countdown=30)
     finally:
-        db.close()
-        if spool_path:
-            try:
-                Path(spool_path).unlink(missing_ok=True)
-            except OSError:
-                pass
+        db.close()          # the spool file stays until the upload succeeds, so a retry still finds the audio
 
 
 @celery_app.task(name="echo.build_twin", bind=True)

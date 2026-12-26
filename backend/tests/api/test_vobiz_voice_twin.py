@@ -218,11 +218,8 @@ def test_sarvam_stt_uses_real_sdk_wire_format():
         async def _barge():
             barge.append(True)
 
-        async def _turn(text):
-            calls.append(text)
-
         s.handle_barge_in = _barge
-        s.run_llm_turn = _turn
+        s.on_transcript = lambda text, language=None, confidence=None: calls.append((text, language, confidence))
         stt = vs._SarvamSTT(s)
 
         class _FakeConn:
@@ -240,64 +237,101 @@ def test_sarvam_stt_uses_real_sdk_wire_format():
 
         await stt._handle_event(RealtimeVadSpeechStart(utterance_idx=0))
         await stt._handle_event(RealtimeTranscriptPartial(utterance_idx=0, text="partial ignore"))
-        await stt._handle_event(RealtimeTranscriptFinal(utterance_idx=0, text="Hello ji"))
+        await stt._handle_event(RealtimeTranscriptFinal(utterance_idx=0, text="Hello ji", language="hi-IN", language_confidence=0.9))
         await stt._handle_event(RealtimeError(code="invalid_config", is_fatal=False, message="ignored"))
         await asyncio.sleep(0)
-        assert barge == [True] and calls == ["Hello ji"]
+        assert barge == [True] and calls == [("Hello ji", "hi-IN", 0.9)]
     asyncio.run(go())
 
 
-def test_sarvam_tts_sends_config_text_flush_frames():
+class _CloneWS:
+    """A scripted Sarvam clone socket: each flush is answered with the next scripted reply."""
+    def __init__(self, replies, fail_first_send=False):
+        self.sent, self.closed, self._replies, self._out, self._fail = [], False, list(replies), [], fail_first_send
+
+    async def send(self, raw):
+        if self._fail:
+            self._fail = False
+            raise ConnectionError("dropped")
+        msg = json.loads(raw)
+        self.sent.append(msg)
+        if msg["type"] == "flush" and self._replies:
+            self._out.extend(self._replies.pop(0))
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        if not self._out:
+            raise StopAsyncIteration
+        return self._out.pop(0)
+
+    async def close(self):
+        self.closed = True
+
+
+def _audio(b):
     import base64 as b64
+    return json.dumps({"type": "audio", "data": {"audio": b64.b64encode(b).decode()}})
 
-    class _FakeCloneWS:
-        def __init__(self):
-            self.sent = []
-            self._msgs = iter([
-                json.dumps({"type": "audio", "data": {"audio": b64.b64encode(b"\x03\x04").decode()}}),
-                json.dumps({"type": "event", "data": {"event_type": "final"}}),
-            ])
 
-        async def __aenter__(self):
-            return self
+_FINAL = json.dumps({"type": "event", "data": {"event_type": "final"}})
 
-        async def __aexit__(self, *args):
-            return False
 
-        async def send(self, raw):
-            self.sent.append(json.loads(raw))
+def _connector(sockets):
+    made = []
 
-        def __aiter__(self):
-            return self
+    async def _connect(url, **kw):
+        ws = sockets[len(made)]
+        made.append((url, kw.get("extra_headers"), ws))
+        return ws
+    return _connect, made
 
-        async def __anext__(self):
-            try:
-                return next(self._msgs)
-            except StopIteration:
-                raise StopAsyncIteration
 
+def test_tts_keeps_one_connection_and_sends_config_only_when_the_language_changes():
     async def go():
-        fake = _FakeCloneWS()
-        seen_url = {}
-
-        def _connect(url, **kw):
-            seen_url["url"] = url
-            seen_url["headers"] = kw.get("extra_headers")
-            return fake
-
-        with patch("websockets.connect", side_effect=_connect):
-            chunks = [c async for c in vs._sarvam_tts("Namaste", "svc-1", "hi-IN")]
-        assert seen_url["url"] == "wss://api.sarvam.ai/voices/clone/ws"
-        assert "api-subscription-key" in seen_url["headers"]
-        assert chunks == [b"\x03\x04"]
-        assert fake.sent[0] == {
-            "type": "config",
-            "data": {"voice_id": "svc-1", "target_language_code": "hi-IN", "output_audio_codec": "linear16", "speech_sample_rate": 16000},
-        }
-        assert fake.sent[1] == {"type": "text", "data": {"text": "Namaste"}}
-        assert fake.sent[2] == {"type": "flush"}
-
-        # Empty voice_id safely yields nothing without opening a socket
+        ws = _CloneWS([[_audio(b"\x03\x04"), _FINAL], [_audio(b"\x05\x06"), _FINAL], [_audio(b"\x07\x08"), _FINAL]])
+        connect, made = _connector([ws])
+        tts = vs._SarvamTTS()
+        with patch("websockets.connect", side_effect=connect):
+            one = [c async for c in tts.stream("Hello there", "svc-1", "en-IN")]
+            two = [c async for c in tts.stream("Anything else", "svc-1", "en-IN")]
+            three = [c async for c in tts.stream("Haan ji", "svc-1", "hi-IN")]
+        assert (one, two, three) == ([b"\x03\x04"], [b"\x05\x06"], [b"\x07\x08"])
+        assert len(made) == 1 and made[0][0] == "wss://api.sarvam.ai/voices/clone/ws" and "api-subscription-key" in made[0][1]
+        configs = [m for m in ws.sent if m["type"] == "config"]
+        assert [c["data"]["target_language_code"] for c in configs] == ["en-IN", "hi-IN"]
+        assert configs[0]["data"] == {"voice_id": "svc-1", "target_language_code": "en-IN", "output_audio_codec": "linear16",
+                                      "speech_sample_rate": 16000, "temperature": 0.35}
+        assert [m["type"] for m in ws.sent][:3] == ["config", "text", "flush"]
         with patch("websockets.connect", side_effect=AssertionError("should not connect")):
-            assert [c async for c in vs._sarvam_tts("Namaste", None, "hi-IN")] == []
+            assert [c async for c in tts.stream("Namaste", None, "hi-IN")] == []     # no voice id: nothing, no socket
     asyncio.run(go())
+
+
+def test_tts_reconnects_once_when_the_socket_drops_before_any_audio():
+    async def go():
+        bad, good = _CloneWS([], fail_first_send=True), _CloneWS([[_audio(b"\x01\x02"), _FINAL]])
+        connect, made = _connector([bad, good])
+        tts = vs._SarvamTTS()
+        with patch("websockets.connect", side_effect=connect):
+            chunks = [c async for c in tts.stream("Hello", "svc-1", "en-IN")]
+        assert chunks == [b"\x01\x02"] and len(made) == 2 and bad.closed
+    asyncio.run(go())
+
+
+def test_tts_drops_the_socket_after_an_interrupted_reply_so_stale_audio_is_never_replayed():
+    async def go():
+        first = _CloneWS([[_audio(b"\x01\x02"), _audio(b"\x03\x04"), _FINAL]])
+        second = _CloneWS([[_audio(b"\x09\x09"), _FINAL]])
+        connect, made = _connector([first, second])
+        tts = vs._SarvamTTS()
+        with patch("websockets.connect", side_effect=connect):
+            gen = tts.stream("A long answer", "svc-1", "en-IN")
+            assert await gen.__anext__() == b"\x01\x02"
+            await gen.aclose()                                    # barge-in: the caller spoke over it
+            assert first.closed
+            assert [c async for c in tts.stream("Next", "svc-1", "en-IN")] == [b"\x09\x09"]
+        assert len(made) == 2
+    asyncio.run(go())
+
