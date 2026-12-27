@@ -2,6 +2,7 @@ import { type NextRequest } from "next/server";
 import { getBlog, getLive, siteHost } from "@/lib/haip";
 import { languagesOf } from "@/site-blocks/v2/i18n";
 import { isV2 } from "@/site-blocks/v2/types";
+import { isDesignDoc, normalizeDocPages } from "@/site-blocks/design/tokens";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
@@ -10,7 +11,14 @@ export async function GET(req: NextRequest) {
   const live = host ? await getLive(host).catch(() => null) : null;
   if (!live) return new Response("Not found", { status: 404 });
   const paths: string[] = [];
-  if (isV2(live)) {
+  const doc: unknown = live.doc;
+  if (isDesignDoc(doc)) {
+    // The only addresses a Website Studio site serves: its published pages and its own journal.
+    paths.push(...normalizeDocPages(doc).filter(p => p.published !== false).map(p => p.slug));
+    const posts = (doc.blogPosts || []).filter(p => p.status === "published");
+    if (posts.length) paths.push("/blog", ...posts.map(p => `/blog/${p.slug}`));
+  }
+  else if (isV2(live)) {
     const stays = live.stays_index || [];
     const base = [...live.doc.pages.map(p => p.slug), ...(stays.length > 1 ? ["/compare"] : []),
       ...(stays.length ? ["/stays"] : []), ...stays.filter(s => s.slug).map(s => `/stays/${s.slug}`), ...(live.packages_index || []).map(p => `/packages/${p.key}`)];

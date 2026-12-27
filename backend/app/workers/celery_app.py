@@ -368,6 +368,7 @@ celery_app.conf.update(
         "website.send_events":                       {"queue": "default"},
         "website.blog_draft":                        {"queue": "default"},
         "website.translate":                         {"queue": "default"},
+        "website_design.generate_styles":            {"queue": "default"},
         "google_surfaces.pull_all":                  {"queue": "default"},
         "google_surfaces.pull_tenant":               {"queue": "default"},
         "google_surfaces.pagespeed_all":             {"queue": "default"},

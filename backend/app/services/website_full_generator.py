@@ -131,10 +131,10 @@ def assemble_context(db: Session, tenant: Tenant, site: Site | None = None) -> d
     faqs = [
         {
             "question": scrub_cliches(strip_pii(f.question or ""))[:160],
-            "answer": scrub_cliches(strip_pii(f.answer or ""))[:420],
+            "answer": scrub_cliches(strip_pii(f.content or ""))[:420],
         }
         for f in faq_rows
-        if (f.question or "").strip() and (f.answer or "").strip()
+        if (f.question or "").strip() and (f.content or "").strip()
     ]
 
     # Confirmed partners (approved / booked / delivered deals).

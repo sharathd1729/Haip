@@ -171,3 +171,14 @@ def test_revalidate_site_tags_posts_secret_header():
         mock_post.assert_called_once()
         assert mock_post.call_args.kwargs["headers"]["X-Revalidate-Secret"] == "super-secret-xyz"
         assert mock_post.call_args.kwargs["json"] == {"tags": tags}
+
+
+def test_approved_faqs_reach_the_generated_site(db):
+    tenant = make_tenant(db, "gen-faq")
+    _make_property(db, tenant.id, "Villa Faq")
+    db.add(KnowledgeEntry(tenant_id=tenant.id, category="faq", question="Is breakfast included?",
+                          content="Yes, breakfast is served from 8 am.", review_status="approved", is_active=True))
+    db.flush()
+    ctx = gen.assemble_context(db, tenant)
+    assert ctx["faqs"] == [{"question": "Is breakfast included?", "answer": "Yes, breakfast is served from 8 am."}]
+    assert gen.generate_full_site_draft(db, tenant, actor_id=None)["draftId"]

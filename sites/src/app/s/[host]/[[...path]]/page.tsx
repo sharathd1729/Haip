@@ -105,6 +105,7 @@ async function resolveV2(host: string, live: LiveDataV2, p: string): Promise<Fou
         },
       };
     }
+    return null;   // the pages below read the older site format
   }
   const page = findPageV2(live, p);
   if (page) return { v2: true, live, page, stay: null };

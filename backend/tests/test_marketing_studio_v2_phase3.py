@@ -13,7 +13,8 @@ from app.models.google_surfaces import Ga4DailyMetric
 from app.models.knowledge import KnowledgeEntry
 from app.models.property import Property
 from app.models.tenant import Tenant
-from app.services import google_metrics, google_surfaces_sync as sync, website_aeo, website_seo
+from app.services import google_metrics, website_aeo, website_seo
+from app.services import google_surfaces_sync as sync
 
 
 def _make_tenant(db, suffix="p3"):
@@ -35,30 +36,37 @@ def test_ga4_sync_graceful_fallback_when_not_connected(db):
 def test_ga4_summary_aggregates_channels_and_landing_pages(db):
     t = _make_tenant(db, "ga4agg")
     d = date(2026, 12, 20)
-    db.add(Ga4DailyMetric(
-        tenant_id=t.id,
-        property_id="properties/123",
-        day=d,
-        sessions=120,
-        active_users=95,
-        conversions=6,
-        organic_sessions=60,
-        paid_sessions=40,
-        direct_sessions=20,
-        top_landing_pages=[{"path": "/", "sessions": 80, "conversions": 4}, {"path": "/stays/oak", "sessions": 40, "conversions": 2}],
-    ))
-    db.add(Ga4DailyMetric(
-        tenant_id=t.id,
-        property_id="properties/123",
-        day=date(2026, 12, 21),
-        sessions=80,
-        active_users=70,
-        conversions=4,
-        organic_sessions=50,
-        paid_sessions=10,
-        direct_sessions=20,
-        top_landing_pages=[{"path": "/", "sessions": 50, "conversions": 3}],
-    ))
+    db.add(
+        Ga4DailyMetric(
+            tenant_id=t.id,
+            property_id="properties/123",
+            day=d,
+            sessions=120,
+            active_users=95,
+            conversions=6,
+            organic_sessions=60,
+            paid_sessions=40,
+            direct_sessions=20,
+            top_landing_pages=[
+                {"path": "/", "sessions": 80, "conversions": 4},
+                {"path": "/stays/oak", "sessions": 40, "conversions": 2},
+            ],
+        )
+    )
+    db.add(
+        Ga4DailyMetric(
+            tenant_id=t.id,
+            property_id="properties/123",
+            day=date(2026, 12, 21),
+            sessions=80,
+            active_users=70,
+            conversions=4,
+            organic_sessions=50,
+            paid_sessions=10,
+            direct_sessions=20,
+            top_landing_pages=[{"path": "/", "sessions": 50, "conversions": 3}],
+        )
+    )
     db.commit()
 
     res = google_metrics.ga4_summary(db, t.id, date(2026, 12, 1), date(2026, 12, 28))
@@ -101,23 +109,27 @@ def test_aeo_readiness_and_gbp_drafts_deterministic_and_pii_free(db):
     t = _make_tenant(db, "aeo")
     db.add(Property(tenant_id=t.id, name="Pine Cabin", slug="pine-cabin", is_active=True))
     for i in range(5):
-        db.add(KnowledgeEntry(
+        db.add(
+            KnowledgeEntry(
+                tenant_id=t.id,
+                category="faq",
+                question=f"Is check-in flexible #{i}?",
+                content="Early check-in depends on previous guest departure; let us know your arrival time.",
+                is_active=True,
+                review_status="approved",
+            )
+        )
+    # Pending entry must NOT count or leak into drafts
+    db.add(
+        KnowledgeEntry(
             tenant_id=t.id,
             category="faq",
-            question=f"Is check-in flexible #{i}?",
-            content="Early check-in depends on previous guest departure; let us know your arrival time.",
+            question="Guest private question?",
+            content="Call guest@example.com or +919999999999",
             is_active=True,
-            review_status="approved",
-        ))
-    # Pending entry must NOT count or leak into drafts
-    db.add(KnowledgeEntry(
-        tenant_id=t.id,
-        category="faq",
-        question="Guest private question?",
-        content="Call guest@example.com or +919999999999",
-        is_active=True,
-        review_status="pending",
-    ))
+            review_status="pending",
+        )
+    )
     db.commit()
 
     report = website_aeo.readiness(db, t)

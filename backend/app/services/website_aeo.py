@@ -8,7 +8,6 @@ and Google Local cite their property accurately.
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -38,7 +37,7 @@ def _approved_faqs(db: Session, tenant_id: str, limit: int = 20) -> list[Knowled
     )
 
 
-def readiness(db: Session, tenant: Tenant, today: Optional[date] = None) -> dict:
+def readiness(db: Session, tenant: Tenant, today: date | None = None) -> dict:
     """Deterministic AEO/GEO readiness report returning {score, passed, total, checks}."""
     tid = tenant.id
     site = get_site(db, tid)
@@ -51,7 +50,10 @@ def readiness(db: Session, tenant: Tenant, today: Optional[date] = None) -> dict
     gsc_connected = bool(gsc_st.get("connected") and gsc_st.get("property"))
     sitemap_ok = bool(gsc_st.get("sitemap_submitted_at") or gsc_st.get("sitemap_url"))
 
-    has_pagespeed = db.query(PageSpeedRun.id).filter(PageSpeedRun.tenant_id == tid, PageSpeedRun.error.is_(None)).first() is not None
+    has_pagespeed = (
+        db.query(PageSpeedRun.id).filter(PageSpeedRun.tenant_id == tid, PageSpeedRun.error.is_(None)).first()
+        is not None
+    )
 
     faqs = _approved_faqs(db, tid, limit=50)
     faq_count = len(faqs)
@@ -90,7 +92,11 @@ def readiness(db: Session, tenant: Tenant, today: Optional[date] = None) -> dict
             "ok": gsc_connected and sitemap_ok,
             "detail": "Property verified and sitemap submitted to Google."
             if (gsc_connected and sitemap_ok)
-            else ("Choose your property and submit the sitemap." if gsc_connected else "Connect Google Search Console to track organic queries."),
+            else (
+                "Choose your property and submit the sitemap."
+                if gsc_connected
+                else "Connect Google Search Console to track organic queries."
+            ),
             "action_href": "/dashboard/marketing/website/google",
         },
         {
@@ -135,13 +141,15 @@ def weekly_gbp_drafts(db: Session, tenant: Tenant, *, limit: int = 3) -> list[di
         p = props[0]
         location = getattr(p, "location", None) or getattr(p, "city", None) or ""
         loc_bit = f" in {location}" if location else ""
-        drafts.append({
-            "id": f"gbp-post-{p.id}",
-            "kind": "post",
-            "title": f"Weekly update: {p.name}",
-            "body": f"Direct stays open at {p.name}{loc_bit}. Message us on WhatsApp or visit our site to check current dates and what is included.",
-            "source": "Active property record",
-        })
+        drafts.append(
+            {
+                "id": f"gbp-post-{p.id}",
+                "kind": "post",
+                "title": f"Weekly update: {p.name}",
+                "body": f"Direct stays open at {p.name}{loc_bit}. Message us on WhatsApp or visit our site to check current dates and what is included.",
+                "source": "Active property record",
+            }
+        )
 
     for entry in faqs:
         if len(drafts) >= limit:
@@ -150,12 +158,14 @@ def weekly_gbp_drafts(db: Session, tenant: Tenant, *, limit: int = 3) -> list[di
         a_text = (getattr(entry, "answer", None) or getattr(entry, "content", None) or "").strip()
         if not q_text or not a_text:
             continue
-        drafts.append({
-            "id": f"gbp-qa-{entry.id}",
-            "kind": "qa",
-            "title": q_text[:120],
-            "body": a_text[:320],
-            "source": "Approved Knowledge Base entry",
-        })
+        drafts.append(
+            {
+                "id": f"gbp-qa-{entry.id}",
+                "kind": "qa",
+                "title": q_text[:120],
+                "body": a_text[:320],
+                "source": "Approved Knowledge Base entry",
+            }
+        )
 
     return drafts[:limit]

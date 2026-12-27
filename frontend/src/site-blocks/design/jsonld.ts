@@ -111,7 +111,7 @@ export function buildDesignJsonLd(
     }
   }
   if (!faqEntries.length && live) {
-    for (const sec of live.doc?.pages?.flatMap(p => p.sections) || []) {
+    for (const sec of live.doc?.pages?.flatMap(p => p.sections || []) || []) {
       if (sec.type === "faq") {
         const items = (live.bound[sec.id]?.items || []) as { q?: string; a?: string }[];
         for (const f of items) {

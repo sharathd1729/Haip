@@ -1,6 +1,8 @@
 // Pure generator for dynamic /llms.txt grounded strictly in a live client site's public data.
 // Zero PII: never includes guest emails, guest phones, booking references, or individual guest names.
 import { isV2, type LiveDataV2 } from "@/site-blocks/v2/types";
+import { buildDesignJsonLd } from "@/site-blocks/design/jsonld";
+import { isDesignDoc, normalizeDocPages } from "@/site-blocks/design/tokens";
 import type { AnyLive } from "./haip";
 
 function clean(s: unknown): string {
@@ -26,11 +28,14 @@ export function buildLlmsTxt(live: AnyLive, host: string): string {
     return lines.join("\n").trimEnd() + "\n";
   }
 
-  return buildV2Llms(live, base);
+  return buildV2Llms(live, base, host);
 }
 
-function buildV2Llms(live: LiveDataV2, base: string): string {
-  const site = live.doc.site;
+function buildV2Llms(live: LiveDataV2, base: string, host: string): string {
+  // A Website Studio (Puck) site keeps its details in siteConfig and builds its own JSON-LD.
+  const doc: unknown = live.doc;
+  const design = isDesignDoc(doc) ? doc : null;
+  const site = design ? design.siteConfig : live.doc.site;
   const name = clean(site.name) || base;
   const tagline = clean(site.tagline);
   const contact = site.contact || {};
@@ -50,10 +55,8 @@ function buildV2Llms(live: LiveDataV2, base: string): string {
       const parts: string[] = [];
       if (s.sleeps) parts.push(`sleeps ${s.sleeps}`);
       if (s.bedrooms) parts.push(`${s.bedrooms} bedroom${s.bedrooms === 1 ? "" : "s"}`);
-      const from = (s as { from?: { amount?: number } }).from;
-      if (from && typeof from.amount === "number" && from.amount > 0) {
-        parts.push(`from INR ${Math.round(from.amount).toLocaleString("en-IN")}/night`);
-      }
+      const from = Number(s.from?.amount);
+      if (from > 0) parts.push(`from INR ${Math.round(from).toLocaleString("en-IN")}/night`);
       const meta = parts.length ? ` (${parts.join(", ")})` : "";
       const summary = clean(s.summary);
       lines.push(`- [${clean(s.name)}](${url})${meta}${summary ? `: ${summary}` : ""}`);
@@ -62,7 +65,9 @@ function buildV2Llms(live: LiveDataV2, base: string): string {
   }
 
   // Verified aggregate review summary (never individual guest identities)
-  const jsonlds = Object.values(live.jsonld || {}).flat() as Record<string, unknown>[];
+  const jsonlds = (design
+    ? buildDesignJsonLd(design, live, { host, businessType: live.business_kind, includePrices: live.price_mode === "grounded" })
+    : Object.values(live.jsonld || {}).flat()) as Record<string, unknown>[];
   const biz = jsonlds.find(j => j && typeof j.aggregateRating === "object" && j.aggregateRating);
   const agg = biz?.aggregateRating as { ratingValue?: number; reviewCount?: number } | undefined;
   if (agg?.ratingValue && agg?.reviewCount) {
@@ -72,7 +77,8 @@ function buildV2Llms(live: LiveDataV2, base: string): string {
   }
 
   // Policies
-  const hasPolicies = live.doc.pages.some(p => p.slug === "/policies");
+  const pages: { slug: string }[] = design ? normalizeDocPages(design).filter(p => p.published !== false) : live.doc.pages;
+  const hasPolicies = pages.some(p => p.slug === "/policies");
   if (hasPolicies) {
     lines.push("## Policies", "");
     lines.push(`- [Booking & Cancellation Policies](${base}/policies)`);
