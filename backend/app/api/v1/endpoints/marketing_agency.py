@@ -57,7 +57,7 @@ def get_agency(user: User = Depends(get_current_user), db: Session = Depends(get
 class AgencyUpdate(BaseModel):
     roles: Optional[dict[str, str]] = None
     paused: Optional[bool] = None
-    publish_kinds: Optional[dict[str, str]] = None      # studio plan phase 5: autopilot per content type
+    publish_kinds: Optional[dict[str, str]] = None      # off | suggest per content type
 
 
 @router.put("/agency")
@@ -108,6 +108,7 @@ def _review(kind: str, item_id: str, body: Review, user: User, db: Session, appr
             fn = svc.approve if approve else svc.reject
             fn(db, user.tenant_id, item_id, version_id, user, body.note)
             if approve:
+                db.commit()          # the yes is saved before anybody is told about it
                 from app.services.marketing_publish_service import on_approved
                 on_approved(db, _tenant(db, user), item_id)
         elif kind == "ai_image":
@@ -172,10 +173,10 @@ def publishing(item_id: str, user: User = Depends(get_current_user), db: Session
                 previews[c] = channels.preview(item.kind, payload, ai.get_profile(tenant), c)
             if "instagram" in publish_to and payload.get("collaborators"):
                 notes.append("Collaborators on Instagram: " + ", ".join(f"@{x}" for x in payload["collaborators"])
-                             + ". Each gets an invite and must accept it; if Instagram refuses a tag, the post goes out without it.")
+                             + ". Each gets an invite and must accept it; if Instagram refuses a tag, the post does not go out.")
         except svc.MarketingError as exc:
             problems = [exc.message]
-    return {"status": item.status, "publish_level": agency.level(tenant, "publish"), "problems": sorted(set(problems)),
+    return {"status": item.status, "publish_level": agency.publish_level(tenant, item.kind), "problems": sorted(set(problems)),
             "notes": notes, "targets": targets, "available_channels": list(channels.channels_for(item.kind)),
             "previews": previews, "suggested_time": pub.suggest_time(db, tenant).isoformat(),
             "attempts": _attempts(db, user.tenant_id, item.id)}

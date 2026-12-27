@@ -1,5 +1,5 @@
 """Studio phase 0 (plan 24 Oct 2026): setup checklist, the no-photos gate, AI images filling their draft, the Instagram
-check at scheduling time and autopilot skips that are surfaced, never silent."""
+check at scheduling time."""
 import uuid
 from datetime import datetime, timezone
 from unittest.mock import patch
@@ -134,7 +134,7 @@ def test_ai_image_without_a_draft_stays_in_the_library(db, ws):  # noqa: F811
     assert images.attach_to_draft(db, tid, asset) is None
 
 
-# ── Instagram checked at scheduling time; autopilot skips are visible ───────────────────────────────────────────────
+# ── Instagram checked at scheduling time ───────────────────────────────────────────────
 
 def _approved(db, ws):  # noqa: F811
     tid = ws["tenant"].id
@@ -165,17 +165,3 @@ def test_scheduling_refuses_when_instagram_is_not_connected(db, ws):  # noqa: F8
     with pytest.raises(svc.MarketingError) as exc:
         pub.schedule(db, ws["tenant"], item.id, datetime.now(timezone.utc), ws["owner"].id)
     assert exc.value.code == "not_publishable" and any("not connected" in p for p in exc.value.problems)
-
-
-def test_autopilot_skip_is_recorded_and_pushed(client, db, ws):  # noqa: F811
-    agency.update_agency(db, ws["tenant"], ws["owner"].id, roles={"publish": "autopilot"})
-    db.commit()
-    item = _approved(db, ws)
-    with patch.object(agency, "notify_needs_approval") as notify:
-        assert pub.on_approved(db, ws["tenant"], item.id) is None
-    db.commit()
-    task = db.query(MarketingTask).filter_by(tenant_id=ws["tenant"].id, step="auto_schedule").one()
-    assert task.status == "failed" and "not connected" in task.error and task.ref_id == item.id
-    notify.assert_called_once()
-    out = client.get(f"{BASE}/content/{item.id}", headers=ws["mkt_h"]).json()
-    assert "not connected" in out["auto_schedule_error"]

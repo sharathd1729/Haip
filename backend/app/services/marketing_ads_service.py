@@ -2,16 +2,16 @@
 
 Money rules, in order, checked again right before anything reaches Meta (marketing_ads_push):
   1. the workspace's monthly cap (brand_config.marketing_studio.ads.monthly_cap_inr) is 0 until the OWNER sets it, and
-     the committed caps of this month's ads (spend so far for finished ones) may never exceed it;
+     what every ad may still spend this month, or already spent in it, may never exceed it (committed_this_month);
   2. every ad has its own hard cap (= daily budget x days, or a boost rule's lower total), also set on Meta as the
      campaign spend_cap, so Meta itself stops at it;
   3. the agency kill switch and the `ads` role (off by default) stop new ads;
-  4. a draft runs only after a person with marketing.approve approves it (not the person who made it, unless owner),
-     or when an owner-approved boost rule made it and the `ads` role is on autopilot.
+  4. a draft runs only after a person with marketing.approve approves it (not the person who made it, unless owner);
+     a boost rule only makes drafts.
 An ad shows exactly one APPROVED content version (its sha is pinned); a later edit of the post never changes a running ad.
 """
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import date, datetime, timedelta, timezone
+from decimal import ROUND_CEILING, Decimal
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -38,6 +38,10 @@ IST = ZoneInfo("Asia/Kolkata")
 AD_KINDS = ("post", "carousel", "promo", "reel")          # stories are not turned into ads
 COMMITTED = ("approved", "pushing", "live", "paused", "ended")
 FINISHED = ("paused", "ended")
+# Meta's figures for a stopped ad count as complete once a sync ran this long after it stopped.
+SETTLE = timedelta(hours=24)
+# What `error` says on an ad a boost rule had approved itself (migration 242 writes the same words).
+RULE_BACK = "A rule approved this ad before. It now waits for your yes."
 
 
 # ── Settings ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -75,21 +79,46 @@ def month_start(now: Optional[datetime] = None) -> datetime:
     return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
 
+def _utc(v) -> Optional[datetime]:
+    v = datetime.fromisoformat(v) if isinstance(v, str) else v
+    return v if v is None or v.tzinfo else v.replace(tzinfo=timezone.utc)
+
+
+def _stopped_at(d: MarketingAdDraft) -> Optional[datetime]:
+    """When a paused or ended ad stopped spending. Ads stopped before `meta.stopped_at` existed use the nearest date."""
+    return _utc((d.meta or {}).get("stopped_at") or (d.ends_at if d.status == "ended" else None) or d.updated_at)
+
+
 def committed_this_month(db: Session, tenant_id: str, *, exclude_id: Optional[str] = None,
                          now: Optional[datetime] = None) -> int:
-    """Rupees this month's ads may still spend or already spent: a finished ad counts what it spent, others their cap."""
-    rows = (db.query(MarketingAdDraft).filter(MarketingAdDraft.tenant_id == tenant_id,
-                                              MarketingAdDraft.status.in_(COMMITTED),
-                                              MarketingAdDraft.approved_at >= month_start(now)).all())
-    total = 0
+    """Rupees this month's budget has already given away, whatever month an ad was approved in: what an ad may still
+    spend (its cap less what it spent before this month), or for a stopped ad what it spent this month. A stopped ad
+    keeps its cap reserved until Meta's daily figures have caught up with it. Spend is Meta's own (ad_metrics)."""
+    from app.services import meta_ads_service
+    start = month_start(now)
+    first_day = start.astimezone(IST).date()
+    rows = db.query(MarketingAdDraft).filter(MarketingAdDraft.tenant_id == tenant_id,
+                                             MarketingAdDraft.status.in_(COMMITTED)).all()
+    ad_ids = [i for i in ((r.meta or {}).get("ad_id") for r in rows) if i]
+    before = spent_by_ad(db, tenant_id, ad_ids, until=first_day)
+    during = spent_by_ad(db, tenant_id, ad_ids, since=first_day)
+    integ = meta_ads_service.get_row(db, tenant_id)
+    cfg = (integ.config if integ else None) or {}
+    synced = _utc(cfg.get("last_synced_at"))
+    total = Decimal(0)
     for r in rows:
         if r.id == exclude_id:
             continue
-        if r.status in FINISHED and r.spent_inr is not None:
-            total += min(int(Decimal(r.spent_inr).to_integral_value()), r.spend_cap_inr)
-        else:
-            total += r.spend_cap_inr
-    return total
+        ad_id = (r.meta or {}).get("ad_id")
+        spent = during.get(ad_id, Decimal(0))
+        stopped = _stopped_at(r) if r.status in FINISHED else None
+        account = (r.meta or {}).get("account")                  # after a switch, the sync no longer reads the old one
+        read = synced is not None and account in (None, cfg.get("ad_account_id"))
+        if stopped is not None and (stopped < start or (read and synced >= stopped + SETTLE)):
+            total += spent
+        else:                                                    # never less than Meta says it already took
+            total += max(Decimal(r.spend_cap_inr) - before.get(ad_id, Decimal(0)), spent)
+    return int(total.to_integral_value(rounding=ROUND_CEILING))
 
 
 def budget_left(db: Session, tenant: Tenant, *, exclude_id: Optional[str] = None) -> int:
@@ -181,6 +210,10 @@ def approve(db: Session, tenant: Tenant, draft_id: str, actor: User, note: Optio
     _, sha, _ = ad_payload(db, tenant.id, item)
     if sha != draft.content_sha:
         raise MarketingError(409, "content_changed", "The post was approved again with new content; make a new ad.")
+    from app.services.marketing_boost import latest_end_for
+    last = latest_end_for(draft.window_key)
+    if last is not None and last < datetime.now(timezone.utc) + timedelta(days=1):       # Meta runs an ad at least a day
+        raise MarketingError(409, "too_late", "The weekend this ad was for is too close or already over. Cancel it.")
     problems = money_problems(db, tenant, draft)
     if problems:
         raise MarketingError(409, "cannot_spend", problems[0], problems)
@@ -193,38 +226,34 @@ def approve(db: Session, tenant: Tenant, draft_id: str, actor: User, note: Optio
     return draft
 
 
-def approve_by_rule(db: Session, tenant: Tenant, draft: MarketingAdDraft, rule) -> bool:
-    """A boost rule's draft runs without a person only if the rule is approved as it stands and the ads role is on
-    autopilot. Returns True if approved; otherwise the draft waits in the inbox."""
-    if rule.status != "approved" or rule.approved_sha != rule.body_sha or agency.level(tenant, "ads") != "autopilot":
-        return False
-    if money_problems(db, tenant, draft):
-        return False
-    ok = _guarded(db, draft, ("draft",), {"status": "approved", "approved_by": rule.approved_by,
-                                          "approved_at": datetime.now(timezone.utc),
-                                          "approval_note": f"Boost rule \"{rule.name}\" (approved once)"[:300]})
-    if ok:
-        append_audit(db, tenant_id=tenant.id, action="marketing.ad.approved", actor_user_id=None,
-                     target_type="marketing_ad_draft", target_id=draft.id,
-                     payload={"actor": "agency", "rule_id": rule.id, "rule_sha": rule.approved_sha,
-                              "spend_cap_inr": draft.spend_cap_inr})
-    return ok
+def only_a_rule_approved(draft: MarketingAdDraft) -> bool:
+    """Approved by a boost rule itself, before every ad needed a person's yes."""
+    return draft.origin == "rule" and (draft.approval_note or "").startswith('Boost rule "')
 
 
 def cancel(db: Session, tenant_id: str, draft_id: str, actor_id: str) -> MarketingAdDraft:
     draft = get_draft(db, tenant_id, draft_id)
-    if not _guarded(db, draft, ("draft", "approved", "failed"), {"status": "cancelled"}):
+    if not _guarded(db, draft, ("draft", "approved", "failed"), {"status": "cancelled", "error": None}):
         raise MarketingError(409, "wrong_state", "A running ad is paused, not cancelled.")
     append_audit(db, tenant_id=tenant_id, action="marketing.ad.cancelled", actor_user_id=actor_id,
                  target_type="marketing_ad_draft", target_id=draft.id, payload={})
+    if (draft.meta or {}).get("ad_id"):                  # a start that half worked: make sure Meta has it off
+        from app.services import marketing_ads_push as pusher
+        pusher.leave(db, draft, "cancelled", None)
     return draft
 
 
-def spent_by_ad(db: Session, tenant_id: str, ad_ids: list[str]) -> dict[str, Decimal]:
+def spent_by_ad(db: Session, tenant_id: str, ad_ids: list[str], *, since: Optional[date] = None,
+                until: Optional[date] = None) -> dict[str, Decimal]:
+    """Meta's spend per ad, from `since` on and before `until`."""
     if not ad_ids:
         return {}
-    return {a: Decimal(s or 0) for a, s in db.query(AdMetric.ad_id, func.sum(AdMetric.spend))
-            .filter(AdMetric.tenant_id == tenant_id, AdMetric.ad_id.in_(ad_ids)).group_by(AdMetric.ad_id)}
+    q = db.query(AdMetric.ad_id, func.sum(AdMetric.spend)).filter(AdMetric.tenant_id == tenant_id, AdMetric.ad_id.in_(ad_ids))
+    if since is not None:
+        q = q.filter(AdMetric.date >= since)
+    if until is not None:
+        q = q.filter(AdMetric.date < until)
+    return {a: Decimal(s or 0) for a, s in q.group_by(AdMetric.ad_id)}
 
 
 def as_dict(d: MarketingAdDraft) -> dict:

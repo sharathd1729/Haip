@@ -1,4 +1,4 @@
-"""Scheduler + publisher (agency phase C): approval gate, preflight, idempotency, retries, kill switch, autopilot."""
+"""Scheduler + publisher (agency phase C): approval gate, preflight, idempotency, retries, kill switch, nothing goes out by itself."""
 import io
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -275,13 +275,54 @@ def test_paused_agency_posts_nothing(db, ws):  # noqa: F811
     assert fake.calls == [] and attempt.status == "scheduled" and "paused" in attempt.error and attempt.tries == 0
 
 
-def test_autopilot_schedules_on_approval_and_suggest_does_not(db, ws):  # noqa: F811
-    item = _approved(db, ws)
-    assert pub.on_approved(db, ws["tenant"], item.id) is None              # default: suggest
-    agency.update_agency(db, ws["tenant"], ws["owner"].id, roles={"publish": "autopilot"})
+@pytest.mark.parametrize("stored", [{"roles": {"publish": "autopilot"}}, {"publish_kinds": {"post": "autopilot"}}])
+def test_an_approved_post_is_never_scheduled_by_itself(db, ws, monkeypatch, stored):  # noqa: F811
+    told = []
+    monkeypatch.setattr(agency, "notify_needs_approval", lambda db_, t, title, body: told.append(title))
+    t = ws["tenant"]
+    t.brand_config = {**(t.brand_config or {}), "marketing_studio": {"agency": stored}}      # saved before the rule
     db.commit()
-    att = pub.on_approved(db, ws["tenant"], item.id)
-    assert att is not None and att.status == "scheduled" and _aware(att.scheduled_for) > datetime.now(timezone.utc)
+    item = _approved(db, ws)
+    assert pub.on_approved(db, t, item.id) is None
+    assert db.query(MarketingPublishAttempt).filter_by(content_id=item.id).count() == 0
+    assert told == ["Approved. Pick a time"]
+    promo = _approved(db, ws, kind="promo", payload={"headline": "Coorg", "body": "Two nights", "cta": "Message us",
+                                                     "caption": "x", "media": {"asset_id": _jpeg(db, t.id).id}})
+    promo.targets = ["whatsapp"]                                            # nothing to schedule: it is a WhatsApp campaign
+    db.commit()
+    pub.on_approved(db, t, promo.id)
+    assert told == ["Approved. Pick a time"]
+
+
+def test_a_photo_with_people_waits_until_someone_confirms_they_agreed(db, ws):  # noqa: F811
+    a = _jpeg(db, ws["tenant"].id)
+    a.tags = {"people": True, "subjects": ["people"], "description": "A family by the van"}
+    db.commit()
+    item = _approved(db, ws, payload={"caption": "Coorg", "media": {"asset_id": a.id}})
+    with pytest.raises(svc.MarketingError) as exc:
+        pub.schedule(db, ws["tenant"], item.id, datetime.now(timezone.utc), ws["owner"].id)
+    assert any("nobody has confirmed they agreed" in p for p in exc.value.problems)
+    a.people_ok = True
+    db.commit()
+    attempt = pub.schedule(db, ws["tenant"], item.id, datetime.now(timezone.utc), ws["owner"].id)
+    a.people_ok = False                                                    # taken back before the slot
+    db.commit()
+    fake = FakePublisher()
+    _run(db, attempt, fake)
+    assert attempt.status == "failed" and "nobody has confirmed" in attempt.error and fake.calls == []
+
+
+def test_a_content_type_switched_off_cannot_be_scheduled(db, ws):  # noqa: F811
+    item, planned = _approved(db, ws), _approved(db, ws)
+    attempt = pub.schedule(db, ws["tenant"], planned.id, datetime.now(timezone.utc), ws["owner"].id)
+    agency.update_agency(db, ws["tenant"], ws["owner"].id, publish_kinds={"post": "off"})
+    db.commit()
+    fake = FakePublisher()
+    _run(db, attempt, fake)                                                 # already scheduled: held, not posted
+    assert fake.calls == [] and attempt.status == "scheduled" and "switched off" in attempt.error
+    with pytest.raises(svc.MarketingError) as exc:
+        pub.schedule(db, ws["tenant"], item.id, datetime.now(timezone.utc), ws["owner"].id)
+    assert exc.value.code == "publishing_off"
 
 
 def test_only_one_worker_can_claim_an_attempt(db, ws):  # noqa: F811

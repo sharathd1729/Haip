@@ -4,16 +4,17 @@ A rule is approved once by the OWNER; the approval binds to the sha of its body,
 The hourly check (Celery `marketing_ads.evaluate`) looks at every weekend (Fri + Sat nights) or long weekend that is
 `days_ahead` days away or closer (and at least two days off, so the ad has time to work), measures how booked it is
 from HAIP's own calendar (marketing_demand.free_nights: bookings, blocks, shared-vehicle shortages), and for the
-nearest one under the threshold makes ONE ad draft (unique per rule + weekend). The draft runs by itself only on
-autopilot and within the monthly budget (marketing_ads_service.approve_by_rule); otherwise it waits for a person.
+nearest one under the threshold makes ONE ad draft (unique per rule + weekend). The draft always waits for a person's
+yes: a rule suggests, it never spends (owner, 24 Dec 2026).
 The ad stops by noon on the Friday it sells: advertising a weekend that has started is wasted money.
 """
 import hashlib
 import json
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Callable, Optional
+from typing import Optional
 
 import structlog
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,6 +25,7 @@ from app.models.tenant import Tenant
 from app.schemas.marketing_ads import BoostRuleIn
 from app.services import marketing_ads_service as ads
 from app.services import marketing_agency_service as agency
+from app.services import marketing_content_service as content_svc
 from app.services import marketing_demand as demand
 from app.services.marketing_content_service import MarketingError
 
@@ -151,8 +153,7 @@ def latest_end_for(window_key: Optional[str]) -> Optional[datetime]:
     return datetime.combine(day, time(12, 0), tzinfo=ads.IST).astimezone(timezone.utc)
 
 
-def check_rule(db: Session, tenant: Tenant, rule: MarketingBoostRule, *, today: date, dry_run: bool = False,
-               queue_push: Optional[Callable[[str, str], None]] = None) -> dict:
+def check_rule(db: Session, tenant: Tenant, rule: MarketingBoostRule, *, today: date, dry_run: bool = False) -> dict:
     cond, action = rule.body["condition"], rule.body["action"]
     seen = []
     for w in windows(db, tenant, cond, today):
@@ -178,31 +179,50 @@ def check_rule(db: Session, tenant: Tenant, rule: MarketingBoostRule, *, today: 
             continue                                             # another worker made it a moment ago
         except MarketingError as exc:
             return {**result, "action": "none", "reason": exc.message}
-        if ads.approve_by_rule(db, tenant, draft, rule):
-            db.commit()
-            if queue_push:
-                queue_push(tenant.id, draft.id)
-            return {**result, "action": "boosted", "draft_id": draft.id}
         db.commit()
         problems = ads.money_problems(db, tenant, draft)
         agency.notify_needs_approval(db, tenant.id, "Marketing: a boost is waiting for you",
                                      f"{w['label'].capitalize()} is {pct:.0f}% booked. Approve the ad to run it.")
         return {**result, "action": "waiting_for_approval", "draft_id": draft.id,
-                "reason": problems[0] if problems else "The performance marketer is on suggest, so a person approves."}
+                "reason": problems[0] if problems else "Waiting for your yes: every ad needs one."}
     return {"seen": seen, "action": "none", "reason": "Every weekend in range is booked above the threshold."
             if seen else "No weekend in range yet."}
 
 
-def evaluate(db: Session, tenant: Tenant, *, today: Optional[date] = None,
-             queue_push: Optional[Callable[[str, str], None]] = None) -> list[dict]:
+def evaluate(db: Session, tenant: Tenant, *, today: Optional[date] = None) -> list[dict]:
     today = today or datetime.now(ads.IST).date()
     out = []
     rules = db.query(MarketingBoostRule).filter_by(tenant_id=tenant.id, status="approved").all()
     for rule in rules:
         if rule.approved_sha != rule.body_sha:
             continue
-        result = check_rule(db, tenant, rule, today=today, queue_push=queue_push)
+        result = check_rule(db, tenant, rule, today=today)
         rule.last_checked_at, rule.last_result = datetime.now(timezone.utc), result
         db.commit()
         out.append({"rule_id": rule.id, **result})
     return out
+
+
+def _titles(db: Session, rows: list[MarketingAdDraft]) -> str:
+    names = [content_svc.get_item(db, d.tenant_id, d.content_id).title[:60] for d in rows[:3]]
+    return ", ".join(names) + (f" and {len(rows) - 3} more" if len(rows) > 3 else "")
+
+
+def tell_about_rule_ads(db: Session, tenant: Tenant) -> int:
+    """The switch to "every ad needs a yes": ads a rule had already started keep running, those it had approved wait
+    again. The team is told once per ad. Returns how many ads the notice covers."""
+    rows = [d for d in db.query(MarketingAdDraft).filter(
+        MarketingAdDraft.tenant_id == tenant.id, MarketingAdDraft.origin == "rule",
+        or_(and_(MarketingAdDraft.status == "live", MarketingAdDraft.approval_note.like('Boost rule "%')),
+            and_(MarketingAdDraft.status == "draft", MarketingAdDraft.error == ads.RULE_BACK)))
+        if not (d.meta or {}).get("rule_notice")]
+    if not rows:
+        return 0
+    live, waiting = [d for d in rows if d.status == "live"], [d for d in rows if d.status == "draft"]
+    body = " ".join(s for s in (live and f"Still running, pause any you don't want: {_titles(db, live)}.",
+                                waiting and f"Waiting for your yes: {_titles(db, waiting)}.") if s)
+    agency.notify_needs_approval(db, tenant.id, "Marketing: ads your rules made", body, tab="ads", tag="marketing-rule-ads")
+    for d in rows:
+        d.meta = {**(d.meta or {}), "rule_notice": True}
+    db.commit()
+    return len(rows)

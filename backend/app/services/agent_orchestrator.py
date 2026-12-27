@@ -55,7 +55,7 @@ def _audit(db: Session, tenant: Tenant, actor: str | None, agent: str, gear: str
                  payload={"agent": agent, "gear": gear, "outcome": outcome, "detail": detail})
 
 
-def _dispatch(db: Session, tenant: Tenant, agent: str, actor: str | None) -> tuple[str, dict]:
+def _dispatch(db: Session, tenant: Tenant, agent: str) -> tuple[str, dict]:
     if agent == "sales":
         from app.services import lead_autopilot_service
         return "ran", {"decisions": lead_autopilot_service.sweep_tenant(db, tenant.id)}
@@ -65,13 +65,7 @@ def _dispatch(db: Session, tenant: Tenant, agent: str, actor: str | None) -> tup
     if agent == "concierge":
         from app.services import ops_auto_messages
         return "ran", {"messages": ops_auto_messages.run_tenant(db, tenant.id)}
-    from app.services import marketing_agency_run as run
-    if not run.module_enabled(db, tenant.id):
-        return "skipped", {"reason": "module_off"}
-    if run.running(db, tenant.id) is not None:
-        return "skipped", {"reason": "already_running"}
-    task = run.start_run(db, tenant.id, trigger="orchestrator", actor_id=actor)
-    return "ran", {"run_id": getattr(task, "run_id", None)}
+    raise ValueError(f"{agent} never runs by itself")  # marketing_web: its gear stops at suggest
 
 
 def tick(db: Session, tenant: Tenant, agent: str, *, actor_user_id: str | None = None, dry_run: bool = False) -> dict:
@@ -89,6 +83,6 @@ def tick(db: Session, tenant: Tenant, agent: str, *, actor_user_id: str | None =
     if dry_run:
         _audit(db, tenant, actor_user_id, agent, gear, "dry_run", {})
         return {"agent": agent, "gear": gear, "outcome": "dry_run", "detail": {}}
-    outcome, detail = _dispatch(db, tenant, agent, actor_user_id)
+    outcome, detail = _dispatch(db, tenant, agent)
     _audit(db, tenant, actor_user_id, agent, gear, outcome, detail)
     return {"agent": agent, "gear": gear, "outcome": outcome, "detail": detail}

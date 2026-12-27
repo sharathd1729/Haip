@@ -34,15 +34,17 @@ def push(self, tenant_id: str, draft_id: str):
             if self.request.retries < PUSH_RETRIES:
                 raise self.retry(exc=exc, countdown=300 * (2 ** self.request.retries))
             draft = pusher.ads.get_draft(db, tenant_id, draft_id)
-            draft.status, draft.error = "failed", f"Meta kept refusing for an hour: {exc}"[:2000]
-            db.commit()
+            pusher.leave(db, draft, "failed", f"Meta kept refusing for an hour: {exc}")
 
 
 def _ads_tenants(db) -> list[str]:
+    from sqlalchemy import or_
     from app.models.marketing_ads import MarketingAdDraft, MarketingBoostRule
+    from app.services.marketing_ads_service import RULE_BACK
     ids = {t for (t,) in db.query(MarketingBoostRule.tenant_id).filter_by(status="approved").distinct()}
     ids |= {t for (t,) in db.query(MarketingAdDraft.tenant_id).filter(
-        MarketingAdDraft.status.in_(("live", "approved"))).distinct()}
+        or_(MarketingAdDraft.status.in_(("live", "approved", "pushing")),
+            MarketingAdDraft.error == RULE_BACK)).distinct()}
     return sorted(ids)
 
 
@@ -68,7 +70,9 @@ def evaluate_tenant(tenant_id: str):
         except Exception as exc:  # noqa: BLE001  the Meta account may be disconnected; rules still report
             db.rollback()
             watched = {"error": str(exc)[:200]}
-        results = boost.evaluate(db, tenant, queue_push=_queue_push)
+        results = boost.evaluate(db, tenant)
+        pusher.free_stuck(db, tenant_id)
+        boost.tell_about_rule_ads(db, tenant)
         stuck = [d.id for d in db.query(MarketingAdDraft).filter_by(tenant_id=tenant_id, status="approved")]
         for draft_id in stuck:                 # approved but never pushed (queue was down): try again
             _queue_push(tenant_id, draft_id)

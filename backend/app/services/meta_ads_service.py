@@ -27,6 +27,7 @@ log = structlog.get_logger()
 
 KIND = "meta_ads"
 SYNC_DAYS = 7          # Meta restates recent figures, so each run re-reads the last week
+CATCH_UP_DAYS = 62       # this month and the one before
 BACKFILL_DAYS = 30     # "Update now"
 CHUNK_DAYS = 30        # one Meta request window when loading history
 MAX_BACKFILL_MONTHS = 36   # Meta keeps ad insights for about 37 months
@@ -110,6 +111,8 @@ def select_account(db: Session, tenant_id: str, ad_account_id: str, name: str = 
         row = Integration(tenant_id=tenant_id, kind=KIND, status="active", config=cfg, installed_at=_now_iso())
         db.add(row)
     else:
+        if (row.config or {}).get("ad_account_id") != acct:
+            cfg["last_synced_at"] = None                 # nothing of this account is read yet; the ads limit trusts this
         row.config = {**(row.config or {}), **cfg, "last_error": None}
         row.status = "active"
     db.commit()
@@ -177,8 +180,18 @@ def sync(db: Session, tenant_id: str, days: int = SYNC_DAYS) -> dict:
     row, acct, token = _require(db, tenant_id)
     until = date.today()
     since = until - timedelta(days=max(1, days) - 1)
+    last = (row.config or {}).get("last_synced_at")
+    # After an outage, or an account switch (which sets None), read the missed days too: the monthly ads limit trusts this.
+    if "last_synced_at" in (row.config or {}):
+        missed_from = datetime.fromisoformat(last).date() - timedelta(days=1) if last else date.min
+        since = min(since, max(missed_from, until - timedelta(days=CATCH_UP_DAYS)))
+    created = updated = 0
     try:
-        rows = list(meta_ads.fetch_insights(token, acct, since, until))
+        for i in range(0, (until - since).days + 1, CHUNK_DAYS):
+            lo = since + timedelta(days=i)
+            hi = min(until, lo + timedelta(days=CHUNK_DAYS - 1))
+            c, u = _upsert_metrics(db, tenant_id, acct, list(meta_ads.fetch_insights(token, acct, lo, hi)), lo, hi)
+            created, updated = created + c, updated + u
     except meta_ads.MetaAdsError as exc:
         _mark(db, row, last_error=str(exc)[:300])
         if exc.bad_token:
@@ -187,7 +200,6 @@ def sync(db: Session, tenant_id: str, days: int = SYNC_DAYS) -> dict:
         log.warning("meta_ads_sync_failed", tenant_id=tenant_id, status=exc.status, code=exc.code, rate_limited=exc.rate_limited)
         raise
 
-    created, updated = _upsert_metrics(db, tenant_id, acct, rows, since, until)
     entities = _sync_entities(db, tenant_id, acct, token)
     row.status = "active"
     _mark(db, row, last_synced_at=_now_iso(), last_error=None)
@@ -248,7 +260,8 @@ def backfill(db: Session, tenant_id: str, months: int = 12) -> dict:
     state["finished_at"] = _now_iso()
     _sync_entities(db, tenant_id, acct, token)
     row.status = "active"
-    _mark(db, row, backfill=state, last_synced_at=_now_iso(), last_error=None)
+    synced = {} if state["failed"] else {"last_synced_at": _now_iso()}      # a skipped month is not "read"
+    _mark(db, row, backfill=state, last_error=None, **synced)
     log.info("meta_ads_backfilled", tenant_id=tenant_id, windows=len(windows), rows=state["rows"], failed=len(state["failed"]))
     return state
 

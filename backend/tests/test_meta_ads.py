@@ -100,6 +100,60 @@ def test_sync_upserts_and_is_idempotent(db, tenant_and_user, monkeypatch):
     assert svc.status(db, tid)["last_synced_at"] and svc.status(db, tid)["last_error"] is None
 
 
+def test_sync_after_an_outage_reads_the_missed_days_too(db, tenant_and_user, monkeypatch):
+    """The monthly ads limit trusts last_synced_at, so a sync may not skip days it never read."""
+    tid = tenant_and_user["tenant"].id
+    _wa_token(db, tid)
+    row = Integration(id=gen_uuid(), tenant_id=tid, kind="meta_ads", status="active", config={"ad_account_id": "act_1"})
+    db.add(row)
+    db.commit()
+    asked = []
+    monkeypatch.setattr(svc.meta_ads, "fetch_insights", lambda tok, acct, a, b: asked.append(((date.today() - a).days, (b - a).days + 1)) or [])
+    monkeypatch.setattr(svc, "_sync_entities", lambda *a, **k: 0)
+    for days_ago in (0, 18, 300):
+        row.config = {**row.config, "last_synced_at": (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()}
+        db.commit()
+        svc.sync(db, tid)
+    assert asked[0] == (6, 7) and asked[1][0] in (19, 20)
+    assert [a[0] for a in asked[2:]] == [62, 32, 2] and all(n <= svc.CHUNK_DAYS for _, n in asked)   # Meta's request size
+
+
+def test_switching_the_ad_account_starts_reading_again(db, tenant_and_user, monkeypatch):
+    """The other account's figures were not read meanwhile, so its ads must not count as settled."""
+    tid = tenant_and_user["tenant"].id
+    _wa_token(db, tid)
+    asked = []
+    monkeypatch.setattr(svc.meta_ads, "fetch_insights", lambda tok, acct, a, b: asked.append((date.today() - a).days) or [])
+    monkeypatch.setattr(svc, "_sync_entities", lambda *a, **k: 0)
+    row = svc.select_account(db, tid, "1")
+    svc.sync(db, tid)
+    svc.select_account(db, tid, "act_1")
+    assert row.config["last_synced_at"]                                     # the same account: nothing to read again
+    svc.select_account(db, tid, "2")
+    assert row.config["last_synced_at"] is None
+    asked.clear()
+    svc.sync(db, tid)
+    assert max(asked) == svc.CATCH_UP_DAYS and row.config["last_synced_at"]
+
+
+def test_a_history_load_with_a_refused_month_does_not_count_as_read(db, tenant_and_user, monkeypatch):
+    tid = tenant_and_user["tenant"].id
+    _wa_token(db, tid)
+    row = Integration(id=gen_uuid(), tenant_id=tid, kind="meta_ads", status="active", config={"ad_account_id": "act_1"})
+    db.add(row)
+    db.commit()
+
+    def refuse(*a):
+        raise meta_ads.MetaAdsError("no", status=400)
+    monkeypatch.setattr(svc.meta_ads, "fetch_insights", refuse)
+    monkeypatch.setattr(svc, "_sync_entities", lambda *a, **k: 0)
+    svc.backfill(db, tid, 1)
+    assert not row.config.get("last_synced_at")
+    monkeypatch.setattr(svc.meta_ads, "fetch_insights", lambda *a: [])
+    svc.backfill(db, tid, 1)
+    assert row.config["last_synced_at"]
+
+
 def test_sync_needs_an_account_and_a_token(db, tenant_and_user):
     tid = tenant_and_user["tenant"].id
     with pytest.raises(svc.NotConfigured):

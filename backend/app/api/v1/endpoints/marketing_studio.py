@@ -41,7 +41,6 @@ from app.services import marketing_ai_service as ai
 from app.services import marketing_content_service as svc
 from app.services import marketing_humanize as human
 from app.services import marketing_image_service as images
-from app.services import marketing_publish_service as publish
 from app.services import media_library_service as media
 from app.services.authz_service import require_capability
 from app.services.media_storage import get_presigned_media_url
@@ -265,7 +264,6 @@ def _item_out(db: Session, item: MarketingContent, *, full: bool = False) -> dic
         v = svc.get_version(db, item.tenant_id, item.current_version_id)
         out["needs_photos"] = svc.missing_photos(item.kind, v.payload) if v is not None else []
     if full:
-        out["auto_schedule_error"] = publish.auto_schedule_error(db, item.tenant_id, item)
         h = svc.history(db, item.tenant_id, item.id)
         current = svc.get_version(db, item.tenant_id, item.current_version_id)
         out["current"] = _version_out(current)
@@ -294,7 +292,7 @@ def create_content(body: ContentCreate, user: User = Depends(get_current_user), 
     return _item_out(db, item, full=True)
 
 
-@router.get("/content/{item_id}")  # + needs_photos (drafts) and auto_schedule_error (why autopilot did not schedule)
+@router.get("/content/{item_id}")  # + needs_photos (drafts)
 def get_content(item_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db), _m=_module, _c=_read):
     return _item_out(db, _run(svc.get_item, db, user.tenant_id, item_id), full=True)
 
@@ -363,6 +361,7 @@ def submit(item_id: str, body: Decision, user: User = Depends(get_current_user),
 def approve(item_id: str, body: Decision, user: User = Depends(get_current_user), db: Session = Depends(get_db),
             _m=_module, _c=_approve):
     item = _run(svc.approve, db, user.tenant_id, item_id, body.version_id, user, body.note)
+    db.commit()                      # the yes is saved before anybody is told about it
     from app.services.marketing_publish_service import on_approved
     on_approved(db, _tenant(db, user), item.id)
     db.commit()

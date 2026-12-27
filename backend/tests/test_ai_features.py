@@ -609,7 +609,7 @@ def test_owner_moves_every_gear_through_the_modules_own_config(client, db):
     t = _tenant(db)
     owner, mgr, foh = _owner_and_staff(db, t)
     url = "/api/v1/settings/automation-gears"
-    r = client.put(url, headers=owner, json={"gears": {"concierge_replies": "autopilot", "lead_autopilot": "autopilot", "marketing_agency": "autopilot",
+    r = client.put(url, headers=owner, json={"gears": {"concierge_replies": "autopilot", "lead_autopilot": "autopilot", "marketing_agency": "manual",
                                                         "ops_auto_work": "autopilot", "learning_loop": "manual"}})
     assert r.status_code == 200, r.text
     assert sorted(r.json()["changed"]) == sorted(["concierge_replies", "lead_autopilot", "marketing_agency", "ops_auto_work", "learning_loop"])
@@ -617,7 +617,7 @@ def test_owner_moves_every_gear_through_the_modules_own_config(client, db):
     t = db.get(Tenant, t.id)
     assert (t.wa_ai_mode_default, t.ig_ai_mode_default, t.ig_comment_ai_mode_default) == ("autonomous",) * 3
     assert t.brand_config["lead_autopilot"]["mode"] == "autopilot"
-    assert agency.get_agency(t)["roles"]["publish"] == "autopilot"
+    assert agency.get_agency(t)["roles"]["publish"] == "off"
     assert db.query(OpsSettings).filter_by(tenant_id=t.id).one().auto_work_on is True
     areas = learning.get(t).areas
     assert [areas[a] for a in ("replies", "prices", "routes")] == ["watch"] * 3
@@ -648,6 +648,7 @@ def test_gear_changes_are_checked_and_owner_only(client, db):
     assert client.put(url, headers=owner, json={"gears": {"nope": "manual"}}).status_code == 422
     assert client.put(url, headers=owner, json={"gears": {"lead_autopilot": "turbo"}}).status_code == 422
     assert client.put(url, headers=owner, json={"gears": {"ops_auto_work": "suggest"}}).status_code == 422   # on or off only
+    assert client.put(url, headers=owner, json={"gears": {"marketing_agency": "autopilot"}}).status_code == 422   # a person says yes to every post
     assert client.put(url, headers=owner, json={"gears": {"lead_autopilot": "manual"}, "extra": 1}).status_code == 422
     for h in (mgr, foh):
         assert client.put(url, headers=h, json={"gears": {"lead_autopilot": "manual"}}).status_code == 403

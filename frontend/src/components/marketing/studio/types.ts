@@ -41,8 +41,6 @@ export interface ContentItem {
   current?: Version | null; versions?: Version[]; decisions?: Decision[];
   /** Drafts only: 1-based slots without a library photo. Non-empty = "Needs photos" (the server refuses to submit). */
   needs_photos?: number[];
-  /** Approved items only: why autopilot could not schedule it (latest try). */
-  auto_schedule_error?: string | null;
   /** Current version: caption checks, "sounds human" score, what the humanizer fixed (marketing_content_service.text_checks). */
   text_checks?: TextChecks | null;
   /** Reels: three scored opening lines, script and timed shot list (marketing_hooks); the formula a person picked. */

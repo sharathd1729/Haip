@@ -63,6 +63,38 @@ def _save(db: Session, draft: MarketingAdDraft, **ids) -> None:
     db.commit()
 
 
+def leave(db: Session, draft: MarketingAdDraft, status: str, message: Optional[str], *,
+          writer_factory: Optional[Callable] = None) -> MarketingAdDraft:
+    """Take an ad out of starting: `failed`, `cancelled`, or `draft` (needs a new yes). Once its Meta ad exists, Meta may
+    already run it (a reply can be lost), so it is switched off there and kept as `paused`, where its spend counts. If
+    Meta does not confirm, it stays `live`, counted, and `watch` tries again every hour."""
+    m, tid, now = dict(draft.meta or {}), draft.tenant_id, datetime.now(timezone.utc)
+    if m.get("ad_id"):
+        try:
+            writer = (writer_factory or _writer)(db, tid)
+            try:
+                writer.set_status(m["campaign_id"], "PAUSED")
+            finally:
+                writer.close()
+            if status == "draft":
+                message = "This ad was stopped while it was starting. Make a new one if you still want it."
+            status, m["stopped_at"] = "paused", now.isoformat()
+        except (MetaAdsError, MarketingError) as exc:
+            log.warning("marketing_ad_stop_unconfirmed", tenant_id=tid, draft_id=draft.id, error=str(exc)[:200])
+            status, m["stop"], message = "live", True, "HAIP could not confirm with Meta that this ad is off. It keeps trying."
+            draft.starts_at, draft.ends_at = draft.starts_at or now, draft.ends_at or now + timedelta(days=draft.days)
+    elif status == "draft":
+        draft.approved_by = draft.approved_at = draft.approval_note = None
+        m = {}             # start clean after the new yes: the saved parts have old dates, links that ran out, maybe another account
+    draft.status, draft.error, draft.meta = status, message and message[:2000], m
+    append_audit(db, tenant_id=tid, action=f"marketing.ad.{'back_to_draft' if status == 'draft' else status}", actor_user_id=None,
+                 target_type="marketing_ad_draft", target_id=draft.id, payload={"actor": "agency", "error": (message or "")[:300]})
+    db.commit()
+    if status != "cancelled" and message and message != ads.RULE_BACK:
+        agency.notify_needs_approval(db, tid, "Marketing: an ad could not start", message[:140], tab="ads")
+    return draft
+
+
 def schedule_window(draft: MarketingAdDraft, now: datetime, latest_end: Optional[datetime]) -> tuple[datetime, datetime]:
     starts = now + START_DELAY
     ends = starts + timedelta(days=draft.days)
@@ -81,15 +113,12 @@ def push(db: Session, tenant_id: str, draft_id: str, *, writer_factory: Optional
     if claimed != 1:
         return draft                              # another worker has it, or it was cancelled / already live
     db.refresh(draft)
+    if ads.only_a_rule_approved(draft):
+        return leave(db, draft, "draft", ads.RULE_BACK, writer_factory=writer_factory)
     tenant = db.query(Tenant).filter_by(id=tenant_id).one()
 
     def fail(message: str) -> MarketingAdDraft:
-        draft.status, draft.error = "failed", message[:2000]
-        append_audit(db, tenant_id=tenant_id, action="marketing.ad.failed", actor_user_id=None,
-                     target_type="marketing_ad_draft", target_id=draft.id, payload={"actor": "agency", "error": message[:300]})
-        db.commit()
-        agency.notify_needs_approval(db, tenant_id, "Marketing: an ad could not start", message[:140])
-        return draft
+        return leave(db, draft, "failed", message, writer_factory=writer_factory)
 
     # Re-check everything at the last moment: the post, the money, the kill switch.
     try:
@@ -102,11 +131,20 @@ def push(db: Session, tenant_id: str, draft_id: str, *, writer_factory: Optional
     problems = ads.money_problems(db, tenant, draft)
     if problems:
         return fail(problems[0])
+    if latest_end is None:
+        from app.services.marketing_boost import latest_end_for
+        latest_end = latest_end_for(draft.window_key)              # a boost stops by noon on the weekend it sells
+    now = now or datetime.now(timezone.utc)
+    if latest_end is not None and latest_end < now + MIN_RUN - timedelta(hours=4):        # 4 h for a slow or retried start
+        return fail("The weekend this ad was for is too close or already over, so it did not run.")
     page_id, ig_id = page_and_instagram(db, tenant_id)
     if not page_id:
         return fail("Connect the Facebook Page in Channels first; Meta ads run from a Page.")
 
-    writer = (writer_factory or _writer)(db, tenant_id)
+    try:
+        writer = (writer_factory or _writer)(db, tenant_id)
+    except MarketingError as exc:                                  # no ad account chosen, or no token
+        return fail(exc.message)
     url_for = media_url or _media_url
     m = dict(draft.meta or {})
     name = f"HAIP · {item.title}"[:180]
@@ -114,7 +152,8 @@ def push(db: Session, tenant_id: str, draft_id: str, *, writer_factory: Optional
         if not m.get("currency_checked"):
             if writer.account_currency() != "INR":
                 return fail("The Meta ad account is not in rupees; HAIP only runs ads in INR.")
-            _save(db, draft, currency_checked=True)
+            row = meta_ads_service.get_row(db, tenant_id)
+            _save(db, draft, currency_checked=True, account=((row.config if row else None) or {}).get("ad_account_id"))
         if not (m.get("image_hash") or m.get("video_id")):
             if item.kind == "reel":
                 from app.services import marketing_reel
@@ -126,10 +165,7 @@ def push(db: Session, tenant_id: str, draft_id: str, *, writer_factory: Optional
                 drawn = marketing_render.images(db, tenant, item.kind, payload, limit=1, read_bytes=read_bytes)
                 _save(db, draft, image_hash=writer.upload_image(drawn[0][0]))
             m = dict(draft.meta or {})
-        if latest_end is None:
-            from app.services.marketing_boost import latest_end_for
-            latest_end = latest_end_for(draft.window_key)          # a boost stops by noon on the weekend it sells
-        starts, ends = schedule_window(draft, now or datetime.now(timezone.utc), latest_end)
+        starts, ends = schedule_window(draft, now, latest_end)
         if not m.get("campaign_id"):
             _save(db, draft, campaign_id=writer.create_campaign(name, spend_cap_inr=draft.spend_cap_inr))
             m = dict(draft.meta)
@@ -175,6 +211,17 @@ def push(db: Session, tenant_id: str, draft_id: str, *, writer_factory: Optional
     return draft
 
 
+def free_stuck(db: Session, tenant_id: str, *, writer_factory: Optional[Callable] = None) -> int:
+    """An ad whose worker died while starting it needs a new yes: nobody knows how old the first one is by now."""
+    rows = db.query(MarketingAdDraft).filter(
+        MarketingAdDraft.tenant_id == tenant_id, MarketingAdDraft.status == "pushing",
+        MarketingAdDraft.updated_at < datetime.now(timezone.utc) - timedelta(hours=1)).all()
+    for d in rows:
+        leave(db, d, "draft", ads.RULE_BACK if ads.only_a_rule_approved(d) else
+              "Starting this ad was interrupted. It needs your yes again.", writer_factory=writer_factory)
+    return len(rows)
+
+
 def pause(db: Session, tenant_id: str, draft_id: str, actor_id: Optional[str], *, reason: str = "paused by a person",
           writer_factory: Optional[Callable] = None) -> MarketingAdDraft:
     draft = ads.get_draft(db, tenant_id, draft_id)
@@ -188,7 +235,8 @@ def pause(db: Session, tenant_id: str, draft_id: str, actor_id: Optional[str], *
         raise MarketingError(502, "meta_error", f"Meta did not pause the ad: {exc}")
     finally:
         writer.close()
-    draft.status = "paused"
+    meta = {k: v for k, v in (draft.meta or {}).items() if k != "stop"}
+    draft.status, draft.error, draft.meta = "paused", None, {**meta, "stopped_at": datetime.now(timezone.utc).isoformat()}
     append_audit(db, tenant_id=tenant_id, action="marketing.ad.paused", actor_user_id=actor_id,
                  target_type="marketing_ad_draft", target_id=draft.id,
                  payload={"reason": reason, **({"actor": "agency"} if actor_id is None else {})})
@@ -209,13 +257,14 @@ def watch(db: Session, tenant: Tenant, *, now: Optional[datetime] = None,
         d.spent_inr = spent.get((d.meta or {}).get("ad_id"), d.spent_inr)
         ends = d.ends_at if d.ends_at is None or d.ends_at.tzinfo else d.ends_at.replace(tzinfo=timezone.utc)
         if ends is not None and ends <= now:
-            d.status = "ended"
+            d.status, d.meta = "ended", {**(d.meta or {}), "stopped_at": ends.isoformat()}
             out["ended"] += 1
             continue
         over = d.spent_inr is not None and d.spent_inr >= d.spend_cap_inr
-        if over or killed:
+        unsure = (d.meta or {}).get("stop")
+        if over or killed or unsure:
             try:
-                pause(db, tenant.id, d.id, None, reason="reached its cap" if over else "agency paused",
+                pause(db, tenant.id, d.id, None, reason="reached its cap" if over else "agency paused" if killed else "did not start properly",
                       writer_factory=writer_factory)
                 out["paused"] += 1
             except MarketingError as exc:

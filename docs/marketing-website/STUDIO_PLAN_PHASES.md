@@ -16,8 +16,7 @@ needs the owner (keys, Meta/Google approvals). External services are OFF by defa
 - **Instagram at scheduling time**: scheduling refuses when Instagram is not connected or was connected without
   `instagram_business_content_publish` (recorded at connect from the scopes Instagram granted; older connections are
   trusted until the publisher says otherwise).
-- **Autopilot skips are visible**: a `marketing_tasks` row (`step=auto_schedule`, failed, with the reason), a push to
-  owners/managers, and the reason on the item.
+- **Approved, no time yet**: owners/managers get "Approved. Pick a time" (autopilot scheduling was removed on 25 Dec 2026).
 - **Activation** polls until the module is on (2 s, about a minute), and **connect buttons** fetch a fresh token at
   click time, so an old tab never lands on a raw 401.
 
@@ -108,5 +107,5 @@ needs the owner (keys, Meta/Google approvals). External services are OFF by defa
 - **Opening tests**: the producer's Reel / trial Reel pairs are decided with the AI analyst's half-and-half rule
   (`learning.evaluate.decide`: keep at p < 0.05 with at least 1,000 people reached per arm, stop-loss, 14 days). The
   result says which opening to keep; nothing changes by itself.
-- **Autopilot per content type** (Home > Posting by content type, owner): e.g. stories post by themselves while Reels
-  wait for a person. Publishing switched off and the kill switch still stop everything.
+- **Posting per content type** (Home > Posting by content type, owner): off or asks first; nothing posts by itself
+  (25 Dec 2026). Publishing switched off and the kill switch still stop everything.

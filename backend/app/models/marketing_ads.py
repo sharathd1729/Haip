@@ -1,8 +1,7 @@
 """Performance marketer tables (agency M5): ad drafts, boost rules, Conversions API events.
 
 An ad draft points at one APPROVED content version (and its sha), so the ad shows exactly what the owner approved.
-Nothing reaches Meta until a draft is approved by a person, or made by a boost rule a person approved, and fits the
-workspace's monthly cap. Meta ids are saved one step at a time, so a retry resumes and never creates a second ad.
+Nothing reaches Meta until a draft is approved by a person and fits the workspace's monthly cap. Meta ids are saved one step at a time, so a retry resumes and never creates a second ad.
 """
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 

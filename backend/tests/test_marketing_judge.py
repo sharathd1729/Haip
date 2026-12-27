@@ -1,5 +1,5 @@
 """Studio phase 5 (plan 24 Oct 2026): Conversions API lead events for click-to-WhatsApp chats, content ranked by what
-it brought, opening tests decided with the analyst's half-and-half rule, autopilot per content type."""
+it brought, opening tests decided with the analyst's half-and-half rule, posting per content type."""
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -112,13 +112,15 @@ def test_opening_test_uses_the_half_and_half_rule(db, ws):  # noqa: F811
     assert out[0]["status"] == "Second opening wins" and out[0]["b"]["rate"] > out[0]["a"]["rate"]
 
 
-def test_autopilot_per_content_type_and_the_kill_switch(client, db, ws):  # noqa: F811
+def test_posting_per_content_type_and_the_kill_switch(client, db, ws):  # noqa: F811
     t = ws["tenant"]
-    r = client.put(f"{BASE}/agency", json={"roles": {"publish": "suggest"}, "publish_kinds": {"story": "autopilot"}},
+    r = client.put(f"{BASE}/agency", json={"roles": {"publish": "suggest"}, "publish_kinds": {"story": "off"}},
                    headers=ws["owner_h"])
-    assert r.status_code == 200 and r.json()["publish_kinds"] == {"story": "autopilot"}
+    assert r.status_code == 200 and r.json()["publish_kinds"] == {"story": "off"}
     db.refresh(t)
-    assert agency.publish_level(t, "story") == "autopilot" and agency.publish_level(t, "reel") == "suggest"
+    assert agency.publish_level(t, "story") == "off" and agency.publish_level(t, "reel") == "suggest"
+    r = client.put(f"{BASE}/agency", json={"publish_kinds": {"story": "autopilot"}}, headers=ws["owner_h"])
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "needs_a_yes"
     assert client.put(f"{BASE}/agency", json={"publish_kinds": {"video": "autopilot"}}, headers=ws["owner_h"]).status_code == 422
     assert client.put(f"{BASE}/agency", json={"publish_kinds": {"reel": "autopilot"}}, headers=ws["manager_h"]).status_code == 403
     agency.update_agency(db, t, ws["owner"].id, paused=True)

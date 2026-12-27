@@ -139,7 +139,6 @@ export function PublishPanel({ itemId, canSchedule }: { itemId: string; canSched
       {d.status === "approved" && !canSchedule && <p className="text-xs text-[var(--haip-fg-subtle)]">An owner or manager schedules approved posts.</p>}
       {d.status === "scheduled" && canSchedule && <button type="button" className={btn} disabled={cancel.isPending} onClick={() => cancel.mutate()}>
         {(d.attempts ?? []).some(a => a.status === "scheduled" && (a.run || a.repeat_left)) ? "Cancel schedule and repeats" : "Cancel schedule"}</button>}
-      {d.publish_level === "autopilot" && <p className="text-xs text-[var(--haip-fg-subtle)]">Publisher is on autopilot: approved posts are scheduled automatically.</p>}
     </section>
   );
 }
