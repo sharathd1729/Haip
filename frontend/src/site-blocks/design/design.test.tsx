@@ -288,4 +288,22 @@ describe("published pages", () => {
     const { readFileSync } = await import("node:fs");
     expect(readFileSync("src/site-blocks/design/SiteDesignRenderer.tsx", "utf8").startsWith('"use client"')).toBe(true);
   });
+
+  it("never shows guests editor hints or a policies link that goes nowhere", () => {
+    const env: SiteEnv = { mode: "live", base: "", apiBase: null, query: {}, assets: {} };
+    const doc = makeDoc("grounded");
+    doc.puck.content = [
+      { type: "RichTextSection", props: { id: "r", heading: "Words" } },
+      { type: "CustomSplitSection", props: { id: "s" } },
+      { type: "ConciergeFooter", props: { id: "f", showPolicies: true } },
+    ] as typeof doc.puck.content;
+    doc.pages = undefined;
+    const render = (isEditor: boolean, slug = "/") =>
+      renderToString(<SiteDesignRenderer doc={{ ...doc, blogPosts: [] }} live={null} env={env} isEditor={isEditor} activeSlug={slug} />);
+    for (const hint of ["Write freely", "Share your story", "/policies"]) {
+      expect(render(false)).not.toContain(hint);
+      expect(render(true)).toContain(hint);
+    }
+    expect(render(false, "/blog")).not.toContain("Blog tab");
+  });
 });

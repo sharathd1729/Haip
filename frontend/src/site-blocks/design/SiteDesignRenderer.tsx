@@ -49,7 +49,8 @@ export function SiteDesignRenderer({
   const currentPage = pages.find(p => p.slug === activeSlug) || pages[0];
   const puck: PuckPageData = activeSlug === "/" && !doc.pages?.length ? doc.puck : currentPage?.puck || doc.puck;
 
-  const ctx: DesignRenderCtx = { env, live, siteConfig, isEditor };
+  const hasPolicies = pages.some(p => p.slug === "/policies" && p.published !== false);
+  const ctx: DesignRenderCtx = { env, live, siteConfig, isEditor, hasPolicies };
   const vars = designCssVars(siteConfig.design) as CSSProperties;
   const fontsUrl = googleFontsHref(siteConfig.design);
   const isBlogIndex = activeSlug === "/blog" && !blogPost;
@@ -108,7 +109,7 @@ export function SiteDesignRenderer({
             id: "global-footer",
             tagline: gf?.tagline,
             ctaLabel: gf?.ctaLabel,
-            showPolicies: gf?.showPolicies !== false && pages.some(p => p.slug === "/policies" && p.published !== false),
+            showPolicies: gf?.showPolicies,
           },
           ctx,
         )}

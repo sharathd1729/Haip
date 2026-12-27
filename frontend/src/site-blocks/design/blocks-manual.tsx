@@ -82,7 +82,7 @@ export function CustomSplitSection(props: CustomSplitSectionProps, ctx: DesignRe
         <div style={{ display: "grid", gap: 16 }}>
           {props.eyebrow && <p className="sd-eyebrow">{props.eyebrow}</p>}
           <h2 className="sd-h2">{props.heading || "Our Story"}</h2>
-          <div className="sd-prose">{renderProse(props.body || "Share your story, philosophy, or property highlights here. Use blank lines for new paragraphs, '## ' for headings, or '- ' for bullets.")}</div>
+          <div className="sd-prose">{renderProse(props.body || (!ctx.isEditor ? "" : "Share your story, philosophy, or property highlights here. Use blank lines for new paragraphs, '## ' for headings, or '- ' for bullets."))}</div>
           {props.ctaLabel && (
             <div>
               <a className="sd-btn" href={props.ctaHref || "#contact"}>
@@ -173,7 +173,7 @@ export interface RichTextSectionProps {
   body?: string;
 }
 
-export function RichTextSection(props: RichTextSectionProps) {
+export function RichTextSection(props: RichTextSectionProps, ctx: DesignRenderCtx) {
   const center = props.align === "center";
   return (
     <section id={props.id} className="sd-sec" data-block="RichTextSection">
@@ -182,8 +182,9 @@ export function RichTextSection(props: RichTextSectionProps) {
           {props.eyebrow && <p className="sd-eyebrow">{props.eyebrow}</p>}
           {props.heading && <h2 className="sd-h2">{props.heading}</h2>}
           {renderProse(
-            props.body ||
-              "Write freely using plain text.\n\n## Subheading example\n\n> A pull quote adds quiet editorial rhythm.\n\n- First bullet point\n- Second bullet point",
+            props.body || (ctx.isEditor
+              ? "Write freely using plain text.\n\n## Subheading example\n\n> A pull quote adds quiet editorial rhythm.\n\n- First bullet point\n- Second bullet point"
+              : ""),
           )}
         </div>
       </div>

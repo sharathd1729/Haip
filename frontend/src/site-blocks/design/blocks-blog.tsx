@@ -63,7 +63,7 @@ export function BlogIndexView({
         )}
 
         {filtered.length === 0 ? (
-          <p className="sd-muted">No published journal posts yet. Add one in the Blog tab.</p>
+          <p className="sd-muted">{ctx.isEditor ? "No published journal posts yet. Add one in the Blog tab." : "No stories yet."}</p>
         ) : (
           <div className="sd-custom-grid sd-custom-grid--3">
             {filtered.map(post => {

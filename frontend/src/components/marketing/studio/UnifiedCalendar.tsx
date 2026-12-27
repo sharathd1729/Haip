@@ -80,7 +80,7 @@ export function UnifiedCalendar() {
   const [openId, setOpenId] = useState<string | null>(null);
 
   const q = useQuery<{ from_date: string; to_date: string; events: CalendarEvent[] }>({
-    queryKey: ["studio-calendar"],
+    queryKey: ["studio-calendar-all"],
     queryFn: () => api.get(`${STUDIO}/calendar/all`).then(r => r.data),
   });
 
@@ -88,7 +88,7 @@ export function UnifiedCalendar() {
     mutationFn: (ev: CalendarEvent) =>
       api.post(`${STUDIO}/content/${ev.item_id}/approve`, { version_id: ev.version_id }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["studio-calendar"] });
+      qc.invalidateQueries({ queryKey: ["studio-calendar-all"] });
       qc.invalidateQueries({ queryKey: ["studio-approvals"] });
       qc.invalidateQueries({ queryKey: ["studio-content"] });
       toast({ variant: "success", title: "Approved", description: "Ready to schedule from the drawer." });

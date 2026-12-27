@@ -443,7 +443,7 @@ export function ConciergeFooter(props: ConciergeFooterProps, ctx: DesignRenderCt
           <p style={{ fontSize: "0.75rem", letterSpacing: "0.14em", textTransform: "uppercase", opacity: 0.65 }}>
             Links
           </p>
-          {props.showPolicies !== false && (
+          {props.showPolicies !== false && (ctx.isEditor || ctx.hasPolicies) && (
             <a href={hrefOf(ctx.env, "/policies")} style={{ opacity: 0.88, textDecoration: "none" }}>
               Policies & Terms
             </a>

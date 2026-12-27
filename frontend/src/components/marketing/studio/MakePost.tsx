@@ -115,6 +115,7 @@ export function MakePost({
   const [caption, setCaption] = useState("");
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [itemId, setItemId] = useState<string | null>(null);
+  const wroteRef = useRef(false);        // the words on the desk came from a draft, not from the person
   const [base, setBase] = useState<Record<string, unknown> | null>(null);   // the written draft: hashtags, slides, comment-to-DM...
   const [step, setStep] = useState<number>(-1);   // -1 idle, 0..3 active, 4 done
   const [saving, setSaving] = useState(false);
@@ -165,6 +166,7 @@ export function MakePost({
       setCaption("");
       setItemId(null);
       setBase(null);
+      wroteRef.current = false;
       setStep(-1);
       setErr("");
     } else {
@@ -190,6 +192,14 @@ export function MakePost({
     cancelRef.current = false;
     setErr("");
     setStep(0);
+    // Never mix two drafts: the last draft's words, slides and comment-to-DM go before the new one is written.
+    setItemId(null);
+    setBase(null);
+    if (wroteRef.current) {
+      setCaption("");
+      setOverlay("");
+      wroteRef.current = false;
+    }
     try {
       const created: ContentItem = (await api.post(`${STUDIO}/content`, { kind, title })).data;
       if (cancelRef.current) return;
@@ -212,6 +222,7 @@ export function MakePost({
 
       // Populate editor immediately so the user can edit while photos are picked.
       setBase((latest.current?.payload as Record<string, unknown> | undefined) ?? null);
+      wroteRef.current = true;
       const nextCaption = extractCaption(latest);
       const nextOverlay = extractOverlay(latest);
       if (nextCaption) setCaption(prev => prev.trim() ? prev : nextCaption);
@@ -301,7 +312,7 @@ export function MakePost({
             <button
               type="button"
               className={btnPrimary}
-              disabled={saving || (about.trim().length < 3 && !caption.trim())}
+              disabled={saving || generating || (about.trim().length < 3 && !caption.trim())}
               onClick={saveAndOpenReview}
             >
               {saving ? "Saving…" : "Save & open review"}

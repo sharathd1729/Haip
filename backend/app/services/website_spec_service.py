@@ -245,6 +245,21 @@ def _is_empty(stype: str, data: dict) -> bool:
     return False
 
 
+def _design_library(db: Session, tenant_id: str) -> list:
+    """The consent-cleared photos a Studio site's gallery and automatic hero draw from. The page and its photo route must
+    use the same list, or the page shows broken images."""
+    from app.services.marketing_photos import library
+    return library(db, tenant_id)[:24]
+
+
+def _published_only(doc: dict) -> dict:
+    """A live Studio doc without its switched-off pages and draft posts: the whole doc reaches the visitor's browser."""
+    out = {**doc, "blogPosts": [b for b in doc.get("blogPosts") or [] if b.get("status") == "published"]}
+    if doc.get("pages"):
+        out["pages"] = [p for p in doc["pages"] if p.get("published") is not False]
+    return out
+
+
 def bootstrap(db: Session, tenant: Tenant, site: Site, version: SiteVersion, *, preview: bool = False,
               host: Optional[str] = None) -> dict:
     """What the sites renderer needs for a v2 page: the spec, its bound data, theme variables and photo paths, and (live
@@ -260,8 +275,7 @@ def bootstrap(db: Session, tenant: Tenant, site: Site, version: SiteVersion, *, 
         assets = pub.asset_urls(db, tenant.id, doc, extra={
             i["photo"].split(":", 1)[1] for i in stays if (i.get("photo") or "").startswith("asset:")
         })
-        from app.services.marketing_photos import library
-        for a in library(db, tenant.id)[:24]:
+        for a in _design_library(db, tenant.id):
             if a.id not in assets:
                 assets[a.id] = {"src": f"/_haip/media/{a.id}", "alt": getattr(a, "alt_text", "") or ""}
         return {
@@ -271,7 +285,7 @@ def bootstrap(db: Session, tenant: Tenant, site: Site, version: SiteVersion, *, 
                      "hold_minutes": cfg.hold_minutes, "min_nights": cfg.min_nights, "prices_include_gst": cfg.prices_include_gst,
                      "today": tenant_today(db, tenant.id).isoformat()},
             "version": {"id": version.id, "number": version.number, "sha256": version.sha256},
-            "doc": doc,
+            "doc": doc if preview else _published_only(doc),
             "theme": {"vars": {}, "motion": "calm", "scheme": (doc.get("siteConfig") or {}).get("design", {}).get("mode", "light"), "fonts_href": ""},
             "price_mode": "grounded" if shown else "handoff",
             "bound": {},
@@ -319,5 +333,6 @@ def bootstrap(db: Session, tenant: Tenant, site: Site, version: SiteVersion, *, 
 def media_ids(db: Session, tenant: Tenant, doc: dict) -> set[str]:
     """Photos a v2 page may show: the ones the spec names plus the ones bound to its hero, gallery and stays sections."""
     stays = website_bindings.stay_index(db, tenant)
-    return website_bindings.resolve(db, tenant, doc, types={"hero", "gallery", "stays"})["asset_ids"] | {
-        i["photo"].split(":", 1)[1] for i in stays if (i.get("photo") or "").startswith("asset:")}
+    bound = ({a.id for a in _design_library(db, tenant.id)} if is_design_doc(doc) else
+             website_bindings.resolve(db, tenant, doc, types={"hero", "gallery", "stays"})["asset_ids"])
+    return bound | {i["photo"].split(":", 1)[1] for i in stays if (i.get("photo") or "").startswith("asset:")}

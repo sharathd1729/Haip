@@ -28,6 +28,8 @@ export interface DesignRenderCtx {
   live: LiveDataV2 | null;
   siteConfig: SiteIdentityConfig;
   isEditor?: boolean;
+  /** The site has its own published /policies page; without one the footer never links to it. */
+  hasPolicies?: boolean;
 }
 
 export interface GalleryPhoto {
@@ -832,7 +834,7 @@ export const DESIGN_BLOCKS: Record<string, (props: Record<string, unknown>, ctx:
   ConciergeFooter: (p, ctx) => ConciergeFooter(p as unknown as ConciergeFooterProps, ctx),
   CustomSplitSection: (p, ctx) => CustomSplitSection(p as unknown as CustomSplitSectionProps, ctx),
   CustomCardGrid: (p, ctx) => CustomCardGrid(p as unknown as CustomCardGridProps, ctx),
-  RichTextSection: p => RichTextSection(p as unknown as RichTextSectionProps),
+  RichTextSection: (p, ctx) => RichTextSection(p as unknown as RichTextSectionProps, ctx),
   ContactFormAndMap: (p, ctx) => ContactFormAndMap(p as unknown as ContactFormAndMapProps, ctx),
   BannerCallout: p => BannerCallout(p as unknown as BannerCalloutProps),
   AddOnsAndExperiences: (p, ctx) => AddOnsAndExperiences(p as unknown as AddOnsAndExperiencesProps, ctx),

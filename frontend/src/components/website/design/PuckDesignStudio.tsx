@@ -688,7 +688,7 @@ export function PuckDesignStudio({
           heading: { type: "text", label: "Heading", contentEditable: true },
           body: { type: "textarea", label: "Prose body", contentEditable: true },
         },
-        render: props => RichTextSection(props as unknown as RichTextSectionProps) as ReactNode as React.JSX.Element,
+        render: props => RichTextSection(props as unknown as RichTextSectionProps, renderCtx) as ReactNode as React.JSX.Element,
       },
 
       ContactFormAndMap: {

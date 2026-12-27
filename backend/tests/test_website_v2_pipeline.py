@@ -182,3 +182,30 @@ def test_approved_faqs_reach_the_generated_site(db):
     ctx = gen.assemble_context(db, tenant)
     assert ctx["faqs"] == [{"question": "Is breakfast included?", "answer": "Yes, breakfast is served from 8 am."}]
     assert gen.generate_full_site_draft(db, tenant, actor_id=None)["draftId"]
+
+
+def test_a_live_studio_site_serves_its_gallery_photos_and_hides_unpublished_content(db, monkeypatch):
+    from app.models.website import Site, SiteVersion
+    from app.services import website_public_service as pub
+    from app.services import website_spec_service as wspec
+    tenant = make_tenant(db, "studio-live")
+    other = make_tenant(db, "studio-other")
+    for t, aid in ((tenant, "11111111-1111-4111-8111-111111111111"), (other, "22222222-2222-4222-8222-222222222222")):
+        db.add(MediaAsset(id=aid, tenant_id=t.id, storage_key=f"{t.id}/a.jpg", mime_type="image/jpeg", bytes=1, sha256=aid,
+                          width=1600, height=1000, status="active"))
+    db.flush()
+    version = db.get(SiteVersion, gen.generate_full_site_draft(db, tenant, actor_id=None)["draftId"])
+    site = db.get(Site, version.site_id)
+    version.doc = {**version.doc, "pages": [
+        {"slug": "/", "title": "Home", "published": True, "puck": version.doc["puck"]},
+        {"slug": "/soon", "title": "Secret page", "published": False, "puck": {"content": []}}],
+        "blogPosts": [{"slug": "a", "title": "Draft post", "status": "draft"}, {"slug": "b", "title": "Out", "status": "published"}]}
+    live = wspec.bootstrap(db, tenant, site, version)
+    assert [p["slug"] for p in live["doc"]["pages"]] == ["/"] and [b["slug"] for b in live["doc"]["blogPosts"]] == ["b"]
+    assert len(wspec.bootstrap(db, tenant, site, version, preview=True)["doc"]["pages"]) == 2
+    monkeypatch.setattr("app.services.media_storage.get_presigned_media_url", lambda key, expires_in: f"https://cdn/{key}")
+    assert live["assets"]
+    for asset_id in live["assets"]:
+        assert pub.media_url(db, tenant.id, version.doc, asset_id).startswith("https://cdn/")
+    with pytest.raises(pub.WebsiteError):
+        pub.media_url(db, tenant.id, version.doc, "22222222-2222-4222-8222-222222222222")
