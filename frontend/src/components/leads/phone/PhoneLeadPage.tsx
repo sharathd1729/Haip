@@ -217,7 +217,9 @@ export function PhoneLeadPage({ inquiryId }: { inquiryId: string }) {
               : feedQ.isError ? <EmptyState title="Couldn't load the conversation" hint="Check your connection and try again."
                 action={<button type="button" onClick={() => feedQ.refetch()} className="haip-btn-primary min-h-11">Try again</button>} />
                 : <LeadTimeline items={items} inquiryId={inquiryId} canSend={canSend} canEdit={canEdit} canOpenBookings={canOpenBookings} capped={!!feed?.capped}
-                    messagesRestricted={!!feed?.messages_restricted} after={<SalesActionCard inquiryId={inquiryId} />}
+                    messagesRestricted={!!feed?.messages_restricted}
+                    handlingMode={feed?.handling_mode} origin={feed?.origin} linkedChannels={feed?.linked_channels} autoTags={feed?.auto_tags}
+                    after={<SalesActionCard inquiryId={inquiryId} />}
                     composer={
                       <LeadComposer ref={composer} inCard channels={feed?.channels ?? []} name={name} canSend={canSend} canQuote={canQuote} canBook={canBook} hasPhone={canCall} run={run}
                         startWhatsApp={feed?.contact.has_phone && feed.guest_id ? { guestId: feed.guest_id, inquiryId } : null}

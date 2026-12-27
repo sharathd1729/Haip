@@ -11,7 +11,7 @@ photo or an order can only ever be read by the booking it belongs to.
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -307,6 +307,58 @@ def rating(token: str, body: RatingIn, x_guest_key: str | None = Header(default=
     db.commit()
     queue_delivery(stay.tenant_id, sends)
     return guest_app.home(db, link, stay, tenant, cfg)
+
+
+class AskIn(BaseModel):
+    question: str = Field(..., min_length=2, max_length=400)
+
+
+class ConsentedReviewIn(BaseModel):
+    rating: int = Field(..., ge=1, le=5)
+    comment: str = Field(default="", max_length=1000)
+    consent_to_publish: bool = False
+
+
+@router.post("/{token}/ask")
+def ask_property_kb(token: str, body: AskIn, x_guest_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Instant KB-grounded Q&A strictly from approved, active, non-stale KnowledgeEntry rows."""
+    from app.services import guest_loyalty_service as loyalty
+
+    _, stay, _, _ = _open(token, db, x_guest_key)
+    return loyalty.answer_from_kb(db, stay, body.question)
+
+
+@router.get("/{token}/loyalty")
+def get_loyalty(token: str, x_guest_key: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Return the guest's unique personal referral code, share link, discount %, and earned credits."""
+    from app.services import guest_loyalty_service as loyalty
+
+    _, stay, tenant, _ = _open(token, db, x_guest_key)
+    out = loyalty.loyalty_summary(db, stay, tenant)
+    db.commit()
+    return out
+
+
+@router.post("/{token}/review")
+def submit_review(
+    token: str,
+    body: ConsentedReviewIn,
+    x_guest_key: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Save a verified post-stay review into MarketingGuestReview (consent-gated for public display)."""
+    from app.services import guest_loyalty_service as loyalty
+
+    _, stay, _, _ = _open(token, db, x_guest_key)
+    out = loyalty.submit_consented_review(
+        db,
+        stay,
+        rating=body.rating,
+        comment=body.comment,
+        consent_to_publish=body.consent_to_publish,
+    )
+    db.commit()
+    return out
 
 
 # ── Staff phones ────────────────────────────────────────────────────────────

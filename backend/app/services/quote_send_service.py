@@ -208,6 +208,8 @@ def _send(db: Session, tenant_id: str, row: InquiryQuote, inquiry: Inquiry, acto
         from app.workers.tasks import quote_tasks
         try:
             quote_tasks.send_with_links.delay(tenant_id=tenant_id, quote_id=row.id, link_id=links[0].id)
+            from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+            dispatch_lifecycle_event(tenant_id, row.inquiry_id, "quote_sent")
         except Exception as exc:  # noqa: BLE001 -- broker down: the links exist; say the message did not go
             log.error("quote_send_enqueue_failed", tenant_id=tenant_id, quote_id=row.id, error=str(exc))
             message = {"status": "not_sent", "code": "queue_failed",

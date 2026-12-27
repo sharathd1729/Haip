@@ -12,6 +12,7 @@ import { CheckIn } from "./CheckIn";
 import { ExtraPage, ExtrasPage, OrderPage } from "./Extras";
 import { GuidePage, RoutePage } from "./Trip";
 import { HelpPage, NewRequest, RequestPage, RequestsPage } from "./Help";
+import { LoyaltyReferralCard, PropertyQaCard } from "./LoyaltyCard";
 import c from "./guest.module.css";
 
 export interface Ctx { token: string; base: string; key: string | null; home: Home; reload: () => Promise<void>; setHome: (h: Home) => void; to: (path: string) => string }
@@ -125,6 +126,7 @@ function HomePage() {
           {live && <Link href={`${base}/help/${live.id}`} className={c.solid}><span className={c.solidIcon}><Icon name={live.icon} /></span><span className={c.grow}><b className={c.b}>{requestTitle(live)}</b><small>{requestLine(live, b.timezone)}</small></span><CaretRight size={18} weight="bold" aria-hidden /></Link>}
           {phase === "cancelled" && <p className={c.lead}>If this is a surprise, please call us and we will check it with you.</p>}
           <Quick during={during} />
+          {during && <PropertyQaCard />}
           {f.extras && <Evenings />}
           <MadeWith />
         </div>
@@ -270,6 +272,7 @@ function AfterPage() {
           </div>
           <ErrorNote>{inv.error}</ErrorNote>
           {a.offer && <div className={c.card}><p className={c.b}>Next time</p><p className={c.m}>{a.offer}</p></div>}
+          <LoyaltyReferralCard />
         </div>
       </main>
       <Tabs on="home" />

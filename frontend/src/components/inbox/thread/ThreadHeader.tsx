@@ -281,6 +281,11 @@ export function ThreadHeader({
         <span className="flex-1" />
         {/* A read-only thread never gets AI replies (can_send), and email has no AI replies, so there is nothing to switch. */}
         {showAiSwitch && (
+          <Pill tone={aiOn ? "ok" : "muted"}>
+            {aiOn ? "AI Handling" : "Human Takeover"}
+          </Pill>
+        )}
+        {showAiSwitch && (
           <button type="button" role="switch" aria-checked={aiOn} onClick={() => aiToggleMutation.mutate(!aiOn)} disabled={aiToggleMutation.isPending}
             title={aiOn ? "HAIP is replying to this guest. Click to pause." : "HAIP is paused for this guest. Click to resume."}
             className="flex h-[30px] cursor-pointer items-center gap-2 rounded-lg text-[13px] font-semibold text-[var(--haip-fg-2)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:h-11 max-md:px-1.5 pointer-coarse:h-11">

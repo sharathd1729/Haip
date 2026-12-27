@@ -194,10 +194,17 @@ def _label(key: Optional[str], labels: dict[str, str]) -> Optional[str]:
 
 
 def _message_item(m, guest_name: str, allowed: bool) -> FeedItemSchema:
+    from app.services import lead_attribution_summary as attr_sum
     meta = m.channel_metadata or {}
     outbound = _val(m.direction) == "outbound"
     draft = bool(m.is_ai_generated) and m.was_approved is None and not bool(getattr(m, "sent_autonomously", False))
     sender = (m.sender_name or ("AI reply" if m.is_ai_generated else None)) if outbound else (m.sender_name or guest_name)
+    a_kind, a_label = attr_sum.message_actor_badge(
+        outbound=outbound,
+        is_ai=bool(m.is_ai_generated),
+        sender_kind=getattr(m, "sender_kind", None),
+        sender_name=sender,
+    )
     return FeedItemSchema(
         id=f"msg-{m.id}", kind="message", at=_aware(m.created_at), channel=_val(m.channel), direction=_val(m.direction),
         conversation_id=m.conversation_id, text=(m.body or "") if allowed else None, media_type=m.media_type,
@@ -205,12 +212,15 @@ def _message_item(m, guest_name: str, allowed: bool) -> FeedItemSchema:
         is_template=bool(isinstance(meta, dict) and meta.get("template_id")), delivery=_val(m.delivery_state),
         delivery_error=(m.delivery_error if allowed else None),
         imported=getattr(m, "sender_kind", None) == "chat_export",
+        actor_kind=a_kind, actor_label=a_label,
     )
 
 
 def _call_item(c, names: dict[str, str]) -> FeedItemSchema:
+    from app.services import lead_attribution_summary as attr_sum
     answered = _call_answered(c)
     pending = answered and not c.ai_summary and (c.transcription_status or "pending") in ("pending", "queued", "processing")
+    a_kind, a_label = attr_sum.call_actor_badge(c, names)
     return FeedItemSchema(
         id=f"call-{c.id}", kind="call", at=_aware(c.created_at), channel="call", direction=_val(c.direction), call_id=c.id,
         duration_seconds=c.duration_seconds or 0, answered=answered, summary=c.ai_summary, summary_pending=bool(pending),
@@ -218,6 +228,7 @@ def _call_item(c, names: dict[str, str]) -> FeedItemSchema:
         by_name=names.get(c.agent_id) if c.agent_id else None,
         manual=c.ivr_provider == "manual", text=c.disposition_note if c.ivr_provider in ("manual", "upload") else None,
         imported=c.ivr_provider == "upload",
+        actor_kind=a_kind, actor_label=a_label,
     )
 
 
@@ -313,14 +324,17 @@ def get_lead_feed(db: Session, tenant_id: str, inquiry_id: str, *, scope_user_id
             amount=f.get("total") if can_read_amounts else None, amount_restricted=not can_read_amounts,
         ))
 
+    from app.services import lead_attribution_summary as attr_sum
     for sl in logs:
         if sl.to_stage == "merged":
             items.append(FeedItemSchema(id=f"stage-{sl.id}", kind="merge", at=_aware(sl.changed_at), text=sl.reason or "Leads merged",
                                         by_name=_actor(sl.changed_by, names)))
             continue
+        a_kind, a_label, moved_by = attr_sum.stage_actor_badge(sl.changed_by, names)
         items.append(FeedItemSchema(
             id=f"stage-{sl.id}", kind="stage", at=_aware(sl.changed_at), from_label=_label(sl.from_stage, labels),
             to_label=_label(sl.to_stage, labels), reason=sl.reason or None, by_name=_actor(sl.changed_by, names),
+            actor_kind=a_kind, actor_label=a_label, moved_by=moved_by,
         ))
     task_rows = []
     for t in tasks:
@@ -356,6 +370,26 @@ def get_lead_feed(db: Session, tenant_id: str, inquiry_id: str, *, scope_user_id
     signals = _signal_types(db, tenant_id, inquiry.guest_id)
     pending = sum(1 for m in messages if m.is_ai_generated and m.was_approved is None and not getattr(m, "sent_autonomously", False))
     custom = inquiry.custom_fields if isinstance(inquiry.custom_fields, dict) else {}
+
+    # Phase 1 & 2: single batched LeadAttribution lookup + canonical origin + linked channels + auto-tags
+    from app.models.lead_attribution import LeadAttribution
+    from app.services import lead_auto_tags
+    attrs = (
+        db.query(LeadAttribution)
+        .filter(LeadAttribution.tenant_id == tenant_id, LeadAttribution.inquiry_id == inquiry.id)
+        .order_by(LeadAttribution.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    origin_info = attr_sum.resolve_origin(inquiry, attributions=attrs, convs=convs, calls=calls)
+    merged_ch = attr_sum.linked_channels(convs=convs, calls=calls, signals=signals)
+    h_mode = attr_sum.handling_mode(convs=convs)
+    stored_tags = custom.get("auto_tags") if isinstance(custom.get("auto_tags"), dict) else None
+    if stored_tags is None:
+        stored_tags = lead_auto_tags.extract_auto_tags(
+            inquiry, messages=messages if can_read_messages else [], calls=calls, channels=merged_ch
+        )
+
     return LeadFeedSchema(
         inquiry_id=inquiry.id, guest_id=inquiry.guest_id, items=items, capped=capped, total_available=len(items),
         messages_restricted=not can_read_messages, channels=channels, bookings=bookings, tasks=task_rows, merges=merge_rows,
@@ -370,6 +404,10 @@ def get_lead_feed(db: Session, tenant_id: str, inquiry_id: str, *, scope_user_id
         trip=FeedTripSchema(route=inquiry.route_mentioned, pickup=(custom.get("pickup") or None), special_requests=inquiry.special_requests,
                             lost_reason=_val(inquiry.lost_reason), lost_note=inquiry.lost_note),
         facts=_facts(calls, msg_last, conv_ids, pending),
+        handling_mode=h_mode,
+        origin=origin_info,
+        linked_channels=merged_ch,
+        auto_tags=stored_tags,
     )
 
 

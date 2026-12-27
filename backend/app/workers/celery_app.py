@@ -103,6 +103,7 @@ celery_app = Celery(
         "app.workers.tasks.sops",
         "app.workers.tasks.website_seo_agency",
         "app.workers.tasks.website_design",
+        "app.workers.tasks.lead_lifecycle",
         # iCal calendar links (Airbnb / Booking.com / Google): read outside calendars
         "app.workers.tasks.ical_sync",
         "app.workers.tasks.google_booking_calendar",

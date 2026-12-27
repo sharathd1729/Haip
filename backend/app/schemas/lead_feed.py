@@ -64,6 +64,10 @@ class FeedItemSchema(BaseModel):
     due_date: Optional[datetime] = None
     # who did it (stage move, task, quote, merge)
     by_name: Optional[str] = None
+    # Phase 1 lifecycle upgrade: explicit AI (HAIP / Echo) vs Human (<Staff Name>) clarity
+    actor_kind: Optional[Literal["ai", "human", "guest", "system"]] = None
+    actor_label: Optional[str] = None
+    moved_by: Optional[str] = None
 
 
 class FeedChannelSchema(BaseModel):
@@ -160,6 +164,11 @@ class LeadFeedSchema(BaseModel):
     contact: FeedContactSchema = FeedContactSchema()
     trip: FeedTripSchema = FeedTripSchema()
     facts: FeedFactsSchema = FeedFactsSchema()
+    # Phase 1 & 2 lifecycle upgrade
+    handling_mode: Literal["ai", "human"] = "human"
+    origin: Optional[dict] = None
+    linked_channels: List[str] = []
+    auto_tags: Optional[dict] = None
 
 
 class RevealContactResponse(BaseModel):
