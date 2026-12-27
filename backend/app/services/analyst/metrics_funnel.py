@@ -213,5 +213,6 @@ def journey(db: Session, tenant_id: str, d_from: date, d_to: date, lo: datetime,
         "revenue": revenue(db, tenant_id, d_from, d_to, lo, hi),
         "segments": segments(db, tenant_id, lo, hi, rows, q),
         "_workflow_agents": wf["agents"],
+        "_workflow_converted": wf["converted"],
         "_quote_amounts": q["amounts"],
     }

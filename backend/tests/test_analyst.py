@@ -263,3 +263,19 @@ def test_assign_a_recommendation(client, db):
     other = world(db)
     assert client.post(url, json={"user_id": other.mgr.id}, headers=_h(other.owner)).status_code == 404
     assert db.query(AuditEvent).filter_by(tenant_id=w.t.id, action="analyst.recommendation_assigned").count() == 1
+
+
+def test_sales_without_a_recorded_proposal_do_not_break_the_report(db):
+    """More sales than proposals used to give a rate above 100% and crash the report (math domain error)."""
+    from tests.test_workflow_report import _lead
+    w = world(db)
+    today = datetime.now(IST).date()
+    at = datetime.combine(today - timedelta(days=1), datetime.min.time(), IST) + timedelta(hours=12)
+    _lead(db, w.t.id, None, at, first_human_contact_at=5, proposal_shared_at=60, outcome="won")
+    for _ in range(2):
+        _lead(db, w.t.id, None, at, first_human_contact_at=5, outcome="won")
+    _lead(db, w.t.id, None, at, proposal_shared_at=60)
+    out = facts.build(db, w.t, "daily_pulse", today)
+    assert out["journey"]["workflow"]["sold"] == 3          # the plain counts stay as they were
+    assert out["core"]["current"]["proposal_to_sold"] == {"x": 1, "n": 2, "rate": 0.5}
+    assert out["core"]["current"]["contact_to_proposal"]["x"] == 1

@@ -38,13 +38,14 @@ METRICS: dict[str, dict] = {
 def core(journey: dict, team: list[dict]) -> dict:
     """The few numbers findings compare, from one period's journey + team blocks: {metric: (x, n)} or {metric: count}."""
     wf = journey["workflow"]
+    both = journey["_workflow_converted"]
     to_lead = journey["contacts"]["to_lead"]
     cohort = journey["leads"]["cohort"]
     return {
         "dm_to_lead": (to_lead["x"], to_lead["n"]),
         "lead_to_contact": (wf["contacted"], wf["received"]),
-        "contact_to_proposal": (wf["proposal"], wf["contacted"]),
-        "proposal_to_sold": (wf["sold"], wf["proposal"]),
+        "contact_to_proposal": (both["proposal"], wf["contacted"]),
+        "proposal_to_sold": (both["sold"], wf["proposal"]),
         "lead_to_valid": (cohort["qualified"], cohort["identified"]),
         "chats_started": journey["ads"]["chats_started"],
         "new_leads": journey["leads"]["new"],
