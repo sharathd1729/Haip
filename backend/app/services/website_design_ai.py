@@ -371,7 +371,7 @@ def fetch_url_style_cues(url: str) -> tuple[dict[str, Any] | None, str | None]:
     except httpx.TimeoutException:
         return None, "Site timed out after 6 seconds; generated fallback directions."
     except Exception as exc:  # noqa: BLE001 -- graceful degradation on blocked scraping
-        log.warning("design_url_fetch_failed", error=type(exc).__name__)
+        log.warning("design_url_fetch_failed error=%s", type(exc).__name__)
         return None, "Reference site blocked automated reading; generated fallback directions."
 
 
@@ -495,7 +495,7 @@ def _build_deterministic_directions(
 
 class _DirectionOut(BaseModel):
     label: str = Field(..., description="One of: Closest Match, Editorial Twist, Dark / Evening")
-    rationale: str = Field(..., max_length=200)
+    rationale: str
     mode: Literal["light", "dark"]
     bg: str = Field(..., description="Hex #RRGGBB")
     surface: str = Field(..., description="Hex #RRGGBB")
@@ -557,7 +557,7 @@ def _try_llm_directions(
                 {
                     "id": slug_id,
                     "label": d.label,
-                    "rationale": d.rationale,
+                    "rationale": d.rationale[:200],
                     "design": validate_design_tokens(d.model_dump()),
                 }
             )
