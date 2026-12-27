@@ -517,12 +517,10 @@ def _try_llm_directions(
     prompt: str,
     cues: dict[str, Any] | None,
     brand_kit: dict[str, Any] | None,
+    tenant_id: str | None = None,
 ) -> list[dict[str, Any]] | None:
     """Optional structured LLM call via HAIP's metered router. Returns None on any error."""
     try:
-        from app.adapters.llm import get_llm
-
-        llm = get_llm("website_plan")
         system = (
             "You are a luxury hospitality brand art director. Return exactly 3 distinct website design token "
             "directions via the tool: 'Closest Match', 'Editorial Twist', and 'Dark / Evening'. "
@@ -539,25 +537,18 @@ def _try_llm_directions(
         tool = {
             "name": "return_style_directions",
             "description": "Return 3 distinct siteConfig.design directions.",
-            "input_schema": _StyleSetOut.model_json_schema(),
+            # written out, not _StyleSetOut.model_json_schema(): Gemini answers 400 to the "$ref" that makes
+            "input_schema": {
+                "type": "object",
+                "properties": {"directions": {"type": "array", "items": _DirectionOut.model_json_schema()}},
+                "required": ["directions"],
+            },
         }
         import json
 
-        res = llm.complete(
-            system=system,
-            messages=[{"role": "user", "content": json.dumps(user_payload)}],
-            tools=[tool],
-            tool_choice={"type": "tool", "name": "return_style_directions"},
-            max_tokens=900,
-        )
-        raw_input = None
-        if hasattr(res, "tool_calls") and res.tool_calls:
-            raw_input = res.tool_calls[0].get("input") or res.tool_calls[0].get("arguments")
-        elif isinstance(res, dict) and res.get("tool_calls"):
-            tc = res["tool_calls"][0]
-            raw_input = tc.get("input") or tc.get("arguments")
-        if not isinstance(raw_input, dict):
-            return None
+        from app.services.marketing_ai_service import _call
+
+        raw_input, _raw, _provider = _call("website_plan", tenant_id, system, json.dumps(user_payload), tool)
         parsed = _StyleSetOut.model_validate(raw_input)
         out = []
         for idx, d in enumerate(parsed.directions):
@@ -572,7 +563,7 @@ def _try_llm_directions(
             )
         return out
     except Exception as exc:  # noqa: BLE001 -- graceful deterministic fallback
-        log.info("design_ai_llm_fallback", reason=type(exc).__name__)
+        log.warning("design_ai_llm_fallback reason=%s", type(exc).__name__)
         return None
 
 
@@ -583,6 +574,7 @@ def generate_styles(
     url: str | None = None,
     brand_kit: dict[str, Any] | None = None,
     use_llm: bool = True,
+    tenant_id: str | None = None,
 ) -> dict[str, Any]:
     """Generate 3 distinct WCAG-AA validated siteConfig.design directions."""
     cues: dict[str, Any] | None = None
@@ -591,7 +583,7 @@ def generate_styles(
     if mode == "url":
         cues, warning = fetch_url_style_cues(url or "")
 
-    directions = _try_llm_directions(mode, prompt or "", cues, brand_kit) if use_llm else None
+    directions = _try_llm_directions(mode, prompt or "", cues, brand_kit, tenant_id) if use_llm else None
     source = "llm" if directions else "heuristic"
     if not directions:
         directions = _build_deterministic_directions(mode, prompt or "", cues, brand_kit)

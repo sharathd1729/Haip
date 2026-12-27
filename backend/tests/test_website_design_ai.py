@@ -242,3 +242,31 @@ def test_public_site_meta_returns_tenant_id_matching_revalidate_tags(client, db,
         f"tenant:{wsite['tenant'].id}:rates",
         f"tenant:{wsite['tenant'].id}:reviews",
     ]
+
+
+def test_the_style_job_really_uses_the_ai_answer(monkeypatch):
+    """27 Dec 2026: the coroutine was never awaited, so every client got the built-in presets and the job still said ready."""
+    direction = {"label": "Closest Match", "rationale": "Calm.", "mode": "light", "bg": "#FAF8F3", "surface": "#FFFFFF",
+                 "ink": "#1B1B18", "accent": "#145441", "fontDisplay": "fraunces", "fontBody": "figtree", "radius": "soft",
+                 "spacing": "balanced", "headerStyle": "solid"}
+    answer = {"directions": [{**direction, "label": n} for n in ("Closest Match", "Editorial Twist", "Dark / Evening")]}
+    seen = []
+
+    class Adapter:
+        provider = "gemini"
+
+        async def complete(self, *, system_prompt, user_message, max_tokens, tools):
+            assert "$ref" not in str(tools)      # Gemini answers 400 to it
+            seen.append(tools[0]["name"])
+            return {"tool_use": answer}
+
+    def fake_llm(task, tenant_id=None):
+        assert (task, tenant_id) == ("website_plan", "t1")      # calls without a workspace are blocked
+        return Adapter()
+
+    monkeypatch.setattr("app.adapters.llm.get_llm", fake_llm)
+    out = dai.generate_styles(mode="prompt", prompt="calm villa", tenant_id="t1")
+    assert out["source"] == "llm" and len(out["directions"]) == 3 and seen == ["return_style_directions"]
+
+    monkeypatch.setattr("app.adapters.llm.get_llm", lambda *a, **k: 1 / 0)
+    assert dai.generate_styles(mode="prompt", prompt="calm villa", tenant_id="t1")["source"] == "heuristic"
