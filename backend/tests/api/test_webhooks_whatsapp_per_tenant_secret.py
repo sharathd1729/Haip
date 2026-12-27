@@ -148,3 +148,24 @@ def test_missing_secret_rejected_no_global_fallback(client, db):
             headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig},
         )
     assert resp.status_code == 401
+
+
+def test_a_webhook_that_saves_the_health_note_still_queues_its_message(client, db):
+    """27 Dec 2026: the note commits, which expires the tenant; reading tenant.id after close() then raised, so the first
+    webhook of every 5 minutes answered 500. Uses a real close(): the wrapper above hid it."""
+    from sqlalchemy.orm import sessionmaker
+    tenant = _setup_tenant_with_wa_integration(db, "secretA", "1000")
+    tenant_id = tenant.id
+    body = json.dumps(_payload("1000")).encode()
+
+    with patch("app.api.v1.endpoints.webhooks_whatsapp.SessionLocal", sessionmaker(bind=db.get_bind())), \
+         patch("app.workers.tasks.whatsapp.process_whatsapp_message.delay") as queued:
+        resp = client.post(
+            "/api/v1/webhooks/whatsapp", content=body,
+            headers={"Content-Type": "application/json", "X-Hub-Signature-256": _make_sig(body, "secretA")},
+        )
+    assert resp.status_code == 200
+    queued.assert_called_once()
+    from app.models.integration import Integration
+    db.expire_all()
+    assert db.query(Integration).filter_by(tenant_id=tenant_id).one().config.get("webhook_ok_at")
