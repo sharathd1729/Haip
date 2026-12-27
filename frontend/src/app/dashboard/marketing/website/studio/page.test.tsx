@@ -12,6 +12,9 @@ vi.mock("next/link", () => ({
     <a href={href} {...p}>{children}</a>
   ),
 }));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ data: { user: { id: "u1", role: "owner" } } }),
+}));
 vi.mock("@/lib/api", () => ({
   default: { post: (url: string, body?: unknown) => mockPost(url, body) },
 }));

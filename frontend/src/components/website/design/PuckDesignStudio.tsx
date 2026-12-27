@@ -4,7 +4,7 @@
 // chosen siteConfig.design tokens (--site-*) with Desktop / Tablet / Mobile viewports and inline editing.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Puck, type Config, type Data } from "@puckeditor/core";
+import { Puck, usePuck, type Config, type Data } from "@puckeditor/core";
 import "@puckeditor/core/puck.css";
 import {
   ArrowLeft,
@@ -93,10 +93,40 @@ import { PhotoPicker } from "../PhotoPicker";
 import { BlogPanel } from "./BlogPanel";
 import { DesignPanel } from "./DesignPanel";
 import { PagesPanel } from "./PagesPanel";
-import { SiteSettingsPanel } from "./SiteSettingsPanel";
+import { SiteSettingsPanel, type SiteOpsProps } from "./SiteSettingsPanel";
 
 type ViewportKey = "desktop" | "tablet" | "mobile";
 const VIEWPORT_WIDTHS: Record<ViewportKey, number> = { desktop: 1280, tablet: 768, mobile: 390 };
+
+/** Syncs HAIP's top Desktop/Tablet/Mobile toggle directly to Puck's canvas, hides Puck's duplicate
+ *  inner viewport bar, and auto-hides Puck's blank "Page" right sidebar until a block is selected. */
+function PuckChromeSync({ viewport }: { viewport: ViewportKey }) {
+  const { appState, dispatch } = usePuck();
+  const targetWidth = VIEWPORT_WIDTHS[viewport];
+  const hasSelection = Boolean(appState.ui.itemSelector);
+  const currentWidth = appState.ui.viewports?.current?.width;
+  const controlsVisible = appState.ui.viewports?.controlsVisible;
+  const rightVisible = appState.ui.rightSideBarVisible;
+
+  useEffect(() => {
+    const patch: Record<string, unknown> = {};
+    if (currentWidth !== targetWidth || controlsVisible !== false) {
+      patch.viewports = {
+        ...appState.ui.viewports,
+        current: { width: targetWidth, height: "auto" },
+        controlsVisible: false,
+      };
+    }
+    if (rightVisible !== hasSelection) {
+      patch.rightSideBarVisible = hasSelection;
+    }
+    if (Object.keys(patch).length > 0) {
+      dispatch({ type: "setUi", ui: patch });
+    }
+  }, [targetWidth, hasSelection, currentWidth, controlsVisible, rightVisible, appState.ui.viewports, dispatch]);
+
+  return null;
+}
 
 interface PuckDesignStudioProps {
   initialDoc: DesignStudioDoc;
@@ -106,6 +136,7 @@ interface PuckDesignStudioProps {
   siteHost?: string;
   onSave?: (doc: DesignStudioDoc) => Promise<void>;
   backHref?: string;
+  siteOps?: SiteOpsProps;
 }
 
 export function PuckDesignStudio({
@@ -115,7 +146,8 @@ export function PuckDesignStudio({
   brandKit,
   siteHost = "preview.haip.local",
   onSave,
-  backHref = "/dashboard/marketing/website",
+  backHref = "/dashboard/marketing",
+  siteOps,
 }: PuckDesignStudioProps) {
   const { toast } = useToast();
   const [doc, setDoc] = useState<DesignStudioDoc>(() => ({
@@ -1017,12 +1049,24 @@ export function PuckDesignStudio({
               data={activePuckData as unknown as Data}
               height="100%"
               iframe={{ enabled: true, waitForStyles: true }}
+              ui={{
+                rightSideBarVisible: false,
+                viewports: {
+                  current: { width: VIEWPORT_WIDTHS[viewport], height: "auto" },
+                  controlsVisible: false,
+                  options: [
+                    { width: VIEWPORT_WIDTHS.mobile, height: "auto", label: "Mobile" },
+                    { width: VIEWPORT_WIDTHS.tablet, height: "auto", label: "Tablet" },
+                    { width: VIEWPORT_WIDTHS.desktop, height: "auto", label: "Desktop" },
+                  ],
+                },
+              }}
               viewports={[
                 { width: VIEWPORT_WIDTHS.mobile, height: "auto", label: "Mobile" },
                 { width: VIEWPORT_WIDTHS.tablet, height: "auto", label: "Tablet" },
                 { width: VIEWPORT_WIDTHS.desktop, height: "auto", label: "Desktop" },
               ]}
-              overrides={{ header: () => <></> }}
+              overrides={{ header: () => <PuckChromeSync viewport={viewport} /> }}
               onChange={(nextData: Data) => {
                 const updated: PuckPageData = {
                   root: { props: (nextData.root?.props || {}) as Record<string, unknown> },
@@ -1153,6 +1197,7 @@ export function PuckDesignStudio({
                 <SiteSettingsPanel
                   siteConfig={doc.siteConfig}
                   onChange={(nextCfg: SiteIdentityConfig) => setDoc(prev => ({ ...prev, siteConfig: nextCfg }))}
+                  siteOps={siteOps}
                 />
               )}
             </div>

@@ -1,19 +1,26 @@
 "use client";
-// Website Builder v2 — Puck Design Studio route (/dashboard/marketing/website/studio).
-// Loads live HAIP site data, media library, and Brand Kit, and opens the client-controlled Design Studio.
-// Non-destructive legacy draft guard: never silently overwrites an older v1/SiteSpec draft on save.
+// Website Builder v2 — Canonical Puck Design Studio (/dashboard/marketing/website/studio).
+// Handles module activation, first-time site creation, non-destructive legacy draft guard,
+// Publish / Pause / Custom Domains in Settings, and the client-controlled Design Studio.
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import api from "@/lib/api";
+import { Card, EmptyState } from "@/components/ui/kit";
 import { Skeleton } from "@/components/ui/skeleton";
+import { btn, btnPrimary } from "@/components/marketing/studio/types";
 import { PuckDesignStudio } from "@/components/website/design/PuckDesignStudio";
-import { webApi, webError } from "@/lib/website";
+import { errorCode, statusOf, webApi, webError } from "@/lib/website";
 import { buildAiStarterFromHaip } from "@/site-blocks/design/starters";
 import { isDesignDoc, type BrandKitSeed, type DesignStudioDoc } from "@/site-blocks/design/tokens";
 import type { LiveDataV2 } from "@/site-blocks/v2/types";
 
 export default function WebsiteStudioPage() {
+  const { data: session } = useSession();
+  const role = String(session?.user?.role || "");
+  const canApprove = role === "owner" || role === "manager";
+
   const site = useQuery({ queryKey: ["web-site"], queryFn: webApi.site, retry: false });
   const draft = useQuery({ queryKey: ["web-draft"], queryFn: webApi.draft, enabled: !!site.data, retry: false });
   const live = useQuery({
@@ -23,6 +30,20 @@ export default function WebsiteStudioPage() {
     retry: false,
   });
   const media = useQuery({ queryKey: ["web-media"], queryFn: webApi.media, enabled: !!site.data, retry: false });
+
+  const activate = useMutation({
+    mutationFn: () => api.post("/workspace/modules/website/activate"),
+    onSuccess: () => {
+      [3000, 8000, 20000].forEach(ms => setTimeout(() => site.refetch(), ms));
+    },
+  });
+  const createSite = useMutation({
+    mutationFn: () => api.post("/website/generate", { preserveDesign: false }),
+    onSuccess: async () => {
+      await site.refetch();
+      await draft.refetch();
+    },
+  });
 
   const [converting, setConverting] = useState(false);
   const [convertError, setConvertError] = useState<string | null>(null);
@@ -77,6 +98,67 @@ export default function WebsiteStudioPage() {
     );
   }
 
+  if (site.isError) {
+    const code = errorCode(site.error);
+    const status = statusOf(site.error);
+    const moduleOff =
+      status === 403 &&
+      (code === "module_not_enabled" ||
+        JSON.stringify((site.error as { response?: { data?: unknown } })?.response?.data ?? "").includes("module_not_enabled"));
+
+    return (
+      <div className="mx-auto max-w-[720px] p-6">
+        <Card>
+          <EmptyState
+            title={
+              code === "no_site"
+                ? "Create your website"
+                : moduleOff
+                  ? "Website is not switched on"
+                  : status === 403
+                    ? "Your role can't open the website builder"
+                    : "Couldn't load the website builder"
+            }
+            hint={
+              code === "no_site"
+                ? "Generate a starter Website Builder v2 draft directly from your properties, Brand Kit, and approved photos."
+                : moduleOff
+                  ? role === "owner"
+                    ? "Switch it on to launch Website Builder v2."
+                    : "Ask the workspace owner to switch it on."
+                  : webError(site.error, "Try again in a moment.")
+            }
+            action={
+              code === "no_site" && canApprove ? (
+                <button
+                  type="button"
+                  className={btnPrimary}
+                  disabled={createSite.isPending}
+                  onClick={() => createSite.mutate()}
+                >
+                  {createSite.isPending ? "Generating…" : "Generate my website"}
+                </button>
+              ) : moduleOff && role === "owner" ? (
+                <button
+                  type="button"
+                  className={btnPrimary}
+                  disabled={activate.isPending || activate.isSuccess}
+                  onClick={() => activate.mutate()}
+                >
+                  {activate.isSuccess ? "Switching on…" : "Switch on Website"}
+                </button>
+              ) : !moduleOff && status !== 403 ? (
+                <button type="button" className={btn} onClick={() => site.refetch()}>
+                  Try again
+                </button>
+              ) : null
+            }
+          />
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col">
       {isLegacyDraft && (
@@ -96,7 +178,7 @@ export default function WebsiteStudioPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/dashboard/marketing/website"
+              href="/dashboard/marketing"
               className="inline-flex min-h-9 items-center rounded-lg border border-[var(--haip-border)] bg-[var(--haip-card)] px-3 text-xs font-semibold text-[var(--haip-fg)] hover:bg-[var(--haip-surface)]"
             >
               Keep existing draft
@@ -120,6 +202,41 @@ export default function WebsiteStudioPage() {
           media={media.data || []}
           brandKit={brandKit}
           siteHost={site.data?.url?.replace(/^https?:\/\//, "") || "preview.haip.local"}
+          backHref="/dashboard/marketing"
+          siteOps={
+            site.data
+              ? {
+                  site: site.data,
+                  canApprove,
+                  onPublish: async () => {
+                    if (isLegacyDraft) {
+                      throw new Error("Convert to a new v2 draft before publishing from the Studio.");
+                    }
+                    const draftId = site.data?.draft?.id || draft.data?.version?.id;
+                    if (!draftId) throw new Error("Save a draft before publishing.");
+                    await webApi.publish(draftId);
+                    await site.refetch();
+                    await draft.refetch();
+                  },
+                  onPause: async (pause: boolean) => {
+                    await webApi.pause(pause);
+                    await site.refetch();
+                  },
+                  onAddDomain: async (hostname: string) => {
+                    await webApi.addDomain(hostname);
+                    await site.refetch();
+                  },
+                  onVerifyDomain: async (id: string, hostname: string) => {
+                    await api.post("/website/domain/verify", { domain_id: id, hostname });
+                    await site.refetch();
+                  },
+                  onRemoveDomain: async (id: string) => {
+                    await webApi.removeDomain(id);
+                    await site.refetch();
+                  },
+                }
+              : undefined
+          }
           onSave={async nextDoc => {
             if (isLegacyDraft) {
               throw new Error(
@@ -131,6 +248,7 @@ export default function WebsiteStudioPage() {
             }
             await webApi.save(nextDoc as unknown as Parameters<typeof webApi.save>[0], draft.data.version.sha256);
             await draft.refetch();
+            await site.refetch();
           }}
         />
       </div>
