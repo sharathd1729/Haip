@@ -102,6 +102,7 @@ celery_app = Celery(
         # Dynamic SOPs / Get found: version generation + automatic checks
         "app.workers.tasks.sops",
         "app.workers.tasks.website_seo_agency",
+        "app.workers.tasks.website_design",
         # iCal calendar links (Airbnb / Booking.com / Google): read outside calendars
         "app.workers.tasks.ical_sync",
         "app.workers.tasks.google_booking_calendar",

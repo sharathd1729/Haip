@@ -23,18 +23,42 @@ export function siteHost(headerHost: string | null): string {
   return h;
 }
 
+/** Build the exact granular Next.js cache tags matched by backend `website_revalidate.py`. */
+export function siteTags(host: string, tenantId?: string | null): string[] {
+  const tags = [`site:${host}`];
+  if (tenantId) {
+    tags.push(
+      `tenant:${tenantId}:media`,
+      `tenant:${tenantId}:rates`,
+      `tenant:${tenantId}:reviews`,
+    );
+  }
+  return tags;
+}
+
+/** Resolve host -> tenant_id (cached 1h under `site:{host}`) so downstream render fetches
+ *  attach `tenant:{id}:media`, `tenant:{id}:rates`, and `tenant:{id}:reviews` directly in `next.tags`. */
+export async function getSiteTenantId(host: string): Promise<string | null> {
+  try {
+    const r = await fetch(`${apiRoot()}/public/sites/${encodeURIComponent(host)}/meta`, {
+      next: { revalidate: 3600, tags: [`site:${host}`] },
+    });
+    if (!r.ok) return null;
+    const data = (await r.json()) as { tenant_id?: string };
+    return typeof data?.tenant_id === "string" && data.tenant_id ? data.tenant_id : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getLive(host: string): Promise<AnyLive | null> {
+  const tenantId = await getSiteTenantId(host);
+  const tags = siteTags(host, tenantId);
   const r = await fetch(`${apiRoot()}/public/sites/${encodeURIComponent(host)}/bootstrap`,
-    { next: { revalidate: 300, tags: [`site:${host}`] } });
+    { next: { revalidate: 300, tags } });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`HAIP ${r.status}`);
-  const data = withOwnFonts(await r.json());
-  const tenantId = (data as { site?: { tenant_id?: string } }).site?.tenant_id;
-  if (tenantId) {
-    // Re-tag cache hint metadata for downstream granular invalidation (media/rates/reviews)
-    void [`tenant:${tenantId}:media`, `tenant:${tenantId}:rates`, `tenant:${tenantId}:reviews`];
-  }
-  return data;
+  return withOwnFonts(await r.json());
 }
 
 /** v2: the theme's fonts come from this site (next/font) instead of Google's stylesheet. */
@@ -53,15 +77,23 @@ export async function getPreview(token: string): Promise<AnyLive | null> {
 
 /** Guides (website phase 5): approved only, cached like pages. */
 export async function getBlog(host: string, slug?: string): Promise<unknown | null> {
+  const tenantId = await getSiteTenantId(host);
+  const tags = siteTags(host, tenantId);
   const url = `${apiRoot()}/public/sites/${encodeURIComponent(host)}/blog${slug ? `/${encodeURIComponent(slug)}` : ""}`;
-  const r = await fetch(url, { next: { revalidate: 300, tags: [`site:${host}`] } });
+  const r = await fetch(url, { next: { revalidate: 300, tags } });
   return r.ok ? r.json() : null;
 }
 
 export async function getStay(host: string, slug: string, preview?: string): Promise<Stay | null> {
   const url = preview ? `${apiRoot()}/public/preview/${encodeURIComponent(preview)}/stays/${slug}`
     : `${apiRoot()}/public/sites/${encodeURIComponent(host)}/stays/${slug}`;
-  const r = await fetch(url, preview ? { cache: "no-store" } : { next: { revalidate: 300, tags: [`site:${host}`] } });
+  if (preview) {
+    const r = await fetch(url, { cache: "no-store" });
+    return r.ok ? r.json() : null;
+  }
+  const tenantId = await getSiteTenantId(host);
+  const tags = siteTags(host, tenantId);
+  const r = await fetch(url, { next: { revalidate: 300, tags } });
   return r.ok ? r.json() : null;
 }
 

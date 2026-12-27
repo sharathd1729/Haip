@@ -51,6 +51,14 @@ def _live(db: Session, host: str):
         _fail(exc)
 
 
+@router.get("/sites/{host}/meta")
+def site_meta(host: str, db: Session = Depends(get_db)):
+    """Lightweight host -> tenant_id lookup so the `sites` renderer can attach granular
+    `tenant:{id}:{media|rates|reviews}` Next.js cache tags to every public render fetch."""
+    tenant, site = _resolve(db, host)
+    return {"host": pub.normalise_host(host), "site_id": site.id, "tenant_id": tenant.id}
+
+
 @router.get("/sites/{host}/bootstrap")
 def bootstrap(host: str, db: Session = Depends(get_db)):
     tenant, site, v = _live(db, host)

@@ -3,7 +3,7 @@
 // Tabs: Describe | Reference URL | Brand Kit.
 // Clicking any of the 3 returned directions live-previews its CSS variables on the Puck canvas
 // WITHOUT saving until the user clicks "Apply Style" (Cancel reverts cleanly).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Compass, Globe, Loader2, Palette, X } from "lucide-react";
 import api from "@/lib/api";
 import {
@@ -59,6 +59,17 @@ const TABS: { key: GenerateMode; label: string; Icon: typeof Compass }[] = [
   { key: "brand_kit", label: "Brand Kit", Icon: Palette },
 ];
 
+export interface GenerateJobResponse {
+  job_id: string;
+  status: "pending" | "ready" | "failed";
+  mode?: GenerateMode;
+  result?: GenerateResponse;
+  error?: string;
+}
+
+const POLL_INTERVAL_MS = 1200;
+const POLL_MAX_ATTEMPTS = 45;
+
 export function AiStyleGenerator({
   brandKit,
   onPreview,
@@ -74,9 +85,31 @@ export function AiStyleGenerator({
   const [warning, setWarning] = useState<string | null>(null);
   const [directions, setDirections] = useState<GeneratedDirection[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    cancelledRef.current = false;
+    return () => {
+      cancelledRef.current = true;
+    };
+  }, []);
 
   const selected = directions.find(d => d.id === selectedId) || null;
   const hasBrandKit = Boolean(brandKit?.primary || brandKit?.accent || brandKit?.font);
+
+  const pollJob = async (jobId: string): Promise<GenerateResponse> => {
+    for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt++) {
+      if (cancelledRef.current) throw new Error("cancelled");
+      await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
+      if (cancelledRef.current) throw new Error("cancelled");
+      const job = (await api.get<GenerateJobResponse>(`/website/design/generate/${encodeURIComponent(jobId)}`)).data;
+      if (job.status === "ready" && job.result) return job.result;
+      if (job.status === "failed") {
+        throw new Error(job.error || "Could not generate style directions.");
+      }
+    }
+    throw new Error("Style generation timed out. Please try again.");
+  };
 
   const handleGenerate = async () => {
     setError(null);
@@ -89,6 +122,7 @@ export function AiStyleGenerator({
       setError("Enter a website URL to draw style cues from.");
       return;
     }
+    cancelledRef.current = false;
     setBusy(true);
     try {
       const payload = {
@@ -96,9 +130,20 @@ export function AiStyleGenerator({
         ...(tab === "prompt" ? { prompt: prompt.trim() } : {}),
         ...(tab === "url" ? { url: url.trim() } : {}),
       };
-      const res: GenerateResponse = generateFn
-        ? await generateFn(payload)
-        : (await api.post<GenerateResponse>("/website/design/generate", payload)).data;
+      let res: GenerateResponse;
+      if (generateFn) {
+        res = await generateFn(payload);
+      } else {
+        const queued = (await api.post<GenerateJobResponse | GenerateResponse>("/website/design/generate", payload)).data;
+        if ("directions" in queued && Array.isArray(queued.directions)) {
+          res = queued;
+        } else if ("job_id" in queued && queued.job_id) {
+          res = queued.status === "ready" && queued.result ? queued.result : await pollJob(queued.job_id);
+        } else {
+          throw new Error("Unexpected response from style generator.");
+        }
+      }
+      if (cancelledRef.current) return;
       setDirections(res.directions || []);
       setWarning(res.warning || null);
       if (res.directions?.[0]) {
@@ -106,6 +151,7 @@ export function AiStyleGenerator({
         onPreview(res.directions[0].design);
       }
     } catch (e: unknown) {
+      if (cancelledRef.current || (e instanceof Error && e.message === "cancelled")) return;
       const detail = (e as { response?: { data?: { detail?: { message?: string } | string } } })?.response?.data?.detail;
       const msg =
         typeof detail === "string"
@@ -113,7 +159,7 @@ export function AiStyleGenerator({
           : detail?.message || (e instanceof Error ? e.message : "Could not generate style directions.");
       setError(msg);
     } finally {
-      setBusy(false);
+      if (!cancelledRef.current) setBusy(false);
     }
   };
 
@@ -225,7 +271,7 @@ export function AiStyleGenerator({
         className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-xs font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 disabled:opacity-60"
       >
         {busy && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
-        {busy ? "Generating…" : "Generate 3 styles"}
+        {busy ? "Designing 3 styles…" : "Generate 3 styles"}
       </button>
 
       {warning && (
