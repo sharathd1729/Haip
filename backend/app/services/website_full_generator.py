@@ -83,10 +83,7 @@ def assemble_context(db: Session, tenant: Tenant, site: Site | None = None) -> d
     props = site_svc.bookable_properties(db, tenant.id)
 
     # Strictly consent-cleared Media Library assets (active, no unconsented people, not logo).
-    # Checks both HAIP's native `tags.people` (via marketing_photos.library / needs_consent) and `tags.has_people`.
-    cleared_assets = [
-        a for a in marketing_photos.library(db, tenant.id) if not ((a.tags or {}).get("has_people") and not a.people_ok)
-    ]
+    cleared_assets = marketing_photos.library(db, tenant.id)
     cleared_ids = [a.id for a in cleared_assets]
 
     # Reviews: consented >= 4★ only.
@@ -131,10 +128,10 @@ def assemble_context(db: Session, tenant: Tenant, site: Site | None = None) -> d
     faqs = [
         {
             "question": scrub_cliches(strip_pii(f.question or ""))[:160],
-            "answer": scrub_cliches(strip_pii(f.answer or ""))[:420],
+            "answer": scrub_cliches(strip_pii(f.content or ""))[:420],
         }
         for f in faq_rows
-        if (f.question or "").strip() and (f.answer or "").strip()
+        if (f.question or "").strip() and (f.content or "").strip()
     ]
 
     # Confirmed partners (approved / booked / delivered deals).

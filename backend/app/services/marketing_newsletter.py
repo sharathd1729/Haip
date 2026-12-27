@@ -123,7 +123,12 @@ def create(db: Session, tenant_id: str, subject: str, intro: Optional[str], cont
     ids = list(dict.fromkeys(content_ids))
     if not 1 <= len(ids) <= MAX_ITEMS:
         raise MarketingError(422, "bad_items", f"Choose 1 to {MAX_ITEMS} approved posts.")
-    _items(db, tenant_id, ids)
+    from app.services import marketing_render
+    from app.services.marketing_vision import consent_problems
+    photos = [f["asset_id"] for item, payload in _items(db, tenant_id, ids) for f in marketing_render.frames(item.kind, payload)[:1]]
+    problems = consent_problems(db, tenant_id, photos)
+    if problems:
+        raise MarketingError(422, "consent_missing", problems[0], problems)
     problems = content_svc.check_text(db, tenant_id, {"caption": f"{subject}\n{intro or ''}"})
     if problems:
         raise MarketingError(422, "text_rejected", "This text can't be sent.", problems)
@@ -162,7 +167,9 @@ def render(db: Session, tenant: Tenant, nl: MarketingNewsletter, unsubscribe_lin
         img = ""
         if frames and frames[0].get("asset_id"):
             from app.models.media_asset import MediaAsset
+            from app.services.marketing_vision import needs_consent
             asset = db.query(MediaAsset).filter_by(id=frames[0]["asset_id"], tenant_id=tenant.id).first()
+            asset = None if asset and needs_consent(asset) else asset        # permission taken back after it was written
             src = (image_url or (lambda a: get_presigned_media_url(a.storage_key, expires_in=IMAGE_DAYS)))(asset) if asset else None
             if src:
                 img = f'<img src="{html.escape(src)}" alt="" width="560" style="width:100%;max-width:560px;border-radius:12px;display:block">'

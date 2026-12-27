@@ -12,6 +12,7 @@ export function middleware(req: NextRequest) {
   const isPreview = path.startsWith("/_haip/preview/") || path.startsWith("/_preview/");
   if (path === "/robots.txt") url.pathname = "/x/robots";
   else if (path === "/sitemap.xml") url.pathname = "/x/sitemap";
+  else if (path === "/llms.txt") url.pathname = "/x/llms";
   else if (path.startsWith("/_haip/")) url.pathname = "/x/" + path.slice("/_haip/".length);
   else url.pathname = `/s/${host}${path === "/" ? "" : path}`;
   const res = NextResponse.rewrite(url);

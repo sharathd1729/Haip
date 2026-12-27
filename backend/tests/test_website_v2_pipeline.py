@@ -171,3 +171,69 @@ def test_revalidate_site_tags_posts_secret_header():
         mock_post.assert_called_once()
         assert mock_post.call_args.kwargs["headers"]["X-Revalidate-Secret"] == "super-secret-xyz"
         assert mock_post.call_args.kwargs["json"] == {"tags": tags}
+
+
+def test_approved_faqs_reach_the_generated_site(db):
+    tenant = make_tenant(db, "gen-faq")
+    _make_property(db, tenant.id, "Villa Faq")
+    db.add(KnowledgeEntry(tenant_id=tenant.id, category="faq", question="Is breakfast included?",
+                          content="Yes, breakfast is served from 8 am.", review_status="approved", is_active=True))
+    db.flush()
+    ctx = gen.assemble_context(db, tenant)
+    assert ctx["faqs"] == [{"question": "Is breakfast included?", "answer": "Yes, breakfast is served from 8 am."}]
+    assert gen.generate_full_site_draft(db, tenant, actor_id=None)["draftId"]
+
+
+def test_a_live_studio_site_serves_its_gallery_photos_and_hides_unpublished_content(db, monkeypatch):
+    from app.models.website import Site, SiteVersion
+    from app.services import website_public_service as pub
+    from app.services import website_spec_service as wspec
+    tenant = make_tenant(db, "studio-live")
+    other = make_tenant(db, "studio-other")
+    for t, aid in ((tenant, "11111111-1111-4111-8111-111111111111"), (other, "22222222-2222-4222-8222-222222222222")):
+        db.add(MediaAsset(id=aid, tenant_id=t.id, storage_key=f"{t.id}/a.jpg", mime_type="image/jpeg", bytes=1, sha256=aid,
+                          width=1600, height=1000, status="active"))
+    db.flush()
+    version = db.get(SiteVersion, gen.generate_full_site_draft(db, tenant, actor_id=None)["draftId"])
+    site = db.get(Site, version.site_id)
+    version.doc = {**version.doc, "pages": [
+        {"slug": "/", "title": "Home", "published": True, "puck": version.doc["puck"]},
+        {"slug": "/soon", "title": "Secret page", "published": False, "puck": {"content": []}}],
+        "blogPosts": [{"slug": "a", "title": "Draft post", "status": "draft"}, {"slug": "b", "title": "Out", "status": "published"}]}
+    live = wspec.bootstrap(db, tenant, site, version)
+    assert [p["slug"] for p in live["doc"]["pages"]] == ["/"] and [b["slug"] for b in live["doc"]["blogPosts"]] == ["b"]
+    assert len(wspec.bootstrap(db, tenant, site, version, preview=True)["doc"]["pages"]) == 2
+    monkeypatch.setattr("app.services.media_storage.get_presigned_media_url", lambda key, expires_in: f"https://cdn/{key}")
+    assert live["assets"]
+    for asset_id in live["assets"]:
+        assert pub.media_url(db, tenant.id, version.doc, asset_id).startswith("https://cdn/")
+    with pytest.raises(pub.WebsiteError):
+        pub.media_url(db, tenant.id, version.doc, "22222222-2222-4222-8222-222222222222")
+
+
+def test_a_guest_photo_without_consent_never_goes_on_the_website(db, monkeypatch):
+    from app.services import website_public_service as pub
+    from app.services import website_version_service as versions
+    tenant = make_tenant(db, "studio-consent")
+    asset = _make_asset(db, tenant.id, 1, has_people=True, people_ok=False)
+    doc = {"hero": f"asset:{asset.id}"}
+    monkeypatch.setattr("app.services.media_storage.get_presigned_media_url", lambda key, expires_in: f"https://cdn/{key}")
+    assert versions.usable_assets(db, tenant.id, {asset.id}) == set() and pub.asset_urls(db, tenant.id, doc) == {}
+    with pytest.raises(pub.WebsiteError):
+        pub.media_url(db, tenant.id, doc, asset.id)
+    asset.people_ok = True
+    db.flush()
+    assert versions.usable_assets(db, tenant.id, {asset.id}) == {asset.id}
+    assert pub.media_url(db, tenant.id, doc, asset.id).startswith("https://cdn/")
+
+
+def test_the_launch_report_answers_for_a_live_studio_site(db):
+    from app.models.website import SiteVersion
+    from app.services import website_launch, website_seo_fixes
+    tenant = make_tenant(db, "studio-launch")
+    version = db.get(SiteVersion, gen.generate_full_site_draft(db, tenant, actor_id=None)["draftId"])
+    site = db.get(Site, version.site_id)
+    site.live_version_id, site.status = version.id, "live"
+    db.flush()
+    assert "Studio" in website_launch.build(db, tenant, site)["problem"]
+    assert website_seo_fixes.load(db, tenant, site) is None

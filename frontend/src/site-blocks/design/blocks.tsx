@@ -28,6 +28,8 @@ export interface DesignRenderCtx {
   live: LiveDataV2 | null;
   siteConfig: SiteIdentityConfig;
   isEditor?: boolean;
+  /** The site has its own published /policies page; without one the footer never links to it. */
+  hasPolicies?: boolean;
 }
 
 export interface GalleryPhoto {
@@ -72,7 +74,8 @@ function consentGallery(ctx: DesignRenderCtx, enforceConsent: boolean, limit = 9
   return out;
 }
 
-function MediaPlaceholder({ label }: { label: string }) {
+/** Editor hint words never show to guests: pass the label only in the editor. */
+function MediaPlaceholder({ label }: { label?: string }) {
   return (
     <div className="sd-placeholder" aria-label={label}>
       <ImageIcon size={22} strokeWidth={1.5} aria-hidden="true" />
@@ -211,7 +214,7 @@ export function EditorialHero(props: EditorialHeroProps, ctx: DesignRenderCtx) {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={media.src} alt={media.alt || props.headline || ctx.siteConfig.name} />
             ) : (
-              <MediaPlaceholder label="Add a hero photo from your Media Library" />
+              <MediaPlaceholder label={ctx.isEditor ? "Add a hero photo from your Media Library" : undefined} />
             )}
           </div>
         </div>
@@ -229,14 +232,14 @@ export function EditorialHero(props: EditorialHeroProps, ctx: DesignRenderCtx) {
             {props.subhead && <p className="sd-lede">{props.subhead}</p>}
             {actions}
           </div>
-          <div className="sd-hero__wide">
+          {(media || ctx.isEditor) && <div className="sd-hero__wide">
             {media ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={media.src} alt={media.alt || props.headline || ctx.siteConfig.name} />
             ) : (
               <MediaPlaceholder label="Wide editorial photo (21:9 recommended)" />
             )}
-          </div>
+          </div>}
         </div>
       </section>
     );
@@ -437,7 +440,7 @@ export function PropertyGrid(props: PropertyGridProps, ctx: DesignRenderCtx) {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={img.src} alt={stay.name} loading="lazy" />
                   ) : (
-                    <MediaPlaceholder label={`${stay.name} photo`} />
+                    <MediaPlaceholder label={ctx.isEditor ? `${stay.name} photo` : undefined} />
                   )}
                 </div>
                 <div className="sd-card__body">
@@ -485,9 +488,9 @@ export function PropertyGrid(props: PropertyGridProps, ctx: DesignRenderCtx) {
                     )}
                     <a
                       className="sd-btn sd-btn--sm"
-                      href={stay.slug && useLive ? hrefOf(ctx.env, `/stays/${stay.slug}`) : wa || "#booking"}
+                      href={wa || "#booking"}
                     >
-                      {stay.slug && useLive ? "View stay" : "Enquire"}
+                      Enquire
                     </a>
                   </div>
                 </div>
@@ -758,8 +761,9 @@ const SPACE_ICON: Record<NonNullable<SpaceItem["icon"]>, ReactNode> = {
   explore: <Compass size={20} strokeWidth={1.7} aria-hidden="true" />,
 };
 
-export function SpacesAndAmenities(props: SpacesAndAmenitiesProps) {
-  const items = props.items && props.items.length > 0 ? props.items : DEFAULT_SPACES;
+export function SpacesAndAmenities(props: SpacesAndAmenitiesProps, ctx: DesignRenderCtx) {
+  const items = props.items && props.items.length > 0 ? props.items : ctx.isEditor ? DEFAULT_SPACES : [];
+  if (!items.length) return null;
   return (
     <section id="spaces" className="sd-sec sd-sec--alt" data-block="SpacesAndAmenities">
       <div className="sd-wrap">
@@ -822,16 +826,16 @@ export const DESIGN_BLOCKS: Record<string, (props: Record<string, unknown>, ctx:
   PropertyGrid: (p, ctx) => PropertyGrid(p as unknown as PropertyGridProps, ctx),
   RatesAndInclusions: (p, ctx) => RatesAndInclusions(p as unknown as RatesAndInclusionsProps, ctx),
   GalleryMosaic: (p, ctx) => GalleryMosaic(p as unknown as GalleryMosaicProps, ctx),
-  SpacesAndAmenities: p => SpacesAndAmenities(p as unknown as SpacesAndAmenitiesProps),
+  SpacesAndAmenities: (p, ctx) => SpacesAndAmenities(p as unknown as SpacesAndAmenitiesProps, ctx),
   ExperiencesAndItineraries: (p, ctx) => ExperiencesAndItineraries(p as unknown as ExperiencesAndItinerariesProps, ctx),
   PartnerSpotlight: (p, ctx) => PartnerSpotlight(p as unknown as PartnerSpotlightProps, ctx),
   VerifiedReviewsWall: (p, ctx) => VerifiedReviewsWall(p as unknown as VerifiedReviewsWallProps, ctx),
-  LocalAreaGuide: p => LocalAreaGuide(p as unknown as LocalAreaGuideProps),
+  LocalAreaGuide: (p, ctx) => LocalAreaGuide(p as unknown as LocalAreaGuideProps, ctx),
   AeoFaqAccordion: (p, ctx) => AeoFaqAccordion(p as unknown as AeoFaqAccordionProps, ctx),
   ConciergeFooter: (p, ctx) => ConciergeFooter(p as unknown as ConciergeFooterProps, ctx),
   CustomSplitSection: (p, ctx) => CustomSplitSection(p as unknown as CustomSplitSectionProps, ctx),
   CustomCardGrid: (p, ctx) => CustomCardGrid(p as unknown as CustomCardGridProps, ctx),
-  RichTextSection: p => RichTextSection(p as unknown as RichTextSectionProps),
+  RichTextSection: (p, ctx) => RichTextSection(p as unknown as RichTextSectionProps, ctx),
   ContactFormAndMap: (p, ctx) => ContactFormAndMap(p as unknown as ContactFormAndMapProps, ctx),
   BannerCallout: p => BannerCallout(p as unknown as BannerCalloutProps),
   AddOnsAndExperiences: (p, ctx) => AddOnsAndExperiences(p as unknown as AddOnsAndExperiencesProps, ctx),

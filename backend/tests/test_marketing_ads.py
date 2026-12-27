@@ -572,3 +572,20 @@ def test_approve_api_queues_the_push(client, db, ws, monkeypatch):  # noqa: F811
     body = client.get(BASE, headers=ws["mkt_h"]).json()
     assert body["budget_left_inr"] == 9000 and body["drafts"][0]["id"] == draft_id
     assert db.query(MarketingAdDraft).filter_by(tenant_id=ws["tenant"].id).count() == 1
+
+
+def test_an_uncleared_guest_photo_never_reaches_an_ad_or_a_newsletter(db, ws):  # noqa: F811
+    from app.services import marketing_newsletter as newsletter
+    tenant = ws["tenant"]
+    item = approved_post(db, ws)
+    asset = db.query(MediaAsset).filter_by(tenant_id=tenant.id).one()
+    asset.tags, asset.people_ok = {"people": True}, False
+    db.commit()
+    for attempt in (lambda: ads.ad_payload(db, tenant.id, item),
+                    lambda: newsletter.create(db, tenant.id, "Diwali dates", None, [item.id], ws["manager"].id)):
+        with pytest.raises(MarketingError) as exc:
+            attempt()
+        assert exc.value.code == "consent_missing"
+    asset.people_ok = True
+    db.commit()
+    assert ads.ad_payload(db, tenant.id, item)[2]["media"]["asset_id"] == asset.id

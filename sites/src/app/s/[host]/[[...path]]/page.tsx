@@ -105,6 +105,7 @@ async function resolveV2(host: string, live: LiveDataV2, p: string): Promise<Fou
         },
       };
     }
+    return null;   // the pages below read the older site format
   }
   const page = findPageV2(live, p);
   if (page) return { v2: true, live, page, stay: null };
@@ -188,13 +189,15 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const { host, path } = await params;
   const r = await resolve(host, path);
   if (!r) return { title: "Not found" };
-  const logo = isV2(r.live) ? (r.live.doc.site.brand?.logo || "").slice(6) : "";   // "asset:<id>"; never the share photo
+  const doc: unknown = r.live.doc;
+  const site: { name: string; tagline?: string } = isDesignDoc(doc) ? doc.siteConfig : r.live.doc.site;
+  const logo = isV2(r.live) && !isDesignDoc(doc) ? (r.live.doc.site.brand?.logo || "").slice(6) : "";   // "asset:<id>"; never the share photo
   const firstAsset = Object.keys(r.live.assets).find(id => id !== logo);
   const image = r.stay?.photos[0] ? [r.stay.photos[0]] : firstAsset ? [`https://${host}/_haip/media/${firstAsset}`] : [];
-  const siteName = r.live.doc.site.name;
+  const siteName = site.name;
   if (r.v2) {
     const title = r.page.seo.title || `${r.page.title} · ${siteName}`;
-    const description = (r.page.seo.description || r.live.doc.site.tagline || "").slice(0, 170);
+    const description = (r.page.seo.description || site.tagline || "").slice(0, 170);
     const langs = languagesOf(r.live);
     const bare = r.lang ? (r.path || "/").replace(new RegExp(`^/${r.lang}(?=/|$)`), "") || "/" : r.path || r.page.slug;
     const languages = langs.length ? Object.fromEntries([["en-IN", `https://${host}${bare}`], ["x-default", `https://${host}${bare}`],

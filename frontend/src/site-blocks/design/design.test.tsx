@@ -181,6 +181,7 @@ describe("Dynamic Client Design System", () => {
       },
     };
     const html = renderToString(<SiteDesignRenderer doc={doc} live={live} env={env} />);
+    const inEditor = renderToString(<SiteDesignRenderer doc={doc} live={live} env={env} isEditor />);   // empty blocks show samples here only
     for (const block of [
       "EditorialHero",
       "StickyBookingBar",
@@ -201,7 +202,7 @@ describe("Dynamic Client Design System", () => {
       "BannerCallout",
       "AddOnsAndExperiences",
     ]) {
-      expect(html).toContain(`data-block="${block}"`);
+      expect(inEditor).toContain(`data-block="${block}"`);
     }
     expect(html).toContain("Scuba dive");
     expect(html).toContain("₹5,000");
@@ -280,5 +281,32 @@ describe("Dynamic Client Design System", () => {
     const ld = buildBlogPostingJsonLd(doc.blogPosts[0], doc, "veranda.example") as Record<string, unknown>;
     expect(ld["@type"]).toBe("BlogPosting");
     expect(ld.headline).toBe("Coorg Monsoon Guide");
+  });
+});
+
+describe("published pages", () => {
+  it("is a client component, or the sites renderer gets an empty block list", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("src/site-blocks/design/SiteDesignRenderer.tsx", "utf8").startsWith('"use client"')).toBe(true);
+  });
+
+  it("never shows guests editor hints or a policies link that goes nowhere", () => {
+    const env: SiteEnv = { mode: "live", base: "", apiBase: null, query: {}, assets: {} };
+    const doc = makeDoc("grounded");
+    doc.puck.content = [
+      { type: "RichTextSection", props: { id: "r", heading: "Words" } },
+      { type: "CustomSplitSection", props: { id: "s" } },
+      { type: "AddOnsAndExperiences", props: { id: "a" } },
+      { type: "LocalAreaGuide", props: { id: "l" } },
+      { type: "ConciergeFooter", props: { id: "f", showPolicies: true } },
+    ] as typeof doc.puck.content;
+    doc.pages = undefined;
+    const render = (isEditor: boolean, slug = "/") =>
+      renderToString(<SiteDesignRenderer doc={{ ...doc, blogPosts: [] }} live={null} env={env} isEditor={isEditor} activeSlug={slug} />);
+    for (const hint of ["Write freely", "Share your story", "/policies", "Pick a photo", "Scuba", "15 min drive"]) {
+      expect(render(false)).not.toContain(hint);
+      expect(render(true)).toContain(hint);
+    }
+    expect(render(false, "/blog")).not.toContain("Blog tab");
   });
 });

@@ -75,14 +75,14 @@ export function CustomSplitSection(props: CustomSplitSectionProps, ctx: DesignRe
           ) : (
             <div className="sd-placeholder">
               <ImageIcon size={22} strokeWidth={1.5} aria-hidden="true" />
-              <span>Pick a photo from Media Library</span>
+              {ctx.isEditor && <span>Pick a photo from Media Library</span>}
             </div>
           )}
         </div>
         <div style={{ display: "grid", gap: 16 }}>
           {props.eyebrow && <p className="sd-eyebrow">{props.eyebrow}</p>}
           <h2 className="sd-h2">{props.heading || "Our Story"}</h2>
-          <div className="sd-prose">{renderProse(props.body || "Share your story, philosophy, or property highlights here. Use blank lines for new paragraphs, '## ' for headings, or '- ' for bullets.")}</div>
+          <div className="sd-prose">{renderProse(props.body || (!ctx.isEditor ? "" : "Share your story, philosophy, or property highlights here. Use blank lines for new paragraphs, '## ' for headings, or '- ' for bullets."))}</div>
           {props.ctaLabel && (
             <div>
               <a className="sd-btn" href={props.ctaHref || "#contact"}>
@@ -124,7 +124,8 @@ const DEFAULT_CARDS: CustomCardItem[] = [
 
 export function CustomCardGrid(props: CustomCardGridProps, ctx: DesignRenderCtx) {
   const cols = props.columns === "2" || props.columns === "4" ? props.columns : "3";
-  const cards = props.cards?.length ? props.cards : DEFAULT_CARDS;
+  const cards = props.cards?.length ? props.cards : ctx.isEditor ? DEFAULT_CARDS : [];
+  if (!cards.length) return null;      // samples are for the editor; a guest never sees invented facts
   return (
     <section id={props.id} className="sd-sec sd-sec--alt" data-block="CustomCardGrid">
       <div className="sd-wrap">
@@ -173,7 +174,7 @@ export interface RichTextSectionProps {
   body?: string;
 }
 
-export function RichTextSection(props: RichTextSectionProps) {
+export function RichTextSection(props: RichTextSectionProps, ctx: DesignRenderCtx) {
   const center = props.align === "center";
   return (
     <section id={props.id} className="sd-sec" data-block="RichTextSection">
@@ -182,8 +183,9 @@ export function RichTextSection(props: RichTextSectionProps) {
           {props.eyebrow && <p className="sd-eyebrow">{props.eyebrow}</p>}
           {props.heading && <h2 className="sd-h2">{props.heading}</h2>}
           {renderProse(
-            props.body ||
-              "Write freely using plain text.\n\n## Subheading example\n\n> A pull quote adds quiet editorial rhythm.\n\n- First bullet point\n- Second bullet point",
+            props.body || (ctx.isEditor
+              ? "Write freely using plain text.\n\n## Subheading example\n\n> A pull quote adds quiet editorial rhythm.\n\n- First bullet point\n- Second bullet point"
+              : ""),
           )}
         </div>
       </div>
@@ -395,7 +397,8 @@ const DEFAULT_ADDONS: AddOnItem[] = [
 ];
 
 export function AddOnsAndExperiences(props: AddOnsAndExperiencesProps, ctx: DesignRenderCtx) {
-  const items = props.items?.length ? props.items : DEFAULT_ADDONS;
+  const items = props.items?.length ? props.items : ctx.isEditor ? DEFAULT_ADDONS : [];
+  if (!items.length) return null;
   return (
     <section id="addons" className="sd-sec" data-block="AddOnsAndExperiences">
       <div className="sd-wrap">

@@ -9,12 +9,18 @@ import { PageView } from "@/components/PageView";
 import { apiRoot, getLive } from "@/lib/haip";
 import { pack, packVars } from "@/site-blocks/packs";
 import { isV2, kVars } from "@/site-blocks/v2/types";
+import { isDesignDoc } from "@/site-blocks/design/tokens";
 
 type Params = { host: string };
 interface Pkg { key: string; name: string; summary: string; length: string; days: string[]; price: string | null; whatsapp_url: string | null }
 interface Links {
   name: string; book_url: string; items: { title: string; kind: string; permalink: string | null; url: string }[];
   packages?: Pkg[];
+}
+
+/** Studio sites keep their name and tagline in siteConfig, the others in site. */
+function identity(doc: unknown): { name: string; tagline?: string } {
+  return isDesignDoc(doc) ? doc.siteConfig : (doc as { site: { name: string; tagline?: string } }).site;
 }
 
 async function getLinks(host: string): Promise<Links | null> {
@@ -25,22 +31,22 @@ async function getLinks(host: string): Promise<Links | null> {
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { host } = await params;
   const live = await getLive(host);
-  return live ? { title: `${live.doc.site.name}: links`, robots: { index: false } } : { title: "Not found" };
+  return live ? { title: `${identity(live.doc).name}: links`, robots: { index: false } } : { title: "Not found" };
 }
 
 export default async function LinksPage({ params }: { params: Promise<Params> }) {
   const { host } = await params;
   const [live, links] = await Promise.all([getLive(host), getLinks(host)]);
   if (!live || !links) notFound();
-  const doc = live.doc;
+  const { tagline } = identity(live.doc);
   const v2 = isV2(live) ? live : null;       // a v2 site keeps its own palette and faces here too
-  const style = isV2(live) ? { ...packVars(pack(undefined)), ...kVars(live) } : packVars(pack(live.doc.theme.pack));
+  const style = isV2(live) && !isDesignDoc(live.doc) ? { ...packVars(pack(undefined)), ...kVars(live) } : packVars(pack(isV2(live) ? undefined : live.doc.theme.pack));
   return (
     <div className={`hs p-${isV2(live) ? "calm" : live.doc.theme.personality}`} style={style as CSSProperties}>
-      {v2 && <link rel="stylesheet" href={v2.theme.fonts_href} precedence="default" />}
+      {v2?.theme.fonts_href && <link rel="stylesheet" href={v2.theme.fonts_href} precedence="default" />}
       <main className="k-wrap" style={{ maxWidth: 520, padding: "40px 20px 64px", display: "grid", gap: 14 }}>
         <h1 className="k-h">{links.name}</h1>
-        {doc.site.tagline && <p className="k-p">{doc.site.tagline}</p>}
+        {tagline && <p className="k-p">{tagline}</p>}
         <a className="k-btn" href={links.book_url} style={{ justifySelf: "stretch" }}>Check dates and book</a>
         {links.items.map(i => (
           <div key={i.url} className="k-card" style={{ display: "grid", gap: 8, padding: 16 }}>

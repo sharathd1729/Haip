@@ -8,6 +8,7 @@ import pytest
 
 from app.core.url_safety import UnsafeURLError
 from app.services import website_design_ai as dai
+from tests.website_fixtures import wsite  # noqa: F401
 
 
 # ── SSRF Protection ──────────────────────────────────────────────────────────────────────────
@@ -187,3 +188,57 @@ def test_generate_styles_returns_three_distinct_directions_for_all_modes():
             assert dai.contrast_ratio(design["textPrimary"], design["bg"]) >= 4.5
             assert dai.contrast_ratio(design["textMuted"], design["bg"]) >= 4.5
             assert dai.contrast_ratio(design["onAccent"], design["accent"]) >= 4.5
+
+
+# ── Async Celery Job + Polling + Tenant Isolation ────────────────────────────────────────────
+
+def test_design_generate_endpoint_queues_async_job_and_enforces_tenant_isolation(client, db, wsite):  # noqa: F811
+    from app.workers.tasks import website_design as design_tasks
+
+    with patch.object(design_tasks.generate_styles_task, "delay") as mock_delay, \
+         patch.object(dai, "generate_styles") as mock_sync:
+        r = client.post(
+            "/api/v1/website/design/generate",
+            json={"mode": "prompt", "prompt": "Quiet coastal minimalism"},
+            headers=wsite["owner_h"],
+        )
+        assert r.status_code == 202, r.text
+        data = r.json()
+        assert data["status"] == "pending" and data["job_id"]
+        mock_delay.assert_called_once()
+        mock_sync.assert_not_called()  # NEVER blocks HTTP worker
+
+    job_id = data["job_id"]
+    poll = client.get(f"/api/v1/website/design/generate/{job_id}", headers=wsite["owner_h"])
+    assert poll.status_code == 200 and poll.json()["status"] == "pending"
+
+    # Run worker task directly and verify polling returns ready + directions
+    design_tasks.generate_styles_task(job_id, wsite["tenant"].id, "brand_kit", None, None, {"primary": "#145441"})
+    done = client.get(f"/api/v1/website/design/generate/{job_id}", headers=wsite["owner_h"])
+    assert done.status_code == 200
+    assert done.json()["status"] == "ready"
+    assert len(done.json()["result"]["directions"]) == 3
+
+    # Cross-tenant job lookup is strictly blocked (404)
+    assert design_tasks.get_job("other-tenant-id", job_id) is None
+
+
+def test_public_site_meta_returns_tenant_id_matching_revalidate_tags(client, db, wsite):  # noqa: F811
+    from app.services import website_revalidate as rev
+    from tests.website_fixtures import host_of, publish_live
+
+    publish_live(client, wsite)
+    host = host_of(wsite)
+    r = client.get(f"/api/v1/public/sites/{host}/meta")
+    assert r.status_code == 200, r.text
+    meta = r.json()
+    assert meta["tenant_id"] == wsite["tenant"].id
+    assert meta["host"] == host
+
+    tags = rev.build_tags(domains=[host], tenant_id=meta["tenant_id"], scope="all")
+    assert tags == [
+        f"site:{host}",
+        f"tenant:{wsite['tenant'].id}:media",
+        f"tenant:{wsite['tenant'].id}:rates",
+        f"tenant:{wsite['tenant'].id}:reviews",
+    ]

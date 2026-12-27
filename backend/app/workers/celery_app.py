@@ -102,6 +102,7 @@ celery_app = Celery(
         # Dynamic SOPs / Get found: version generation + automatic checks
         "app.workers.tasks.sops",
         "app.workers.tasks.website_seo_agency",
+        "app.workers.tasks.website_design",
         # iCal calendar links (Airbnb / Booking.com / Google): read outside calendars
         "app.workers.tasks.ical_sync",
         "app.workers.tasks.google_booking_calendar",
@@ -367,6 +368,7 @@ celery_app.conf.update(
         "website.send_events":                       {"queue": "default"},
         "website.blog_draft":                        {"queue": "default"},
         "website.translate":                         {"queue": "default"},
+        "website_design.generate_styles":            {"queue": "default"},
         "google_surfaces.pull_all":                  {"queue": "default"},
         "google_surfaces.pull_tenant":               {"queue": "default"},
         "google_surfaces.pagespeed_all":             {"queue": "default"},

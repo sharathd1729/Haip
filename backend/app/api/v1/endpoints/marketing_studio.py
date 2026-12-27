@@ -538,3 +538,264 @@ def reject_image(asset_id: str, body: ReviewNote = ReviewNote(), user: User = De
     asset = _run(images.review_image, db, user.tenant_id, asset_id, user, approve=False, note=body.note)
     db.commit()
     return _asset_out(asset)
+
+
+# ── Unified cross-channel calendar ──────────────────────────────────────────────────────────────────────────────────
+
+def _iso_day(val) -> Optional[str]:
+    if not val:
+        return None
+    if hasattr(val, "date") and callable(val.date):
+        return val.date().isoformat()
+    if hasattr(val, "isoformat"):
+        return str(val.isoformat())[:10]
+    s = str(val).strip()
+    return s[:10] if len(s) >= 10 else None
+
+
+@router.get("/calendar/all")      # GET /calendar is the season calendar (marketing_strategy)
+def unified_calendar(
+    from_date: Optional[str] = Query(None),
+    to_date: Optional[str] = Query(None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _m=_module,
+    _c=_read,
+):
+    """Aggregate scheduled & published items across Instagram, Facebook, Google Business Profile,
+    WhatsApp campaigns, and Creator barter stays into one tenant-scoped timeline."""
+    from datetime import timedelta, timezone
+
+    from app.api.v1.endpoints.messaging import WACampaign
+    from app.models.marketing import MarketingPublishAttempt
+    from app.models.marketing_partners import MarketingCreator, MarketingCreatorDeal
+
+    now = datetime.now(timezone.utc)
+    lo = _iso_day(from_date) or (now - timedelta(days=30)).date().isoformat()
+    hi = _iso_day(to_date) or (now + timedelta(days=60)).date().isoformat()
+
+    events: list[dict] = []
+
+    # 1. Scheduled / published attempts (Instagram, Facebook, Google Business Profile)
+    attempts = (
+        db.query(MarketingPublishAttempt, MarketingContent)
+        .join(MarketingContent, MarketingPublishAttempt.content_id == MarketingContent.id)
+        .filter(
+            MarketingPublishAttempt.tenant_id == user.tenant_id,
+            MarketingPublishAttempt.status != "cancelled",
+        )
+        .order_by(MarketingPublishAttempt.scheduled_for.asc())
+        .limit(300)
+        .all()
+    )
+    attempted_items: set[str] = set()
+    for a, c in attempts:
+        when_val = a.published_at if a.status == "published" and a.published_at else a.scheduled_for
+        day_str = _iso_day(when_val)
+        if not day_str or day_str < lo or day_str > hi:
+            continue
+        attempted_items.add(c.id)
+        ch = (a.channel or c.channel or "instagram").lower()
+        events.append({
+            "id": f"pub:{a.id}",
+            "source_id": a.id,
+            "channel": ch,
+            "kind": c.kind,
+            "title": c.title,
+            "date": day_str,
+            "at": when_val.isoformat() if hasattr(when_val, "isoformat") else None,
+            "status": a.status,
+            "subtitle": f"{c.kind.title()} · {a.status}",
+            "item_id": c.id,
+            "version_id": a.version_id,
+            "created_by": c.created_by,
+            "permalink": a.permalink,
+            "link": None,
+        })
+
+    # 2. Content waiting for approval, approved-unscheduled, or planned drafts
+    pending_content = (
+        db.query(MarketingContent)
+        .filter(
+            MarketingContent.tenant_id == user.tenant_id,
+            MarketingContent.status.in_(("in_review", "approved", "draft")),
+        )
+        .order_by(MarketingContent.updated_at.desc())
+        .limit(150)
+        .all()
+    )
+    for c in pending_content:
+        if c.id in attempted_items and c.status not in ("in_review", "approved"):
+            continue
+        day_str = _iso_day(c.planned_for) if c.planned_for else (
+            _iso_day(c.updated_at) if c.status in ("in_review", "approved") else None
+        )
+        if not day_str or day_str < lo or day_str > hi:
+            continue
+        ch = (c.channel or "instagram").lower()
+        events.append({
+            "id": f"content:{c.id}",
+            "source_id": c.id,
+            "channel": ch,
+            "kind": c.kind,
+            "title": c.title,
+            "date": day_str,
+            "at": c.updated_at.isoformat() if hasattr(c.updated_at, "isoformat") and c.updated_at else None,
+            "status": c.status,
+            "subtitle": "Waiting for approval" if c.status == "in_review" else (
+                "Approved · ready to schedule" if c.status == "approved" else "Planned draft"
+            ),
+            "item_id": c.id,
+            "version_id": c.current_version_id,
+            "created_by": c.created_by,
+            "permalink": None,
+            "link": None,
+        })
+
+    # 3. WhatsApp campaigns
+    campaigns = (
+        db.query(WACampaign)
+        .filter(WACampaign.tenant_id == user.tenant_id)
+        .order_by(WACampaign.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    for w in campaigns:
+        day_str = _iso_day(w.scheduled_at) or _iso_day(w.created_at)
+        if not day_str or day_str < lo or day_str > hi:
+            continue
+        st = getattr(w.status, "value", w.status) or "draft"
+        events.append({
+            "id": f"wa:{w.id}",
+            "source_id": w.id,
+            "channel": "whatsapp",
+            "kind": "campaign",
+            "title": w.name,
+            "date": day_str,
+            "at": w.scheduled_at or (w.created_at.isoformat() if hasattr(w.created_at, "isoformat") and w.created_at else None),
+            "status": str(st).lower(),
+            "subtitle": f"Sent {w.sent_count or '0'} · Delivered {w.delivered_count or '0'}",
+            "item_id": None,
+            "version_id": None,
+            "created_by": None,
+            "permalink": None,
+            "link": "/dashboard/messaging/campaigns",
+        })
+
+    # 4. Creator barter stay dates
+    deals = (
+        db.query(MarketingCreatorDeal, MarketingCreator)
+        .join(MarketingCreator, MarketingCreatorDeal.creator_id == MarketingCreator.id)
+        .filter(
+            MarketingCreatorDeal.tenant_id == user.tenant_id,
+            MarketingCreatorDeal.status != "cancelled",
+            MarketingCreatorDeal.check_in.isnot(None),
+        )
+        .order_by(MarketingCreatorDeal.check_in.asc())
+        .limit(100)
+        .all()
+    )
+    for d, cr in deals:
+        day_str = _iso_day(d.check_in)
+        if not day_str or day_str < lo or day_str > hi:
+            continue
+        end_str = _iso_day(d.check_out)
+        range_label = f"{day_str} → {end_str}" if end_str else day_str
+        events.append({
+            "id": f"creator:{d.id}",
+            "source_id": d.id,
+            "channel": "creator",
+            "kind": "barter_stay",
+            "title": f"@{cr.handle} creator stay",
+            "date": day_str,
+            "end_date": end_str,
+            "at": None,
+            "status": d.status,
+            "subtitle": f"Barter stay ({range_label})",
+            "item_id": None,
+            "version_id": None,
+            "created_by": d.created_by,
+            "permalink": None,
+            "link": "/dashboard/marketing/studio?tab=partners",
+        })
+
+    events.sort(key=lambda e: (e["date"], e.get("at") or "", e["title"]))
+    return {"from_date": lo, "to_date": hi, "events": events}
+
+
+# ── Unified Search, Local & Analytics overview (GBP + GSC + GA4 + PageSpeed + Meta ROAS + AEO) ──────────────────────
+
+@router.get("/analytics/overview")
+def analytics_overview(
+    days: int = Query(28, ge=7, le=90),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _m=_module,
+    _c=_read,
+):
+    """Unified analytics payload for Marketing Studio → Analytics. Gracefully returns null for unconnected sources."""
+    from datetime import timedelta
+
+    from app.models.ad_metrics import AdMetric
+    from app.models.tenant import Tenant
+    from app.services import google_metrics
+    from app.services import marketing_channel_connections as conns
+    from app.services import search_console_connection as gsc_conn
+    from app.services import website_aeo
+    from app.services.business_data_service import tenant_today
+
+    tenant = db.query(Tenant).filter_by(id=user.tenant_id).first()
+    today = tenant_today(db, user.tenant_id)
+    start = today - timedelta(days=days)
+
+    google_summary = google_metrics.summary(
+        db,
+        user.tenant_id,
+        today,
+        days,
+        money=gsc_conn.money_queries(db, user.tenant_id),
+    )
+
+    ga4_integ = conns.connection(db, user.tenant_id, "google_analytics")
+    gbp_st = conns.status(db, user.tenant_id).get("google", {})
+    gsc_st = gsc_conn.status(db, user.tenant_id)
+
+    # Meta Ads spend & ROAS (safe fallback when no AdMetric rows exist)
+    meta_rows = (
+        db.query(AdMetric)
+        .filter(AdMetric.tenant_id == user.tenant_id, AdMetric.date >= start)
+        .all()
+    )
+    meta_summary = None
+    if meta_rows:
+        spend = sum(float(getattr(r, "spend", 0) or 0) for r in meta_rows)
+        clicks = sum(int(getattr(r, "clicks", 0) or 0) for r in meta_rows)
+        impressions = sum(int(getattr(r, "impressions", 0) or 0) for r in meta_rows)
+        purchase_val = sum(float(getattr(r, "purchase_value", 0) or getattr(r, "revenue", 0) or 0) for r in meta_rows)
+        roas = round(purchase_val / spend, 2) if spend > 0 and purchase_val > 0 else None
+        meta_summary = {
+            "spend": round(spend, 2),
+            "clicks": clicks,
+            "impressions": impressions,
+            "revenue": round(purchase_val, 2),
+            "roas": roas,
+        }
+
+    aeo = website_aeo.readiness(db, tenant, today) if tenant else {"score": 0, "passed": 0, "total": 0, "checks": []}
+    gbp_drafts = website_aeo.weekly_gbp_drafts(db, tenant) if tenant else []
+
+    return {
+        "days": days,
+        "connections": {
+            "gbp": bool(gbp_st.get("connected")),
+            "gsc": bool(gsc_st.get("connected") and gsc_st.get("property")),
+            "ga4": bool(ga4_integ and ga4_integ.credentials_kms_blob and (ga4_integ.config or {}).get("property_id")),
+            "pagespeed": bool(google_summary.get("speed", {}).get("pages")),
+            "meta_ads": meta_summary is not None,
+        },
+        "google": google_summary,
+        "ga4": google_summary.get("ga4"),
+        "meta_ads": meta_summary,
+        "aeo": aeo,
+        "gbp_drafts": gbp_drafts,
+    }

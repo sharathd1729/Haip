@@ -29,7 +29,7 @@ from app.services import marketing_agency_service as agency
 from app.services import marketing_content_service as content_svc
 from app.services import marketing_render as render
 from app.services.marketing_content_service import MarketingError
-from app.services.marketing_vision import needs_consent
+from app.services.marketing_vision import consent_problems
 
 log = structlog.get_logger()
 
@@ -81,15 +81,13 @@ def preflight(db: Session, tenant_id: str, item: MarketingContent, payload: dict
         problems.append("Every slide or frame needs a photo from the library before it can be posted.")
     found = {a.id: a for a in db.query(MediaAsset).filter(MediaAsset.tenant_id == tenant_id,
                                                           MediaAsset.id.in_([a for a in ids if a]))} if any(ids) else {}
+    problems += consent_problems(db, tenant_id, ids)
     for a in [x for x in ids if x]:
         asset = found.get(a)
         if asset is None or asset.status != "active":
             problems.append("A chosen photo is missing or not approved.")
         elif asset.mime_type not in SOURCE_TYPES and not (item.kind == "reel" and asset.mime_type in VIDEO_TYPES):
             problems.append("Use a JPEG, PNG or WebP photo.")
-        elif needs_consent(asset):
-            problems.append("A chosen photo shows people and nobody has confirmed they agreed. Confirm it in the "
-                            "Library, or choose another photo.")
     if item.kind == "story" and any(f.get("sticker") for f in payload.get("frames", [])):
         notes.append("Instagram's API cannot add poll, question or link stickers; add them in the app after posting.")
     return sorted(set(problems)), notes

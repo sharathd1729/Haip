@@ -1,6 +1,9 @@
+"use client";
+// Must be a client component: the blocks are "use client" modules, and a server component that looks one up in
+// DESIGN_BLOCKS gets nothing back (a published site showed its header and an empty page). Still server-rendered to HTML.
 // SSR/ISR renderer for Puck Design Studio sites (zero dependency on @puckeditor/core).
 // Supports multi-page sites, blog views, auto-populated global header, and a persistent global footer.
-import { Fragment, type CSSProperties } from "react";
+import { type CSSProperties } from "react";
 import type { SiteEnv } from "../types";
 import type { LiveDataV2 } from "../v2/types";
 import { DESIGN_BLOCKS, DesignSiteHeader, type DesignRenderCtx } from "./blocks";
@@ -14,6 +17,11 @@ import {
   type DesignStudioDoc,
   type PuckPageData,
 } from "./tokens";
+
+/** One block as its own component, so the state inside a block never depends on which blocks sit around it. */
+function DesignBlock({ item, ctx }: { item: PuckPageData["content"][number]; ctx: DesignRenderCtx }) {
+  return <>{DESIGN_BLOCKS[item.type]?.(item.props, ctx)}</>;
+}
 
 export function SiteDesignRenderer({
   doc,
@@ -41,7 +49,8 @@ export function SiteDesignRenderer({
   const currentPage = pages.find(p => p.slug === activeSlug) || pages[0];
   const puck: PuckPageData = activeSlug === "/" && !doc.pages?.length ? doc.puck : currentPage?.puck || doc.puck;
 
-  const ctx: DesignRenderCtx = { env, live, siteConfig, isEditor };
+  const hasPolicies = pages.some(p => p.slug === "/policies" && p.published !== false);
+  const ctx: DesignRenderCtx = { env, live, siteConfig, isEditor, hasPolicies };
   const vars = designCssVars(siteConfig.design) as CSSProperties;
   const fontsUrl = googleFontsHref(siteConfig.design);
   const isBlogIndex = activeSlug === "/blog" && !blogPost;
@@ -91,11 +100,7 @@ export function SiteDesignRenderer({
             onOpenPost={onNavigate ? slug => onNavigate(`/blog/${slug}`) : undefined}
           />
         ) : (
-          (puck.content || []).map(item => {
-            const render = DESIGN_BLOCKS[item.type];
-            if (!render) return null;
-            return <Fragment key={item.props.id}>{render(item.props, ctx)}</Fragment>;
-          })
+          (puck.content || []).map(item => <DesignBlock key={item.props.id} item={item} ctx={ctx} />)
         )}
       </main>
       {showGlobalFooter && !hasFooterBlock &&

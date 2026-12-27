@@ -456,7 +456,7 @@ export function PuckDesignStudio({
             },
           },
         },
-        render: props => SpacesAndAmenities(props as unknown as SpacesAndAmenitiesProps) as ReactNode as React.JSX.Element,
+        render: props => SpacesAndAmenities(props as unknown as SpacesAndAmenitiesProps, renderCtx) as ReactNode as React.JSX.Element,
       },
 
       ExperiencesAndItineraries: {
@@ -548,7 +548,7 @@ export function PuckDesignStudio({
           bestSeason: { type: "text", label: "Best season" },
         },
         render: props =>
-          LocalAreaGuide(props as unknown as LocalAreaGuideProps) as ReactNode as React.JSX.Element,
+          LocalAreaGuide(props as unknown as LocalAreaGuideProps, renderCtx) as ReactNode as React.JSX.Element,
       },
 
       AeoFaqAccordion: {
@@ -688,7 +688,7 @@ export function PuckDesignStudio({
           heading: { type: "text", label: "Heading", contentEditable: true },
           body: { type: "textarea", label: "Prose body", contentEditable: true },
         },
-        render: props => RichTextSection(props as unknown as RichTextSectionProps) as ReactNode as React.JSX.Element,
+        render: props => RichTextSection(props as unknown as RichTextSectionProps, renderCtx) as ReactNode as React.JSX.Element,
       },
 
       ContactFormAndMap: {

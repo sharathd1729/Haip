@@ -146,4 +146,14 @@ def words(asset: MediaAsset) -> str:
 
 
 def needs_consent(asset: MediaAsset) -> bool:
-    return bool((asset.tags or {}).get("people")) and not asset.people_ok
+    tags = asset.tags or {}
+    return bool(tags.get("people") or tags.get("has_people")) and not asset.people_ok
+
+
+def consent_problems(db: Session, tenant_id: str, asset_ids) -> list[str]:
+    """One line per chosen photo that shows people nobody has cleared. Checked wherever a photo leaves HAIP."""
+    ids = [a for a in asset_ids if a]
+    rows = db.query(MediaAsset).filter(MediaAsset.tenant_id == tenant_id, MediaAsset.id.in_(ids)) if ids else []
+    return [f"\"{(a.alt_text or '').strip()[:60] or f'photo {a.id[:8]}'}\" shows people and nobody has confirmed they "
+            "agreed. Confirm their consent in Library > Photos & clips, or choose another photo."
+            for a in rows if needs_consent(a)]

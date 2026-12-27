@@ -36,7 +36,7 @@
   max-width: 100%;
 }
 
-.sd a {
+:where(.sd) a {   /* zero weight, so a button link keeps its own text colour */
   color: inherit;
 }
 

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import api from "@/lib/api";
 import { BODY_FONTS, DISPLAY_FONTS, defaultDesign, type SiteDesignConfig } from "@/site-blocks/design/tokens";
 import { AiStyleGenerator, type GenerateResponse } from "./AiStyleGenerator";
 
@@ -57,6 +58,40 @@ const MOCK_RESPONSE: GenerateResponse = {
 };
 
 describe("AiStyleGenerator", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("queues async job (202) and polls until ready before live-previewing", async () => {
+    const onPreview = vi.fn<(d: SiteDesignConfig) => void>();
+    const postSpy = vi.spyOn(api, "post").mockResolvedValue({
+      data: { job_id: "job-123", status: "pending", mode: "prompt" },
+    });
+    const getSpy = vi
+      .spyOn(api, "get")
+      .mockResolvedValueOnce({ data: { job_id: "job-123", status: "pending" } })
+      .mockResolvedValueOnce({ data: { job_id: "job-123", status: "ready", result: MOCK_RESPONSE } });
+
+    render(
+      <AiStyleGenerator
+        currentDesign={defaultDesign("light")}
+        onPreview={onPreview}
+        onApply={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Describe your style"), {
+      target: { value: "Warm desert villa" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Generate 3 styles/i }));
+
+    expect(await screen.findByText(/Designing 3 styles/i)).toBeInTheDocument();
+    expect(await screen.findByText("Closest Match", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(postSpy).toHaveBeenCalledWith("/website/design/generate", { mode: "prompt", prompt: "Warm desert villa" });
+    expect(getSpy).toHaveBeenCalledWith("/website/design/generate/job-123");
+    expect(onPreview).toHaveBeenCalledTimes(1);
+  });
   it("keeps frontend Google Fonts allowlist aligned (20 display, 10 body)", () => {
     expect(DISPLAY_FONTS.length).toBe(20);
     expect(BODY_FONTS.length).toBe(10);

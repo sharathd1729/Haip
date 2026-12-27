@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.adapters import google_search as gs
 from app.adapters.instagram.publishing import PublishError
 from app.core.config import settings
-from app.models.google_surfaces import GbpDailyMetric, GscDailyTotal, GscSearchRow, PageSpeedRun
+from app.models.google_surfaces import Ga4DailyMetric, GbpDailyMetric, GscDailyTotal, GscSearchRow, PageSpeedRun
 from app.models.integration import Integration
 from app.services import marketing_channel_connections as conns
 from app.services import search_console_connection as gsc_conn
@@ -356,7 +356,168 @@ def tenants_to_pull(db: Session) -> list[str]:
         {
             t
             for (t,) in db.query(Integration.tenant_id).filter(
-                Integration.kind.in_((conns.GOOGLE_KIND, gsc_conn.KIND)), Integration.status == "active"
+                Integration.kind.in_((conns.GOOGLE_KIND, gsc_conn.KIND, GA4_KIND)), Integration.status == "active"
             )
         }
     )
+
+
+# ── Google Analytics 4 Data API ───────────────────────────────────────────────────────────────────────────────────────
+
+GA4_KIND = "google_analytics"
+GA4_RECENT_DAYS = 10
+GA4_REPORT_URL = "https://analyticsdata.googleapis.com/v1beta/{prop}:runReport"
+
+
+def _upsert_ga4(db: Session, tenant_id: str, property_id: str, rows: list[dict]) -> int:
+    if not rows:
+        return 0
+    days = [r["day"] for r in rows]
+    have = {
+        r.day: r
+        for r in db.query(Ga4DailyMetric).filter(
+            Ga4DailyMetric.tenant_id == tenant_id,
+            Ga4DailyMetric.property_id == property_id,
+            Ga4DailyMetric.day >= min(days),
+            Ga4DailyMetric.day <= max(days),
+        )
+    }
+    for item in rows:
+        row = have.get(item["day"])
+        if row is None:
+            row = Ga4DailyMetric(tenant_id=tenant_id, property_id=property_id, day=item["day"])
+            db.add(row)
+            have[item["day"]] = row
+        row.sessions = int(item.get("sessions") or 0)
+        row.active_users = int(item.get("active_users") or 0)
+        row.conversions = int(item.get("conversions") or 0)
+        row.organic_sessions = int(item.get("organic_sessions") or 0)
+        row.paid_sessions = int(item.get("paid_sessions") or 0)
+        row.direct_sessions = int(item.get("direct_sessions") or 0)
+        row.top_landing_pages = item.get("top_landing_pages") or []
+    db.flush()
+    return len(rows)
+
+
+def _ga4_bucket(channel: str) -> str:
+    c = (channel or "").lower()
+    if "organic" in c:
+        return "organic_sessions"
+    if "paid" in c or "cpc" in c or "display" in c:
+        return "paid_sessions"
+    if "direct" in c:
+        return "direct_sessions"
+    return "other"
+
+
+def pull_ga4(db: Session, tenant_id: str, today: date, *, http: httpx.Client | None = None) -> dict:
+    """Pull daily GA4 Data API totals (sessions, activeUsers, conversions, channel split, top landing pages).
+    Gracefully raises Skipped when GA4 is not connected, has no property_id, or is backing off."""
+    from app.core.encryption import decrypt_credentials
+
+    integ = conns.connection(db, tenant_id, GA4_KIND)
+    if integ is None or not integ.credentials_kms_blob:
+        raise Skipped("not_connected")
+    prop = str((integ.config or {}).get("property_id") or "").strip()
+    if not prop:
+        raise Skipped("no_property")
+    if backing_off(integ):
+        raise Skipped("backing_off")
+    if not prop.startswith("properties/"):
+        prop = f"properties/{prop}"
+
+    creds = decrypt_credentials(integ.credentials_kms_blob) or {}
+    access_token = creds.get("access_token")
+    if not access_token:
+        raise Skipped("not_connected")
+
+    start = today - timedelta(days=GA4_RECENT_DAYS)
+    end = today - timedelta(days=1)
+    url = GA4_REPORT_URL.format(prop=prop)
+    headers = {"Authorization": f"Bearer {access_token}"}
+    own = http is None
+    client = httpx.Client(timeout=20.0) if own else http
+    try:
+        # 1. Channel breakdown per day
+        resp = client.post(
+            url,
+            headers=headers,
+            json={
+                "dateRanges": [{"startDate": start.isoformat(), "endDate": end.isoformat()}],
+                "dimensions": [{"name": "date"}, {"name": "sessionDefaultChannelGroup"}],
+                "metrics": [{"name": "sessions"}, {"name": "activeUsers"}, {"name": "conversions"}],
+            },
+        )
+        if resp.status_code >= 400:
+            raise PublishError(f"ga4_{resp.status_code}", status=resp.status_code, transient=resp.status_code in (429, 500, 502, 503, 504))
+        by_day: dict[date, dict] = {}
+        for r in (resp.json().get("rows") or []):
+            dims = [d.get("value", "") for d in (r.get("dimensionValues") or [])]
+            mets = [int(float(m.get("value") or 0)) for m in (r.get("metricValues") or [])]
+            if len(dims) < 2 or len(mets) < 3:
+                continue
+            d_raw = dims[0]
+            try:
+                day = date(int(d_raw[:4]), int(d_raw[4:6]), int(d_raw[6:8])) if len(d_raw) == 8 else date.fromisoformat(d_raw)
+            except ValueError:
+                continue
+            entry = by_day.setdefault(
+                day,
+                {
+                    "day": day,
+                    "sessions": 0,
+                    "active_users": 0,
+                    "conversions": 0,
+                    "organic_sessions": 0,
+                    "paid_sessions": 0,
+                    "direct_sessions": 0,
+                    "top_landing_pages": [],
+                },
+            )
+            entry["sessions"] += mets[0]
+            entry["active_users"] += mets[1]
+            entry["conversions"] += mets[2]
+            bucket = _ga4_bucket(dims[1])
+            if bucket != "other":
+                entry[bucket] += mets[0]
+
+        # 2. Top landing pages (best effort; non-fatal if empty)
+        lp_resp = client.post(
+            url,
+            headers=headers,
+            json={
+                "dateRanges": [{"startDate": start.isoformat(), "endDate": end.isoformat()}],
+                "dimensions": [{"name": "date"}, {"name": "landingPagePlusQueryString"}],
+                "metrics": [{"name": "sessions"}, {"name": "conversions"}],
+                "limit": 50,
+            },
+        )
+        if lp_resp.status_code == 200:
+            for r in (lp_resp.json().get("rows") or []):
+                dims = [d.get("value", "") for d in (r.get("dimensionValues") or [])]
+                mets = [int(float(m.get("value") or 0)) for m in (r.get("metricValues") or [])]
+                if len(dims) < 2 or len(mets) < 2:
+                    continue
+                d_raw = dims[0]
+                try:
+                    day = date(int(d_raw[:4]), int(d_raw[4:6]), int(d_raw[6:8])) if len(d_raw) == 8 else date.fromisoformat(d_raw)
+                except ValueError:
+                    continue
+                if day in by_day:
+                    by_day[day]["top_landing_pages"].append({"path": dims[1][:200] or "/", "sessions": mets[0], "conversions": mets[1]})
+
+        stored = _upsert_ga4(db, tenant_id, prop, list(by_day.values()))
+        record_ok(integ, property_id=prop)
+        return {"stored": stored, "property_id": prop}
+    except PublishError as exc:
+        st = record_failure(integ, exc)
+        log.warning("ga4_pull_failed", tenant_id=tenant_id, status=exc.status, failures=st["failures"])
+        return {"failed": True, "status": exc.status}
+    except httpx.HTTPError as exc:
+        err = PublishError(str(exc)[:120], transient=True)
+        st = record_failure(integ, err)
+        log.warning("ga4_pull_http_error", tenant_id=tenant_id, failures=st["failures"])
+        return {"failed": True, "status": None}
+    finally:
+        if own:
+            client.close()
