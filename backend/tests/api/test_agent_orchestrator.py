@@ -1,6 +1,6 @@
 """Four domain agents held to their Automation gears: status, tick gating, dry run, skips, auth, tenant isolation."""
 import uuid
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -16,7 +16,6 @@ TARGET = {
     "sales": ["app.services.lead_autopilot_service.sweep_tenant"],
     "ops": ["app.services.ops_follow.sync_all_files", "app.services.ops_jobs.sync_tenant_jobs"],
     "concierge": ["app.services.ops_auto_messages.run_tenant"],
-    "marketing_web": ["app.services.marketing_agency_run.start_run"],
 }
 
 
@@ -66,16 +65,11 @@ def test_manual_blocks_and_suggest_only_counts(client, db):
     assert {a.payload["outcome"] for a in _audits(db, w)} == {"blocked_manual", "suggested"}
 
 
-@pytest.mark.parametrize("agent", list(GEAR))
+@pytest.mark.parametrize("agent", list(TARGET))
 def test_autopilot_calls_the_exact_domain_services_and_dry_run_does_not(client, db, agent):
     w = world(db)
     _set(db, w, agent, "autopilot")
-    extra = []
-    if agent == "marketing_web":
-        extra = [patch("app.services.marketing_agency_run.module_enabled", return_value=True),
-                 patch("app.services.marketing_agency_run.running", return_value=None)]
-    ps = [p.start() for p in _patch(agent) + extra]
-    mocks = ps[: len(TARGET[agent])]
+    mocks = [p.start() for p in _patch(agent)]
     try:
         dry = client.post(f"{U}/{agent}/tick", headers=_h(w.owner), json={"dry_run": True})
         assert dry.json()["outcome"] == "dry_run" and not any(m.called for m in mocks)
@@ -86,15 +80,13 @@ def test_autopilot_calls_the_exact_domain_services_and_dry_run_does_not(client, 
     assert [a.payload["outcome"] for a in sorted(_audits(db, w), key=lambda a: a.created_at)] == ["dry_run", "ran"]
 
 
-@pytest.mark.parametrize("module,running", [(False, None), (True, MagicMock())])
-def test_marketing_web_skips_when_module_off_or_already_running(client, db, module, running):
+def test_marketing_never_runs_by_itself(client, db):
     w = world(db)
-    _set(db, w, "marketing_web", "autopilot")
-    with patch("app.services.marketing_agency_run.module_enabled", return_value=module), \
-         patch("app.services.marketing_agency_run.running", return_value=running), \
-         patch("app.services.marketing_agency_run.start_run") as start:
+    with pytest.raises(ValueError):
+        _set(db, w, "marketing_web", "autopilot")
+    with patch("app.services.marketing_agency_run.start_run") as start:
         r = client.post(f"{U}/marketing_web/tick", headers=_h(w.owner), json={})
-    assert r.json()["outcome"] == "skipped" and not start.called
+    assert r.json()["outcome"] == "suggested" and not start.called
 
 
 def test_unknown_agent_and_wrong_role(client, db):

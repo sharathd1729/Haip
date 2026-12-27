@@ -4,7 +4,7 @@ its own validation and audit row), plus one summary audit row `automation_gears.
 
   concierge_replies  tenant reply-mode columns   off / shadow / autonomous   (highest of the three channels shows)
   lead_autopilot     brand_config.lead_autopilot off / suggest / autopilot
-  marketing_agency   marketing agency "publish" role: off / suggest / autopilot (the ads cap and other roles are untouched)
+  marketing_agency   marketing agency "publish" role: off / suggest, never autopilot: a person says yes to every post (the ads cap and other roles are untouched)
   ops_auto_work      ops_settings.auto_work_on   on / off only (no suggest step)
   learning_loop      learning areas replies, prices, routes: watch / suggest / act (the other areas keep their ceilings)
 """
@@ -35,7 +35,7 @@ def _inverse(m: dict) -> dict:
 ROWS = {
     "concierge_replies": ("AI Concierge replies", "Manual: no AI replies. Suggest: the AI drafts, a person sends. Autopilot: the AI replies on its own.", GEARS),
     "lead_autopilot": ("Lead stages", "Manual: no automatic stage moves. Suggest: the AI suggests moves. Autopilot: it moves leads itself and you can undo.", GEARS),
-    "marketing_agency": ("Marketing publishing", "Manual: nothing is published by the AI. Suggest: you approve each post. Autopilot: approved kinds post by themselves.", GEARS),
+    "marketing_agency": ("Marketing publishing", "Manual: nothing is published by the AI. Suggest: the AI prepares posts and you approve each one before it goes out.", ("manual", "suggest")),
     "ops_auto_work": ("Operations auto-work", "Daily checks and follow-up checks run by themselves. This one is simply on or off.", ("manual", "autopilot")),
     "learning_loop": ("Learning loop", "How freely the AI changes reply wording, prices on your published list and routes. Payments, policy and ad budget always wait for a person.", GEARS),
 }
