@@ -513,3 +513,18 @@ class GenerateReportRequest(BaseModel):
     send_email: bool = False
 
 
+@router.get("/owner-summary")
+def owner_summary(
+    days: int = Query(30, ge=7, le=90),
+    current_user: User = Depends(require_capability("reports.business")),
+    db: Session = Depends(get_db),
+):
+    """Reconciled Sales, Ops, Marketing (GA4/GSC/GBP/Meta Ads), and Call Analysis summary
+    with strict funnel math invariants (0 <= rate <= 100) and explicit Not connected states."""
+    from app.services import owner_analytics_integrity as oai
+    from app.services.business_data_service import tenant_today
+
+    today = tenant_today(db, current_user.tenant_id)
+    return oai.build_owner_summary(db, current_user.tenant_id, days=days, today=today)
+
+

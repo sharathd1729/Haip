@@ -280,6 +280,9 @@ def create_booking(db: Session, tenant_id: str, *, guest_id: str, prop: Property
     append_audit(db, tenant_id=tenant_id, actor_user_id=actor_user_id, action="booking.created", target_type="booking", target_id=stay.id,
                  payload={"property_id": prop.id, "check_in": check_in.isoformat(), "check_out": check_out.isoformat(),
                           "inquiry_id": stay.inquiry_id, **(audit_extra or {})})
+    if stay.inquiry_id:
+        from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+        dispatch_lifecycle_event(tenant_id, stay.inquiry_id, "booking_confirmed")
     return stay
 
 

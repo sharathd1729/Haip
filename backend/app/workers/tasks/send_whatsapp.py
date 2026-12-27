@@ -146,6 +146,8 @@ def send_whatsapp(self, message_id: str, tenant_id: str):
         )
         from app.services import ai_draft_expiry
         ai_draft_expiry.after_send(db, message)     # older pending drafts of this thread are out of date now
+        from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+        dispatch_lifecycle_event(tenant_id, getattr(conversation, "inquiry_id", None), "first_reply")
 
     except Exception as exc:
         _fail_or_retry(self, db, message, exc, "send_whatsapp_failed", message_id)
@@ -250,6 +252,8 @@ def send_whatsapp_template(self, message_id: str, tenant_id: str, template_name:
         log.info("whatsapp_template_sent", message_id=message_id, wamid=wamid, template=template_name)
         from app.services import ai_draft_expiry
         ai_draft_expiry.after_send(db, message)     # older pending drafts of this thread are out of date now
+        from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+        dispatch_lifecycle_event(tenant_id, getattr(conversation, "inquiry_id", None), "first_reply")
 
     except Exception as exc:
         _fail_or_retry(self, db, message, exc, "send_whatsapp_template_failed", message_id)

@@ -78,6 +78,15 @@ describe("LeadThread", () => {
     expect(screen.getAllByTestId("thread-milestone")).toHaveLength(2);
   });
 
+  it("labels outbound messages as AI or human", () => {
+    renderThread([
+      { id: "m-ai", kind: "message", at: "2026-10-18T10:00:00Z", channel: "instagram", direction: "outbound", text: "Hello from bot", is_ai: true },
+      { id: "m-human", kind: "message", at: "2026-10-18T10:05:00Z", channel: "instagram", direction: "outbound", text: "Hello from Ratha", sender_name: "Ratha", is_ai: false },
+    ] as FeedItem[]);
+    expect(screen.getByText("AI (HAIP / Echo)")).toBeTruthy();
+    expect(screen.getByText(/Human \(Ratha\)/)).toBeTruthy();
+  });
+
   it("says so when there is nothing yet", () => {
     renderThread([]);
     expect(screen.getByText("Nothing here yet")).toBeTruthy();

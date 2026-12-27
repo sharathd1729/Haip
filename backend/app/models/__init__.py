@@ -33,7 +33,7 @@ from app.models.marketing_ads import MarketingAdDraft, MarketingBoostRule, Marke
 from app.models.marketing_partners import MarketingCreator, MarketingCreatorDeal, MarketingOtaCopy
 from app.models.website import (BookingHold, GuestAccessToken, Site, SiteAiJob, SiteDomain, SitePageView, SiteVersion,
                                 WebsiteEvent, WebsitePromoCode)
-from app.models.google_surfaces import GbpDailyMetric, GscDailyTotal, GscSearchRow, PageSpeedRun
+from app.models.google_surfaces import Ga4DailyMetric, GbpDailyMetric, GscDailyTotal, GscSearchRow, PageSpeedRun
 from app.models.ical_feed import ICalEventBooking, ICalEventDetail, ICalFeed, ICalFeedVehicle
 from app.models.api_key import ApiKey
 from app.models.api_usage_log import ApiUsageLog
@@ -58,6 +58,7 @@ from app.models.yaad_folder import YaadAsk, YaadEvent, YaadFolder, YaadFolderCal
 from app.models.webhook import WebhookDelivery, WebhookEndpoint
 from app.models.stay_finance import StayAddOn, StayPayment, StayPaymentLink, StayInstalment, StayDeposit, StayServiceRequest
 from app.models.invoice import Invoice, InvoiceSequence
+from app.models.guest_referral import GuestReferral
 from app.models.impact import ImpactBaseline, ImpactProfile
 from app.models.flow_execution import FlowPendingExecution, WAFlowRun
 from app.models.mcp_token import PersonalAccessToken

@@ -426,6 +426,9 @@ def apply_result(db, *, call, tenant_id: str, rubric, result: dict, turns: list 
 
     # Wrap-up
     call.ai_summary = result.get("summary") or call.ai_summary
+    if getattr(call, "inquiry_id", None):
+        from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+        dispatch_lifecycle_event(tenant_id, call.inquiry_id, "call_answered")
     insights = ai_actionable.clean_call_insights(result)
     if insights is not None:
         strengths, growth = _phrases(result.get("agent_strengths")), _phrases(result.get("agent_growth_areas"))

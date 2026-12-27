@@ -274,8 +274,16 @@ export const MessageBubble = memo(function MessageBubble({
   return (
     <div className={cn("group flex max-w-[78%] flex-row-reverse items-end gap-1.5 self-end", className)}>
       <div className={cn("min-w-0 rounded-[14px_4px_14px_14px] bg-[var(--haip-status-success-bg)]", mediaUrl ? "p-1.5" : "px-3 pb-1.5 pt-2")}>
-        {sentByAi && <p className={cn("text-[11.5px] font-bold text-[var(--haip-status-info-fg)]", mediaUrl && "px-1.5 pt-0.5")}>Sent by HAIP</p>}
-        <div className={cn("text-[var(--haip-fg)]", sentByAi && "mt-0.5", mediaUrl && "[&>p]:px-1.5 [&>p]:pt-1")}>
+        {sentByAi ? (
+          <p className={cn("inline-flex items-center rounded-full bg-[var(--haip-primary-tint)] px-1.5 py-px text-[10.5px] font-bold text-primary", mediaUrl && "mx-1.5 mt-0.5")}>
+            AI (HAIP / Echo)
+          </p>
+        ) : (
+          <p className={cn("inline-flex items-center rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-1.5 py-px text-[10.5px] font-semibold text-[var(--haip-fg-2)]", mediaUrl && "mx-1.5 mt-0.5")}>
+            {senderName ? `Human (${senderName})` : "Human (Team)"}
+          </p>
+        )}
+        <div className={cn("mt-0.5 text-[var(--haip-fg)]", mediaUrl && "[&>p]:px-1.5 [&>p]:pt-1")}>
           <Body text={text} mediaUrl={mediaUrl} mediaType={mediaType} sharedPostUrl={sharedPostUrl} />
         </div>
         <p className={cn("mt-[3px] flex items-center justify-end gap-1 text-[11.5px] text-[var(--haip-fg-subtle)]", mediaUrl && "px-1.5")}>

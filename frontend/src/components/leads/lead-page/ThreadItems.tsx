@@ -42,7 +42,15 @@ export function MessageBubble({ item, canSend, inquiryId }: { item: FeedItem; ca
         out ? "rounded-br-md bg-[var(--haip-status-success-bg)] text-[var(--haip-fg)]" : "rounded-bl-md border border-[var(--haip-border)] bg-[var(--haip-card)] text-[var(--haip-fg)]")}>
         <span className="flex flex-wrap items-center gap-x-1.5">
           <ChannelTag channel={item.channel} />
-          {out && <span className="text-[11.5px] font-semibold text-[var(--haip-fg-muted)]">· {item.is_ai ? "AI reply" : item.sender_name || "Team"}</span>}
+          {out && (item.is_ai || item.actor_kind === "ai" ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_srgb,var(--primary)_25%,transparent)] bg-[var(--haip-card)] px-1.5 py-px text-[10.5px] font-semibold text-primary">
+              <Zap size={10} aria-hidden /> {item.actor_label || "AI (HAIP / Echo)"}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-1.5 py-px text-[10.5px] font-semibold text-[var(--haip-fg-2)]">
+              {item.actor_label || (item.sender_name ? `Human (${item.sender_name})` : "Human (Team)")}
+            </span>
+          ))}
           {item.is_template && <span className="text-[11.5px] text-[var(--haip-fg-subtle)]">· template</span>}
           {item.imported && <span className="text-[11.5px] text-[var(--haip-fg-subtle)]">· imported chat</span>}
         </span>
@@ -117,7 +125,17 @@ export function CallCard({ item }: { item: FeedItem }) {
           <Icon size={15} aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-[var(--haip-fg)]">{title}</span>
+          <span className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[var(--haip-fg)]">
+            {title}
+            {item.actor_label && (
+              <span className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10.5px] font-semibold",
+                item.actor_kind === "ai"
+                  ? "bg-[var(--haip-primary-tint)] text-primary"
+                  : "border border-[var(--haip-border)] bg-[var(--haip-surface)] text-[var(--haip-fg-2)]")}>
+                {item.actor_label}
+              </span>
+            )}
+          </span>
           <span className="block text-[12.5px] text-[var(--haip-fg-subtle)]">
             {istTime(item.at)}{item.by_name ? ` · ${inbound ? "answered by" : "by"} ${item.by_name}` : ""}
             {!item.answered && !inbound ? " · logged as an attempt" : ""}
@@ -201,7 +219,15 @@ export function SysLine({ item }: { item: FeedItem }) {
   return (
     <p data-testid={`thread-${item.kind}`} className="mx-auto flex max-w-[92%] flex-wrap items-center justify-center gap-1.5 text-center text-[12.5px] text-[var(--haip-fg-subtle)]">
       <Icon size={12} aria-hidden /> <span className="break-words">{text}</span>
-      <span>· {istTime(item.at)}{item.by_name ? ` · ${item.by_name}` : ""}</span>
+      {item.kind === "stage" && item.actor_label && (
+        <span className={cn("inline-flex items-center rounded-full px-1.5 py-px text-[10.5px] font-semibold",
+          item.actor_kind === "ai"
+            ? "bg-[var(--haip-primary-tint)] text-primary"
+            : "border border-[var(--haip-border)] bg-[var(--haip-surface)] text-[var(--haip-fg-2)]")}>
+          {item.actor_label}
+        </span>
+      )}
+      <span>· {istTime(item.at)}{item.by_name && !item.actor_label ? ` · ${item.by_name}` : ""}</span>
     </p>
   );
 }

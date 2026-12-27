@@ -45,12 +45,22 @@ export function timelineEvents(journey?: Journey, evidence: EvidenceItem[] = [])
   return out;
 }
 
-export function LeadTimeline({ items, inquiryId, canSend, canEdit, canOpenBookings, capped, messagesRestricted, after, composer }: {
+export function LeadTimeline({ items, inquiryId, canSend, canEdit, canOpenBookings, capped, messagesRestricted, after, composer, handlingMode, origin, linkedChannels, autoTags }: {
   items: FeedItem[]; inquiryId: string; canSend: boolean; canEdit: boolean; canOpenBookings: boolean; capped: boolean; messagesRestricted: boolean;
   /** Shown after the last entry (the sales agent's waiting quote). */
   after?: ReactNode;
   /** The reply box, at the bottom of the timeline card. */
   composer?: ReactNode;
+  handlingMode?: "ai" | "human";
+  origin?: { code: string; label: string; source_ref?: string | null; touchpoints?: number } | null;
+  linkedChannels?: string[];
+  autoTags?: {
+    dates?: string[];
+    guest_count?: string | null;
+    property_interest?: string[];
+    channel_intent?: string[];
+    intent_level?: "high_intent" | "warm" | "browsing";
+  } | null;
 }) {
   const [upload, setUpload] = useState(false);
   const { journey } = useJourney(inquiryId);
@@ -70,6 +80,56 @@ export function LeadTimeline({ items, inquiryId, canSend, canEdit, canOpenBookin
           <Upload size={14} aria-hidden /> Upload chat or recording
         </button>
       ) : undefined}>
+      {(handlingMode || origin || (linkedChannels && linkedChannels.length > 0) || autoTags) && (
+        <div
+          data-testid="lifecycle-strip"
+          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--haip-border)] bg-[var(--haip-surface)] px-3 py-2 text-[11.5px]"
+        >
+          {handlingMode && (
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full px-2 py-0.5 font-semibold",
+                handlingMode === "ai"
+                  ? "bg-[var(--haip-primary-tint)] text-primary"
+                  : "border border-[var(--haip-border-strong)] bg-[var(--haip-card)] text-[var(--haip-fg)]",
+              )}
+            >
+              {handlingMode === "ai" ? "AI Handling" : "Human Takeover"}
+            </span>
+          )}
+          {origin && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--haip-border)] bg-[var(--haip-card)] px-2 py-0.5 font-medium text-[var(--haip-fg-2)]">
+              Origin: <strong className="font-semibold text-[var(--haip-fg)]">{origin.label}</strong>
+              {origin.source_ref ? ` · ${origin.source_ref}` : ""}
+            </span>
+          )}
+          {linkedChannels?.map(ch => (
+            <span key={ch} className="rounded-full bg-[var(--haip-card)] px-2 py-0.5 text-[var(--haip-fg-muted)]">
+              {ch}
+            </span>
+          ))}
+          {autoTags?.intent_level === "high_intent" && (
+            <span className="rounded-full bg-[var(--haip-status-danger-bg)] px-2 py-0.5 font-semibold text-[var(--haip-status-danger-fg)]">
+              High intent
+            </span>
+          )}
+          {autoTags?.guest_count && (
+            <span className="rounded-full bg-[var(--haip-card)] px-2 py-0.5 font-medium text-[var(--haip-fg-2)]">
+              {autoTags.guest_count}
+            </span>
+          )}
+          {autoTags?.dates?.slice(0, 1).map(d => (
+            <span key={d} className="rounded-full bg-[var(--haip-card)] px-2 py-0.5 font-medium text-[var(--haip-fg-2)]">
+              {d}
+            </span>
+          ))}
+          {autoTags?.property_interest?.slice(0, 2).map(p => (
+            <span key={p} className="rounded-full bg-[var(--haip-card)] px-2 py-0.5 font-medium text-[var(--haip-fg-2)]">
+              {p}
+            </span>
+          ))}
+        </div>
+      )}
       {upload && <EvidenceCard inquiryId={inquiryId} canEdit={canEdit} />}
       <LeadThread items={items} events={events} steps={journey?.steps} inquiryId={inquiryId} canSend={canSend}
         canOpenBookings={canOpenBookings} capped={capped} messagesRestricted={messagesRestricted} />

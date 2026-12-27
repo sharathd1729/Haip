@@ -251,6 +251,8 @@ def send_instagram_dm(self, message_id: str, tenant_id: str) -> dict:
         db.commit()
         from app.services import ai_draft_expiry
         ai_draft_expiry.after_send(db, message)     # older pending drafts of this thread are out of date now
+        from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+        dispatch_lifecycle_event(tenant_id, getattr(conversation, "inquiry_id", None), "first_reply")
 
         # Notify SSE subscribers so the inbox updates the delivery tick without a page refresh
         try:

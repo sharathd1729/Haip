@@ -272,6 +272,7 @@ function DesktopLeadPage({ inquiryId }: { inquiryId: string }) {
               ) : (
                 <LeadTimeline items={items} inquiryId={inquiryId} canSend={perms.canSend} canEdit={perms.canEdit} canOpenBookings={perms.canOpenBookings}
                   capped={!!feed?.capped} messagesRestricted={!!feed?.messages_restricted}
+                  handlingMode={feed?.handling_mode} origin={feed?.origin} linkedChannels={feed?.linked_channels} autoTags={feed?.auto_tags}
                   after={<SalesActionCard inquiryId={inquiryId} />}
                   composer={
                     <LeadComposer ref={composer} inCard channels={feed?.channels ?? []} name={name} canSend={perms.canSend} canQuote={perms.canQuote}

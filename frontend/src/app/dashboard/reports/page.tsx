@@ -16,6 +16,7 @@ import { LeadsReport } from "@/components/reports/leads/LeadsReport";
 import { BookingsTab, MarketingTab, PaymentsTab, SalesTab } from "@/components/reports/area/SalesMoneyTabs";
 import { CallsTeamTab, ConciergeTab } from "@/components/reports/area/TeamTabs";
 import { UnitEconomicsTab } from "@/components/reports/area/UnitEconomicsTab";
+import { OwnerAnalyticsOverview } from "@/components/reports/OwnerAnalyticsOverview";
 import { ChevronDown } from "@/lib/icons";
 
 interface Access { tabs: string[]; scope: "workspace" | "own"; money: boolean; qa: boolean; targets: boolean }
@@ -96,6 +97,7 @@ export default function ReportsPage() {
       </div>
       {showPeriod && <PeriodBar value={period} onChange={v => set("period", v)} className="hidden sm:block" />}
 
+      {access.data?.scope === "workspace" && <OwnerAnalyticsOverview />}
       {tab === null && <div aria-busy="true" className="h-40 animate-pulse rounded-[16px] bg-[var(--haip-surface)]" />}
       {tab === "sales" && <SalesTab preset={period} />}
       {tab === "calls" && <CallsTeamTab preset={period} qa={!!access.data?.qa} targets={!!access.data?.targets} />}

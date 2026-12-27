@@ -75,6 +75,9 @@ export interface FeedItem {
   booking_id?: string | null; check_in?: string | null; check_out?: string | null; guests?: number | null; amount_restricted?: boolean;
   from_label?: string | null; to_label?: string | null; reason?: string | null;
   task_id?: string | null; due_date?: string | null; by_name?: string | null;
+  actor_kind?: "ai" | "human" | "guest" | "system" | null;
+  actor_label?: string | null;
+  moved_by?: string | null;
 }
 
 /** Not in the feed: a journey step, a workflow action or an uploaded chat / recording, placed in the timeline by time
@@ -119,6 +122,16 @@ export interface LeadFeed {
     last_inbound_at?: string | null; last_outbound_at?: string | null; unanswered_outbound_calls: number;
     missed_inbound_unreturned: boolean; last_call_at?: string | null; pending_drafts: number;
   };
+  handling_mode?: "ai" | "human";
+  origin?: { code: string; label: string; source_ref?: string | null; touchpoints?: number } | null;
+  linked_channels?: string[];
+  auto_tags?: {
+    dates?: string[];
+    guest_count?: string | null;
+    property_interest?: string[];
+    channel_intent?: string[];
+    intent_level?: "high_intent" | "warm" | "browsing";
+  } | null;
 }
 
 export interface PipelineStage {
