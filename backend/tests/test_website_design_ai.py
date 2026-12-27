@@ -213,7 +213,8 @@ def test_design_generate_endpoint_queues_async_job_and_enforces_tenant_isolation
     assert poll.status_code == 200 and poll.json()["status"] == "pending"
 
     # Run worker task directly and verify polling returns ready + directions
-    design_tasks.generate_styles_task(job_id, wsite["tenant"].id, "brand_kit", None, None, {"primary": "#145441"})
+    with patch("app.adapters.llm.get_llm", side_effect=RuntimeError("no AI in tests")):
+        design_tasks.generate_styles_task(job_id, wsite["tenant"].id, "brand_kit", None, None, {"primary": "#145441"})
     done = client.get(f"/api/v1/website/design/generate/{job_id}", headers=wsite["owner_h"])
     assert done.status_code == 200
     assert done.json()["status"] == "ready"
@@ -242,3 +243,41 @@ def test_public_site_meta_returns_tenant_id_matching_revalidate_tags(client, db,
         f"tenant:{wsite['tenant'].id}:rates",
         f"tenant:{wsite['tenant'].id}:reviews",
     ]
+
+
+def test_the_style_job_really_uses_the_ai_answer(monkeypatch):
+    """27 Dec 2026: the coroutine was never awaited, so every client got the built-in presets and the job still said ready."""
+    direction = {"label": "Closest Match", "rationale": "Calm. " * 60, "mode": "light", "bg": "#FAF8F3", "surface": "#FFFFFF",
+                 "ink": "#1B1B18", "accent": "#145441", "fontDisplay": "fraunces", "fontBody": "figtree", "radius": "soft",
+                 "spacing": "balanced", "headerStyle": "solid"}
+    answer = {"directions": [{**direction, "label": n} for n in ("Closest Match", "Editorial Twist", "Dark / Evening")]}
+    seen = []
+
+    class Adapter:
+        provider = "gemini"
+
+        async def complete(self, *, system_prompt, user_message, max_tokens, tools):
+            assert "$ref" not in str(tools)      # Gemini answers 400 to it
+            seen.append(tools[0]["name"])
+            return {"tool_use": answer}
+
+    def fake_llm(task, tenant_id=None):
+        assert (task, tenant_id) == ("website_plan", "t1")      # calls without a workspace are blocked
+        return Adapter()
+
+    monkeypatch.setattr("app.adapters.llm.get_llm", fake_llm)
+    out = dai.generate_styles(mode="prompt", prompt="calm villa", tenant_id="t1")
+    assert out["source"] == "llm" and len(out["directions"]) == 3 and seen == ["return_style_directions"]
+
+    monkeypatch.setattr("app.adapters.llm.get_llm", lambda *a, **k: 1 / 0)
+    assert dai.generate_styles(mode="prompt", prompt="calm villa", tenant_id="t1")["source"] == "heuristic"
+
+
+def test_an_unreachable_reference_site_still_gives_styles():
+    """The log line itself raised TypeError, so a refused connection failed the whole job."""
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.get.side_effect = client.stream.side_effect = dai.httpx.ConnectError("refused")
+    with patch.object(dai, "assert_public_url"), patch.object(dai.httpx, "Client", return_value=client):
+        out = dai.generate_styles(mode="url", url="https://example.com", use_llm=False)
+    assert out["warning"] and len(out["directions"]) == 3

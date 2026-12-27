@@ -68,7 +68,7 @@ export interface GenerateJobResponse {
 }
 
 const POLL_INTERVAL_MS = 1200;
-const POLL_MAX_ATTEMPTS = 45;
+const POLL_MAX_ATTEMPTS = 125; // about 150 s: the AI call itself may take up to 120 s
 
 export function AiStyleGenerator({
   brandKit,

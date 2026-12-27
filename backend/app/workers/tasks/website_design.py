@@ -95,6 +95,7 @@ def generate_styles_task(
             prompt=prompt,
             url=url,
             brand_kit=brand_kit,
+            tenant_id=tenant_id,
         )
         payload = {"job_id": job_id, "status": "ready", "mode": mode, "result": result}
         save_job(tenant_id, job_id, payload)

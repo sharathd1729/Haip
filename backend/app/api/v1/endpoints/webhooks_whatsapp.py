@@ -75,6 +75,7 @@ async def whatsapp_webhook(request: Request):
             if not tenant:
                 log.warning("whatsapp_webhook_tenant_not_found", phone_number_id=phone_number_id)
                 raise HTTPException(status_code=404, detail="Tenant not found for this WhatsApp number")
+            tenant_id = tenant.id        # read now: note_webhook commits, and an expired row is unreadable after close()
 
             app_secret = ""
             from app.models.integration import Integration
@@ -110,10 +111,10 @@ async def whatsapp_webhook(request: Request):
             wa_health_service.note_webhook(db, integration, ok=True)
         finally:
             db.close()
-        return tenant
+        return tenant_id
 
-    tenant = await run_in_threadpool(_verify)
+    tenant_id = await run_in_threadpool(_verify)
 
-    log.info("whatsapp_webhook_received", tenant_id=tenant.id)
+    log.info("whatsapp_webhook_received", tenant_id=tenant_id)
     process_whatsapp_message.delay(payload=payload_peek)
     return {"status": "queued"}
