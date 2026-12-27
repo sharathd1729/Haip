@@ -5,7 +5,7 @@ Order matters; each step is safe on its own (the module is off until an owner sw
 1. **Backend.** Pull, rebuild `api worker beat frontend`. Migration 158 runs with the others (idempotent).
 2. **Renderer.** `docker compose -f docker-compose.prod.yml up -d --build sites` (listens on 127.0.0.1:3020).
    Set `SITES_REVALIDATE_SECRET` (any long random string) in the compose environment and the same value in
-   `backend/.env`, plus `SITES_RENDERER_URL=http://haip_sites:3020`.
+   `backend/.env`, plus `SITES_RENDERER_URL=http://sites:3020`.
 3. **Site domain.** Sites live at `<slug>.sites.genhaip.com` (the default `SITES_BASE_DOMAIN`; `genhaip.site` was never
    registered). DNS (Cloudflare, **DNS only / grey cloud**: Cloudflare's free certificate does not cover a second-level
    wildcard): `*.sites.genhaip.com` and `sites.genhaip.com` → A record to the VPS IP. If `backend/.env` still sets

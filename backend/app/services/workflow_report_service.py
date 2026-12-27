@@ -87,6 +87,10 @@ def report(db: Session, tenant_id: str, d_from: date, d_to: date, agent_id: Opti
     cohort = [j for j, owner in rows if agent_id is None or owner == agent_id]
 
     funnel = [{"key": k, "label": label, "count": sum(1 for j in cohort if reached(j)[k])} for k, label in FUNNEL]
+    # Leads that reached BOTH steps: a sale can have no recorded proposal, so sold / proposal is not a rate.
+    steps = [reached(j) for j in cohort]
+    converted = {"proposal": sum(1 for r in steps if r["contacted"] and r["proposal"]),
+                 "sold": sum(1 for r in steps if r["proposal"] and r["sold"])}
     missed = _missed_calls(db, tenant_id, lo, hi, agent_id)
     names = dict(db.query(User.id, User.name).filter(User.tenant_id == tenant_id,
                                                      User.id.in_([a for a in by_agent if a])).all()) if by_agent else {}
@@ -124,6 +128,7 @@ def report(db: Session, tenant_id: str, d_from: date, d_to: date, agent_id: Opti
             "sold": sum(1 for j in cohort if j.outcome == "won"),
         },
         "funnel": funnel,
+        "converted": converted,
         "biggest_drop": max(drops, key=lambda d: d["lost"]) if drops else None,
         "agents": agents,
         "lost_reasons": sorted(({"reason": k, "count": v} for k, v in lost_reasons.items()), key=lambda r: -r["count"]),

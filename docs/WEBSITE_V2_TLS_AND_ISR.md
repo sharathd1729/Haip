@@ -3,10 +3,10 @@
 This configuration runs **Caddy On-Demand TLS** alongside HAIP's existing Nginx reverse proxy without port conflicts.
 
 ## 1. Environment Variables
-Set in `backend/.env` and `sites/.env`:
+Set all three in `backend/.env` (API and workers), and `SITES_REVALIDATE_SECRET` in the root `.env` too (docker compose passes it to `sites`; `sites/.env` is not read). Use the service name `sites`: the renderer refuses host names with an underscore.
 ```env
 SITES_CNAME_TARGET=sites.genhaip.com
-SITES_RENDERER_URL=http://haip_sites:3020
+SITES_RENDERER_URL=http://sites:3020
 SITES_REVALIDATE_SECRET=<generate-32-byte-hex-secret>
 ```
 
