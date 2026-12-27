@@ -209,3 +209,31 @@ def test_a_live_studio_site_serves_its_gallery_photos_and_hides_unpublished_cont
         assert pub.media_url(db, tenant.id, version.doc, asset_id).startswith("https://cdn/")
     with pytest.raises(pub.WebsiteError):
         pub.media_url(db, tenant.id, version.doc, "22222222-2222-4222-8222-222222222222")
+
+
+def test_a_guest_photo_without_consent_never_goes_on_the_website(db, monkeypatch):
+    from app.services import website_public_service as pub
+    from app.services import website_version_service as versions
+    tenant = make_tenant(db, "studio-consent")
+    asset = _make_asset(db, tenant.id, 1, has_people=True, people_ok=False)
+    doc = {"hero": f"asset:{asset.id}"}
+    monkeypatch.setattr("app.services.media_storage.get_presigned_media_url", lambda key, expires_in: f"https://cdn/{key}")
+    assert versions.usable_assets(db, tenant.id, {asset.id}) == set() and pub.asset_urls(db, tenant.id, doc) == {}
+    with pytest.raises(pub.WebsiteError):
+        pub.media_url(db, tenant.id, doc, asset.id)
+    asset.people_ok = True
+    db.flush()
+    assert versions.usable_assets(db, tenant.id, {asset.id}) == {asset.id}
+    assert pub.media_url(db, tenant.id, doc, asset.id).startswith("https://cdn/")
+
+
+def test_the_launch_report_answers_for_a_live_studio_site(db):
+    from app.models.website import SiteVersion
+    from app.services import website_launch, website_seo_fixes
+    tenant = make_tenant(db, "studio-launch")
+    version = db.get(SiteVersion, gen.generate_full_site_draft(db, tenant, actor_id=None)["draftId"])
+    site = db.get(Site, version.site_id)
+    site.live_version_id, site.status = version.id, "live"
+    db.flush()
+    assert "Studio" in website_launch.build(db, tenant, site)["problem"]
+    assert website_seo_fixes.load(db, tenant, site) is None

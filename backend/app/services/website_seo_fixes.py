@@ -31,7 +31,7 @@ def load(db: Session, tenant: Tenant, site: Site) -> dict | None:
     """The live doc (else the draft) with its bound data and photos, as the launch report reads it. None = not v2."""
     live = db.get(SiteVersion, site.live_version_id) if site.live_version_id else None
     doc = live.doc if live is not None else versions.head(db, site).doc
-    if not wspec.is_v2(doc):
+    if not wspec.is_v2(doc) or wspec.is_design_doc(doc):
         return None
     data = website_bindings.resolve(db, tenant, doc, site=site)
     return {"doc": doc, "bound": data["bound"], "assets": pub.asset_urls(db, tenant.id, doc, extra=data["asset_ids"])}

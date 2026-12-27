@@ -761,8 +761,9 @@ const SPACE_ICON: Record<NonNullable<SpaceItem["icon"]>, ReactNode> = {
   explore: <Compass size={20} strokeWidth={1.7} aria-hidden="true" />,
 };
 
-export function SpacesAndAmenities(props: SpacesAndAmenitiesProps) {
-  const items = props.items && props.items.length > 0 ? props.items : DEFAULT_SPACES;
+export function SpacesAndAmenities(props: SpacesAndAmenitiesProps, ctx: DesignRenderCtx) {
+  const items = props.items && props.items.length > 0 ? props.items : ctx.isEditor ? DEFAULT_SPACES : [];
+  if (!items.length) return null;
   return (
     <section id="spaces" className="sd-sec sd-sec--alt" data-block="SpacesAndAmenities">
       <div className="sd-wrap">
@@ -825,11 +826,11 @@ export const DESIGN_BLOCKS: Record<string, (props: Record<string, unknown>, ctx:
   PropertyGrid: (p, ctx) => PropertyGrid(p as unknown as PropertyGridProps, ctx),
   RatesAndInclusions: (p, ctx) => RatesAndInclusions(p as unknown as RatesAndInclusionsProps, ctx),
   GalleryMosaic: (p, ctx) => GalleryMosaic(p as unknown as GalleryMosaicProps, ctx),
-  SpacesAndAmenities: p => SpacesAndAmenities(p as unknown as SpacesAndAmenitiesProps),
+  SpacesAndAmenities: (p, ctx) => SpacesAndAmenities(p as unknown as SpacesAndAmenitiesProps, ctx),
   ExperiencesAndItineraries: (p, ctx) => ExperiencesAndItineraries(p as unknown as ExperiencesAndItinerariesProps, ctx),
   PartnerSpotlight: (p, ctx) => PartnerSpotlight(p as unknown as PartnerSpotlightProps, ctx),
   VerifiedReviewsWall: (p, ctx) => VerifiedReviewsWall(p as unknown as VerifiedReviewsWallProps, ctx),
-  LocalAreaGuide: p => LocalAreaGuide(p as unknown as LocalAreaGuideProps),
+  LocalAreaGuide: (p, ctx) => LocalAreaGuide(p as unknown as LocalAreaGuideProps, ctx),
   AeoFaqAccordion: (p, ctx) => AeoFaqAccordion(p as unknown as AeoFaqAccordionProps, ctx),
   ConciergeFooter: (p, ctx) => ConciergeFooter(p as unknown as ConciergeFooterProps, ctx),
   CustomSplitSection: (p, ctx) => CustomSplitSection(p as unknown as CustomSplitSectionProps, ctx),

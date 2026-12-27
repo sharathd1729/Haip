@@ -91,6 +91,9 @@ def build(db: Session, tenant: Tenant, site: Site) -> dict:
     if not wspec.is_v2(doc):
         out["problem"] = 'This is a classic website. Tap "Make my website" for the full launch report.'
         return out
+    if wspec.is_design_doc(doc):
+        out["problem"] = "The launch report does not cover Website Studio sites yet. Your website is published and working."
+        return out
     data = website_bindings.resolve(db, tenant, doc, site=site)
     assets = pub.asset_urls(db, tenant.id, doc, extra=data["asset_ids"])
     stays = website_bindings.stay_index(db, tenant, site)

@@ -164,6 +164,8 @@ def asset_urls(db: Session, tenant_id: str, doc: dict, extra: Optional[set] = No
         return {}
     rows = db.query(MediaAsset).filter(MediaAsset.tenant_id == tenant_id, MediaAsset.id.in_(list(ids)),
                                        MediaAsset.status == "active").all()
+    from app.services.marketing_vision import needs_consent
+    rows = [a for a in rows if not needs_consent(a)]
     return {a.id: {"src": f"/_haip/media/{a.id}", "alt": (a.alt_text or "")[:200], "w": a.width, "h": a.height} for a in rows}
 
 
@@ -213,7 +215,8 @@ def media_url(db: Session, tenant_id: str, doc: dict, asset_id: str) -> str:
     if asset_id not in allowed:
         raise WebsiteError(404, "not_found", "Not found")
     a = db.query(MediaAsset).filter_by(id=asset_id, tenant_id=tenant_id, status="active").first()
-    url = get_presigned_media_url(a.storage_key, expires_in=3600) if a else None
+    from app.services.marketing_vision import needs_consent
+    url = get_presigned_media_url(a.storage_key, expires_in=3600) if a and not needs_consent(a) else None
     if not url:
         raise WebsiteError(404, "not_found", "Not found")
     return url

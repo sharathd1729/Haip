@@ -61,8 +61,8 @@ export function ExperiencesAndItineraries(props: ExperiencesAndItinerariesProps,
         }))
       : [];
 
-  const items = liveItems.length > 0 ? liveItems : props.items?.length ? props.items : DEFAULT_EXPERIENCES;
-  if (!items.length) return null;
+  const items = liveItems.length > 0 ? liveItems : props.items?.length ? props.items : ctx.isEditor ? DEFAULT_EXPERIENCES : [];
+  if (!items.length) return null;      // samples are for the editor; a guest never sees invented facts
 
   return (
     <section id="experiences" className="sd-sec" data-block="ExperiencesAndItineraries">
@@ -269,8 +269,9 @@ const DEFAULT_PLACES: LocalPlace[] = [
   { place: "Regional airport / rail hub", distance: "2.5 hr drive", note: "Private transfer coordination available via concierge." },
 ];
 
-export function LocalAreaGuide(props: LocalAreaGuideProps) {
-  const places = props.places?.length ? props.places : DEFAULT_PLACES;
+export function LocalAreaGuide(props: LocalAreaGuideProps, ctx: DesignRenderCtx) {
+  const places = props.places?.length ? props.places : ctx.isEditor ? DEFAULT_PLACES : [];
+  if (!places.length) return null;
   return (
     <section id="area-guide" className="sd-sec sd-sec--alt" data-block="LocalAreaGuide">
       <div className="sd-wrap">

@@ -387,7 +387,8 @@ def list_media(user: User = Depends(get_current_user), db: Session = Depends(get
     rows = (db.query(MediaAsset).filter(MediaAsset.tenant_id == user.tenant_id, MediaAsset.status == "active",
                                         MediaAsset.mime_type.like("image/%"))      # pages show photos; Reel clips stay in the Studio
             .order_by(MediaAsset.created_at.desc()).limit(300).all())
-    return [_asset_out(a) for a in rows]
+    from app.services.marketing_vision import needs_consent
+    return [_asset_out(a) for a in rows if not needs_consent(a)]
 
 
 @router.post("/media", status_code=201)

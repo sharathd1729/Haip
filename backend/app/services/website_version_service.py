@@ -54,9 +54,10 @@ def head(db: Session, site: Site) -> SiteVersion:
 def usable_assets(db: Session, tenant_id: str, ids: set[str]) -> set[str]:
     if not ids:
         return set()
-    rows = db.query(MediaAsset.id).filter(MediaAsset.tenant_id == tenant_id, MediaAsset.id.in_(list(ids)),
-                                         MediaAsset.status == "active").all()
-    return {r[0] for r in rows}
+    from app.services.marketing_vision import needs_consent
+    rows = db.query(MediaAsset).filter(MediaAsset.tenant_id == tenant_id, MediaAsset.id.in_(list(ids)),
+                                       MediaAsset.status == "active").all()
+    return {a.id for a in rows if not needs_consent(a)}      # guests who have not agreed never go on the website
 
 
 def normalise(doc: dict) -> dict:
@@ -75,7 +76,7 @@ def clean_for_tenant(db: Session, tenant_id: str, doc: dict) -> tuple[dict, list
     if removed and v2:
         clean = wspec.validate(clean)      # an emptied photo slot becomes "none" again
     if removed:
-        problems.append(f"{removed} photo{'s' if removed != 1 else ''} not in your approved library {'were' if removed != 1 else 'was'} removed")
+        problems.append(f"{removed} photo{'s' if removed != 1 else ''} not in your approved library, or showing guests without confirmed consent, {'were' if removed != 1 else 'was'} removed")
     return clean, problems
 
 

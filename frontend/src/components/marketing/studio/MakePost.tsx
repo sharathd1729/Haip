@@ -106,7 +106,7 @@ export function MakePost({
 }) {
   const qc = useQueryClient();
   const unit = useSegment().unit.one;
-  const cancelRef = useRef(false);
+  const runRef = useRef(0);              // goes up on open, close and each new draft; an older run then stops
 
   const [about, setAbout] = useState(initial);
   const [kind, setKind] = useState<DraftKind>(initialKind);
@@ -159,7 +159,7 @@ export function MakePost({
 
   useEffect(() => {
     if (open) {
-      cancelRef.current = false;
+      runRef.current += 1;
       setAbout(initial);
       setKind(initialKind);
       setOverlay("");          // the preview shows the brief until there is a headline
@@ -170,7 +170,7 @@ export function MakePost({
       setStep(-1);
       setErr("");
     } else {
-      cancelRef.current = true;
+      runRef.current += 1;
     }
   }, [open, initial, initialKind]);
 
@@ -189,7 +189,7 @@ export function MakePost({
   async function generateDraft() {
     const title = about.trim();
     if (title.length < 3) return;
-    cancelRef.current = false;
+    const run = ++runRef.current;
     setErr("");
     setStep(0);
     // Never mix two drafts: the last draft's words, slides and comment-to-DM go before the new one is written.
@@ -202,14 +202,14 @@ export function MakePost({
     }
     try {
       const created: ContentItem = (await api.post(`${STUDIO}/content`, { kind, title })).data;
-      if (cancelRef.current) return;
+      if (runRef.current !== run) return;
       setItemId(created.id);
       setStep(1);
 
       await api.post(`${STUDIO}/content/${created.id}/generate`, { brief: title });
       let latest: ContentItem = created;
       for (let i = 0; i < 45; i++) {
-        if (cancelRef.current) return;
+        if (runRef.current !== run) return;
         const cur: ContentItem = (await api.get(`${STUDIO}/content/${created.id}`)).data;
         latest = cur;
         if (cur.generation_status === "failed") {
@@ -218,7 +218,7 @@ export function MakePost({
         if (cur.generation_status !== "pending") break;
         await new Promise(r => setTimeout(r, 2000));
       }
-      if (cancelRef.current) return;
+      if (runRef.current !== run) return;
 
       // Populate editor immediately so the user can edit while photos are picked.
       setBase((latest.current?.payload as Record<string, unknown> | undefined) ?? null);
@@ -230,7 +230,7 @@ export function MakePost({
 
       setStep(2);
       await api.post(`${STUDIO}/content/${created.id}/pick-photos`).catch(() => null);
-      if (cancelRef.current) return;
+      if (runRef.current !== run) return;
 
       const hydrated: ContentItem = (await api.get(`${STUDIO}/content/${created.id}`)).data;
       setBase((hydrated.current?.payload as Record<string, unknown> | undefined) ?? null);
@@ -242,7 +242,7 @@ export function MakePost({
       qc.invalidateQueries({ queryKey: ["studio-content"] });
       setStep(4);
     } catch (e) {
-      if (cancelRef.current) return;
+      if (runRef.current !== run) return;
       setStep(-1);
       setErr(e instanceof Error && !("response" in e) ? e.message : studioError(e, "That didn't work. Try again."));
     }
@@ -286,7 +286,7 @@ export function MakePost({
       open={open}
       onOpenChange={o => {
         if (!o) {
-          cancelRef.current = true;
+          runRef.current += 1;
           onClose();
         }
       }}
@@ -303,7 +303,7 @@ export function MakePost({
               type="button"
               className={btn}
               onClick={() => {
-                cancelRef.current = true;
+                runRef.current += 1;
                 onClose();
               }}
             >

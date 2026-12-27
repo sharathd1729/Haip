@@ -75,7 +75,7 @@ export function CustomSplitSection(props: CustomSplitSectionProps, ctx: DesignRe
           ) : (
             <div className="sd-placeholder">
               <ImageIcon size={22} strokeWidth={1.5} aria-hidden="true" />
-              <span>Pick a photo from Media Library</span>
+              {ctx.isEditor && <span>Pick a photo from Media Library</span>}
             </div>
           )}
         </div>
@@ -124,7 +124,8 @@ const DEFAULT_CARDS: CustomCardItem[] = [
 
 export function CustomCardGrid(props: CustomCardGridProps, ctx: DesignRenderCtx) {
   const cols = props.columns === "2" || props.columns === "4" ? props.columns : "3";
-  const cards = props.cards?.length ? props.cards : DEFAULT_CARDS;
+  const cards = props.cards?.length ? props.cards : ctx.isEditor ? DEFAULT_CARDS : [];
+  if (!cards.length) return null;      // samples are for the editor; a guest never sees invented facts
   return (
     <section id={props.id} className="sd-sec sd-sec--alt" data-block="CustomCardGrid">
       <div className="sd-wrap">
@@ -396,7 +397,8 @@ const DEFAULT_ADDONS: AddOnItem[] = [
 ];
 
 export function AddOnsAndExperiences(props: AddOnsAndExperiencesProps, ctx: DesignRenderCtx) {
-  const items = props.items?.length ? props.items : DEFAULT_ADDONS;
+  const items = props.items?.length ? props.items : ctx.isEditor ? DEFAULT_ADDONS : [];
+  if (!items.length) return null;
   return (
     <section id="addons" className="sd-sec" data-block="AddOnsAndExperiences">
       <div className="sd-wrap">
