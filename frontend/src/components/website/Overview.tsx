@@ -71,7 +71,7 @@ export function Overview({ site, role }: { site: SiteOut; role: string }) {
       <div className="grid content-start gap-4">
         <Card>
           <CardHeader title="Pages" description={`${doc?.pages.length ?? 0} pages · stay pages are filled from Properties`}
-            actions={!isV2 && <Link className={btnPrimary} href="/dashboard/marketing/website/edit">Open editor</Link>} />
+            actions={<Link className={btnPrimary} href="/dashboard/marketing/website/studio">Open Website Studio</Link>} />
           <CardBody>
             {!doc ? <p className="text-sm text-[var(--haip-fg-muted)]">Loading…</p> : (
               <DataTable rows={doc.pages} rowKey={p => p.id || slugOf(p)} columns={[
@@ -80,7 +80,7 @@ export function Overview({ site, role }: { site: SiteOut; role: string }) {
                   : p.key === "stay" ? <StatusPill tone="info">Template</StatusPill> : SPEC.system_pages[p.key]?.required ? <StatusPill tone="neutral">Required</StatusPill> : <StatusPill tone="success">Page</StatusPill> },
                 { key: "s", header: "Search preview", cell: p => (["stay", "book", "manage"].includes(p.key) ? <span className="text-xs text-[var(--haip-fg-subtle)]">Automatic</span>
                   : seoReady(p) ? <StatusPill tone="success">Ready</StatusPill> : <StatusPill tone="warning">Needs a description</StatusPill>) },
-                { key: "e", header: "", align: "right", cell: p => (isV2 ? null : <Link className={btn} href={`/dashboard/marketing/website/edit?page=${p.id}`}>Edit</Link>) },
+                { key: "e", header: "", align: "right", cell: () => <Link className={btn} href="/dashboard/marketing/website/studio">Edit</Link> },
               ]} />
             )}
           </CardBody>

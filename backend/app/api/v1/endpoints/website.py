@@ -179,10 +179,12 @@ def create_v2_draft(body: SpecDraftIn, user: User = Depends(get_current_user), d
 @router.get("/live-data")
 def live_data(user: User = Depends(get_current_user), db: Session = Depends(get_db), _m=_module, _c=_read):
     """What the editor canvas needs to render live sections exactly as guests will see them (stays, policies, photos)."""
+    from app.services import marketing_brand_kit
     site = _site(db, user)
     tenant = db.get(Tenant, user.tenant_id)
     data = pub.bootstrap(db, tenant, site, vs.head(db, site), preview=True)
     data["preview_url"] = None
+    data["brand_kit"] = marketing_brand_kit.get_kit(tenant)
     return data
 
 

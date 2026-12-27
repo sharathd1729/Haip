@@ -8,12 +8,18 @@ export function middleware(req: NextRequest) {
   const host = siteHost(req.headers.get("x-forwarded-host") || req.headers.get("host"));
   if (!host) return new NextResponse("Unknown site", { status: 400 });
   const path = url.pathname;
+  if (path === "/api/revalidate") return NextResponse.next();
+  const isPreview = path.startsWith("/_haip/preview/") || path.startsWith("/_preview/");
   if (path === "/robots.txt") url.pathname = "/x/robots";
   else if (path === "/sitemap.xml") url.pathname = "/x/sitemap";
   else if (path.startsWith("/_haip/")) url.pathname = "/x/" + path.slice("/_haip/".length);
   else url.pathname = `/s/${host}${path === "/" ? "" : path}`;
   const res = NextResponse.rewrite(url);
   res.headers.set("x-haip-site", host);
+  if (isPreview) {
+    res.headers.set("Cache-Control", "no-store");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   return res;
 }
 

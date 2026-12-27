@@ -5,6 +5,8 @@ import { envFor, getPreview, getStay, queryOf } from "@/lib/haip";
 import { V1Fonts } from "@/components/V1Fonts";
 import { findPage, SiteRenderer } from "@/site-blocks/SiteRenderer";
 import { SiteRendererV2, templatePageV2 } from "@/site-blocks/v2/SiteRendererV2";
+import { SiteDesignRenderer } from "@/site-blocks/design/SiteDesignRenderer";
+import { isDesignDoc } from "@/site-blocks/design/tokens";
 import { StayPage } from "@/site-blocks/v2/stay";
 import { StaySearch } from "@/site-blocks/v2/search";
 import { languagesOf, localise } from "@/site-blocks/v2/i18n";
@@ -21,6 +23,15 @@ export default async function Preview({ params, searchParams }: { params: Promis
   if (!live) notFound();
   const base = `/_haip/preview/${token}`;
   const banner = <div className="k-preview-bar">Preview of draft version {live.version.number}. Forms and booking are switched off.</div>;
+  if (isV2(live) && isDesignDoc(live.doc)) {
+    const env = envFor(live, { mode: "preview", base, query: queryOf(await searchParams), mediaBase: `/_haip/pmedia/${token}` });
+    return (
+      <>
+        {banner}
+        <SiteDesignRenderer doc={live.doc} live={live} env={env} />
+      </>
+    );
+  }
   if (isV2(live)) {
     // /hi/... reads the draft's Hindi words (website phase 6) so they can be checked before publishing
     const lang = path?.[0] && languagesOf(live).includes(path[0]) ? path[0] : undefined;

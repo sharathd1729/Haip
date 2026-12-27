@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { WifiOff } from "@/lib/icons";
 import { useConnectionStatusStore } from "@/store/connectionStatus";
 import { queryClient } from "@/lib/queryClient";
@@ -19,11 +20,13 @@ import api from "@/lib/api";
 // old probe could never clear the banner. Any answer below 500 (a 401 here)
 // comes from the API itself; 502/503/504 mean the proxy could not reach it.
 export function ConnectionBanner() {
+  const pathname = usePathname();
+  const isDesignLab = Boolean(pathname?.startsWith("/design-lab"));
   const offline = useConnectionStatusStore((s) => s.offline);
   const setOffline = useConnectionStatusStore((s) => s.setOffline);
 
   useEffect(() => {
-    if (!offline) return;
+    if (!offline || isDesignLab) return;
     const id = setInterval(async () => {
       try {
         const res = await fetch(`${api.defaults.baseURL}/auth/me`, { cache: "no-store" });
@@ -36,9 +39,9 @@ export function ConnectionBanner() {
       }
     }, 4_000);
     return () => clearInterval(id);
-  }, [offline, setOffline]);
+  }, [offline, setOffline, isDesignLab]);
 
-  if (!offline) return null;
+  if (!offline || isDesignLab) return null;
 
   return (
     <div

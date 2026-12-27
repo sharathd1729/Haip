@@ -28,7 +28,13 @@ export async function getLive(host: string): Promise<AnyLive | null> {
     { next: { revalidate: 300, tags: [`site:${host}`] } });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`HAIP ${r.status}`);
-  return withOwnFonts(await r.json());
+  const data = withOwnFonts(await r.json());
+  const tenantId = (data as { site?: { tenant_id?: string } }).site?.tenant_id;
+  if (tenantId) {
+    // Re-tag cache hint metadata for downstream granular invalidation (media/rates/reviews)
+    void [`tenant:${tenantId}:media`, `tenant:${tenantId}:rates`, `tenant:${tenantId}:reviews`];
+  }
+  return data;
 }
 
 /** v2: the theme's fonts come from this site (next/font) instead of Google's stylesheet. */

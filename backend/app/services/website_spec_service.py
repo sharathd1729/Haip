@@ -23,6 +23,39 @@ def is_v2(doc) -> bool:
     return isinstance(doc, dict) and doc.get("spec_version") == 2
 
 
+def is_design_doc(doc) -> bool:
+    return isinstance(doc, dict) and doc.get("engine") == "puck-design" and isinstance(doc.get("siteConfig"), dict)
+
+
+def _validate_design_doc(doc: dict) -> dict:
+    """Validate a Puck Design Studio doc (siteConfig.design + puck content array)."""
+    import re
+    hex_re = re.compile(r"^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$")
+    sc = doc.get("siteConfig") or {}
+    design = sc.get("design") or {}
+    problems: list[str] = []
+    if not isinstance(sc.get("name"), str) or not sc["name"].strip():
+        problems.append("siteConfig.name: required")
+    for k in ("bg", "surface", "ink", "accent"):
+        v = design.get(k)
+        if not isinstance(v, str) or not hex_re.match(v.strip()):
+            problems.append(f"siteConfig.design.{k}: must be a hex color")
+    if design.get("mode") not in ("light", "dark"):
+        problems.append("siteConfig.design.mode: must be light or dark")
+    if design.get("radius") not in ("sharp", "soft", "pill"):
+        problems.append("siteConfig.design.radius: must be sharp, soft, or pill")
+    if design.get("spacing") not in ("compact", "balanced", "spacious"):
+        problems.append("siteConfig.design.spacing: must be compact, balanced, or spacious")
+    if design.get("headerStyle") not in ("overlay", "solid", "minimal"):
+        problems.append("siteConfig.design.headerStyle: must be overlay, solid, or minimal")
+    puck = doc.get("puck") or {}
+    if not isinstance(puck.get("content"), list):
+        problems.append("puck.content: must be a list")
+    if problems:
+        raise WebsiteError(422, "spec_invalid", "This design draft isn't valid.", problems)
+    return doc
+
+
 def guest_terms(tenant: Tenant, site: Site, doc) -> tuple[bool, str]:
     """(prices shown, booking mode) for guests of this live version. A v1 site keeps its own settings. A v2 site follows the
     tenant's price policy: grounded shows engine prices; handoff shows no figure, so a paying mode (instant/deposit) becomes
@@ -41,6 +74,8 @@ def _where(err: dict) -> str:
 
 def validate(doc: dict) -> dict:
     """The normalised spec, or WebsiteError 422 spec_invalid listing every problem. Never repairs input."""
+    if is_design_doc(doc):
+        return _validate_design_doc(doc)
     try:
         return SiteSpec.model_validate(doc).model_dump(mode="json")
     except ValidationError as exc:
@@ -145,6 +180,20 @@ def create_draft(db: Session, site: Site, spec: dict, *, actor_id: Optional[str]
 
 def checks(db: Session, site: Site, doc: dict) -> list[dict]:
     """The v2 publish checklist (same shape as website_version_service.checks)."""
+    if is_design_doc(doc):
+        sc = doc.get("siteConfig") or {}
+        contact = sc.get("contact") or {}
+        out: list[dict] = []
+        has_contact = bool(contact.get("phone") or contact.get("whatsapp") or contact.get("email"))
+        out.append({"key": "contact_details", "ok": has_contact, "level": "ok" if has_contact else "warn",
+                    "title": "A phone, WhatsApp or email to reach you",
+                    "detail": "Shown in the header and booking bar.", "fix": "siteConfig:contact"})
+        blocks = (doc.get("puck") or {}).get("content") or []
+        out.append({"key": "blocks", "ok": len(blocks) > 0, "level": "ok" if blocks else "block",
+                    "title": "At least one section on the page",
+                    "detail": f"{len(blocks)} block(s) configured in Puck Design Studio." if blocks else "Add a block in the studio.",
+                    "fix": None})
+        return out
     from app.services.invoice_service import get_profile
     tenant = db.get(Tenant, site.tenant_id)
     out: list[dict] = []
@@ -205,6 +254,38 @@ def bootstrap(db: Session, tenant: Tenant, site: Site, version: SiteVersion, *, 
     from app.services.business_data_service import tenant_today
     cfg = site_settings(site)
     doc = version.doc
+    if is_design_doc(doc):
+        shown, mode = guest_terms(tenant, site, doc)
+        stays = website_bindings.stay_index(db, tenant, site)
+        assets = pub.asset_urls(db, tenant.id, doc, extra={
+            i["photo"].split(":", 1)[1] for i in stays if (i.get("photo") or "").startswith("asset:")
+        })
+        from app.services.marketing_photos import library
+        for a in library(db, tenant.id)[:24]:
+            if a.id not in assets:
+                assets[a.id] = {"src": f"/_haip/media/{a.id}", "alt": getattr(a, "alt_text", "") or ""}
+        return {
+            "spec_version": 2,
+            "site": {"id": site.id, "name": site.name, "status": site.status, "preview": preview, "booking_mode": mode,
+                     "deposit_percent": cfg.deposit_percent, "show_prices": shown,
+                     "hold_minutes": cfg.hold_minutes, "min_nights": cfg.min_nights, "prices_include_gst": cfg.prices_include_gst,
+                     "today": tenant_today(db, tenant.id).isoformat()},
+            "version": {"id": version.id, "number": version.number, "sha256": version.sha256},
+            "doc": doc,
+            "theme": {"vars": {}, "motion": "calm", "scheme": (doc.get("siteConfig") or {}).get("design", {}).get("mode", "light"), "fonts_href": ""},
+            "price_mode": "grounded" if shown else "handoff",
+            "bound": {},
+            "page_wa": {},
+            "assets": assets,
+            "jsonld": {},
+            "business_kind": website_seo.business_kind(tenant.business_type),
+            "blog_count": len(website_blog.listing(db, tenant.id)),
+            "stays_index": stays,
+            "packages_index": [],
+            "policies": pub._policies(db, tenant),
+            "legal": pub._legal(tenant),
+            "tracking": {} if preview else website_tracking.public(site),
+        }
     data = website_bindings.resolve(db, tenant, doc, site=site)
     shown, mode = guest_terms(tenant, site, doc)
     stays = website_bindings.stay_index(db, tenant, site)

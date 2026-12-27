@@ -351,6 +351,8 @@ def update_entry(
     db.refresh(entry)
     if stale:
         _queue_embed(entry.tenant_id, entry.id)
+    from app.services.website_revalidate import revalidate_tenant_safe
+    revalidate_tenant_safe(entry.tenant_id, "rates")
     return KnowledgeEntryOut.model_validate(entry)
 
 
@@ -373,6 +375,8 @@ def delete_entry(
     knowledge_service.delete_vector(db, entry.tenant_id, entry.id)
     db.delete(entry)
     db.commit()
+    from app.services.website_revalidate import revalidate_tenant_safe
+    revalidate_tenant_safe(current_user.tenant_id, "rates")
     log.info("kb_entry_deleted", entry_id=entry_id, tenant_id=current_user.tenant_id)
     return None
 
