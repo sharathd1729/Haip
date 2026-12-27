@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models.google_surfaces import GbpDailyMetric, GscDailyTotal, GscSearchRow, PageSpeedRun
+from app.models.google_surfaces import Ga4DailyMetric, GbpDailyMetric, GscDailyTotal, GscSearchRow, PageSpeedRun
 
 IMPRESSIONS = {
     "search_mobile": "BUSINESS_IMPRESSIONS_MOBILE_SEARCH",
@@ -186,10 +186,52 @@ def speed(db: Session, tenant_id: str) -> dict:
     return out
 
 
+def ga4_summary(db: Session, tenant_id: str, start: date, end: date) -> dict | None:
+    """Aggregate GA4 daily rows over [start, end]. Returns None cleanly when GA4 has no rows (not connected)."""
+    rows = (
+        db.query(Ga4DailyMetric)
+        .filter(
+            Ga4DailyMetric.tenant_id == tenant_id,
+            Ga4DailyMetric.day >= start,
+            Ga4DailyMetric.day <= end,
+        )
+        .all()
+    )
+    if not rows:
+        return None
+    sessions = sum(int(r.sessions or 0) for r in rows)
+    active_users = sum(int(r.active_users or 0) for r in rows)
+    conversions = sum(int(r.conversions or 0) for r in rows)
+    organic = sum(int(r.organic_sessions or 0) for r in rows)
+    paid = sum(int(r.paid_sessions or 0) for r in rows)
+    direct = sum(int(r.direct_sessions or 0) for r in rows)
+    pages: dict[str, dict] = {}
+    for r in rows:
+        for lp in r.top_landing_pages or []:
+            path = str(lp.get("path") or "/")
+            cur = pages.setdefault(path, {"path": path, "sessions": 0, "conversions": 0})
+            cur["sessions"] += int(lp.get("sessions") or 0)
+            cur["conversions"] += int(lp.get("conversions") or 0)
+    top_pages = sorted(pages.values(), key=lambda x: -x["sessions"])[:10]
+    return {
+        "sessions": sessions,
+        "active_users": active_users,
+        "conversions": conversions,
+        "channels": {"organic": organic, "paid": paid, "direct": direct},
+        "top_landing_pages": top_pages,
+        "days_reported": len(rows),
+    }
+
+
 def data_through(db: Session, tenant_id: str) -> dict:
     g = db.query(func.max(GbpDailyMetric.day)).filter(GbpDailyMetric.tenant_id == tenant_id).scalar()
     s = db.query(func.max(GscDailyTotal.day)).filter(GscDailyTotal.tenant_id == tenant_id).scalar()
-    return {"business_profile": g.isoformat() if g else None, "search_console": s.isoformat() if s else None}
+    a = db.query(func.max(Ga4DailyMetric.day)).filter(Ga4DailyMetric.tenant_id == tenant_id).scalar()
+    return {
+        "business_profile": g.isoformat() if g else None,
+        "search_console": s.isoformat() if s else None,
+        "ga4": a.isoformat() if a else None,
+    }
 
 
 def summary(db: Session, tenant_id: str, today: date, days: int, money: list[str] | None = None) -> dict:
@@ -220,5 +262,6 @@ def summary(db: Session, tenant_id: str, today: date, days: int, money: list[str
         },
         "money_queries": money_queries(db, tenant_id, money or [], p),
         "speed": speed(db, tenant_id),
+        "ga4": ga4_summary(db, tenant_id, p["from"], p["to"]),
         "labels": LABELS,
     }

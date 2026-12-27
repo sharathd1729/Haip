@@ -150,5 +150,21 @@ def jsonld(tenant, doc: dict, bound: dict, assets: dict, *, host: str, grounded:
                     ],
                 }
             )
-        out[page["slug"]] = items
+        slug = page["slug"]
+        if slug and slug != "/":
+            crumbs = [
+                {"@type": "ListItem", "position": 1, "name": site.get("name") or tenant.name, "item": f"{base}/"},
+            ]
+            parts = [seg for seg in slug.strip("/").split("/") if seg]
+            acc = ""
+            for idx, seg in enumerate(parts, start=2):
+                acc += f"/{seg}"
+                label = page.get("title") if idx == len(parts) + 1 and page.get("title") else seg.replace("-", " ").title()
+                crumbs.append({"@type": "ListItem", "position": idx, "name": label, "item": f"{base}{acc}"})
+            items.append({
+                "@context": "https://schema.org",
+                "@type": "BreadcrumbList",
+                "itemListElement": crumbs,
+            })
+        out[slug] = items
     return out

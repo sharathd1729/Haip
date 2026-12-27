@@ -11,7 +11,7 @@
 Read only through services/google_metrics.py (the shared definitions, KPI catalogue section 18).
 """
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
 
 from app.core.database import Base
 from app.models.base import TimestampMixin, gen_uuid
@@ -87,3 +87,22 @@ class PageSpeedRun(Base, TimestampMixin):
     field_category = Column(String(12), nullable=True)  # FAST | AVERAGE | SLOW (Google's overall verdict)
     field_is_origin = Column(Boolean, nullable=False, default=False)  # page had too few visits: whole-site data
     error = Column(String(200), nullable=True)
+
+
+class Ga4DailyMetric(Base, TimestampMixin):
+    """GA4 Data API daily totals + acquisition split + top landing pages (migration 243).
+    Pulled via official Google Analytics Data API v1beta; deleted on disconnect."""
+    __tablename__ = "ga4_daily_metrics"
+    __table_args__ = (UniqueConstraint("tenant_id", "property_id", "day", name="uq_ga4_daily_metrics"),)
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
+    property_id = Column(String(120), nullable=False)   # e.g. "properties/123456789"
+    day = Column(Date, nullable=False)
+    sessions = Column(Integer, nullable=False, default=0)
+    active_users = Column(Integer, nullable=False, default=0)
+    conversions = Column(Integer, nullable=False, default=0)
+    organic_sessions = Column(Integer, nullable=False, default=0)
+    paid_sessions = Column(Integer, nullable=False, default=0)
+    direct_sessions = Column(Integer, nullable=False, default=0)
+    top_landing_pages = Column(JSON, nullable=True)     # [{"path": "/", "sessions": 42, "conversions": 3}]

@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardBody, CardHeader, EmptyState, Stat, StatusPill } from "@/components/ui/kit";
 import { DemandCard } from "./BrainPanels";
 import { ProfileScoreCard } from "./ProfileScore";
+import { UnifiedCalendar } from "./UnifiedCalendar";
 import { KIND_LABEL, STUDIO, btn, btnPrimary, day, inputCls, studioError, when, type Audit, type Plan } from "./types";
 
 const NUM = new Intl.NumberFormat("en-IN");
@@ -137,7 +138,8 @@ export function PlanTab() {
   const p = plans.data?.[0];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <UnifiedCalendar />
       <Card className="p-4">
         <form className="grid gap-3 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end" onSubmit={e => { e.preventDefault(); create.mutate(); }}>
           <label className="space-y-1"><span className="text-[13px] font-semibold text-[var(--haip-fg-2)]">From</span>

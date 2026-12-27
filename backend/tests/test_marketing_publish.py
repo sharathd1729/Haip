@@ -367,3 +367,81 @@ def test_container_error_is_permanent():
     with pytest.raises(PublishError) as exc:
         p.wait_ready("c1")
     assert exc.value.transient is False
+
+
+# ── Guest photo consent gate in preflight (every post) ───────────────────────────────────────────────────────
+
+def test_unconsented_guest_photo_blocks_preflight_and_schedule(db, ws):  # noqa: F811
+    tenant, owner = ws["tenant"], ws["owner"]
+    asset = _jpeg(db, tenant.id)
+    asset.alt_text = "Guests relaxing by pool"
+    asset.tags = {"people": True}
+    asset.people_ok = False
+    db.commit()
+
+    item = _approved(
+        db,
+        ws,
+        payload={"caption": "Calm afternoon by the water.", "hashtags": ["#stay"], "first_comment": "Ask us", "media": {"asset_id": asset.id}},
+    )
+
+    payload = svc.approved_payload(db, tenant.id, item.id)
+    # Direct preflight check identifies the specific photo requiring consent
+    problems, _ = pub.preflight(db, tenant.id, item, payload, "instagram")
+    assert any("consent" in p.lower() and "Guests relaxing by pool" in p for p in problems), problems
+
+    # Manual schedule is refused with 422
+    when = datetime.now(timezone.utc) + timedelta(hours=2)
+    with pytest.raises(svc.MarketingError) as exc:
+        pub.schedule(db, tenant, item.id, when, owner.id)
+    assert exc.value.status == 422
+    assert exc.value.code == "not_publishable"
+    assert any("consent" in p.lower() for p in exc.value.problems)
+
+    # Once owner confirms consent (people_ok=True), preflight passes cleanly
+    asset.people_ok = True
+    db.commit()
+    problems_after, _ = pub.preflight(db, tenant.id, item, payload, "instagram")
+    assert not any("consent" in p.lower() for p in problems_after)
+
+
+def test_unified_calendar_aggregates_channels(client, db, ws):  # noqa: F811
+    from datetime import date
+
+    from app.api.v1.endpoints.messaging import CampaignStatus, WACampaign
+    from app.models.marketing_partners import MarketingCreator, MarketingCreatorDeal
+
+    tenant, owner = ws["tenant"], ws["owner"]
+    headers = ws["manager_h"]
+    today = date.today()
+
+    # WhatsApp campaign
+    db.add(WACampaign(
+        tenant_id=tenant.id,
+        name="Studio: Weekend Flash",
+        status=CampaignStatus.DRAFT,
+        scheduled_at=today.isoformat(),
+    ))
+    # Creator barter stay
+    cr = MarketingCreator(tenant_id=tenant.id, handle="demo_travels", platform="instagram")
+    db.add(cr)
+    db.flush()
+    db.add(MarketingCreatorDeal(
+        tenant_id=tenant.id,
+        creator_id=cr.id,
+        status="booked",
+        check_in=today,
+        check_out=today + timedelta(days=2),
+        deliverables=[],
+        created_by=owner.id,
+    ))
+    db.commit()
+
+    r = client.get("/api/v1/marketing/studio/calendar", headers=headers)
+    assert r.status_code == 200, r.text
+    events = r.json()["events"]
+    channels = {e["channel"] for e in events}
+    assert "whatsapp" in channels
+    assert "creator" in channels
+    assert any(e["title"] == "@demo_travels creator stay" for e in events)
+    assert any(e["title"] == "Studio: Weekend Flash" for e in events)
