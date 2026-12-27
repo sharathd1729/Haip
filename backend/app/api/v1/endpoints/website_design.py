@@ -1,5 +1,6 @@
 """Website Builder v2 — AI Style Generator endpoint (POST /api/v1/website/design/generate)."""
-from typing import Literal, Optional
+
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -21,8 +22,8 @@ _edit = Depends(require_capability("website.edit"))
 
 class DesignGenerateIn(BaseModel):
     mode: Literal["prompt", "url", "brand_kit"]
-    prompt: Optional[str] = Field(None, max_length=600)
-    url: Optional[str] = Field(None, max_length=500)
+    prompt: str | None = Field(None, max_length=600)
+    url: str | None = Field(None, max_length=500)
 
 
 @router.post("/generate")
@@ -56,4 +57,4 @@ def generate_design(
         raise HTTPException(
             status_code=422,
             detail={"code": "unsafe_url", "message": str(exc)},
-        )
+        ) from exc

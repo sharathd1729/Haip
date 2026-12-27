@@ -9,13 +9,13 @@ Supports granular cache tags:
 Calls POST {SITES_RENDERER_URL}/api/revalidate with header `X-Revalidate-Secret: {SITES_REVALIDATE_SECRET}`.
 Failures never block the caller; the Celery task retries automatically.
 """
+
 from __future__ import annotations
 
-from typing import Iterable
-
-import structlog
+from collections.abc import Iterable
 
 import httpx
+import structlog
 
 from app.core.config import settings
 
@@ -36,11 +36,13 @@ def build_tags(
     if tenant_id and scope in ("media", "rates", "reviews"):
         tags.append(f"tenant:{tenant_id}:{scope}")
     elif tenant_id and scope == "all":
-        tags.extend([
-            f"tenant:{tenant_id}:media",
-            f"tenant:{tenant_id}:rates",
-            f"tenant:{tenant_id}:reviews",
-        ])
+        tags.extend(
+            [
+                f"tenant:{tenant_id}:media",
+                f"tenant:{tenant_id}:rates",
+                f"tenant:{tenant_id}:reviews",
+            ]
+        )
     return list(dict.fromkeys(tags))
 
 

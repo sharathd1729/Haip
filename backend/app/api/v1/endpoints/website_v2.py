@@ -1,11 +1,10 @@
 """Website Builder v2 endpoints:
-  POST /api/v1/website/generate             1-click full-site generator (always saves as draft)
-  POST /api/v1/website/domain/verify        DNS verification for custom domains
-  GET  /api/v1/website/public/tls-allow     Caddy On-Demand TLS allow check (200 verified, 403 otherwise)
+POST /api/v1/website/generate             1-click full-site generator (always saves as draft)
+POST /api/v1/website/domain/verify        DNS verification for custom domains
+GET  /api/v1/website/public/tls-allow     Caddy On-Demand TLS allow check (200 verified, 403 otherwise)
 """
-from __future__ import annotations
 
-from typing import Optional
+from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -32,8 +31,8 @@ class GenerateSiteIn(BaseModel):
 
 
 class DomainVerifyIn(BaseModel):
-    hostname: Optional[str] = Field(None, max_length=253)
-    domain_id: Optional[str] = Field(None, max_length=64)
+    hostname: str | None = Field(None, max_length=253)
+    domain_id: str | None = Field(None, max_length=64)
 
 
 @router.post("/generate")

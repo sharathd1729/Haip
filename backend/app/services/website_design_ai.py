@@ -14,12 +14,13 @@ Returns 3 distinct, WCAG AA-validated `siteConfig.design` directions:
 Uses HAIP's metered LLM router (`website_plan`) with a deterministic, zero-network fallback when
 the LLM is unavailable or fails so the editor always stays responsive.
 """
+
 from __future__ import annotations
 
 import logging
 import re
 from collections import Counter
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 from urllib.parse import urljoin
 
 import httpx
@@ -156,7 +157,7 @@ def mix_hex(a: str, b: str, ratio_a: float) -> str:
     bh = normalize_hex(b).lstrip("#")
     t = max(0.0, min(1.0, ratio_a))
     return "#" + "".join(
-        f"{round(int(ah[i:i+2], 16) * t + int(bh[i:i+2], 16) * (1 - t)):02X}" for i in (0, 2, 4)
+        f"{round(int(ah[i : i + 2], 16) * t + int(bh[i : i + 2], 16) * (1 - t)):02X}" for i in (0, 2, 4)
     )
 
 
@@ -181,7 +182,7 @@ def pick_on_accent(accent: str) -> str:
     return best
 
 
-def snap_display_font(raw: Optional[str], fallback: str = "fraunces") -> str:
+def snap_display_font(raw: str | None, fallback: str = "fraunces") -> str:
     val = (raw or "").strip().lower().replace(" ", "-").replace("_", "-")
     if val in CANONICAL_DISPLAY_FONTS:
         return val
@@ -198,7 +199,7 @@ def snap_display_font(raw: Optional[str], fallback: str = "fraunces") -> str:
     return fallback if fallback in CANONICAL_DISPLAY_FONTS else "fraunces"
 
 
-def snap_body_font(raw: Optional[str], fallback: str = "figtree") -> str:
+def snap_body_font(raw: str | None, fallback: str = "figtree") -> str:
     val = (raw or "").strip().lower().replace(" ", "-").replace("_", "-")
     if val in CANONICAL_BODY_FONTS:
         return val
@@ -269,6 +270,7 @@ def validate_design_tokens(raw: dict[str, Any]) -> dict[str, Any]:
 
 # ── Safe SSRF-Protected URL Style Cue Extractor (no HTML/images/copy stored) ─────────────────
 
+
 def _is_neutral_hex(h: str) -> bool:
     c = normalize_hex(h).lstrip("#")
     r, g, b = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
@@ -299,7 +301,9 @@ def extract_style_cues(raw_text: str) -> dict[str, Any]:
 
     # Font class cue (strictly serif | sans | display).
     font_lower = css_text.lower()
-    if any(k in font_lower for k in ("playfair", "cormorant", "garamond", "baskerville", "fraunces", "serif", "bodoni")):
+    if any(
+        k in font_lower for k in ("playfair", "cormorant", "garamond", "baskerville", "fraunces", "serif", "bodoni")
+    ):
         font_class = "serif"
     elif any(k in font_lower for k in ("syne", "display", "cinzel", "yeseva")):
         font_class = "display"
@@ -327,7 +331,7 @@ def extract_style_cues(raw_text: str) -> dict[str, Any]:
     }
 
 
-def fetch_url_style_cues(url: str) -> tuple[Optional[dict[str, Any]], Optional[str]]:
+def fetch_url_style_cues(url: str) -> tuple[dict[str, Any] | None, str | None]:
     """SSRF-protected streaming GET (6s timeout, 2MB cap, public IPs only on every hop).
     Returns (cues_or_none, warning_or_none)."""
     clean_url = (url or "").strip()
@@ -373,6 +377,7 @@ def fetch_url_style_cues(url: str) -> tuple[Optional[dict[str, Any]], Optional[s
 
 # ── Deterministic Direction Builder (used directly or as fallback when LLM is unavailable) ───
 
+
 def _prompt_hue_defaults(prompt: str) -> tuple[str, str, str, str, str, str]:
     p = (prompt or "").lower()
     if any(w in p for w in ("desert", "terracotta", "rajasthan", "clay", "ochre", "warm", "sand")):
@@ -391,8 +396,8 @@ def _prompt_hue_defaults(prompt: str) -> tuple[str, str, str, str, str, str]:
 def _build_deterministic_directions(
     mode: str,
     prompt: str = "",
-    cues: Optional[dict[str, Any]] = None,
-    brand_kit: Optional[dict[str, Any]] = None,
+    cues: dict[str, Any] | None = None,
+    brand_kit: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     base_accent, base_bg, base_surface, base_ink, disp, body = _prompt_hue_defaults(prompt)
     base_mode: Literal["light", "dark"] = "light"
@@ -432,52 +437,58 @@ def _build_deterministic_directions(
         "id": "closest-match",
         "label": "Closest Match",
         "rationale": "Faithfully reflects your selected cues with balanced contrast and clean hospitality typography.",
-        "design": validate_design_tokens({
-            "mode": base_mode,
-            "bg": base_bg,
-            "surface": base_surface,
-            "ink": base_ink,
-            "accent": base_accent,
-            "fontDisplay": disp,
-            "fontBody": body,
-            "radius": radius,
-            "spacing": "balanced",
-            "headerStyle": "overlay" if base_mode == "dark" else "solid",
-        }),
+        "design": validate_design_tokens(
+            {
+                "mode": base_mode,
+                "bg": base_bg,
+                "surface": base_surface,
+                "ink": base_ink,
+                "accent": base_accent,
+                "fontDisplay": disp,
+                "fontBody": body,
+                "radius": radius,
+                "spacing": "balanced",
+                "headerStyle": "overlay" if base_mode == "dark" else "solid",
+            }
+        ),
     }
     editorial = {
         "id": "editorial-twist",
         "label": "Editorial Twist",
         "rationale": "Generous magazine-style whitespace, high-contrast serif pairing, and refined sharp framing.",
-        "design": validate_design_tokens({
-            "mode": "light",
-            "bg": "#F7F4EE",
-            "surface": "#FFFFFF",
-            "ink": "#1A1917",
-            "accent": twist_accent,
-            "fontDisplay": "instrument-serif" if disp != "instrument-serif" else "bodoni-moda",
-            "fontBody": "source-sans",
-            "radius": "sharp",
-            "spacing": "spacious",
-            "headerStyle": "minimal",
-        }),
+        "design": validate_design_tokens(
+            {
+                "mode": "light",
+                "bg": "#F7F4EE",
+                "surface": "#FFFFFF",
+                "ink": "#1A1917",
+                "accent": twist_accent,
+                "fontDisplay": "instrument-serif" if disp != "instrument-serif" else "bodoni-moda",
+                "fontBody": "source-sans",
+                "radius": "sharp",
+                "spacing": "spacious",
+                "headerStyle": "minimal",
+            }
+        ),
     }
     evening = {
         "id": "dark-evening",
         "label": "Dark / Evening",
         "rationale": "Atmospheric evening canvas with luminous ink contrast and warm lifted accent tones.",
-        "design": validate_design_tokens({
-            "mode": "dark",
-            "bg": "#101211",
-            "surface": "#191C1A",
-            "ink": "#F3F0EA",
-            "accent": evening_accent,
-            "fontDisplay": "cormorant" if disp != "cormorant" else "playfair",
-            "fontBody": "manrope",
-            "radius": "soft",
-            "spacing": "spacious",
-            "headerStyle": "overlay",
-        }),
+        "design": validate_design_tokens(
+            {
+                "mode": "dark",
+                "bg": "#101211",
+                "surface": "#191C1A",
+                "ink": "#F3F0EA",
+                "accent": evening_accent,
+                "fontDisplay": "cormorant" if disp != "cormorant" else "playfair",
+                "fontBody": "manrope",
+                "radius": "soft",
+                "spacing": "spacious",
+                "headerStyle": "overlay",
+            }
+        ),
     }
     return [closest, editorial, evening]
 
@@ -504,9 +515,9 @@ class _StyleSetOut(BaseModel):
 def _try_llm_directions(
     mode: str,
     prompt: str,
-    cues: Optional[dict[str, Any]],
-    brand_kit: Optional[dict[str, Any]],
-) -> Optional[list[dict[str, Any]]]:
+    cues: dict[str, Any] | None,
+    brand_kit: dict[str, Any] | None,
+) -> list[dict[str, Any]] | None:
     """Optional structured LLM call via HAIP's metered router. Returns None on any error."""
     try:
         from app.adapters.llm import get_llm
@@ -551,12 +562,14 @@ def _try_llm_directions(
         out = []
         for idx, d in enumerate(parsed.directions):
             slug_id = re.sub(r"[^a-z0-9]+", "-", d.label.lower()).strip("-") or f"direction-{idx + 1}"
-            out.append({
-                "id": slug_id,
-                "label": d.label,
-                "rationale": d.rationale,
-                "design": validate_design_tokens(d.model_dump()),
-            })
+            out.append(
+                {
+                    "id": slug_id,
+                    "label": d.label,
+                    "rationale": d.rationale,
+                    "design": validate_design_tokens(d.model_dump()),
+                }
+            )
         return out
     except Exception as exc:  # noqa: BLE001 -- graceful deterministic fallback
         log.info("design_ai_llm_fallback", reason=type(exc).__name__)
@@ -566,14 +579,14 @@ def _try_llm_directions(
 def generate_styles(
     *,
     mode: Literal["prompt", "url", "brand_kit"],
-    prompt: Optional[str] = None,
-    url: Optional[str] = None,
-    brand_kit: Optional[dict[str, Any]] = None,
+    prompt: str | None = None,
+    url: str | None = None,
+    brand_kit: dict[str, Any] | None = None,
     use_llm: bool = True,
 ) -> dict[str, Any]:
     """Generate 3 distinct WCAG-AA validated siteConfig.design directions."""
-    cues: Optional[dict[str, Any]] = None
-    warning: Optional[str] = None
+    cues: dict[str, Any] | None = None
+    warning: str | None = None
 
     if mode == "url":
         cues, warning = fetch_url_style_cues(url or "")

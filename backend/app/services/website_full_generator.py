@@ -17,10 +17,11 @@
   Stage 5: Safe Draft Save — saves as `status = "draft"` via `website_version_service.new_draft`,
            NEVER overwriting an active `live_version_id`.
 """
+
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -30,8 +31,7 @@ from app.models.marketing import MarketingGuestReview
 from app.models.marketing_partners import MarketingCreator, MarketingCreatorDeal
 from app.models.tenant import Tenant
 from app.models.website import Site, SiteVersion
-from app.services import marketing_brand_kit
-from app.services import marketing_photos
+from app.services import marketing_brand_kit, marketing_photos
 from app.services import website_design_ai as design_ai
 from app.services import website_service as site_svc
 from app.services import website_version_service as version_svc
@@ -76,7 +76,8 @@ def find_cliches(obj: Any) -> list[str]:
 
 # ── Stage 1: Context Assembler ───────────────────────────────────────────────────────────────
 
-def assemble_context(db: Session, tenant: Tenant, site: Optional[Site] = None) -> dict[str, Any]:
+
+def assemble_context(db: Session, tenant: Tenant, site: Site | None = None) -> dict[str, Any]:
     prof = (tenant.brand_config or {}).get("business_profile") or {}
     brand_kit = marketing_brand_kit.get_kit(tenant)
     props = site_svc.bookable_properties(db, tenant.id)
@@ -84,8 +85,7 @@ def assemble_context(db: Session, tenant: Tenant, site: Optional[Site] = None) -
     # Strictly consent-cleared Media Library assets (active, no unconsented people, not logo).
     # Checks both HAIP's native `tags.people` (via marketing_photos.library / needs_consent) and `tags.has_people`.
     cleared_assets = [
-        a for a in marketing_photos.library(db, tenant.id)
-        if not ((a.tags or {}).get("has_people") and not a.people_ok)
+        a for a in marketing_photos.library(db, tenant.id) if not ((a.tags or {}).get("has_people") and not a.people_ok)
     ]
     cleared_ids = [a.id for a in cleared_assets]
 
@@ -155,12 +155,14 @@ def assemble_context(db: Session, tenant: Tenant, site: Optional[Site] = None) -
         if creator.id in seen_partners:
             continue
         seen_partners.add(creator.id)
-        partners.append({
-            "name": creator.name or f"@{creator.handle}",
-            "handle": f"@{creator.handle}" if creator.handle else "",
-            "note": scrub_cliches(strip_pii(creator.niche or "Verified collaborator"))[:160],
-            "approved": True,
-        })
+        partners.append(
+            {
+                "name": creator.name or f"@{creator.handle}",
+                "handle": f"@{creator.handle}" if creator.handle else "",
+                "note": scrub_cliches(strip_pii(creator.niche or "Verified collaborator"))[:160],
+                "approved": True,
+            }
+        )
 
     contact = {
         "phone": str(prof.get("contact_phone") or ""),
@@ -195,7 +197,8 @@ def assemble_context(db: Session, tenant: Tenant, site: Optional[Site] = None) -
 
 # ── Stage 2: Design Tokens ───────────────────────────────────────────────────────────────────
 
-def resolve_design_tokens(existing_doc: Optional[dict], brand_kit: Optional[dict]) -> tuple[dict[str, Any], bool]:
+
+def resolve_design_tokens(existing_doc: dict | None, brand_kit: dict | None) -> tuple[dict[str, Any], bool]:
     """Preserve existing `siteConfig.design` if present; else generate from Brand Kit."""
     if isinstance(existing_doc, dict) and existing_doc.get("engine") == "puck-design":
         existing_design = (existing_doc.get("siteConfig") or {}).get("design")
@@ -206,6 +209,7 @@ def resolve_design_tokens(existing_doc: Optional[dict], brand_kit: Optional[dict
 
 
 # ── Stage 3 & 4: Adaptive Blueprint + Grounded Copy ──────────────────────────────────────────
+
 
 def build_blueprint(
     ctx: dict[str, Any],
@@ -228,77 +232,91 @@ def build_blueprint(
     subhead = ctx["description"] or f"Book direct with {name} for personal hosting and live availability."
 
     # Always include EditorialHero + StickyBookingBar
-    content.append({
-        "type": "EditorialHero",
-        "props": {
-            "id": "hero-gen",
-            "layout": "fullbleed" if hero_media else "centered",
-            "eyebrow": ctx["city"] or "Direct Booking",
-            "headline": scrub_cliches(headline)[:96],
-            "subhead": scrub_cliches(subhead)[:220],
-            "primaryCta": "Check availability",
-            "secondaryCta": "Explore" if len(props) >= 2 else "Enquire",
-            "mediaRef": hero_media,
-        },
-    })
+    content.append(
+        {
+            "type": "EditorialHero",
+            "props": {
+                "id": "hero-gen",
+                "layout": "fullbleed" if hero_media else "centered",
+                "eyebrow": ctx["city"] or "Direct Booking",
+                "headline": scrub_cliches(headline)[:96],
+                "subhead": scrub_cliches(subhead)[:220],
+                "primaryCta": "Check availability",
+                "secondaryCta": "Explore" if len(props) >= 2 else "Enquire",
+                "mediaRef": hero_media,
+            },
+        }
+    )
     included.append("EditorialHero")
 
-    content.append({
-        "type": "StickyBookingBar",
-        "props": {
-            "id": "booking-gen",
-            "position": "inline",
-            "heading": "Check open dates directly with our team",
-            "ctaLabel": "Check dates",
-        },
-    })
+    content.append(
+        {
+            "type": "StickyBookingBar",
+            "props": {
+                "id": "booking-gen",
+                "position": "inline",
+                "heading": "Check open dates directly with our team",
+                "ctaLabel": "Check dates",
+            },
+        }
+    )
     included.append("StickyBookingBar")
 
     # PropertyGrid only for multi-property portfolios (2+ units).
     if len(props) >= 2:
-        content.append({
-            "type": "PropertyGrid",
-            "props": {
-                "id": "property-grid-gen",
-                "sourceMode": "haip_live",
-                "layout": "grid" if len(props) >= 3 else "alternating",
-                "eyebrow": "Our Portfolio",
-                "heading": "Choose your stay",
-                "intro": f"Explore all {len(props)} bookable stays managed by {name}.",
-                "showPricing": True,
-            },
-        })
+        content.append(
+            {
+                "type": "PropertyGrid",
+                "props": {
+                    "id": "property-grid-gen",
+                    "sourceMode": "haip_live",
+                    "layout": "grid" if len(props) >= 3 else "alternating",
+                    "eyebrow": "Our Portfolio",
+                    "heading": "Choose your stay",
+                    "intro": f"Explore all {len(props)} bookable stays managed by {name}.",
+                    "showPricing": True,
+                },
+            }
+        )
         included.append("PropertyGrid")
     elif len(props) == 1:
-        skipped.append({
-            "block": "PropertyGrid",
-            "reason": "Single-property workspace detected — kept hero and spaces focused on your residence.",
-        })
+        skipped.append(
+            {
+                "block": "PropertyGrid",
+                "reason": "Single-property workspace detected — kept hero and spaces focused on your residence.",
+            }
+        )
     else:
-        skipped.append({
-            "block": "PropertyGrid",
-            "reason": "No active bookable properties found. Add properties in HAIP Properties to show live inventory.",
-        })
+        skipped.append(
+            {
+                "block": "PropertyGrid",
+                "reason": "No active bookable properties found. Add properties in HAIP Properties to show live inventory.",
+            }
+        )
 
     # GalleryMosaic only if >= 3 consent-cleared photos exist.
     if len(cleared_ids) >= 3:
-        content.append({
-            "type": "GalleryMosaic",
-            "props": {
-                "id": "gallery-gen",
-                "sourceMode": "haip_live",
-                "layout": "mosaic",
-                "eyebrow": "Gallery",
-                "heading": f"Inside {name}",
-                "enforceGuestConsent": True,
-            },
-        })
+        content.append(
+            {
+                "type": "GalleryMosaic",
+                "props": {
+                    "id": "gallery-gen",
+                    "sourceMode": "haip_live",
+                    "layout": "mosaic",
+                    "eyebrow": "Gallery",
+                    "heading": f"Inside {name}",
+                    "enforceGuestConsent": True,
+                },
+            }
+        )
         included.append("GalleryMosaic")
     else:
-        skipped.append({
-            "block": "GalleryMosaic",
-            "reason": f"Only {len(cleared_ids)} consent-cleared photo(s) available (need at least 3).",
-        })
+        skipped.append(
+            {
+                "block": "GalleryMosaic",
+                "reason": f"Only {len(cleared_ids)} consent-cleared photo(s) available (need at least 3).",
+            }
+        )
         warnings.append("Upload and clear consent for at least 3 photos in Media Library to enable the Gallery Mosaic.")
 
     # SpacesAndAmenities (backed by real amenities if available).
@@ -308,93 +326,111 @@ def build_blueprint(
             {"title": a, "description": f"Available during your stay at {name}.", "icon": "nature"}
             for a in real_amenities[:6]
         ]
-        content.append({
-            "type": "SpacesAndAmenities",
-            "props": {
-                "id": "spaces-gen",
-                "layout": "grid",
-                "eyebrow": "Amenities",
-                "heading": "Included comforts",
-                "intro": "Confirmed amenities synced from your active property details.",
-                "items": space_items,
-            },
-        })
+        content.append(
+            {
+                "type": "SpacesAndAmenities",
+                "props": {
+                    "id": "spaces-gen",
+                    "layout": "grid",
+                    "eyebrow": "Amenities",
+                    "heading": "Included comforts",
+                    "intro": "Confirmed amenities synced from your active property details.",
+                    "items": space_items,
+                },
+            }
+        )
         included.append("SpacesAndAmenities")
     else:
-        skipped.append({
-            "block": "SpacesAndAmenities",
-            "reason": "No amenities listed on active properties yet.",
-        })
+        skipped.append(
+            {
+                "block": "SpacesAndAmenities",
+                "reason": "No amenities listed on active properties yet.",
+            }
+        )
 
     # VerifiedReviewsWall only if >= 3 consented >= 4★ reviews exist.
     if len(reviews) >= 3:
-        content.append({
-            "type": "VerifiedReviewsWall",
-            "props": {
-                "id": "reviews-gen",
-                "layout": "grid",
-                "eyebrow": "Guest Reviews",
-                "heading": "Verified reflections",
-                "items": reviews[:6],
-                "averageRating": ctx["avgRating"],
-                "totalCount": len(reviews),
-            },
-        })
+        content.append(
+            {
+                "type": "VerifiedReviewsWall",
+                "props": {
+                    "id": "reviews-gen",
+                    "layout": "grid",
+                    "eyebrow": "Guest Reviews",
+                    "heading": "Verified reflections",
+                    "items": reviews[:6],
+                    "averageRating": ctx["avgRating"],
+                    "totalCount": len(reviews),
+                },
+            }
+        )
         included.append("VerifiedReviewsWall")
     else:
-        skipped.append({
-            "block": "VerifiedReviewsWall",
-            "reason": f"Only {len(reviews)} consented 4★+ review(s) found (need at least 3).",
-        })
+        skipped.append(
+            {
+                "block": "VerifiedReviewsWall",
+                "reason": f"Only {len(reviews)} consented 4★+ review(s) found (need at least 3).",
+            }
+        )
 
     # PartnerSpotlight only if >= 1 confirmed partner exists.
     if partners:
-        content.append({
-            "type": "PartnerSpotlight",
-            "props": {
-                "id": "partners-gen",
-                "eyebrow": "Collaborators",
-                "heading": "Featured partners",
-                "intro": "Confirmed creators and hospitality collaborators.",
-                "partners": partners,
-            },
-        })
+        content.append(
+            {
+                "type": "PartnerSpotlight",
+                "props": {
+                    "id": "partners-gen",
+                    "eyebrow": "Collaborators",
+                    "heading": "Featured partners",
+                    "intro": "Confirmed creators and hospitality collaborators.",
+                    "partners": partners,
+                },
+            }
+        )
         included.append("PartnerSpotlight")
     else:
-        skipped.append({
-            "block": "PartnerSpotlight",
-            "reason": "No confirmed partners found in Marketing Partnerships.",
-        })
+        skipped.append(
+            {
+                "block": "PartnerSpotlight",
+                "reason": "No confirmed partners found in Marketing Partnerships.",
+            }
+        )
 
     # AeoFaqAccordion seeded from approved KB FAQs.
     if faqs:
-        content.append({
-            "type": "AeoFaqAccordion",
-            "props": {
-                "id": "faq-gen",
-                "eyebrow": "Questions & Answers",
-                "heading": "Good to know before arriving",
-                "intro": f"Direct answers verified from {name}'s knowledge base.",
-                "items": faqs[:8],
-            },
-        })
+        content.append(
+            {
+                "type": "AeoFaqAccordion",
+                "props": {
+                    "id": "faq-gen",
+                    "eyebrow": "Questions & Answers",
+                    "heading": "Good to know before arriving",
+                    "intro": f"Direct answers verified from {name}'s knowledge base.",
+                    "items": faqs[:8],
+                },
+            }
+        )
         included.append("AeoFaqAccordion")
     else:
-        skipped.append({
-            "block": "AeoFaqAccordion",
-            "reason": "No approved FAQs found in the Knowledge Base.",
-        })
+        skipped.append(
+            {
+                "block": "AeoFaqAccordion",
+                "reason": "No approved FAQs found in the Knowledge Base.",
+            }
+        )
 
     # ConciergeFooter always included.
-    content.append({
-        "type": "ConciergeFooter",
-        "props": {
-            "id": "footer-gen",
-            "tagline": ctx["tagline"] or f"Direct stays and prompt WhatsApp assistance from {name}.",
-            "ctaLabel": "Message us on WhatsApp",
-            "showPolicies": True,
-        },
-    })
+    content.append(
+        {
+            "type": "ConciergeFooter",
+            "props": {
+                "id": "footer-gen",
+                "tagline": ctx["tagline"] or f"Direct stays and prompt WhatsApp assistance from {name}.",
+                "ctaLabel": "Message us on WhatsApp",
+                "showPolicies": True,
+            },
+        }
+    )
     included.append("ConciergeFooter")
 
     # Guardrail check: zero banned clichés anywhere in output.
@@ -423,11 +459,12 @@ def build_blueprint(
 
 # ── Stage 5: Safe Draft Save ─────────────────────────────────────────────────────────────────
 
+
 def generate_full_site_draft(
     db: Session,
     tenant: Tenant,
     *,
-    actor_id: Optional[str],
+    actor_id: str | None,
     preserve_design: bool = True,
 ) -> dict[str, Any]:
     """Run all 5 stages and save as a new `draft` SiteVersion (never overwrites live_version_id)."""
