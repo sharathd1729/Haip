@@ -65,4 +65,6 @@ def set_consent(
         payload={"note": r.consent_note if note else None, "source": r.source},
     )
     db.flush()
+    from app.services.website_revalidate import revalidate_tenant_safe
+    revalidate_tenant_safe(tenant_id, "reviews")
     return r

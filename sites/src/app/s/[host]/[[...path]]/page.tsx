@@ -15,6 +15,9 @@ import { findPage, SiteRenderer } from "@/site-blocks/SiteRenderer";
 import type { LiveData, Page, Stay } from "@/site-blocks/types";
 import { SiteRendererV2, systemPage, templatePageV2 } from "@/site-blocks/v2/SiteRendererV2";
 import { findPageV2, isV2, SYSTEM_PAGES, type LiveDataV2, type PageV2 } from "@/site-blocks/v2/types";
+import { SiteDesignRenderer } from "@/site-blocks/design/SiteDesignRenderer";
+import { buildBlogPostingJsonLd, buildDesignJsonLd } from "@/site-blocks/design/jsonld";
+import { isDesignDoc, normalizeDocPages, type BlogPost } from "@/site-blocks/design/tokens";
 
 type Params = { host: string; path?: string[] };
 type Search = Record<string, string | string[] | undefined>;
@@ -46,6 +49,63 @@ async function resolveIn(host: string, path: string[] | undefined): Promise<Foun
 }
 
 async function resolveV2(host: string, live: LiveDataV2, p: string): Promise<Found | null> {
+  if (isDesignDoc(live.doc)) {
+    const clean = ("/" + p.replace(/^\/+|\/+$/g, "")).toLowerCase() || "/";
+    if (clean === "/blog") {
+      return {
+        v2: true,
+        live,
+        stay: null,
+        path: "/blog",
+        page: {
+          slug: "/blog",
+          title: "Journal",
+          nav: true,
+          sections: [],
+          seo: {
+            title: `Journal · ${live.doc.siteConfig.name}`.slice(0, 70),
+            description: `Stories and guides from ${live.doc.siteConfig.name}`.slice(0, 160),
+          },
+        },
+      };
+    }
+    if (clean.startsWith("/blog/") && clean.split("/").length === 3) {
+      const bslug = clean.slice(6);
+      const post = (live.doc.blogPosts || []).find(bp => bp.slug === bslug && bp.status === "published");
+      if (!post) return null;
+      return {
+        v2: true,
+        live,
+        stay: null,
+        path: clean,
+        blog: { article: { slug: post.slug, title: post.title, excerpt: post.excerpt, media: post.coverRef || null, date: post.publishedAt, body: post.body, seo_description: post.excerpt } },
+        page: {
+          slug: clean,
+          title: post.title,
+          nav: false,
+          sections: [],
+          seo: { title: `${post.title} · ${live.doc.siteConfig.name}`.slice(0, 70), description: post.excerpt.slice(0, 160) },
+        },
+      };
+    }
+    const pages = normalizeDocPages(live.doc);
+    const matched = pages.find(pg => pg.slug === clean && pg.published !== false);
+    if (matched) {
+      return {
+        v2: true,
+        live,
+        stay: null,
+        path: matched.slug,
+        page: {
+          slug: matched.slug,
+          title: matched.title,
+          nav: matched.nav !== false,
+          sections: [],
+          seo: matched.seo,
+        },
+      };
+    }
+  }
   const page = findPageV2(live, p);
   if (page) return { v2: true, live, page, stay: null };
   const low = p.toLowerCase();
@@ -100,6 +160,18 @@ function jsonLd(r: Found, host: string): object | object[] {
     return [...(r.live.jsonld?.["/"] || []).slice(0, 1), { "@context": "https://schema.org", "@type": "BlogPosting", headline: a.title,
       description: a.excerpt, datePublished: a.date || undefined, url: `https://${host}/blog/${a.slug}`,
       image: a.media ? `https://${host}/_haip/media/${a.media}` : undefined, publisher: { "@id": `https://${host}/#business` } }];
+  }
+  if (r.v2 && isDesignDoc(r.live.doc)) {
+    if (r.path?.startsWith("/blog/")) {
+      const bslug = r.path.slice(6);
+      const post = (r.live.doc.blogPosts || []).find(bp => bp.slug === bslug);
+      if (post) return buildBlogPostingJsonLd(post, r.live.doc, host);
+    }
+    return buildDesignJsonLd(r.live.doc, r.live, {
+      host,
+      businessType: r.live.business_kind,
+      includePrices: r.live.price_mode === "grounded",
+    });
   }
   if (r.v2) return r.live.jsonld?.[r.page.slug] || r.live.jsonld?.["/"] || [];   // built by HAIP (website_seo) from the page's own data
   const c = r.live.doc.site.contact;
@@ -161,6 +233,20 @@ export default async function SitePage({ params, searchParams }: { params: Promi
     : r.v2 && r.blog ? { main: r.blog.article ? <ArticleView a={r.blog.article} env={env} /> : <BlogList items={r.blog.items || []} env={env} /> }
     : r.v2 && r.system ? systemPage(r.live, r.page.slug, env) : null;
   if (r.v2 && r.system && !sys && !r.designed) notFound();
+  if (r.v2 && isDesignDoc(r.live.doc)) {
+    const activeSlug = r.path?.startsWith("/blog/") ? "/blog" : (r.path || "/");
+    const blogPost: BlogPost | null = r.path?.startsWith("/blog/")
+      ? (r.live.doc.blogPosts || []).find(bp => bp.slug === r.path!.slice(6) && bp.status === "published") || null
+      : null;
+    return (
+      <>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(r, host)).replace(/</g, "\u003c") }} />
+        <SiteDesignRenderer doc={r.live.doc} live={r.live} env={env} activeSlug={activeSlug} blogPost={blogPost} />
+        <PageView path={p} />
+        <Consent pixel={r.live.tracking?.pixel_id} ga4={r.live.tracking?.ga4_id} gads={r.live.tracking?.gads} />
+      </>
+    );
+  }
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(r, host)).replace(/</g, "\u003c") }} />

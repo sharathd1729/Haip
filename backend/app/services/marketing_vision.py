@@ -133,6 +133,8 @@ def set_people_ok(db: Session, tenant_id: str, asset_id: str, ok: bool, actor_id
     asset.people_ok = bool(ok)
     append_audit(db, tenant_id=tenant_id, action="media.people_consent", actor_user_id=actor_id, target_type="media_asset",
                  target_id=asset.id, payload={"people_ok": bool(ok)})
+    from app.services.website_revalidate import revalidate_tenant_safe
+    revalidate_tenant_safe(tenant_id, "media")
     return asset
 
 

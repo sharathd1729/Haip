@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { BadgeCheck, MousePointerClick, CalendarCheck, ExternalLink, Image as ImageIcon, LayoutList, Menu, MessageSquareText, Monitor, Palette, Phone, RefreshCw, Rocket, Smartphone, Type } from "lucide-react";
+import { BadgeCheck, CalendarCheck, ExternalLink, Image as ImageIcon, LayoutList, Menu, MessageSquareText, Monitor, Palette, Phone, RefreshCw, Rocket, Smartphone, Type } from "lucide-react";
 import { Card, CardBody, Drawer, StatusPill } from "@/components/ui/kit";
 import { btn, btnPrimary, inputCls } from "@/components/marketing/studio/types";
 import { useToast } from "@/components/ui/toast";
@@ -78,7 +78,7 @@ export function SimpleWebsite({ site, role, onMore }: { site: SiteOut; role: str
       {isNew && doc && missing.data && (
         <SetupChecklist doc={doc as unknown as SpecV2} site={site} canEdit={canApprove}
           hasStays={!missing.data.items.some(m => m.section === "stays")}
-          onAction={a => (a === "design" ? router.push("/dashboard/marketing/website/edit") : a === "domain" ? onMore() : setSheet(a))} />
+          onAction={a => (a === "design" ? router.push("/dashboard/marketing/website/studio") : a === "domain" ? onMore() : setSheet(a))} />
       )}
 
       {!isNew && draft.doc && (
@@ -110,11 +110,11 @@ export function SimpleWebsite({ site, role, onMore }: { site: SiteOut; role: str
         </Card>
 
         <div className="grid content-start gap-3">
-          {isNew && canApprove && (
-            <Link href="/dashboard/marketing/website/edit"
-              className="grid min-h-[76px] grid-cols-[auto_1fr] items-center gap-3 rounded-2xl border border-[var(--haip-border)] bg-[var(--haip-card)] p-4 transition-transform active:scale-[0.98]">
-              <MousePointerClick size={22} aria-hidden="true" />
-              <span><b className="block text-base font-semibold">Edit on the page</b><span className="block text-sm text-[var(--haip-fg-muted)]">Click any part of your website to change it. Best on a computer.</span></span>
+          {canApprove && (
+            <Link href="/dashboard/marketing/website/studio"
+              className="grid min-h-[76px] grid-cols-[auto_1fr] items-center gap-3 rounded-2xl border border-[var(--primary)] bg-[var(--haip-primary-tint)] p-4 transition-transform active:scale-[0.98]">
+              <Palette size={22} aria-hidden="true" />
+              <span><b className="block text-base font-semibold">Open Website Studio</b><span className="block text-sm text-[var(--haip-fg-muted)]">Multi-page Puck visual editor, Design panel, Blog &amp; booking settings.</span></span>
             </Link>
           )}
           <BigButton icon={<MessageSquareText size={22} />} title="Change something" text="Tell HAIP in your own words." onClick={() => setSheet("change")}

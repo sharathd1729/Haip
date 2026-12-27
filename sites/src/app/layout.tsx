@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { FONT_VARS } from "@/lib/font-faces";
 import "@/site-blocks/site.css";
 import "@/site-blocks/v2/site-v2.css";
+import "@/site-blocks/design/design-blocks.css";
 import "@/components/consent.css";
 
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
