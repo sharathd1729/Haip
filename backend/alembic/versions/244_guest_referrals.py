@@ -1,16 +1,16 @@
 """Post-checkout guest referrals & loyalty table (End-to-End Lifecycle v2, Phase 4).
 
 Creates tenant-scoped `guest_referrals` with forced RLS matching repo convention.
-Single-head migration chaining onto `242` (`ga4_daily_metrics`).
+Single-head migration chaining onto `243` (`ga4_daily_metrics`).
 
-Revision ID: 243
-Revises: 242
+Revision ID: 244
+Revises: 243
 """
 
 from alembic import op
 
-revision = "243"
-down_revision = "242"
+revision = "244"
+down_revision = "243"
 branch_labels = None
 depends_on = None
 
