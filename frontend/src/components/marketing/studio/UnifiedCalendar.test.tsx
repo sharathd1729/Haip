@@ -84,7 +84,7 @@ describe("UnifiedCalendar & IgHealthStrip", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGet.mockImplementation((url: string) => {
-      if (url === "/marketing/studio/calendar") {
+      if (url === "/marketing/studio/calendar/all") {
         return Promise.resolve({ data: { from_date: "2026-11-28", to_date: "2027-02-26", events: EVENTS } });
       }
       if (url === "/instagram/automations/pause") {

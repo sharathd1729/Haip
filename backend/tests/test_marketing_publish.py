@@ -437,7 +437,7 @@ def test_unified_calendar_aggregates_channels(client, db, ws):  # noqa: F811
     ))
     db.commit()
 
-    r = client.get("/api/v1/marketing/studio/calendar", headers=headers)
+    r = client.get("/api/v1/marketing/studio/calendar/all", headers=headers)
     assert r.status_code == 200, r.text
     events = r.json()["events"]
     channels = {e["channel"] for e in events}

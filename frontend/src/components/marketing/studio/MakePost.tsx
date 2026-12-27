@@ -60,16 +60,35 @@ function extractCaption(item: ContentItem): string {
 }
 
 function extractOverlay(item: ContentItem): string {
-  const p = item.current?.payload as { overlay_text?: string; headline?: string; slides?: { headline?: string }[] } | undefined;
-  if (typeof p?.overlay_text === "string") return p.overlay_text;
-  if (typeof p?.headline === "string") return p.headline;
-  if (typeof p?.slides?.[0]?.headline === "string") return p.slides[0].headline;
-  return "";
+  const p = item.current?.payload as {
+    overlay_text?: string; headline?: string; slides?: { headline?: string }[]; frames?: { text?: string }[];
+  } | undefined;
+  return p?.overlay_text ?? p?.headline ?? p?.slides?.[0]?.headline ?? p?.frames?.[0]?.text ?? "";
 }
 
 function extractMediaId(item: ContentItem): string | null {
-  const p = item.current?.payload as { media?: { asset_id?: string }; slides?: { media?: { asset_id?: string } }[] } | undefined;
-  return p?.media?.asset_id ?? p?.slides?.[0]?.media?.asset_id ?? null;
+  type Shot = { media?: { asset_id?: string } };
+  const p = item.current?.payload as (Shot & { slides?: Shot[]; frames?: Shot[] }) | undefined;
+  return p?.media?.asset_id ?? p?.slides?.[0]?.media?.asset_id ?? p?.frames?.[0]?.media?.asset_id ?? null;
+}
+
+/** What is saved: the written draft with the desk's edits on top, in the shape its format uses (schemas/marketing.py). */
+export function deskPayload(
+  kind: DraftKind,
+  base: Record<string, unknown> | null,
+  edit: { caption: string; headline: string; look: LookStyle; photoId: string | null },
+): Record<string, unknown> {
+  const design = { ...(base?.design as object | undefined), style: edit.look };
+  const media = edit.photoId ? { media: { asset_id: edit.photoId } } : {};
+  if (kind === "story") {
+    const [first, ...rest] = (base?.frames as Record<string, unknown>[] | undefined) ?? [{}];
+    return { ...base, design, frames: [{ ...first, ...media, text: edit.headline || null }, ...rest] };
+  }
+  if (kind === "carousel") {
+    const [first, ...rest] = (base?.slides as Record<string, unknown>[] | undefined) ?? [];
+    return { ...base, design, caption: edit.caption, slides: [{ ...first, ...media, headline: edit.headline.slice(0, 80) || null }, ...rest] };
+  }
+  return { ...base, design, caption: edit.caption, overlay_text: edit.headline || null, ...media };
 }
 
 export function MakePost({
@@ -96,6 +115,7 @@ export function MakePost({
   const [caption, setCaption] = useState("");
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [itemId, setItemId] = useState<string | null>(null);
+  const [base, setBase] = useState<Record<string, unknown> | null>(null);   // the written draft: hashtags, slides, comment-to-DM...
   const [step, setStep] = useState<number>(-1);   // -1 idle, 0..3 active, 4 done
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -141,9 +161,10 @@ export function MakePost({
       cancelRef.current = false;
       setAbout(initial);
       setKind(initialKind);
-      setOverlay(initial.trim().slice(0, 80));
+      setOverlay("");          // the preview shows the brief until there is a headline
       setCaption("");
       setItemId(null);
+      setBase(null);
       setStep(-1);
       setErr("");
     } else {
@@ -190,6 +211,7 @@ export function MakePost({
       if (cancelRef.current) return;
 
       // Populate editor immediately so the user can edit while photos are picked.
+      setBase((latest.current?.payload as Record<string, unknown> | undefined) ?? null);
       const nextCaption = extractCaption(latest);
       const nextOverlay = extractOverlay(latest);
       if (nextCaption) setCaption(prev => prev.trim() ? prev : nextCaption);
@@ -200,6 +222,7 @@ export function MakePost({
       if (cancelRef.current) return;
 
       const hydrated: ContentItem = (await api.get(`${STUDIO}/content/${created.id}`)).data;
+      setBase((hydrated.current?.payload as Record<string, unknown> | undefined) ?? null);
       const pickedId = extractMediaId(hydrated);
       if (pickedId && photoChoices.some(a => a.id === pickedId)) {
         setSelectedAssetId(pickedId);
@@ -220,6 +243,10 @@ export function MakePost({
       setErr("Add a brief or caption before saving.");
       return;
     }
+    if (kind === "carousel" && !Array.isArray(base?.slides)) {
+      setErr("A carousel needs its slides first. Press “Write it for me”, then save.");
+      return;
+    }
     setSaving(true);
     setErr("");
     try {
@@ -229,14 +256,8 @@ export function MakePost({
         targetId = created.id;
         setItemId(created.id);
       }
-      const cleanPayload: Record<string, unknown> = {
-        caption: caption.trim(),
-        overlay_text: overlay.trim(),
-        design: { style: look },
-        ...(activePhoto ? { media: { asset_id: activePhoto.id } } : {}),
-      };
       await api.post(`${STUDIO}/content/${targetId}/versions`, {
-        payload: cleanPayload,
+        payload: deskPayload(kind, base, { caption: caption.trim(), headline: overlay.trim(), look, photoId: activePhoto?.id ?? null }),
         note: "Saved from Visual Creative Desk",
       });
       qc.invalidateQueries({ queryKey: ["studio-content"] });
@@ -264,7 +285,7 @@ export function MakePost({
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs text-[var(--haip-fg-subtle)]">
-            {blockedCount > 0 ? `${blockedCount} guest photo${blockedCount === 1 ? "" : "s"} hidden pending consent.` : "All shown photos are consent-cleared."}
+            {blockedCount > 0 ? `${blockedCount} guest photo${blockedCount === 1 ? "" : "s"} hidden pending consent.` : "Photos marked as showing guests stay hidden until you confirm consent."}
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -301,7 +322,14 @@ export function MakePost({
                   type="button"
                   role="radio"
                   aria-checked={kind === f}
-                  onClick={() => setKind(f)}
+                  disabled={generating}
+                  onClick={() => {
+                    if (f === kind) return;
+                    setKind(f);              // a draft keeps the format it was written in, so a new format starts a new one
+                    setItemId(null);
+                    setBase(null);
+                    setStep(-1);
+                  }}
                   className={`min-h-11 rounded-full border px-2.5 text-xs font-semibold capitalize sm:min-h-8 ${
                     kind === f
                       ? "border-primary bg-primary text-primary-foreground"
@@ -448,7 +476,6 @@ export function MakePost({
                   type="button"
                   onClick={() => {
                     setAbout(i);
-                    if (!overlay.trim()) setOverlay(i);
                   }}
                   className="min-h-11 rounded-full border border-dashed border-[var(--haip-border)] px-3 text-xs text-[var(--haip-fg-muted)] hover:border-[var(--haip-border-strong)] sm:min-h-8"
                 >

@@ -282,3 +282,10 @@ describe("Dynamic Client Design System", () => {
     expect(ld.headline).toBe("Coorg Monsoon Guide");
   });
 });
+
+describe("published pages", () => {
+  it("is a client component, or the sites renderer gets an empty block list", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("src/site-blocks/design/SiteDesignRenderer.tsx", "utf8").startsWith('"use client"')).toBe(true);
+  });
+});

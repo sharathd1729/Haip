@@ -1,6 +1,7 @@
 // Server-side access to the HAIP guest API. HAIP_API_URL is the internal API address (never sent to browsers).
 import type { LiveData, SiteEnv, Stay } from "@/site-blocks/types";
 import type { LiveDataV2 } from "@/site-blocks/v2/types";
+import { isDesignDoc } from "@/site-blocks/design/tokens";
 import { selfHosted } from "@/lib/fonts";
 
 /** A published version is a v1 block document or a v2 SiteSpec (spec_version 2); isV2() tells them apart. */
@@ -63,7 +64,7 @@ export async function getLive(host: string): Promise<AnyLive | null> {
 
 /** v2: the theme's fonts come from this site (next/font) instead of Google's stylesheet. */
 export function withOwnFonts<T extends AnyLive>(live: T): T {
-  if (!("spec_version" in live) || live.spec_version !== 2) return live;
+  if (!("spec_version" in live) || live.spec_version !== 2 || isDesignDoc(live.doc)) return live;   // Studio sites load their own fonts
   const v = live.theme.vars, t = live.doc.tokens;
   return { ...live, theme: { ...live.theme, fonts_href: "", vars: { ...v,
     "--v-display": selfHosted(t.display, v["--v-display"]) || v["--v-display"],

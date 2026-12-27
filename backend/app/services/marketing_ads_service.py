@@ -152,6 +152,11 @@ def ad_payload(db: Session, tenant_id: str, item: MarketingContent) -> tuple[str
         raise MarketingError(409, "integrity_failed", "The approved content no longer matches what was approved.")
     if item.kind not in AD_KINDS:
         raise MarketingError(422, "kind_not_supported", "Stories cannot be turned into ads; use a post, carousel, promo or reel.")
+    from app.services import marketing_render
+    from app.services.marketing_vision import consent_problems
+    problems = consent_problems(db, tenant_id, [f["asset_id"] for f in marketing_render.frames(item.kind, version.payload)])
+    if problems:
+        raise MarketingError(422, "consent_missing", problems[0], problems)
     return version.id, version.sha256, version.payload
 
 

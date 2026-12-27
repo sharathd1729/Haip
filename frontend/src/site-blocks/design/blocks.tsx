@@ -72,7 +72,8 @@ function consentGallery(ctx: DesignRenderCtx, enforceConsent: boolean, limit = 9
   return out;
 }
 
-function MediaPlaceholder({ label }: { label: string }) {
+/** Editor hint words never show to guests: pass the label only in the editor. */
+function MediaPlaceholder({ label }: { label?: string }) {
   return (
     <div className="sd-placeholder" aria-label={label}>
       <ImageIcon size={22} strokeWidth={1.5} aria-hidden="true" />
@@ -211,7 +212,7 @@ export function EditorialHero(props: EditorialHeroProps, ctx: DesignRenderCtx) {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={media.src} alt={media.alt || props.headline || ctx.siteConfig.name} />
             ) : (
-              <MediaPlaceholder label="Add a hero photo from your Media Library" />
+              <MediaPlaceholder label={ctx.isEditor ? "Add a hero photo from your Media Library" : undefined} />
             )}
           </div>
         </div>
@@ -229,14 +230,14 @@ export function EditorialHero(props: EditorialHeroProps, ctx: DesignRenderCtx) {
             {props.subhead && <p className="sd-lede">{props.subhead}</p>}
             {actions}
           </div>
-          <div className="sd-hero__wide">
+          {(media || ctx.isEditor) && <div className="sd-hero__wide">
             {media ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={media.src} alt={media.alt || props.headline || ctx.siteConfig.name} />
             ) : (
               <MediaPlaceholder label="Wide editorial photo (21:9 recommended)" />
             )}
-          </div>
+          </div>}
         </div>
       </section>
     );
@@ -437,7 +438,7 @@ export function PropertyGrid(props: PropertyGridProps, ctx: DesignRenderCtx) {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={img.src} alt={stay.name} loading="lazy" />
                   ) : (
-                    <MediaPlaceholder label={`${stay.name} photo`} />
+                    <MediaPlaceholder label={ctx.isEditor ? `${stay.name} photo` : undefined} />
                   )}
                 </div>
                 <div className="sd-card__body">
@@ -485,9 +486,9 @@ export function PropertyGrid(props: PropertyGridProps, ctx: DesignRenderCtx) {
                     )}
                     <a
                       className="sd-btn sd-btn--sm"
-                      href={stay.slug && useLive ? hrefOf(ctx.env, `/stays/${stay.slug}`) : wa || "#booking"}
+                      href={wa || "#booking"}
                     >
-                      {stay.slug && useLive ? "View stay" : "Enquire"}
+                      Enquire
                     </a>
                   </div>
                 </div>

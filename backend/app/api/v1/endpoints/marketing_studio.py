@@ -553,7 +553,7 @@ def _iso_day(val) -> Optional[str]:
     return s[:10] if len(s) >= 10 else None
 
 
-@router.get("/calendar")
+@router.get("/calendar/all")      # GET /calendar is the season calendar (marketing_strategy)
 def unified_calendar(
     from_date: Optional[str] = Query(None),
     to_date: Optional[str] = Query(None),

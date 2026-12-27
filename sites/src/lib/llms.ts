@@ -51,7 +51,7 @@ function buildV2Llms(live: LiveDataV2, base: string, host: string): string {
   if (stays.length) {
     lines.push("## Properties & Stays", "");
     for (const s of stays.slice(0, 25)) {
-      const url = s.slug ? `${base}/stays/${s.slug}` : `${base}/stays`;
+      const url = design ? `${base}/` : s.slug ? `${base}/stays/${s.slug}` : `${base}/stays`;   // Studio sites have no stay pages yet
       const parts: string[] = [];
       if (s.sleeps) parts.push(`sleeps ${s.sleeps}`);
       if (s.bedrooms) parts.push(`${s.bedrooms} bedroom${s.bedrooms === 1 ? "" : "s"}`);

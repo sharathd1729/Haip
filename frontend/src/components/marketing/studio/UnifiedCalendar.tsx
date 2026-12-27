@@ -1,5 +1,5 @@
 "use client";
-// Unified Cross-Channel Calendar (GET /marketing/studio/calendar):
+// Unified Cross-Channel Calendar (GET /marketing/studio/calendar/all):
 // Displays Instagram posts/reels, Facebook posts, Google Business Profile posts, WhatsApp campaigns,
 // and Creator barter stays together with channel filters, quick approval actions, and the IG Automation Health Strip.
 import Link from "next/link";
@@ -81,7 +81,7 @@ export function UnifiedCalendar() {
 
   const q = useQuery<{ from_date: string; to_date: string; events: CalendarEvent[] }>({
     queryKey: ["studio-calendar"],
-    queryFn: () => api.get(`${STUDIO}/calendar`).then(r => r.data),
+    queryFn: () => api.get(`${STUDIO}/calendar/all`).then(r => r.data),
   });
 
   const approve = useMutation({
