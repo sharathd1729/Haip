@@ -1,5 +1,6 @@
 "use client";
-// Agency M5. Boost rules written as one sentence and approved once by the owner (an edit needs approving again);
+// Agency M5. Boost rules written as one sentence and approved once by the owner (an edit needs approving again); a rule
+// only suggests an ad, which waits for a person's yes;
 // "Check now" shows what a rule would do today without creating anything. Insights: the funnel stage to fix and
 // creative fatigue per ad (last 30 days), and the monthly keep / kill review by cost per booking.
 import { useState } from "react";
@@ -23,7 +24,7 @@ const NEW_RULE: RuleBody = {
 function sentence(r: RuleBody): string {
   const what = r.action.content === "latest_reel" ? "the latest approved reel" : r.action.content === "latest_post" ? "the latest approved post" : "the chosen post";
   return `If a ${r.condition.window === "weekend" ? "weekend" : "long weekend"} is under ${r.condition.occupancy_below_pct}% booked ` +
-    `${r.condition.days_ahead} days out, boost ${what} at ${formatINR(r.action.daily_budget_inr)}/day for up to ${r.action.days} days, ` +
+    `${r.condition.days_ahead} days out, suggest an ad for ${what} at ${formatINR(r.action.daily_budget_inr)}/day for up to ${r.action.days} days, ` +
     `never more than ${formatINR(r.action.max_total_inr)}.`;
 }
 
@@ -77,19 +78,19 @@ export function BoostRules({ rules, isOwner, canApprove }: { rules: Rule[]; isOw
   });
   const act = useMutation({
     mutationFn: ({ id, a }: { id: string; a: "approve" | "pause" }) => api.post(`${ADS}/rules/${id}/${a}`),
-    onSuccess: (_, v) => done(v.a === "approve" ? "Rule approved: it checks every hour" : "Rule paused")(), onError: fail,
+    onSuccess: (_, v) => done(v.a === "approve" ? "Rule approved: it checks every hour and asks you" : "Rule paused")(), onError: fail,
   });
   const check = useMutation({
     mutationFn: (id: string) => api.post(`${ADS}/rules/${id}/check`).then(r => ({ id, d: r.data })),
     onSuccess: ({ id, d }) => setChecked({ ...checked, [id]: d.action === "would_boost"
-      ? `Today it would boost “${d.content}” for the ${d.window} (${d.booked_pct}% booked).` : (d.reason ?? "Nothing to do today.") }),
+      ? `Today it would suggest an ad for “${d.content}” for the ${d.window} (${d.booked_pct}% booked).` : (d.reason ?? "Nothing to do today.") }),
     onError: fail,
   });
   return (
     <Card>
-      <CardHeader title="Boost rules" description="Approved once by the owner, then checked every hour against your own calendar." />
+      <CardHeader title="Boost rules" description="Checked every hour against your own calendar. A rule only suggests an ad: nothing is spent until a person says yes." />
       <CardBody className="space-y-3">
-        {!rules.length && editing !== "new" && <EmptyState title="No boost rules" hint="A rule boosts a post when a weekend is filling slowly." />}
+        {!rules.length && editing !== "new" && <EmptyState title="No boost rules" hint="A rule suggests an ad when a weekend is filling slowly." />}
         <ul className="space-y-3">
           {rules.map(r => editing === r.id ? (
             <li key={r.id}><RuleForm initial={r} busy={save.isPending} onCancel={() => setEditing(null)} onSave={body => save.mutate({ id: r.id, body })} /></li>

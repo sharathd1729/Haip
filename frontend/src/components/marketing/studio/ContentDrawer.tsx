@@ -123,9 +123,6 @@ export function ContentDrawer({ id, onClose }: { id: string | null; onClose: () 
               <a className={btn} href={studioHref("library")}>Upload photos</a>
             </div>
           )}
-          {item.auto_schedule_error && (
-            <p className="rounded-lg bg-[var(--haip-status-danger-bg)] p-3 text-sm text-[var(--haip-status-danger-fg)]">Not scheduled automatically: {item.auto_schedule_error}</p>
-          )}
           {item.status === "approved" && <p className="rounded-lg bg-[var(--haip-status-success-bg)] p-3 text-sm text-[var(--haip-status-success-fg)]">Approved. Schedule it below to post to Instagram. Any edit creates a new version that needs approval again.</p>}
 
           {!locked && (

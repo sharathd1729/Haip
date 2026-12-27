@@ -2,8 +2,8 @@
 
   * Only an APPROVED version can be scheduled, and publishing sends only what `approved_payload()` returns (approved,
     still current, hashes match), so an edit after approval can never reach Instagram.
-  * Publish role: `suggest` = a person with marketing.approve schedules; `autopilot` = an approved item is scheduled
-    automatically at the suggested time. Approval itself is always a person. Kill switch: nothing is published.
+  * A person with marketing.approve approves and picks the time; nothing is scheduled by itself. Publish role `off` or
+    the kill switch: nothing is published.
   * One attempt row per (content, version), unique. Container and media ids are saved the moment they exist, and a
     retry first asks Instagram whether a stored container was already published, so a retry never posts twice.
   * What is posted is rendered from the approved payload (`marketing_render`): each photo cropped to the feed or story
@@ -29,6 +29,7 @@ from app.services import marketing_agency_service as agency
 from app.services import marketing_content_service as content_svc
 from app.services import marketing_render as render
 from app.services.marketing_content_service import MarketingError
+from app.services.marketing_vision import needs_consent
 
 log = structlog.get_logger()
 
@@ -86,6 +87,9 @@ def preflight(db: Session, tenant_id: str, item: MarketingContent, payload: dict
             problems.append("A chosen photo is missing or not approved.")
         elif asset.mime_type not in SOURCE_TYPES and not (item.kind == "reel" and asset.mime_type in VIDEO_TYPES):
             problems.append("Use a JPEG, PNG or WebP photo.")
+        elif needs_consent(asset):
+            problems.append("A chosen photo shows people and nobody has confirmed they agreed. Confirm it in the "
+                            "Library, or choose another photo.")
     if item.kind == "story" and any(f.get("sticker") for f in payload.get("frames", [])):
         notes.append("Instagram's API cannot add poll, question or link stickers; add them in the app after posting.")
     return sorted(set(problems)), notes
@@ -152,11 +156,11 @@ def schedule(db: Session, tenant: Tenant, item_id: str, when: datetime, actor_id
              _checked: bool = False, repeat_every_days: Optional[int] = None,
              repeat_times: Optional[int] = None) -> MarketingPublishAttempt:
     from app.services import marketing_channels as channels
-    if agency.level(tenant, "publish") == "off":
-        raise MarketingError(409, "publishing_off", "Publishing is switched off for this workspace.")
     item = content_svc.get_item(db, tenant.id, item_id)
     if item.kind == "article":
         raise MarketingError(422, "website_only", "Guides appear on your website once approved; they aren't posted to social.")
+    if agency.publish_level(tenant, item.kind) == "off":
+        raise MarketingError(409, "publishing_off", "Posting this kind of content is switched off for this workspace.")
     if item.status not in ("approved", "scheduled") or (item.status == "scheduled" and not _checked):
         raise MarketingError(409, "not_approved", "Only approved content can be scheduled.")
     if channel not in channels.CHANNELS:
@@ -238,23 +242,18 @@ def unschedule(db: Session, tenant_id: str, item_id: str, actor_id: str) -> None
                  target_type="marketing_content", target_id=item.id, payload={})
 
 
-def on_approved(db: Session, tenant: Tenant, item_id: str) -> Optional[MarketingPublishAttempt]:
-    """With the publish role on autopilot, an approved item is scheduled at the suggested time on its planned day.
-    An approved promo that targets WhatsApp gets a DRAFT campaign either way (marketing_whatsapp; never sent here)."""
+def on_approved(db: Session, tenant: Tenant, item_id: str) -> None:
+    """After a person's yes: a website guide goes live, anything else asks for a time (nothing is scheduled by itself).
+    An approved promo that targets WhatsApp gets a DRAFT campaign (marketing_whatsapp; never sent here)."""
     item = content_svc.get_item(db, tenant.id, item_id)
+    from app.services import marketing_channels as channels
     from app.services import marketing_whatsapp
     marketing_whatsapp.on_approved(db, tenant, item)
     if item.kind == "article":           # website guides go live on the site by approval alone (website_blog)
         _revalidate_site(db, tenant.id)
-        return None
-    if agency.publish_level(tenant, item.kind) != "autopilot":
-        return None
-    try:
-        day = date.fromisoformat(item.planned_for) if item.planned_for else None
-        return schedule_all(db, tenant, item.id, suggest_time(db, tenant, day), "agency")[0]
-    except MarketingError as exc:
-        _auto_schedule_failed(db, tenant.id, item, "; ".join([exc.message, *exc.problems]))
-        return None
+    elif item.status == "approved" and channels.publish_targets(item) and agency.publish_level(tenant, item.kind) != "off":
+        agency.notify_needs_approval(db, tenant.id, "Approved. Pick a time",
+                                     f"{item.title}: approved, but it goes out only once someone picks a time."[:300])
 
 
 def _revalidate_site(db: Session, tenant_id: str) -> None:
@@ -267,27 +266,6 @@ def _revalidate_site(db: Session, tenant_id: str) -> None:
         revalidate.delay(tenant_id, site.id)
     except Exception:  # noqa: BLE001 -- pages refresh by themselves within 5 minutes
         pass
-
-
-def _auto_schedule_failed(db: Session, tenant_id: str, item: MarketingContent, reason: str) -> None:
-    """Autopilot could not schedule an approved item: a visible task row (shown on the item) + a push, never silent."""
-    from app.models.marketing import MarketingTask
-    log.info("auto_schedule_skipped", tenant_id=tenant_id, item_id=item.id, reason=reason)
-    db.add(MarketingTask(tenant_id=tenant_id, role="publish", step="auto_schedule", status="failed", trigger="schedule",
-                         ref_type="marketing_content", ref_id=item.id, error=reason[:2000],
-                         finished_at=datetime.now(timezone.utc)))
-    db.flush()
-    agency.notify_needs_approval(db, tenant_id, "Marketing: an approved post was not scheduled", f"{item.title}: {reason}"[:300])
-
-
-def auto_schedule_error(db: Session, tenant_id: str, item: MarketingContent) -> Optional[str]:
-    """Why autopilot did not schedule this approved item (the latest skip), or None."""
-    if item.status != "approved":
-        return None
-    from app.models.marketing import MarketingTask
-    row = (db.query(MarketingTask.error).filter_by(tenant_id=tenant_id, step="auto_schedule", ref_type="marketing_content",
-                                                   ref_id=item.id).order_by(MarketingTask.created_at.desc()).first())
-    return row[0] if row else None
 
 
 def cancel_for_edit(db: Session, tenant_id: str, item_id: str) -> int:
@@ -318,10 +296,9 @@ def _reel_extras(db: Session, tenant: Tenant, payload: dict) -> dict:
     return out
 
 
-def _with_collaborators(collab: list[str], notes: list, make: Callable[[dict], str]) -> str:
+def _with_collaborators(collab: list[str], make: Callable[[dict], str]) -> str:
     """Create a container with the approved collaborators. If Instagram refuses the tag (private account, invites off,
-    wrong name), create it once more without them and say so: dropping a tag stays inside what was approved, and a
-    failed scheduled post would be worse."""
+    wrong name) the post stops: the yes covered the post with its tag, so it never goes out without it."""
     from app.adapters.instagram.publishing import PublishError
     if not collab:
         return make({})                  # no keyword at all: publishers without collaborator support keep working
@@ -330,8 +307,9 @@ def _with_collaborators(collab: list[str], notes: list, make: Callable[[dict], s
     except PublishError as exc:
         if exc.transient:
             raise
-        notes.append("Posted without " + ", ".join(f"@{c}" for c in collab) + f": Instagram refused the tag ({exc})")
-        return make({})
+        raise PublishError("Not posted: Instagram did not accept this post with the tag "
+                           + ", ".join(f"@{c}" for c in collab) + f" ({exc}). If the tag is the reason, check the "
+                           "account name and that it allows invites, or remove the tag and approve again.", transient=False) from exc
 
 
 def _publisher_for(db: Session, tenant_id: str):
@@ -377,15 +355,19 @@ def publish_attempt(db: Session, attempt_id: str, *, publisher_factory: Optional
             attempt.status = "failed"
             db.flush()
             _settle(db, item, attempt.version_id)
-            agency.notify_needs_approval(db, tenant.id, "Marketing: a post could not be published", item.title)
+            agency.notify_needs_approval(db, tenant.id, "Marketing: a post could not be published",
+                                         f"{item.title}. Open the post to see why."[:300])
         attempt.error = msg[:2000]
         append_audit(db, tenant_id=tenant.id, action="marketing.content.publish_failed", actor_user_id="agency",
                      target_type="marketing_content", target_id=item.id, payload={"error": msg[:300], "will_retry": attempt.status == "scheduled"})
         db.commit()
         return attempt
 
-    if agency.get_agency(tenant)["paused"] or agency.level(tenant, "publish") == "off":
-        attempt.status, attempt.error = "scheduled", "Agency paused: not posted. Resume the agency to post."
+    paused = agency.get_agency(tenant)["paused"]
+    if paused or agency.publish_level(tenant, item.kind) == "off":
+        attempt.status, attempt.error = "scheduled", (
+            "Agency paused: not posted. Resume the agency to post." if paused else
+            "Posting this kind of content is switched off: not posted. Switch it on, or cancel the schedule.")
         attempt.scheduled_for = datetime.now(timezone.utc) + timedelta(hours=1)
         attempt.tries -= 1
         db.commit()
@@ -434,18 +416,18 @@ def publish_attempt(db: Session, attempt_id: str, *, publisher_factory: Optional
                 kids = [pub.image_container(url_for(a), carousel_item=True) for a in images]
                 for k in kids:
                     pub.wait_ready(k)
-                containers = [_with_collaborators(collab, notes, lambda c: pub.carousel_container(
+                containers = [_with_collaborators(collab, lambda c: pub.carousel_container(
                     kids, _caption(payload), **c))]
         elif item.kind == "story":
             if not containers:
                 containers = [pub.image_container(url_for(a), story=True) for a in images]
         elif item.kind == "reel":
             if not containers:
-                containers = [_with_collaborators(collab, notes, lambda c: pub.reel_container(
+                containers = [_with_collaborators(collab, lambda c: pub.reel_container(
                     url_for(images[0]), caption=_caption(payload), cover_url=url_for(images[1]), **c,
                     **_reel_extras(db, tenant, payload)))]
         elif not containers:
-            containers = [_with_collaborators(collab, notes, lambda c: pub.image_container(
+            containers = [_with_collaborators(collab, lambda c: pub.image_container(
                 url_for(images[0]), caption=_caption(payload), **c))]
         attempt.container_ids = containers
         db.commit()                                   # saved before publishing: a retry reuses these containers

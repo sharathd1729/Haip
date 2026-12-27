@@ -81,15 +81,16 @@ def test_a_post_goes_out_with_its_collaborators(client, db, ws):  # noqa: F811
     assert attempt.status == "published" and fake.collabs == [["anu"]] and attempt.error is None
 
 
-def test_a_refused_tag_posts_without_it_and_says_so(db, ws):  # noqa: F811
+def test_a_refused_tag_stops_the_post(db, ws):  # noqa: F811
     a = _jpeg(db, ws["tenant"].id)
     item = _approved(db, ws, payload={"caption": "Coorg", "media": {"asset_id": a.id}, "collaborators": ["anu"]})
     attempt = pub.schedule(db, ws["tenant"], item.id, datetime.now(timezone.utc), ws["owner"].id)
     db.commit()
     fake = CollabPublisher(refuse=True)
     _run(db, attempt, fake)
-    assert attempt.status == "published" and fake.collabs == [None]
-    assert "Posted without @anu" in attempt.error
+    assert attempt.status == "failed" and fake.collabs == []                 # never tried again without the tag
+    assert "Not posted" in attempt.error and "@anu" in attempt.error
+    assert db.get(MarketingContent, item.id).status == "approved"
 
 
 # ── repeat posts ────────────────────────────────────────────────────────────────────────────────────────────────────

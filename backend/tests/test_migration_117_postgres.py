@@ -85,7 +85,8 @@ def test_alembic_head_is_117_and_118_is_not_auto_applied():
     migration; 119 follows 117 directly because number 118 is reserved for the proposed RLS migration.
     """
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert script.get_heads() == ["241"]   # 241 repair of the 233/234 expense columns
+    assert script.get_heads() == ["242"]   # 242 rule ads back to draft (marketing 0.1)
+    assert script.get_revision("242").down_revision == "241"   # 241 repair of the 233/234 expense columns
     assert script.get_revision("240").down_revision == "239"
     assert script.get_revision("239").down_revision == "238"   # 239 ops follow sync + guest_compensations
     assert script.get_revision("238").down_revision == "237"   # 238 guest app

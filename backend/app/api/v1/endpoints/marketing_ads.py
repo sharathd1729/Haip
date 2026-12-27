@@ -1,5 +1,6 @@
 """Performance marketer (agency M5). Module `marketing_studio`. Spending needs marketing.approve; the money limits and
-the Conversions API need the owner (settings.manage); boost rules spend without a person, so only the owner approves them.
+the Conversions API need the owner (settings.manage). A boost rule only suggests ads; the owner approves the rule, and
+a person says yes to each ad.
 
 GET  /marketing/studio/ads                          budget left, settings, ad drafts, boost rules
 PUT  /marketing/studio/ads/settings                 owner: monthly cap, audience, destination, Conversions API

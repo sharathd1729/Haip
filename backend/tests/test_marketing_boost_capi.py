@@ -1,12 +1,15 @@
 """Agency M5 (21 Oct 2026): boost rules (approved once), the Conversions API, funnel diagnosis and the monthly review."""
 import hashlib
+import importlib.util
 import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import text
 
 from app.adapters.marketing.meta_ads import MetaAdsError
 from app.models.ad_metrics import AdMetric
@@ -88,65 +91,83 @@ def _approved_rule(db, ws, body=RULE):  # noqa: F811
     return rule
 
 
-def test_on_autopilot_an_empty_weekend_is_boosted_once_within_the_caps(db, ws):  # noqa: F811
+def test_an_empty_weekend_is_offered_once_and_waits_for_a_yes(db, ws):  # noqa: F811
     tenant = ws["tenant"]
     item = approved_post(db, ws)
-    ready(db, ws, cap=10_000, level="autopilot")
+    ready(db, ws, cap=10_000)
+    tenant.brand_config = {**tenant.brand_config, "marketing_studio": {                # an old "by itself" changes nothing
+        **tenant.brand_config["marketing_studio"], "agency": {"roles": {"ads": "autopilot"}}}}
+    db.commit()
     _vehicles(db, tenant.id)
     rule = _approved_rule(db, ws)
-    queued = []
     with patch("app.services.calculator_service.calculator_service.is_open", side_effect=_open(set())):
-        out = boost.evaluate(db, tenant, today=MONDAY, queue_push=lambda t, d: queued.append(d))
-        again = boost.evaluate(db, tenant, today=MONDAY, queue_push=lambda t, d: queued.append(d))
-    assert out[0]["action"] == "boosted", out
+        out = boost.evaluate(db, tenant, today=MONDAY)
+        again = boost.evaluate(db, tenant, today=MONDAY)
+    assert out[0]["action"] == "waiting_for_approval" and "your yes" in out[0]["reason"], out
     assert out[0]["booked_pct"] == 0.0 and out[0]["content_id"] == item.id
-    assert again[0]["action"] == "none" and len(queued) == 1                        # one boost per weekend, ever
-    d = db.get(MarketingAdDraft, queued[0])
-    assert (d.status, d.origin, d.rule_id, d.window_key, d.spend_cap_inr) == ("approved", "rule", rule.id,
+    assert again[0]["action"] == "none"                                             # one offer per weekend, ever
+    d = db.query(MarketingAdDraft).filter_by(tenant_id=tenant.id).one()
+    assert (d.status, d.origin, d.rule_id, d.window_key, d.spend_cap_inr) == ("draft", "rule", rule.id,
                                                                                "weekend:2026-10-23", 2500)
-    assert d.approved_by == ws["owner"].id and "approved once" in d.approval_note
+    assert d.approved_by is None
     assert rule.last_result["action"] == "none" and rule.last_checked_at is not None   # the second check's result
 
 
-def test_on_suggest_or_over_budget_the_boost_waits_for_a_person(db, ws):  # noqa: F811
+def test_over_budget_the_offer_says_so(db, ws):  # noqa: F811
     tenant = ws["tenant"]
     approved_post(db, ws)
-    ready(db, ws, cap=1000, level="autopilot")                                     # cap 2,500 > budget 1,000
+    ready(db, ws, cap=1000)                                                        # cap 2,500 > budget 1,000
     _vehicles(db, tenant.id)
     _approved_rule(db, ws)
-    queued = []
     with patch("app.services.calculator_service.calculator_service.is_open", side_effect=_open(set())):
-        out = boost.evaluate(db, tenant, today=MONDAY, queue_push=lambda t, d: queued.append(d))
-    assert out[0]["action"] == "waiting_for_approval" and "more than is left" in out[0]["reason"] and queued == []
+        out = boost.evaluate(db, tenant, today=MONDAY)
+    assert out[0]["action"] == "waiting_for_approval" and "more than is left" in out[0]["reason"]
     assert db.get(MarketingAdDraft, out[0]["draft_id"]).status == "draft"
 
 
-def test_a_booked_weekend_or_an_unapproved_rule_does_nothing(db, ws):  # noqa: F811
-    tenant = ws["tenant"]
-    approved_post(db, ws)
-    ready(db, ws, level="autopilot")
-    _vehicles(db, tenant.id)
-    rule = _approved_rule(db, ws)
-    busy = {"2026-10-23", "2026-10-24"}
-    with patch("app.services.calculator_service.calculator_service.is_open", side_effect=_open(busy)):
-        assert boost.evaluate(db, tenant, today=MONDAY)[0]["action"] == "none"
-    boost.update_rule(db, tenant, rule.id, RULE, ws["mkt"].id)
+def _rule_ad(db, ws, status, rule, key):  # noqa: F811
+    """An ad the way a rule used to approve it, before every ad needed a yes."""
+    d = ads.create_draft(db, ws["tenant"], {"content_id": approved_post(db, ws).id, "daily_budget_inr": 500, "days": 2}, None,
+                         origin="rule", rule_id=rule.id, window_key=key)
+    d.status, d.approved_by, d.approved_at = status, ws["owner"].id, datetime.now(timezone.utc)
+    d.approval_note = 'Boost rule "Fill weekends" (approved once)'
     db.commit()
-    with patch("app.services.calculator_service.calculator_service.is_open", side_effect=_open(set())):
-        assert boost.evaluate(db, tenant, today=MONDAY) == []
-    assert db.query(MarketingAdDraft).filter_by(tenant_id=tenant.id).count() == 0
+    return d
 
 
-def test_check_is_a_dry_run(client, db, ws):  # noqa: F811
-    tenant = ws["tenant"]
-    approved_post(db, ws)
-    ready(db, ws, level="autopilot")
-    _vehicles(db, tenant.id)
-    rule = _approved_rule(db, ws, {**RULE, "condition": {**RULE["condition"], "days_ahead": 60}})
-    with patch("app.services.calculator_service.calculator_service.is_open", side_effect=_open(set())):
-        r = client.post(f"{BASE}/rules/{rule.id}/check", headers=ws["mkt_h"])
-    assert r.status_code == 200 and r.json()["action"] == "would_boost"
-    assert db.query(MarketingAdDraft).filter_by(tenant_id=tenant.id).count() == 0
+def test_the_release_puts_unstarted_rule_ads_back_to_draft(db, ws):  # noqa: F811
+    ready(db, ws)
+    rule = _approved_rule(db, ws)
+    waiting, live = _rule_ad(db, ws, "approved", rule, "weekend:a"), _rule_ad(db, ws, "live", rule, "weekend:b")
+    half = _rule_ad(db, ws, "approved", rule, "weekend:c")                  # may already run on Meta: the push stops it there
+    half.meta = {"campaign_id": "c1", "ad_id": "a1"}
+    mine = ads.create_draft(db, ws["tenant"], {"content_id": approved_post(db, ws).id, "daily_budget_inr": 500, "days": 2}, ws["mkt"].id)
+    ads.approve(db, ws["tenant"], mine.id, ws["owner"])
+    db.commit()
+    path = Path(__file__).resolve().parents[1] / "alembic/versions/242_rule_ads_to_draft.py"
+    spec = importlib.util.spec_from_file_location("m242", path)
+    m242 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m242)
+    with patch.object(m242, "op") as op:
+        op.execute.side_effect = lambda sql: db.execute(text(sql))
+        m242.upgrade()
+    db.commit()
+    for d in (waiting, live, mine, half):
+        db.refresh(d)
+    assert (waiting.status, waiting.approved_by, waiting.approval_note, waiting.error) == ("draft", None, None, ads.RULE_BACK)
+    assert half.status == "approved" and live.status == "live" and mine.status == "approved" and mine.approved_by == ws["owner"].id
+
+
+def test_the_team_is_told_once_about_ads_a_rule_started(db, ws, monkeypatch):  # noqa: F811
+    told = []
+    monkeypatch.setattr("app.services.marketing_agency_service.notify_needs_approval",
+                        lambda db_, t, title, body, **kw: told.append((body, kw["tab"])))
+    ready(db, ws)
+    rule = _approved_rule(db, ws)
+    d = _rule_ad(db, ws, "live", rule, "weekend:a")
+    assert boost.tell_about_rule_ads(db, ws["tenant"]) == 1
+    assert boost.tell_about_rule_ads(db, ws["tenant"]) == 0
+    assert told == [("Still running, pause any you don't want: Deck at dawn.", "ads")] and d.status == "live"
 
 
 # ── Conversions API ─────────────────────────────────────────────────────────────────────────────────────────────────

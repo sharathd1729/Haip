@@ -63,7 +63,7 @@ def test_defaults_follow_owner_decision(ws):  # noqa: F811
 
 
 def test_kill_switch_forces_suggest_and_off_stays_off(db, ws):  # noqa: F811
-    agency.update_agency(db, ws["tenant"], ws["owner"].id, roles={"publish": "autopilot", "design": "off"}, paused=True)
+    agency.update_agency(db, ws["tenant"], ws["owner"].id, roles={"publish": "suggest", "design": "off"}, paused=True)
     db.commit()
     assert agency.level(ws["tenant"], "publish") == "suggest"
     assert agency.level(ws["tenant"], "research") == "suggest"
@@ -77,9 +77,24 @@ def test_agency_api_owner_only_and_validated(client, ws):  # noqa: F811
     assert r.status_code == 422 and r.json()["detail"]["code"] == "bad_level"
     r = client.put(f"{BASE}/agency", json={"roles": {"community": "autopilot"}}, headers=ws["owner_h"])
     assert r.status_code == 422 and r.json()["detail"]["code"] == "unknown_role"          # retired role
-    r = client.put(f"{BASE}/agency", json={"roles": {"publish": "autopilot"}}, headers=ws["owner_h"])
-    assert r.status_code == 200 and {x["role"]: x["level"] for x in r.json()["roster"]}["publish"] == "autopilot"
+    for role in ("publish", "ads"):                                                      # these always wait for a yes
+        r = client.put(f"{BASE}/agency", json={"roles": {role: "autopilot"}}, headers=ws["owner_h"])
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "needs_a_yes"
+    r = client.put(f"{BASE}/agency", json={"roles": {"copy": "autopilot", "publish": "off"}}, headers=ws["owner_h"])
+    assert r.status_code == 200 and {x["role"]: x["level"] for x in r.json()["roster"]}["publish"] == "off"
     assert client.get(f"{BASE}/agency", headers=ws["mkt_h"]).json()["schedule"].startswith("Mondays")
+
+
+def test_an_older_stored_autopilot_reads_as_asks_first(client, db, ws):  # noqa: F811
+    t = ws["tenant"]
+    t.brand_config = {**(t.brand_config or {}), "marketing_studio": {"agency": {
+        "roles": {"publish": "autopilot", "ads": "autopilot", "copy": "autopilot"}, "publish_kinds": {"story": "autopilot"}}}}
+    db.commit()
+    assert (agency.level(t, "publish"), agency.level(t, "ads"), agency.level(t, "copy")) == ("suggest", "suggest", "autopilot")
+    assert agency.publish_level(t, "story") == "suggest"
+    r = client.get(f"{BASE}/agency", headers=ws["owner_h"]).json()
+    shown = {x["role"]: (x["level"], x["effective_level"]) for x in r["roster"]}
+    assert shown["publish"] == shown["ads"] == ("suggest", "suggest") and r["publish_kinds"] == {"story": "suggest"}
 
 
 def test_agency_actor_is_recorded_without_breaking_the_user_foreign_key(db, ws):  # noqa: F811

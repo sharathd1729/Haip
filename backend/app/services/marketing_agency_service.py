@@ -3,8 +3,8 @@
 Autonomy levels (owner decision Q1, plan 18 Oct 2026), modelled on the concierge's off/shadow/autonomous:
   * internal roles (research, strategy, copy, design): `autopilot` = runs in the weekly cycle,
     `suggest` = only when someone presses Run, `off` = never.
-  * public role (publish): `suggest` = a person schedules every approved post, `autopilot` = approved posts are
-    scheduled automatically (approval itself is always a person).
+  * public roles (publish, ads): `suggest` = a person says yes to every post and every ad, `off` = not used. They have
+    no `autopilot` (owner, 24 Dec 2026): an older stored one reads as `suggest`, and saving one is refused.
   * kill switch (`paused`): no step of any run executes (weekly or manual) and nothing is posted.
 Only roles with working code behind them are listed (video, reporting, comments and reviews come with later phases);
 levels stored for retired roles are ignored.
@@ -37,10 +37,15 @@ ROLES: dict[str, tuple[str, str, bool, str]] = {
     "design":     ("Designer", "Picks a photo for every slide, lays the text on it and, if switched on, requests AI images",
                    False, "autopilot"),
     "publish":    ("Scheduler & publisher", "Schedules and posts approved content to Instagram", True, "suggest"),
-    # Agency M5. Spends money, so OFF until the owner turns it on; autopilot = owner-approved boost rules run alone.
-    "ads":        ("Performance marketer", "Turns approved posts into Meta ads within your monthly budget; boost rules "
-                   "run on their own only on autopilot", True, "off"),
+    # Agency M5. Spends money, so OFF until the owner turns it on.
+    "ads":        ("Performance marketer", "Suggests Meta ads from approved posts, within your monthly budget. Every ad "
+                   "waits for a yes", True, "off"),
 }
+ASKS_FIRST = tuple(r for r, (_, _, public, _) in ROLES.items() if public)      # never act without a person's yes
+
+
+def _asks(lvl: str) -> str:
+    return "suggest" if lvl == "autopilot" else lvl
 
 
 def _section(tenant: Tenant) -> dict:
@@ -53,12 +58,12 @@ def get_agency(tenant: Tenant) -> dict:
     stored = _section(tenant)
     roles = stored.get("roles") if isinstance(stored.get("roles"), dict) else {}
     kinds = stored.get("publish_kinds") if isinstance(stored.get("publish_kinds"), dict) else {}
+    levels = {r: (roles.get(r) if roles.get(r) in LEVELS else default) for r, (_, _, _, default) in ROLES.items()}
     return {
         "paused": bool(stored.get("paused")),
-        "roles": {r: (roles.get(r) if roles.get(r) in LEVELS else default) for r, (_, _, _, default) in ROLES.items()},
-        # Studio plan phase 5: autopilot per content type, e.g. stories post alone while Reels wait for a person.
-        # A kind not listed follows the publish role's level.
-        "publish_kinds": {k: v for k, v in kinds.items() if k in PUBLISH_KINDS and v in LEVELS},
+        "roles": {r: _asks(lvl) if r in ASKS_FIRST else lvl for r, lvl in levels.items()},
+        # Posting per content type, e.g. Reels off. A kind not listed follows the publish role's level.
+        "publish_kinds": {k: _asks(v) for k, v in kinds.items() if k in PUBLISH_KINDS and v in LEVELS},
     }
 
 
@@ -83,6 +88,13 @@ def publish_level(tenant: Tenant, kind: str) -> str:
     return agency["publish_kinds"].get(kind, role)
 
 
+def _check_level(lvl: str, asks_first: bool) -> None:
+    if lvl not in LEVELS:
+        raise MarketingError(422, "bad_level", f"Level must be one of {', '.join(LEVELS)}.")
+    if asks_first and lvl == "autopilot":
+        raise MarketingError(422, "needs_a_yes", "Posting and ads always ask a person first.")
+
+
 def update_agency(db: Session, tenant: Tenant, actor_id: str, *, roles: Optional[dict] = None,
                   paused: Optional[bool] = None, publish_kinds: Optional[dict] = None) -> dict:
     before = get_agency(tenant)
@@ -90,14 +102,12 @@ def update_agency(db: Session, tenant: Tenant, actor_id: str, *, roles: Optional
     for kind, lvl in (publish_kinds or {}).items():
         if kind not in PUBLISH_KINDS:
             raise MarketingError(422, "unknown_kind", f"Unknown content type: {kind}")
-        if lvl not in LEVELS:
-            raise MarketingError(422, "bad_level", f"Level must be one of {', '.join(LEVELS)}.")
+        _check_level(lvl, asks_first=True)
         after["publish_kinds"][kind] = lvl
     for role, lvl in (roles or {}).items():
         if role not in ROLES:
             raise MarketingError(422, "unknown_role", f"Unknown role: {role}")
-        if lvl not in LEVELS:
-            raise MarketingError(422, "bad_level", f"Level must be one of {', '.join(LEVELS)}.")
+        _check_level(lvl, asks_first=role in ASKS_FIRST)
         after["roles"][role] = lvl
     if paused is not None:
         after["paused"] = bool(paused)
@@ -151,11 +161,12 @@ def pending_count(db: Session, tenant_id: str) -> int:
             + db.query(MediaAsset).filter_by(tenant_id=tenant_id, status="pending_review").count())
 
 
-def notify_needs_approval(db: Session, tenant_id: str, title: str, body: str) -> None:
+def notify_needs_approval(db: Session, tenant_id: str, title: str, body: str, *, tab: str = "",
+                          tag: str = "marketing-approval") -> None:
     """Push to the workspace's devices and nudge open Studio tabs. Best-effort; never raises."""
     try:
         from app.services.push_service import send_to_tenant
-        send_to_tenant(db, tenant_id, title, body, url="/dashboard/marketing/studio", tag="marketing-approval")
+        send_to_tenant(db, tenant_id, title, body, url="/dashboard/marketing/studio" + (f"?tab={tab}" if tab else ""), tag=tag)
     except Exception as exc:  # noqa: BLE001
         log.warning("marketing_push_failed", tenant_id=tenant_id, error=str(exc))
     try:

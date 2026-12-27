@@ -23,6 +23,7 @@ export interface AdDraft {
   destination: string; daily_budget_inr: number; days: number; spend_cap_inr: number; status: string;
   approved_at: string | null; approval_note: string | null; starts_at: string | null; ends_at: string | null;
   spent_inr: number | null; error: string | null; created_at: string; created_by: string | null;
+  meta?: { stop?: boolean };
 }
 export interface Rule {
   id: string; name: string; status: string; in_force: boolean; last_checked_at: string | null;
@@ -38,6 +39,10 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   paused: { label: "Paused", tone: "neutral" }, ended: { label: "Finished", tone: "neutral" },
   failed: { label: "Did not start", tone: "danger" }, cancelled: { label: "Cancelled", tone: "neutral" },
 };
+
+/** `meta.stop`: HAIP is switching it off, but Meta has not confirmed yet. */
+export const adStatus = (d: Pick<AdDraft, "status" | "meta">): { label: string; tone: Tone } =>
+  d.status === "live" && d.meta?.stop ? { label: "Stopping", tone: "warning" } : STATUS[d.status] ?? { label: d.status, tone: "neutral" };
 
 export function useAds() {
   return useQuery<Overview>({ queryKey: ["studio-ads"], queryFn: () => api.get(ADS).then(r => r.data) });
@@ -58,8 +63,8 @@ export function AdsTab() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Left to spend" value={cap ? formatINR(o.budget_left_inr) : "Nothing"} hint={cap ? `of ${formatINR(cap)} this month` : "No monthly budget set"} />
         <Stat label="Committed" value={formatINR(o.committed_inr)} hint="this month: running caps + money spent" />
-        <Stat label="Performance marketer" value={o.paused ? "Paused" : o.ads_level === "autopilot" ? "Autopilot" : o.ads_level === "suggest" ? "Suggests" : "Off"}
-          hint={o.ads_level === "off" ? "Switch it on in the Agency tab" : o.ads_level === "autopilot" ? "Approved boost rules run alone" : "A person approves every ad"} />
+        <Stat label="Performance marketer" value={o.paused ? "Paused" : o.ads_level === "off" ? "Off" : "Suggests"}
+          hint={o.ads_level === "off" ? "Switch it on in the Agency tab" : "A person approves every ad"} />
       </div>
       {!cap && (
         <p className="rounded-lg bg-[var(--haip-status-warning-bg)] p-3 text-sm text-[var(--haip-status-warning-fg)]">
@@ -78,8 +83,8 @@ function AdList({ drafts, canApprove }: { drafts: AdDraft[]; canApprove: boolean
   const qc = useQueryClient();
   const { toast } = useToast();
   const act = useMutation({
-    mutationFn: ({ id, a }: { id: string; a: "approve" | "cancel" | "pause" }) => api.post(`${ADS}/drafts/${id}/${a}`, {}),
-    onSuccess: (_, v) => { qc.invalidateQueries({ queryKey: ["studio-ads"] }); toast({ variant: "success", title: v.a === "approve" ? "Approved: starting on Meta" : v.a === "pause" ? "Paused" : "Cancelled" }); },
+    mutationFn: ({ id, a }: { id: string; a: "approve" | "cancel" | "pause" }) => api.post<AdDraft>(`${ADS}/drafts/${id}/${a}`, {}),
+    onSuccess: (r, v) => { qc.invalidateQueries({ queryKey: ["studio-ads"] }); toast({ variant: "success", title: v.a === "approve" ? "Approved: starting on Meta" : adStatus(r.data).label }); },
     onError: e => toast({ variant: "error", title: "Not done", description: studioError(e, "Try again.") }),
   });
   return (
@@ -89,7 +94,7 @@ function AdList({ drafts, canApprove }: { drafts: AdDraft[]; canApprove: boolean
         {!drafts.length ? <EmptyState title="No ads yet" hint="Open an approved post in Content and choose “Promote as an ad”." /> : (
           <ul className="divide-y divide-[var(--haip-border)]">
             {drafts.map(d => {
-              const s = STATUS[d.status] ?? { label: d.status, tone: "neutral" as Tone };
+              const s = adStatus(d);
               return (
                 <li key={d.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 space-y-1">
@@ -148,7 +153,7 @@ function AdsSettings({ settings, isOwner }: { settings: Settings; isOwner: boole
             <label className="space-y-1"><span className="text-[13px] font-semibold text-[var(--haip-fg-2)]">Monthly ads budget (₹)</span>
               <input className={inputCls} type="number" inputMode="numeric" min={0} step={500} value={s.monthly_cap_inr}
                 onChange={e => setS({ ...s, monthly_cap_inr: Math.max(0, Number(e.target.value) || 0) })} />
-              <span className="block text-xs text-[var(--haip-fg-subtle)]">0 = HAIP never spends. The total of every ad's cap this month stays under it.</span></label>
+              <span className="block text-xs text-[var(--haip-fg-subtle)]">0 = HAIP never spends. What all your ads together can spend in a month stays under it, also ads that started last month.</span></label>
             <label className="space-y-1"><span className="text-[13px] font-semibold text-[var(--haip-fg-2)]">Ads open a chat on</span>
               <select className={inputCls} value={s.destination} onChange={e => setS({ ...s, destination: e.target.value as Settings["destination"] })}>
                 <option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option>

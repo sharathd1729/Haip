@@ -12,7 +12,7 @@
 | Designer | Autopilot | An AI image request per drafted post/promo, only if AI images are on and the workspace is under its monthly cap. |
 | Video editor | Autopilot | *Phase D (template reels), not built yet.* |
 | Reporting analyst | Autopilot | *Phase G, not built yet.* |
-| Scheduler & publisher | **Asks first** | Owner/manager schedules approved posts; posting happens at the slot. On autopilot, approved posts are scheduled automatically. |
+| Scheduler & publisher | **Asks first** | Owner/manager schedules approved posts; posting happens at the slot. It has no autopilot (25 Dec 2026). |
 | Community manager | **Asks first** | *Phase E, not built yet.* |
 | Reputation manager | **Asks first** | *Phase F (needs Google Business Profile API access).* |
 

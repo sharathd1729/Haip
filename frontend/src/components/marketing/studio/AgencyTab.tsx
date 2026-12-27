@@ -16,7 +16,9 @@ interface Agency { paused: boolean; roster: Member[]; runs: Run[]; schedule: str
   publish_kinds?: Record<string, Level> }
 const KINDS: [string, string][] = [["story", "Stories"], ["carousel", "Carousels"], ["post", "Posts"], ["promo", "Promos"], ["reel", "Reels"]];
 
-const LEVEL_LABEL: Record<Level, string> = { off: "Off", suggest: "Asks first", autopilot: "Autopilot" };
+const LEVEL_LABEL: Record<Level, string> = { off: "Off", suggest: "Asks first", autopilot: "By itself" };
+const ALL: Level[] = ["off", "suggest", "autopilot"];
+const ASKS: Level[] = ["off", "suggest"];   // posting and ads always wait for a yes; the server refuses anything else
 const STEP_LABEL: Record<string, string> = { audit: "Audit", competitors: "Competitors", plan: "Weekly plan", draft: "Drafts",
   photos: "Photos", image: "AI images", submit: "Sent for approval" };
 
@@ -61,7 +63,7 @@ export function AgencyTab() {
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <p className="text-[13px] font-bold">{a.paused ? "Agency paused" : "Agency running"} <StatusPill tone={a.paused ? "warning" : "success"} className="ml-1">{a.paused ? "Paused" : "On"}</StatusPill></p>
-          <p className="text-xs text-[var(--haip-fg-subtle)]">Weekly cycle: {a.schedule}. Nothing public goes out without approval unless you set that role to Autopilot.</p>
+          <p className="text-xs text-[var(--haip-fg-subtle)]">Weekly cycle: {a.schedule}. No post or ad goes out without a person's yes.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={btnPrimary} disabled={run.isPending || a.paused} onClick={() => run.mutate()}>Run this week now</button>
@@ -70,7 +72,7 @@ export function AgencyTab() {
       </Card>
 
       <Card>
-        <CardHeader title="Your AI team" description="Autopilot = works on its own. Asks first = drafts, a person approves. Off = not used." />
+        <CardHeader title="Your AI team" description="By itself = makes drafts on its own. Asks first = waits for a person. Off = not used. Posting and ads always ask first." />
         <CardBody>
           <ul className="divide-y divide-[var(--haip-border)]">
             {a.roster.map(m => (
@@ -82,7 +84,7 @@ export function AgencyTab() {
                 {isOwner ? (
                   <select className={inputCls + " sm:w-40"} aria-label={`${m.label} autonomy`} value={m.level} disabled={save.isPending}
                     onChange={e => save.mutate({ roles: { [m.role]: e.target.value as Level } })}>
-                    {(["off", "suggest", "autopilot"] as Level[]).map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
+                    {(m.public ? ASKS : ALL).map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
                   </select>
                 ) : <StatusPill tone="neutral">{LEVEL_LABEL[m.effective_level]}</StatusPill>}
               </li>
@@ -93,7 +95,7 @@ export function AgencyTab() {
 
       {isOwner && (
         <Card>
-          <CardHeader title="Posting by content type" description="Which approved content posts by itself. A type left on the publisher's level follows it; the kill switch stops everything." />
+          <CardHeader title="Posting by content type" description="Switch off a type you never want posted. Every post still waits for a person to approve it and pick a time." />
           <CardBody>
             <ul className="grid gap-2 sm:grid-cols-2">
               {KINDS.map(([kind, label]) => (
@@ -102,7 +104,7 @@ export function AgencyTab() {
                   <select className={inputCls + " w-40"} aria-label={`${label} posting`} disabled={save.isPending}
                     value={a.publish_kinds?.[kind] ?? ""} onChange={e => e.target.value && save.mutate({ publish_kinds: { [kind]: e.target.value as Level } })}>
                     <option value="" disabled>Publisher's level</option>
-                    {(["off", "suggest", "autopilot"] as Level[]).map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
+                    {ASKS.map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
                   </select>
                 </li>
               ))}

@@ -76,6 +76,27 @@ def _create(client, headers, payload=POST, kind="post"):
     return r.json()
 
 
+@pytest.mark.parametrize("path", ["content/{id}/approve", "approvals/content/{id}/approve"])
+def test_a_yes_is_saved_before_anybody_is_told(client, db, ws, monkeypatch, path):
+    from sqlalchemy import event
+    item = _create(client, ws["mkt_h"])
+    vid, order = item["current"]["id"], []
+    client.post(f"{BASE}/content/{item['id']}/submit", json={"version_id": vid}, headers=ws["mkt_h"])
+    monkeypatch.setattr("app.services.marketing_publish_service.on_approved", lambda *a: order.append("told"))
+    real = svc.approve
+    monkeypatch.setattr(svc, "approve", lambda *a, **k: (real(*a, **k), order.append("yes"))[0])
+
+    def saved(_session):
+        order.append("saved")
+    event.listen(db, "after_commit", saved)
+    try:
+        r = client.post(f"{BASE}/{path.format(id=item['id'])}", json={"version_id": vid}, headers=ws["owner_h"])
+    finally:
+        event.remove(db, "after_commit", saved)
+    assert r.status_code == 200, r.text
+    assert "saved" in order[order.index("yes"):order.index("told")]
+
+
 def test_marketing_writes_owner_approves_and_payload_is_publishable(client, db, ws):
     item = _create(client, ws["mkt_h"])
     vid = item["current"]["id"]
