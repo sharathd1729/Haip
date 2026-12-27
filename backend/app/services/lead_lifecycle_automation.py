@@ -13,9 +13,8 @@ Safety invariants:
   * NEVER moves backward from a closed-won (Booked) stage.
   * Logs every transition on InquiryStageLog with `changed_by="ai"` (or human actor), timestamp, and reason.
 """
-from __future__ import annotations
 
-from typing import Optional
+from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
@@ -64,7 +63,7 @@ def human_overrode_stage(db: Session, tenant_id: str, inquiry_id: str) -> bool:
     return True
 
 
-def _resolve_target_stage(stages: list[PipelineStage], event: str) -> Optional[PipelineStage]:
+def _resolve_target_stage(stages: list[PipelineStage], event: str) -> PipelineStage | None:
     if event in ("booking_confirmed", "payment_confirmed"):
         won = next((s for s in stages if s.is_closed_won), None)
         if won:
@@ -92,20 +91,15 @@ def advance_stage_if_eligible(
     inquiry: Inquiry,
     *,
     event: str,
-    reason: Optional[str] = None,
+    reason: str | None = None,
     actor: str = "ai",
-) -> Optional[PipelineStage]:
+) -> PipelineStage | None:
     """Advance `inquiry` to the stage matching `event` if eligible. Returns the new stage or None."""
     from app.services import inquiry_service as inq_svc
 
     if event not in EVENT_STAGE_KEYS:
         return None
-    stages = (
-        db.query(PipelineStage)
-        .filter_by(tenant_id=inquiry.tenant_id)
-        .order_by(PipelineStage.order.asc())
-        .all()
-    )
+    stages = db.query(PipelineStage).filter_by(tenant_id=inquiry.tenant_id).order_by(PipelineStage.order.asc()).all()
     if not stages:
         return None
     current = next((s for s in stages if s.id == inquiry.stage_id), None)
@@ -120,7 +114,9 @@ def advance_stage_if_eligible(
         return None
 
     # Never silently overwrite a manual human override (only confirmed booking/payment may override).
-    if event not in ("booking_confirmed", "payment_confirmed") and human_overrode_stage(db, inquiry.tenant_id, inquiry.id):
+    if event not in ("booking_confirmed", "payment_confirmed") and human_overrode_stage(
+        db, inquiry.tenant_id, inquiry.id
+    ):
         return None
 
     # Don't move backwards in pipeline order for non-terminal forward events.

@@ -6,17 +6,17 @@ Unifies Sales, Ops, Marketing (GA4, GSC, GBP, IG, Meta Ads), and Call Analysis w
   * AI-vs-Human handling share invariant: ai_handled + human_handled == total_leads.
   * Explicit `status: "connected" | "not_connected"` and `last_synced_at` (NEVER fake zeros for unconnected sources).
 """
+
 from __future__ import annotations
 
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Optional
+from typing import Any
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 
-def safe_pct(numerator: int, denominator: int) -> Optional[float]:
+def safe_pct(numerator: int, denominator: int) -> float | None:
     """Return bounded percentage in [0.0, 100.0], or None when denominator == 0."""
     if denominator <= 0:
         return None
@@ -24,7 +24,7 @@ def safe_pct(numerator: int, denominator: int) -> Optional[float]:
     return round((clamped / denominator) * 100.0, 1)
 
 
-def _iso(dt: Any) -> Optional[str]:
+def _iso(dt: Any) -> str | None:
     if dt is None:
         return None
     if hasattr(dt, "isoformat"):
@@ -32,7 +32,7 @@ def _iso(dt: Any) -> Optional[str]:
     return str(dt)
 
 
-def build_owner_summary(db: Session, tenant_id: str, *, days: int = 30, today: Optional[date] = None) -> dict[str, Any]:
+def build_owner_summary(db: Session, tenant_id: str, *, days: int = 30, today: date | None = None) -> dict[str, Any]:
     """Assemble reconciled Sales, Ops, Marketing, and Call Analysis metrics for one tenant."""
     from app.models.ad_entity import AdEntity
     from app.models.ad_metrics import AdMetric
@@ -42,7 +42,9 @@ def build_owner_summary(db: Session, tenant_id: str, *, days: int = 30, today: O
     from app.models.inquiry import Inquiry
     from app.models.ops import OpsItem
     from app.models.property import Stay
-    from app.services import google_metrics, marketing_channel_connections as conns, search_console_connection as gsc_conn
+    from app.services import google_metrics
+    from app.services import marketing_channel_connections as conns
+    from app.services import search_console_connection as gsc_conn
 
     now = datetime.now(UTC)
     days = max(7, min(int(days), 90))
@@ -105,7 +107,9 @@ def build_owner_summary(db: Session, tenant_id: str, *, days: int = 30, today: O
         else []
     )
     quoted_guests = {
-        gid for _iid, gid, st in inqs if str(getattr(st, "value", st) or "").lower() in ("quoted", "responding", "booked")
+        gid
+        for _iid, gid, st in inqs
+        if str(getattr(st, "value", st) or "").lower() in ("quoted", "responding", "booked")
     } | booked_lead_guests
     lead_to_quoted_pct = safe_pct(len(quoted_guests), total_leads)
 
@@ -138,7 +142,11 @@ def build_owner_summary(db: Session, tenant_id: str, *, days: int = 30, today: O
         is_closed = st in ("resolved", "done", "closed", "cancelled")
         if is_closed:
             resolved_issues += 1
-            closed_at = getattr(item, "resolved_at", None) or getattr(item, "completed_at", None) or getattr(item, "updated_at", None)
+            closed_at = (
+                getattr(item, "resolved_at", None)
+                or getattr(item, "completed_at", None)
+                or getattr(item, "updated_at", None)
+            )
             if closed_at and item.created_at:
                 hrs = max(0.0, (closed_at - item.created_at).total_seconds() / 3600.0)
                 res_hours.append(hrs)
@@ -176,7 +184,11 @@ def build_owner_summary(db: Session, tenant_id: str, *, days: int = 30, today: O
     meta_connected = bool(ad_rows or ad_entities)
     meta_last = max((r.date for r in ad_rows), default=None) if ad_rows else None
     meta_spend = round(sum(float(getattr(r, "spend", 0) or 0) for r in ad_rows), 2) if ad_rows else None
-    meta_rev = round(sum(float(getattr(r, "purchase_value", 0) or getattr(r, "revenue", 0) or 0) for r in ad_rows), 2) if ad_rows else None
+    meta_rev = (
+        round(sum(float(getattr(r, "purchase_value", 0) or getattr(r, "revenue", 0) or 0) for r in ad_rows), 2)
+        if ad_rows
+        else None
+    )
     meta_roas = round(meta_rev / meta_spend, 2) if meta_spend and meta_spend > 0 and meta_rev and meta_rev > 0 else None
 
     marketing = {

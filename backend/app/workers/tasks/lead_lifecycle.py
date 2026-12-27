@@ -7,6 +7,7 @@ Runs BOTH:
 `dispatch_lifecycle_event()` NEVER raises — broker outages or transient errors are logged cleanly so primary
 guest replies, call processing, quote sends, and bookings never fail.
 """
+
 from __future__ import annotations
 
 import structlog
@@ -21,7 +22,8 @@ log = structlog.get_logger()
 def on_event(tenant_id: str, inquiry_id: str, event: str, actor: str = "ai") -> dict:
     """Process a verified lifecycle event for one inquiry (stage progression + auto-tagging)."""
     from app.models.inquiry import Inquiry
-    from app.services import lead_auto_tags, lead_lifecycle_automation as lifecycle
+    from app.services import lead_auto_tags
+    from app.services import lead_lifecycle_automation as lifecycle
 
     db = SessionLocal()
     try:
@@ -42,7 +44,13 @@ def on_event(tenant_id: str, inquiry_id: str, event: str, actor: str = "ai") -> 
         }
     except Exception as exc:  # noqa: BLE001 -- never poison worker queue on best-effort automation
         db.rollback()
-        log.warning("lead_lifecycle_task_failed", tenant_id=tenant_id, inquiry_id=inquiry_id, lifecycle_event=event, error=type(exc).__name__)
+        log.warning(
+            "lead_lifecycle_task_failed",
+            tenant_id=tenant_id,
+            inquiry_id=inquiry_id,
+            lifecycle_event=event,
+            error=type(exc).__name__,
+        )
         return {"ok": False, "error": type(exc).__name__}
     finally:
         db.close()
@@ -62,5 +70,11 @@ def dispatch_lifecycle_event(
         on_event.delay(tenant_id, inquiry_id, event, actor)
         return True
     except Exception as exc:  # noqa: BLE001 -- never break live reply/quote/booking paths
-        log.warning("lead_lifecycle_enqueue_failed", tenant_id=tenant_id, inquiry_id=inquiry_id, lifecycle_event=event, error=type(exc).__name__)
+        log.warning(
+            "lead_lifecycle_enqueue_failed",
+            tenant_id=tenant_id,
+            inquiry_id=inquiry_id,
+            lifecycle_event=event,
+            error=type(exc).__name__,
+        )
         return False

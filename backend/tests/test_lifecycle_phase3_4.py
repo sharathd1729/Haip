@@ -9,6 +9,7 @@
     * Post-checkout unique referral code idempotency + direct booking redemption tracking
     * Consented guest review saves into MarketingGuestReview with consent gating
 """
+
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
@@ -20,7 +21,8 @@ from app.models.knowledge import KnowledgeEntry
 from app.models.marketing import MarketingGuestReview
 from app.models.property import Property, Stay
 from app.models.tenant import Tenant
-from app.services import guest_loyalty_service as loyalty, owner_analytics_integrity as oai
+from app.services import guest_loyalty_service as loyalty
+from app.services import owner_analytics_integrity as oai
 
 
 def _seed_tenant_prop(db, suffix: str):
@@ -53,22 +55,24 @@ def test_owner_analytics_dedupes_leads_balances_ai_human_and_reports_not_connect
     db.add_all([g1, g2, g3])
     db.flush()
 
-    db.add_all([
-        Conversation(tenant_id=t.id, guest_id=g1.id, channel=ChannelType.WHATSAPP, ai_mode="autonomous"),
-        Conversation(tenant_id=t.id, guest_id=g1.id, channel=ChannelType.INSTAGRAM, ai_mode="off"),
-        Conversation(tenant_id=t.id, guest_id=g2.id, channel=ChannelType.WHATSAPP, ai_mode="off"),
-        Inquiry(tenant_id=t.id, guest_id=g1.id, stage=InquiryStage.BOOKED),
-        Inquiry(tenant_id=t.id, guest_id=g2.id, stage=InquiryStage.NEW),
-        Stay(
-            tenant_id=t.id,
-            guest_id=g1.id,
-            property_id=p.id,
-            check_in=date.today() + timedelta(days=5),
-            check_out=date.today() + timedelta(days=7),
-            status="confirmed",
-            total_amount=24000,
-        ),
-    ])
+    db.add_all(
+        [
+            Conversation(tenant_id=t.id, guest_id=g1.id, channel=ChannelType.WHATSAPP, ai_mode="autonomous"),
+            Conversation(tenant_id=t.id, guest_id=g1.id, channel=ChannelType.INSTAGRAM, ai_mode="off"),
+            Conversation(tenant_id=t.id, guest_id=g2.id, channel=ChannelType.WHATSAPP, ai_mode="off"),
+            Inquiry(tenant_id=t.id, guest_id=g1.id, stage=InquiryStage.BOOKED),
+            Inquiry(tenant_id=t.id, guest_id=g2.id, stage=InquiryStage.NEW),
+            Stay(
+                tenant_id=t.id,
+                guest_id=g1.id,
+                property_id=p.id,
+                check_in=date.today() + timedelta(days=5),
+                check_out=date.today() + timedelta(days=7),
+                status="confirmed",
+                total_amount=24000,
+            ),
+        ]
+    )
     db.commit()
 
     summary = oai.build_owner_summary(db, t.id, days=30, today=date.today())
@@ -101,26 +105,28 @@ def test_guest_app_kb_qa_uses_only_approved_entries(db):
         status="checked_in",
     )
     db.add(stay)
-    db.add_all([
-        KnowledgeEntry(
-            tenant_id=t.id,
-            property_id=p.id,
-            category="faq",
-            question="What is the Wi-Fi password?",
-            content="Connect to ValleyGuest and use welcome2026.",
-            is_active=True,
-            review_status="approved",
-        ),
-        KnowledgeEntry(
-            tenant_id=t.id,
-            property_id=p.id,
-            category="faq",
-            question="Secret door code?",
-            content="DO NOT LEAK 9999",
-            is_active=True,
-            review_status="pending",
-        ),
-    ])
+    db.add_all(
+        [
+            KnowledgeEntry(
+                tenant_id=t.id,
+                property_id=p.id,
+                category="faq",
+                question="What is the Wi-Fi password?",
+                content="Connect to ValleyGuest and use welcome2026.",
+                is_active=True,
+                review_status="approved",
+            ),
+            KnowledgeEntry(
+                tenant_id=t.id,
+                property_id=p.id,
+                category="faq",
+                question="Secret door code?",
+                content="DO NOT LEAK 9999",
+                is_active=True,
+                review_status="pending",
+            ),
+        ]
+    )
     db.commit()
 
     ok = loyalty.answer_from_kb(db, stay, "Wi-Fi password please?")

@@ -8,10 +8,11 @@ Extracts:
   * channel_intent     — merged channels on the profile
   * intent_level       — high_intent | warm | browsing
 """
+
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -27,7 +28,9 @@ _HIGH_INTENT_RE = re.compile(
     r"\b(price|tariff|rate|quote|book|booking|reserve|available|availability|cost|total|advance|deposit|payment|weekend|check[- ]?in)\b",
     re.I,
 )
-_WARM_RE = re.compile(r"\b(photos?|pictures?|video|location|distance|amenities|pool|food|meals?|pet|family|couple)\b", re.I)
+_WARM_RE = re.compile(
+    r"\b(photos?|pictures?|video|location|distance|amenities|pool|food|meals?|pet|family|couple)\b", re.I
+)
 
 
 def extract_auto_tags(
@@ -68,7 +71,7 @@ def extract_auto_tags(
                 break
 
     # Guest count
-    guest_count: Optional[str] = None
+    guest_count: str | None = None
     adults = int(getattr(inquiry, "adults", None) or 0)
     children = int(getattr(inquiry, "children", None) or 0)
     if adults + children > 0:
@@ -110,7 +113,7 @@ def extract_auto_tags(
     }
 
 
-def sync_auto_tags(db: Session, tenant_id: str, inquiry_id: str) -> Optional[dict[str, Any]]:
+def sync_auto_tags(db: Session, tenant_id: str, inquiry_id: str) -> dict[str, Any] | None:
     """Recompute and persist structured auto_tags inside inquiry.custom_fields['auto_tags']."""
     from sqlalchemy.orm.attributes import flag_modified
 

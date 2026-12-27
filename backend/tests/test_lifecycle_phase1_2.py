@@ -4,20 +4,19 @@
 - Deterministic structured auto-tagging (dates, guest count, property interest, intent level)
 - Event-driven stage progression respecting manual human overrides & never moving backward from Booked
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from app.models.inquiry import Inquiry, InquiryStage
 from app.models.inquiry_360 import InquiryStageLog
 from app.models.pipeline_stage import PipelineStage
 from app.models.tenant import Tenant
-from app.services import (
-    lead_attribution_summary as attr_sum,
-    lead_auto_tags as auto_tags,
-    lead_lifecycle_automation as lifecycle,
-)
+from app.services import lead_attribution_summary as attr_sum
+from app.services import lead_auto_tags as auto_tags
+from app.services import lead_lifecycle_automation as lifecycle
 
 
 def _seed_stages(db, tenant_id: str) -> dict[str, PipelineStage]:
@@ -51,7 +50,11 @@ def test_resolve_origin_covers_all_canonical_codes():
     cases = [
         (SimpleNamespace(source="whatsapp", custom_fields={"utm": {"utm_campaign": "cr-ananya"}}), [], "creator_utm"),
         (SimpleNamespace(source="website", custom_fields={"google_click": {"gclid": "g1"}}), [], "google_ad"),
-        (SimpleNamespace(source="whatsapp", custom_fields={}), [SimpleNamespace(source_type="ad", campaign_name="Monsoon Reel")], "meta_ad"),
+        (
+            SimpleNamespace(source="whatsapp", custom_fields={}),
+            [SimpleNamespace(source_type="ad", campaign_name="Monsoon Reel")],
+            "meta_ad",
+        ),
         (SimpleNamespace(source="whatsapp", custom_fields={"utm": {"utm_campaign": "c-post1"}}), [], "organic_post"),
         (SimpleNamespace(source="ig_comment", custom_fields={}), [], "ig_comment"),
         (SimpleNamespace(source="instagram", custom_fields={}), [], "ig_dm"),
@@ -138,15 +141,17 @@ def test_lifecycle_stage_progression_respects_human_override_and_booked(db):
     assert q_stage is not None and q_stage.key == "quoted"
 
     # 3. Manual human override -> automated no_response MUST NOT overwrite it
-    db.add(InquiryStageLog(
-        tenant_id=t.id,
-        inquiry_id=inq.id,
-        from_stage="quoted",
-        to_stage="contacted",
-        changed_by="staff-user-123",
-        changed_at=datetime.now(timezone.utc),
-        reason="Spoke personally",
-    ))
+    db.add(
+        InquiryStageLog(
+            tenant_id=t.id,
+            inquiry_id=inq.id,
+            from_stage="quoted",
+            to_stage="contacted",
+            changed_by="staff-user-123",
+            changed_at=datetime.now(UTC),
+            reason="Spoke personally",
+        )
+    )
     inq.stage_id = stages["contacted"].id
     db.flush()
     assert lifecycle.advance_stage_if_eligible(db, inq, event="no_response", actor="ai") is None

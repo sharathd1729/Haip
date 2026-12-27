@@ -1,15 +1,16 @@
 """Guest App Phase 4 services:
-  * KB-grounded instant Q&A strictly from approved active KnowledgeEntry rows (no hallucination, no blocking LLM)
-  * Post-checkout Loyalty & Referral Code generation + share link
-  * Consented guest review submission directly into MarketingGuestReview (feeds Marketing Studio & Website Builder v2)
-  * End-to-end referral code redemption tracking for direct bookings
+* KB-grounded instant Q&A strictly from approved active KnowledgeEntry rows (no hallucination, no blocking LLM)
+* Post-checkout Loyalty & Referral Code generation + share link
+* Consented guest review submission directly into MarketingGuestReview (feeds Marketing Studio & Website Builder v2)
+* End-to-end referral code redemption tracking for direct bookings
 """
+
 from __future__ import annotations
 
 import re
 import secrets
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -21,7 +22,40 @@ from app.models.marketing import MarketingGuestReview
 from app.models.property import Stay
 from app.models.tenant import Tenant
 
-_STOPWORDS = frozenset({"the", "is", "are", "for", "and", "or", "a", "an", "to", "in", "of", "at", "can", "i", "we", "you", "my", "our", "do", "does", "what", "when", "where", "how", "have", "has", "it", "there", "me", "with"})
+_STOPWORDS = frozenset(
+    {
+        "the",
+        "is",
+        "are",
+        "for",
+        "and",
+        "or",
+        "a",
+        "an",
+        "to",
+        "in",
+        "of",
+        "at",
+        "can",
+        "i",
+        "we",
+        "you",
+        "my",
+        "our",
+        "do",
+        "does",
+        "what",
+        "when",
+        "where",
+        "how",
+        "have",
+        "has",
+        "it",
+        "there",
+        "me",
+        "with",
+    }
+)
 DEFAULT_FRIEND_DISCOUNT_PCT = 10
 DEFAULT_REFERRER_CREDIT_INR = 1000
 
@@ -35,7 +69,12 @@ def answer_from_kb(db: Session, stay: Stay, question: str) -> dict[str, Any]:
     Prefers property-scoped entries matching stay.property_id, then tenant-wide entries."""
     q_clean = (question or "").strip()
     if len(q_clean) < 2:
-        return {"answered": False, "answer": "Please ask a short question about your stay.", "source": None, "entry_id": None}
+        return {
+            "answered": False,
+            "answer": "Please ask a short question about your stay.",
+            "source": None,
+            "entry_id": None,
+        }
 
     q_toks = _tokens(q_clean)
     entries = (
@@ -53,7 +92,7 @@ def answer_from_kb(db: Session, stay: Stay, question: str) -> dict[str, Any]:
     )
 
     best_score = 0.0
-    best: Optional[KnowledgeEntry] = None
+    best: KnowledgeEntry | None = None
     for e in entries:
         text = f"{e.question or ''} {e.content or ''}"
         e_toks = _tokens(text)
@@ -92,11 +131,7 @@ def _gen_code() -> str:
 
 def ensure_referral_code(db: Session, stay: Stay) -> GuestReferral:
     """Idempotently return or create a unique personal referral code for this stay/guest."""
-    existing = (
-        db.query(GuestReferral)
-        .filter_by(tenant_id=stay.tenant_id, stay_id=stay.id)
-        .first()
-    )
+    existing = db.query(GuestReferral).filter_by(tenant_id=stay.tenant_id, stay_id=stay.id).first()
     if existing:
         return existing
 
@@ -192,16 +227,12 @@ def submit_consented_review(
     }
 
 
-def apply_referral_code(db: Session, tenant_id: str, code: str) -> Optional[dict[str, Any]]:
+def apply_referral_code(db: Session, tenant_id: str, code: str) -> dict[str, Any] | None:
     """Resolve and atomically record one use of an active referral code for a direct booking."""
     clean = (code or "").strip().upper()
     if not clean:
         return None
-    ref = (
-        db.query(GuestReferral)
-        .filter_by(tenant_id=tenant_id, referral_code=clean, status="active")
-        .first()
-    )
+    ref = db.query(GuestReferral).filter_by(tenant_id=tenant_id, referral_code=clean, status="active").first()
     if ref is None:
         return None
     ref.uses_count = int(ref.uses_count or 0) + 1

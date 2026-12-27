@@ -5,9 +5,10 @@ Canonical origin codes:
   organic_post | meta_ad | google_ad | ig_dm | ig_comment | whatsapp | website_chat |
   echo_call | creator_utm | referral | manual
 """
+
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 ORIGIN_LABELS: dict[str, str] = {
     "organic_post": "Organic Post",
@@ -41,7 +42,7 @@ def _val(x: Any) -> str:
     return str(getattr(x, "value", x)).lower()
 
 
-def _source_ref_from_attr(attr: Any, custom: dict) -> Optional[str]:
+def _source_ref_from_attr(attr: Any, custom: dict) -> str | None:
     if attr is not None:
         for field in ("campaign_name", "ad_name", "ad_id", "source_url", "headline"):
             v = getattr(attr, field, None)
@@ -155,7 +156,7 @@ def handling_mode(convs: list[Any] = ()) -> str:
 _AI_ACTORS = frozenset({"system", "ai", "autopilot", "echo", "ai_sales_agent", "haip", "playbook"})
 
 
-def stage_actor_badge(changed_by: Optional[str], names: dict[str, str]) -> tuple[str, str, str]:
+def stage_actor_badge(changed_by: str | None, names: dict[str, str]) -> tuple[str, str, str]:
     """Return (actor_kind, actor_label, moved_by) for a stage log row."""
     raw = (changed_by or "system").strip()
     low = raw.lower()
@@ -170,8 +171,8 @@ def message_actor_badge(
     *,
     outbound: bool,
     is_ai: bool,
-    sender_kind: Optional[str],
-    sender_name: Optional[str],
+    sender_kind: str | None,
+    sender_name: str | None,
 ) -> tuple[str, str]:
     """Return (actor_kind, actor_label) for a message bubble."""
     if not outbound:
