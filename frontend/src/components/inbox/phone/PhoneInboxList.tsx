@@ -5,7 +5,7 @@
 // message, ONE status pill (who acts next, from the server), when, owner or unread count. A chat with a HAIP draft waiting
 // says so in place of the message; approve / edit / reject live in the chat, nothing is sent from this list.
 import { previewText } from "@/lib/messagePreview";
-import { isPersonalChat } from "@/components/inbox/PersonalTag";
+import { isBusinessWhatsApp, isPersonalChat } from "@/components/inbox/PersonalTag";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { usePhoneTopHide } from "@/hooks/usePhoneTopHide";
 import { cn } from "@/lib/utils";
@@ -127,6 +127,7 @@ export function PhoneInboxList({
                       <span className={cn("min-w-0 truncate text-[15.5px]", unread > 0 ? "font-bold" : "font-semibold")}>{name}</span>
                       {ext.is_vip && <span role="img" aria-label="VIP" className="flex text-[var(--haip-status-warning-fg)]"><Star size={13} /></span>}
                       {isPersonalChat(c.source) && <span role="img" aria-label="Personal WhatsApp" className="flex text-[var(--haip-status-warning-fg)]"><Smartphone size={13} /></span>}
+                      {isBusinessWhatsApp(c.channel, c.source) && <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-[var(--haip-status-success-bg)] px-1.5 text-[11px] font-bold text-[var(--haip-status-success-fg)]">Business</span>}
                       <span className="flex-1" />
                       <span className={cn("shrink-0 text-[12.5px] tabular-nums", unread > 0 ? "font-bold text-[var(--haip-status-info-fg)]" : "text-[var(--haip-fg-subtle)]")}>{shortAgo(c.last_message_at)}</span>
                     </span>
