@@ -208,3 +208,56 @@ def test_tenant_isolation_lead_detail_not_visible_across_tenants(client, db, ten
     result = resp.json()["result"]
     assert result["isError"] is True
     assert "not found" in result["content"][0]["text"].lower()
+
+
+def test_connector_work_never_runs_on_the_event_loop(client, db, tenant_and_user):
+    """One wait for a pooled connection on the loop froze the whole API (28 Dec 2026): sign-in and every tool, the
+    async one included, run off it."""
+    import asyncio
+    from app.mcp import server
+
+    tenant, user = tenant_and_user["tenant"], tenant_and_user["user"]
+    _seed_capabilities(db, tenant.id)
+    raw_token, _ = token_service.generate_token(db, tenant.id, user.id, "Perisclaw")
+    off_loop = []
+
+    def note(where):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            off_loop.append(where)
+
+    real_verify = server._verify_bearer
+
+    def verify(*a):
+        note("sign-in")
+        return real_verify(*a)
+
+    async def slow_tool(*a):
+        await asyncio.sleep(0)
+        return {"ran": True}
+
+    tool = dict(server.TOOLS_BY_NAME["list_leads"], handler=lambda *a: (note("tool"), slow_tool())[1])
+    with patch("app.mcp.server.SessionLocal", return_value=_NoCloseSessionWrapper(db)), \
+            patch("app.mcp.server._verify_bearer", verify), patch.dict(server.TOOLS_BY_NAME, {"list_leads": tool}):
+        resp = _rpc(client, "tools/call", {"name": "list_leads", "arguments": {}}, token=raw_token)
+    assert off_loop == ["sign-in", "tool"]
+    assert '"ran": true' in resp.json()["result"]["content"][0]["text"]
+
+
+def test_a_hung_async_tool_is_given_up_on(client, db, tenant_and_user):
+    import asyncio
+    from app.mcp import server
+
+    tenant, user = tenant_and_user["tenant"], tenant_and_user["user"]
+    _seed_capabilities(db, tenant.id)
+    raw_token, _ = token_service.generate_token(db, tenant.id, user.id, "Perisclaw")
+
+    async def hung(*a):
+        await asyncio.sleep(60)
+
+    tool = dict(server.TOOLS_BY_NAME["list_leads"], handler=hung)
+    with patch("app.mcp.server.SessionLocal", return_value=_NoCloseSessionWrapper(db)), \
+            patch("app.mcp.server._ASYNC_TOOL_TIMEOUT_S", 0.05), patch.dict(server.TOOLS_BY_NAME, {"list_leads": tool}):
+        resp = _rpc(client, "tools/call", {"name": "list_leads", "arguments": {}}, token=raw_token)
+    assert resp.json()["result"]["isError"] is True

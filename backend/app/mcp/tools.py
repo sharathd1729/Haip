@@ -226,6 +226,7 @@ def _list_calls(db: Session, user: User, tenant_id: str, args: dict) -> Any:
         page=args.get("page", 1), limit=args.get("limit", 20),
         direction=args.get("direction"), agent_id=args.get("agent_id"),
         guest_id=args.get("guest_id"), missed=args.get("missed"),
+        search=None, view=None, callback_state=None,   # called directly: an omitted one would be a Query() object, not None
         date_preset=args.get("date_preset"), date_from=args.get("date_from"), date_to=args.get("date_to"),
         db=db, current_user=user,
     )
