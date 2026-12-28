@@ -275,25 +275,3 @@ def test_another_workspaces_bridge_thread_is_not_found(wa_send, client, db, tena
     assert client.post(f"/api/v1/conversations/{conv.id}/messages", json={"body": "Hello"}, headers=h).status_code == 404
     assert client.post(f"/api/v1/conversations/{conv.id}/messages/{m.id}/retry", headers=h).status_code == 404
     wa_send.assert_not_called()
-
-
-# ── 4. a guest who then writes to the official number ───────────────────────────────────────────────────────
-
-def test_an_official_message_turns_the_guests_bridge_thread_into_an_official_one(db, tenant_and_user):
-    # One open WhatsApp thread per guest: the official webhook reuses the bridge thread. Without this the guards above would
-    # stop anyone from answering a message the guest sent to the official number.
-    from app.workers.tasks.whatsapp import _handle_inbound_message
-    tid = _tid(tenant_and_user)
-    conv = _conv(db, tid, source=BRIDGE)
-    phone = db.query(Guest).filter_by(id=conv.guest_id).one().phone
-    from app.services.identity_service import add_signal
-    add_signal(db, tid, conv.guest_id, "phone", phone, source="whatsapp_personal")
-    db.commit()
-    tenant = db.query(Tenant).filter_by(id=tid).one()
-    with patch("app.workers.tasks.concierge_draft.concierge_draft.apply_async"):
-        _handle_inbound_message(db, tenant, {"id": f"wamid.{uuid.uuid4().hex}", "from": phone.lstrip("+"), "type": "text",
-                                             "text": {"body": "Hi, is the caravan free?"}}, contacts=[])
-    db.commit()
-    db.refresh(conv)
-    assert db.query(Message).filter_by(conversation_id=conv.id, direction="inbound").count() == 1
-    assert conv.source is None and not conv.is_personal_bridge

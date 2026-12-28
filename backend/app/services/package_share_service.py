@@ -24,7 +24,6 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.conversation import ChannelType, Conversation
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 from app.models.tenant import Tenant
@@ -121,14 +120,13 @@ def preview(db: Session, tenant: Tenant, guest: Guest, pkg: dict) -> dict:
 
 
 def _channel(db: Session, tenant_id: str, guest: Guest) -> dict:
+    from app.services import wa_threads
     from app.services.booking_agenda_service import whatsapp_state
     from app.api.v1.endpoints.messaging import TemplateStatus, WATemplate
     state = whatsapp_state(db, tenant_id, guest.id)
-    open_conv = (db.query(Conversation).filter_by(tenant_id=tenant_id, guest_id=guest.id, channel=ChannelType.WHATSAPP, is_open=True)
-                 .order_by(Conversation.last_message_at.desc()).first())
     approved = db.query(WATemplate.id).filter_by(tenant_id=tenant_id, name=TEMPLATE, status=TemplateStatus.APPROVED).first() is not None
     return {"window_open": bool(state["window_open"] and state["conversation_id"]),
-            "personal_bridge_only": bool(open_conv is not None and open_conv.is_personal_bridge),
+            "personal_bridge_only": wa_threads.only_on_staff_phone(db, tenant_id, guest.id),
             "template": TEMPLATE, "template_approved": approved, "has_phone": bool((guest.phone or "").strip())}
 
 

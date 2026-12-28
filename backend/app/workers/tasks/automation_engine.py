@@ -292,6 +292,7 @@ def _action_send_wa_template(db, cfg: dict, context: dict, tenant_id: str) -> st
 def _action_create_draft(db, cfg: dict, context: dict, tenant_id: str) -> str:
     """Queue the concierge_draft Celery task for the relevant conversation."""
     from app.models.conversation import Conversation, Message, ChannelType
+    from app.services import wa_threads
 
     conversation_id = context.get("conversation_id")
     inquiry_id = context.get("inquiry_id")
@@ -304,6 +305,7 @@ def _action_create_draft(db, cfg: dict, context: dict, tenant_id: str) -> str:
             conv = (
                 db.query(Conversation)
                 .filter_by(tenant_id=tenant_id, guest_id=inq.guest_id, is_open=True)
+                .filter(~wa_threads.is_personal())       # HAIP cannot send from a staff phone
                 .order_by(Conversation.updated_at.desc())
                 .first()
             )
@@ -604,6 +606,7 @@ def _action_send_quote(db, cfg: dict, context: dict, tenant_id: str) -> str:
     """
     from app.models.base import gen_uuid
     from app.models.conversation import Conversation, Message, MessageDeliveryState
+    from app.services import wa_threads
     from app.models.guest import Guest
     from app.services.calculator_service import calculator_service
 
@@ -664,6 +667,7 @@ def _action_send_quote(db, cfg: dict, context: dict, tenant_id: str) -> str:
     conv = (
         db.query(Conversation)
         .filter_by(tenant_id=tenant_id, guest_id=guest_id, is_open=True)
+        .filter(~wa_threads.is_personal())       # HAIP cannot send from a staff phone
         .order_by(Conversation.updated_at.desc())
         .first()
     )

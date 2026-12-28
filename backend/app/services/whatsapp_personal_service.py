@@ -31,6 +31,7 @@ from app.models.guest import Guest
 from app.models.inquiry import InquirySource
 from app.models.user import User
 from app.models.whatsapp_personal_session import WhatsAppPersonalSession, WhatsAppPersonalSessionStatus
+from app.services import wa_threads
 from app.services.identity_service import resolve_gid
 from app.services.leads_service import trigger_summary_refresh
 
@@ -315,7 +316,7 @@ def ingest_chat_message(
     conversation = None
     if chat_jid:
         conversation = (db.query(Conversation).filter_by(tenant_id=session.tenant_id, channel=ChannelType.WHATSAPP, source="personal_bridge",
-                                                         channel_conversation_id=chat_jid).first())
+                                                         channel_conversation_id=chat_jid).order_by(Conversation.is_open.desc()).first())
     promoted = False
     if conversation is not None:
         guest_id = conversation.guest_id
@@ -347,23 +348,27 @@ def ingest_chat_message(
         fill_mirror_identity(guest, from_phone, chat_name or from_name)
 
     if conversation is None and not is_group:
-        # A guest can have only ONE open WhatsApp conversation (unique index): a known lead's own thread is reused, for history and
-        # own replies too, never a second one beside it.
-        conversation = (db.query(Conversation).filter_by(tenant_id=session.tenant_id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True).first())
+        # A known lead's open personal chat is reused, for history and own replies too (one open per guest, unique index).
+        # Never the business number's chat: that one is separate (wa_threads).
+        conversation = wa_threads.open_thread(db, session.tenant_id, guest_id, personal=True)
     is_new_conversation = conversation is None
     if conversation is None:
         conversation = Conversation(
             id=str(uuid.uuid4()), tenant_id=session.tenant_id, guest_id=guest_id, channel=ChannelType.WHATSAPP,
             source="personal_bridge", channel_conversation_id=chat_jid, is_open=True, assigned_to=session.user_id,
             # HAIP cannot send on this number (concierge_draft refuses personal-bridge threads). Live guest chats carry no
-            # override (NULL = workspace setting once the guest moves to the official number); mirrored chats (own
+            # override (NULL = workspace setting, which a business chat opened later inherits); mirrored chats (own
             # messages, groups, history) are "off" so the concierge is never asked about them.
             ai_mode=None if live_guest_message else "off",
         )
+        wa_threads.carry_over(db, conversation)
+        is_new_conversation = not conversation.inquiry_id        # already a lead on the business number: never a second one
         db.add(conversation)
         db.flush()
     elif conversation.source == "personal_bridge" and not conversation.channel_conversation_id and chat_jid:
         conversation.channel_conversation_id = chat_jid
+    if not is_new_conversation and not conversation.inquiry_id and not is_group:
+        wa_threads.link_lead(db, conversation)      # they became a lead on the business number since
 
     when = occurred_at if occurred_at is not None else datetime.now(timezone.utc)
     if when.tzinfo is None:

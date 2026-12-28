@@ -25,6 +25,7 @@ from app.models.conversation import ChannelType, Conversation, Message  # noqa: 
 from app.models.guest import Guest  # noqa: E402
 from app.models.tenant import Tenant  # noqa: E402
 from app.services import whatsapp_personal_service as svc  # noqa: E402
+from app.services.wa_threads import is_personal  # noqa: E402
 
 
 def load_bridge_maps(dsn: str) -> tuple[dict[str, str], dict[str, str]]:
@@ -75,11 +76,11 @@ def run(db, tenant_id: str, lid_to_pn: dict[str, str], names: dict[str, str]) ->
             continue
         known = svc._existing_guest_by_phone(db, tenant_id, phone)
         if known and known != guest.id:
-            # One person, one record. A guest can have only ONE open WhatsApp conversation, so when that lead already has one the
+            # One person, one record. A guest has only ONE open personal chat, so when that lead already has one the
             # imported messages are merged into it (chronological, by their own timestamps) and the emptied imported thread is closed.
             target = (db.query(Conversation).filter(Conversation.tenant_id == tenant_id, Conversation.guest_id == known,
                                                     Conversation.channel == ChannelType.WHATSAPP, Conversation.is_open.is_(True),
-                                                    Conversation.id != conv.id).first())
+                                                    Conversation.id != conv.id, is_personal()).first())
             if target is None:
                 conv.guest_id = known
             else:

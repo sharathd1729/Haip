@@ -22,7 +22,6 @@ from sqlalchemy.orm import Session
 
 from app.core.events import emit_event
 from app.models.call import Call, CallDirection
-from app.models.conversation import ChannelType, Conversation
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 from app.models.lead_workflow import PlaybookAction, PlaybookRun
@@ -140,12 +139,12 @@ def _push(db: Session, tenant_id: str, title: str, body: str, url: str, user_id:
 # ── Guest messages ──────────────────────────────────────────────────────────
 
 def _bridge_busy(db: Session, tenant: Tenant, guest_id: str) -> bool:
-    """The guest's open WhatsApp thread is the agent's personal-phone mirror and was active recently: the agent is talking
-    to them on their own WhatsApp, so the business number stays out of it."""
+    """The guest's chat on the agent's personal phone was active recently: the agent is talking to them on their own
+    WhatsApp, so the business number stays out of it."""
+    from app.services import wa_threads
     minutes = int(settings.get(tenant)["bridge_quiet_minutes"])
-    conv = (db.query(Conversation).filter_by(tenant_id=tenant.id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-            .order_by(Conversation.last_message_at.desc()).first())
-    if conv is None or not conv.is_personal_bridge or not conv.last_message_at or minutes <= 0:
+    conv = wa_threads.open_thread(db, tenant.id, guest_id, personal=True)
+    if conv is None or not conv.last_message_at or minutes <= 0:
         return False
     try:
         last = _aware(datetime.fromisoformat(str(conv.last_message_at)))

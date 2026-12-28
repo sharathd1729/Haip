@@ -67,8 +67,8 @@ _STATE = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ"}
 
 def _store(db: Session, tenant_id: str, campaign: Any, template: Any, recipient: Any,
            body: str, wamid: str, status: str, when: Optional[datetime]) -> Optional[str]:
-    """Write one campaign message into the guest's WhatsApp thread (find or
-    create it). The caller owns the commit/rollback."""
+    """Write one campaign message into the guest's thread on the business number
+    (find or create it), never a staff phone's mirror. The caller owns the commit/rollback."""
     from app.models.conversation import (
         ChannelType, Conversation, Message, MessageDeliveryState, MessageDirection,
     )
@@ -76,11 +76,8 @@ def _store(db: Session, tenant_id: str, campaign: Any, template: Any, recipient:
     if not guest_id:
         return None
     when = when or datetime.now(timezone.utc)
-    conv = (
-        db.query(Conversation)
-        .filter_by(tenant_id=tenant_id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-        .first()
-    )
+    from app.services import wa_threads
+    conv = wa_threads.open_thread(db, tenant_id, guest_id)
     if conv is None:
         from app.models.tenant import Tenant
         tenant = db.query(Tenant).filter_by(id=tenant_id).first()
@@ -92,6 +89,7 @@ def _store(db: Session, tenant_id: str, campaign: Any, template: Any, recipient:
             # keeps the SLA clock off until the guest actually answers.
             first_response_at=when.isoformat(),
         )
+        wa_threads.carry_over(db, conv)
         db.add(conv)
         db.flush()
     if not conv.last_message_at or conv.last_message_at < when.isoformat():

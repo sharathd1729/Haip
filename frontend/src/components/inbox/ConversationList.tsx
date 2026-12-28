@@ -4,7 +4,7 @@
 //   select), then rows: avatar with the chat's channel, name / VIP / Personal / Ad / time, the last message, ONE status pill
 //   (who acts next), owner initial or unread count. Hover: Call, Reply, Resolve. Bulk select, load more unchanged.
 import { previewText } from "@/lib/messagePreview";
-import { isPersonalChat } from "@/components/inbox/PersonalTag";
+import { isBusinessWhatsApp, isPersonalChat } from "@/components/inbox/PersonalTag";
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Rows2, Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -309,6 +309,7 @@ export function ConversationList({
                         <span className={cn("min-w-0 truncate text-[14.5px]", unread > 0 ? "font-bold" : "font-semibold")}>{displayName}</span>
                         {conv.is_vip && <span role="img" aria-label="VIP" className="flex text-[var(--haip-status-warning-fg)]"><Star size={13} /></span>}
                         {isPersonalChat(conv.source) && <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-[var(--haip-status-warning-bg)] px-1.5 text-[11px] font-bold text-[var(--haip-status-warning-fg)]">Personal</span>}
+                        {isBusinessWhatsApp(conv.channel, conv.source) && <span title="On the business number" className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-[var(--haip-status-success-bg)] px-1.5 text-[11px] font-bold text-[var(--haip-status-success-fg)]">Business</span>}
                         {conv.ad_title && <span title={`From ad: ${conv.ad_title}`} className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-muted px-1.5 text-[11px] font-bold text-[var(--haip-fg-2)]">Ad</span>}
                         <span className="flex-1" />
                         <span className={cn("shrink-0 text-[12px] tabular-nums", unread > 0 ? "font-bold text-[var(--haip-status-info-fg)]" : "text-[var(--haip-fg-subtle)]")}>

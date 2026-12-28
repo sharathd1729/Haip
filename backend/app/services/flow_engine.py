@@ -119,10 +119,17 @@ def _evaluate_condition(db: Session, tenant_id: str, guest_id: str, conversation
         )
         if not last_out:
             return False
+        # An answer on a staff phone is an answer too: that chat is separate from the business number's (wa_threads).
+        from app.models.conversation import ChannelType, Conversation
+        from app.services import wa_threads
+        chats = [conversation_id]
+        if last_out.channel == ChannelType.WHATSAPP:
+            chats += [c for (c,) in db.query(Conversation.id).filter(
+                Conversation.tenant_id == tenant_id, Conversation.guest_id == guest_id, wa_threads.is_personal())]
         newer_inbound = (
             db.query(Message)
             .filter(
-                Message.tenant_id == tenant_id, Message.conversation_id == conversation_id,
+                Message.tenant_id == tenant_id, Message.conversation_id.in_(chats),
                 Message.direction == MessageDirection.INBOUND, Message.created_at > last_out.created_at,
             )
             .first()
@@ -134,8 +141,9 @@ def _evaluate_condition(db: Session, tenant_id: str, guest_id: str, conversation
         # A drip started by an event (new enquiry, opt-in) has no conversation yet: use the guest's latest WhatsApp chat.
         if not conversation_id:
             from app.models.conversation import ChannelType, Conversation
+            from app.services import wa_threads
             conv = (db.query(Conversation.id).filter_by(tenant_id=tenant_id, guest_id=guest_id, channel=ChannelType.WHATSAPP)
-                    .order_by(Conversation.created_at.desc()).first())
+                    .order_by(wa_threads.is_personal(), Conversation.created_at.desc()).first())   # the business chat first
             conversation_id = conv[0] if conv else None
         return not _evaluate_condition(db, tenant_id, guest_id, conversation_id, {**node, "condition": "replied"})
 
@@ -378,10 +386,12 @@ def _send_flow_template(db: Session, tenant_id: str, guest_id: str, node: dict) 
         tmpl, text = start.template_message(db, tenant_id, template_id, variables)
     except start.Refused as exc:
         raise FlowMessageNotSent(str(getattr(exc, "detail", exc))) from None
+    from app.services import wa_threads
+
+    if wa_threads.only_on_staff_phone(db, tenant_id, guest.id):
+        raise FlowMessageNotSent("the guest's WhatsApp chat is on a personal phone")
     tenant = db.query(Tenant).filter_by(id=tenant_id).first()
     conv, _created = start._open_official_conversation(db, tenant, guest.id)
-    if conv.is_personal_bridge:
-        raise FlowMessageNotSent("the guest's WhatsApp chat is on a personal phone")
     message = Message(
         id=str(uuid.uuid4()), tenant_id=tenant_id, conversation_id=conv.id, direction=MessageDirection.OUTBOUND,
         channel=ChannelType.WHATSAPP, body=text, delivery_state=MessageDeliveryState.QUEUED, channel_status="queued",

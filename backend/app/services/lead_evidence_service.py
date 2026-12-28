@@ -9,8 +9,8 @@ import_chat       the file WhatsApp "Export chat" makes: .txt (<= 10 MB) or .zip
                   If no sender (or more than one) matches, the caller is asked to pick (422 ``pick_guest_sender``).
                   Messages go into the guest's personal-WhatsApp thread (Conversation.source "personal_bridge": the chat
                   happened on a staff phone, so HAIP never answers it from the official number, the 24 h business window
-                  is not opened by it, the concierge / reply recovery skip it); none = a new one (closed when the guest
-                  already has an open WhatsApp thread, the one-open-thread rule). Every message is marked
+                  is not opened by it, the concierge / reply recovery skip it); none = a new one, beside the
+                  business number's chat when the guest has one (wa_threads). Every message is marked
                   ``sender_kind = "chat_export"`` + ``channel_metadata.source = "chat_export"``; never AI.
                   Deduplicated on (side, minute, text hash) against every WhatsApp message the guest already has (bridge
                   mirror, Cloud API, an earlier import; +-1 minute for clock rounding), so a re-upload adds nothing.
@@ -214,15 +214,13 @@ def _existing_keys(db: Session, tenant_id: str, guest_id: str, start: datetime, 
 
 
 def _thread(db: Session, tenant_id: str, guest: Guest, uploader_id: str) -> Conversation:
-    """The guest's personal-WhatsApp thread, else a new one (closed when an open WhatsApp thread already exists)."""
+    """The guest's personal-WhatsApp thread, else a new one."""
     conv = (db.query(Conversation).filter_by(tenant_id=tenant_id, guest_id=guest.id, channel=ChannelType.WHATSAPP, source="personal_bridge")
             .order_by(Conversation.is_open.desc(), Conversation.last_message_at.desc()).first())
     if conv is not None:
         return conv
-    has_open = db.query(Conversation.id).filter_by(tenant_id=tenant_id, guest_id=guest.id, channel=ChannelType.WHATSAPP,
-                                                   is_open=True).first() is not None
     conv = Conversation(id=str(uuid.uuid4()), tenant_id=tenant_id, guest_id=guest.id, channel=ChannelType.WHATSAPP,
-                        source="personal_bridge", is_open=not has_open, assigned_to=uploader_id, ai_mode="off")
+                        source="personal_bridge", is_open=True, assigned_to=uploader_id, ai_mode="off")
     db.add(conv)
     db.flush()
     return conv
