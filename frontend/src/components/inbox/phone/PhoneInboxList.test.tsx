@@ -47,6 +47,12 @@ describe("Phone Inbox list", () => {
     expect(p.onSelect).toHaveBeenLastCalledWith("c3");
   });
 
+  it("tags a chat on the business number, and only that one", () => {
+    renderIt({ conversations: [conv("b"), conv("p", { source: "personal_bridge" }), conv("i", { channel: "instagram" })] });
+    expect(screen.getAllByText("Business")).toHaveLength(1);
+    expect(screen.getAllByRole("img", { name: "Personal WhatsApp" })).toHaveLength(1);
+  });
+
   it("has ONE row (search + filters) under the app's own header, no folder tabs, and one line that names the folder", async () => {
     const p = renderIt({ filterCount: 2, late: 1 });
     expect(screen.queryByRole("tablist")).toBeNull();

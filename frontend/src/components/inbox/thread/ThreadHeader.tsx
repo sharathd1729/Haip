@@ -167,6 +167,7 @@ export function ThreadHeader({
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-display text-[17px] font-semibold leading-tight text-[var(--haip-fg)]">{name}</span>
             {personal && <span role="img" aria-label="Personal WhatsApp" className="flex text-[var(--haip-status-warning-fg)]"><Smartphone size={13} /></span>}
+            {isBusinessWhatsApp(detail.channel, detail.source) && <span className="inline-flex h-[18px] shrink-0 items-center rounded-full bg-[var(--haip-status-success-bg)] px-1.5 text-[11px] font-bold text-[var(--haip-status-success-fg)]">Business</span>}
           </span>
           <span className="mt-0.5 block truncate text-[12.5px] text-[var(--haip-fg-subtle)]">{line}</span>
         </button>
