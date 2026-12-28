@@ -34,6 +34,19 @@ function renderHeader(over: Partial<Parameters<typeof ThreadHeader>[0]> = {}) {
 }
 
 describe("Inbox conversation header", () => {
+  it("says which WhatsApp the chat is on: the business number or a staff phone", () => {
+    renderHeader();
+    expect(screen.getByText("Business number")).toBeTruthy();
+    expect(screen.queryByText("Personal")).toBeNull();
+    cleanup();
+    renderHeader({ detail: { ...detail, source: "personal_bridge" }, isOfficialWhatsApp: false });
+    expect(screen.getByText("Personal")).toBeTruthy();
+    expect(screen.queryByText("Business number")).toBeNull();
+    cleanup();
+    renderHeader({ detail: { ...detail, channel: "instagram" }, isOfficialWhatsApp: false });
+    expect(screen.queryByText("Business number")).toBeNull();
+  });
+
   it("has a Send quote button that opens the calculator sheet for this chat's lead", async () => {
     renderHeader();
     await userEvent.click(screen.getByRole("button", { name: "Send quote" }));

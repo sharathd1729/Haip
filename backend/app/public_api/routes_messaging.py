@@ -28,6 +28,7 @@ from app.models.tenant import Tenant
 from app.public_api import schemas as sc
 from app.public_api.deps import ApiError, require_scope
 from app.services import wa_template_service as wts
+from app.services import wa_threads
 from app.services.identity_service import resolve_gid
 from app.services.wa_subscriber_import import validate_phone
 
@@ -93,7 +94,7 @@ def _guest_for_phone(db: Session, tenant_id: str, phone: str, name: Optional[str
 
 def _open_conversation(db: Session, tenant_id: str, guest_id: str, channel: ChannelType, create: bool) -> Optional[Conversation]:
     conv = (db.query(Conversation).filter_by(tenant_id=tenant_id, guest_id=guest_id, channel=channel, is_open=True)
-            .order_by(Conversation.last_message_at.desc()).first())
+            .filter(~wa_threads.is_personal()).order_by(Conversation.last_message_at.desc()).first())
     if conv or not create:
         return conv
     tenant = db.query(Tenant).filter_by(id=tenant_id).first()
@@ -102,6 +103,8 @@ def _open_conversation(db: Session, tenant_id: str, guest_id: str, channel: Chan
         ai_mode=(getattr(tenant, "wa_ai_mode_default", None) or "shadow"),
         first_response_at=datetime.now(timezone.utc).isoformat(),   # we wrote first: no reply is owed yet
     )
+    if channel == ChannelType.WHATSAPP:
+        wa_threads.carry_over(db, conv)
     db.add(conv)
     db.flush()
     return conv

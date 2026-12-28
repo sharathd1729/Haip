@@ -48,18 +48,17 @@ def whatsapp_thread(booking_id: str, current_user: User = Depends(get_current_us
                     _cap=Depends(require_capability("conversations.send"))):
     """The guest's open WhatsApp conversation, so the booking page can send in it with the inbox endpoints. A guest who
     never wrote on WhatsApp gets one opened here (a template is the only thing that can go in it)."""
-    from app.services import wa_booking_messages
+    from app.services import wa_booking_messages, wa_threads
     stay = db.query(Stay).filter_by(id=booking_id, tenant_id=current_user.tenant_id).first()
     if not stay or not stay.guest_id:
         raise HTTPException(status_code=404, detail="Booking not found")
     state = agenda.whatsapp_state(db, current_user.tenant_id, stay.guest_id)
     if not state["conversation_id"]:
-        tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
-        conv = wa_booking_messages._open_conversation(db, tenant, stay.guest_id)
-        if conv.source == "personal_bridge":     # one open WhatsApp thread per guest, and this one is the read-only mirror
-            db.rollback()
+        if wa_threads.only_on_staff_phone(db, current_user.tenant_id, stay.guest_id):
             raise HTTPException(status_code=409, detail="This guest's WhatsApp chat is on the personal WhatsApp mirror, "
                                                         "which HAIP cannot send from.")
+        tenant = db.query(Tenant).filter_by(id=current_user.tenant_id).first()
+        conv = wa_booking_messages._open_conversation(db, tenant, stay.guest_id)
         state["conversation_id"] = conv.id
         db.commit()
     return state

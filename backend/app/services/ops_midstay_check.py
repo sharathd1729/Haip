@@ -23,7 +23,6 @@ import structlog
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.models.conversation import ChannelType, Conversation
 from app.models.ops_files import OpsFile
 from app.models.ops_fleet import OpsAutoMessage
 from app.models.property import Property, Stay
@@ -97,19 +96,11 @@ def _phrase(f: OpsFile, unit_name: str | None) -> str:
     return f"{spec['file_word']} {prep} {unit_name or 'the ' + spec['unit_word']}"
 
 
-def _open_conversation(db: Session, tenant_id: str, guest_id: str) -> Conversation | None:
-    return (
-        db.query(Conversation)
-        .filter_by(tenant_id=tenant_id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-        .order_by(Conversation.last_message_at.desc())
-        .first()
-    )
-
-
 def guest_hold(db: Session, tenant_id: str, guest) -> str | None:
     """Why no automatic message may go to this guest at all, or None. Shared with ops_review_request."""
     from app.services import ai_handoff
     from app.services import lead_playbook_guards as guards
+    from app.services import wa_threads
     from app.services.sales_agent_service import guest_said_stop
 
     if guest is None:
@@ -119,9 +110,9 @@ def guest_hold(db: Session, tenant_id: str, guest) -> str | None:
         return problem
     if guest_said_stop(db, tenant_id, guest.id):
         return "the guest asked us to stop messaging them"
-    conv = _open_conversation(db, tenant_id, guest.id)
-    if conv is not None and conv.is_personal_bridge:
+    if wa_threads.only_on_staff_phone(db, tenant_id, guest.id):
         return "the guest's chat is on personal WhatsApp"
+    conv = wa_threads.open_thread(db, tenant_id, guest.id)
     if conv is not None and ai_handoff.off_reason(db, tenant_id, conv):
         return "the guest asked for a person (AI is off on this chat)"
     return None

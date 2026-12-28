@@ -7,7 +7,8 @@ number?"): before this, a guest with a phone but no WhatsApp conversation could 
 * the number must pass the same check as every WhatsApp send (``send_whatsapp._bad_number_reason``);
 * the guest's open official WhatsApp conversation is reused, else ONE is opened (``wa_booking_messages._open_conversation``;
   the unique index ``ix_conversations_one_open_per_guest_channel`` decides a race, the loser reuses the winner's row);
-* never into a personal-WhatsApp mirror thread (read-only, 409 ``personal_bridge_read_only``);
+* refused for a guest who only talks to us on a staff phone (``wa_threads.only_on_staff_phone``, 409
+  ``personal_bridge_read_only``), and never written into that phone's mirror;
 * the WhatsApp signal goes on the guest only through ``identity_service.add_signal``;
 * the Message row is written like ``POST /conversations/{id}/send-template`` (template text, QUEUED, the same Celery task)
   and the start is audited ``conversation.whatsapp_started``.
@@ -63,24 +64,17 @@ def template_message(db: Session, tenant_id: str, template_id: str, variables: l
 
 
 def _open_official_conversation(db: Session, tenant, guest_id: str) -> tuple[Conversation, bool]:
-    """(the guest's open WhatsApp conversation, created now?). Never a second open one."""
+    """(the guest's open chat on the business number, created now?). Never a second open one."""
+    from app.services import wa_threads
     from app.services.wa_booking_messages import _open_conversation
 
-    existing = (
-        db.query(Conversation.id)
-        .filter_by(tenant_id=tenant.id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-        .first()
-    )
+    existing = wa_threads.open_thread(db, tenant.id, guest_id)
     try:
         with db.begin_nested():
             conv = _open_conversation(db, tenant, guest_id)
     except IntegrityError:  # another request opened it a moment ago: use theirs
-        conv = (
-            db.query(Conversation)
-            .filter_by(tenant_id=tenant.id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-            .first()
-        )
-        existing = True
+        conv = wa_threads.open_thread(db, tenant.id, guest_id)
+        existing = conv
         if conv is None:
             raise
     return conv, existing is None
@@ -130,12 +124,9 @@ def start(
         raise Refused(422, bad)
     tmpl, text = template_message(db, tenant_id, template_id, variables)
 
-    open_wa = (
-        db.query(Conversation)
-        .filter_by(tenant_id=tenant_id, guest_id=guest.id, channel=ChannelType.WHATSAPP, is_open=True)
-        .first()
-    )
-    if open_wa is not None and open_wa.is_personal_bridge:
+    from app.services import wa_threads
+
+    if wa_threads.only_on_staff_phone(db, tenant_id, guest.id):
         raise Refused(
             409,
             {

@@ -414,9 +414,9 @@ def unmerge_guests(db: Session, tenant_id: str, merge_event_id: str, *, actor_us
     for fold in moved.get("folded_conversations") or []:
         try:
             with db.begin_nested():
-                db.execute(text("UPDATE messages SET conversation_id = :closed WHERE conversation_id = :kept AND id IN :ids")
+                db.execute(text("UPDATE messages SET conversation_id = :closed WHERE tenant_id = :tid AND id IN :ids")
                            .bindparams(bindparam("ids", expanding=True)),
-                           {"closed": fold["closed"], "kept": fold["kept"], "ids": fold.get("messages") or ["-"]})
+                           {"closed": fold["closed"], "tid": tenant_id, "ids": fold.get("messages") or ["-"]})
                 db.execute(text("UPDATE conversations SET is_open = true WHERE id = :closed AND tenant_id = :tid"),
                            {"closed": fold["closed"], "tid": tenant_id})
             counts["unfolded_conversations"] = counts.get("unfolded_conversations", 0) + 1
@@ -587,7 +587,8 @@ def _repoint_entities(
     Re-link core entities from the deprecated guest to the survivor.
     Extend this list as new entity types are added.
 
-    A guest may have only ONE open conversation per channel (ix_conversations_one_open_per_guest_channel, migration 099).
+    A guest may have only ONE open conversation per channel (ix_conversations_one_open_per_guest_channel, migration 099;
+    since 245 a staff phone's WhatsApp mirror and the business number's chat count separately).
     When both guests have one, re-pointing would break that index, so the two are folded first with migration 099's
     rule: keep the one linked to an enquiry (the survivor's when both or neither are), move every message of the other
     into it and close the other. Returns what was folded so unmerge_guests can put it back.
@@ -748,6 +749,7 @@ def _unfold_inquiry(db: Session, tenant_id: str, fold: dict) -> None:
 
 def _fold_open_conversations(db: Session, tenant_id: str, deprecated_id: str, survivor_id: str) -> list[dict]:
     from app.models.conversation import Conversation, Message
+    from app.services import wa_threads
 
     folds: list[dict] = []
     dep_open = (db.query(Conversation)
@@ -756,7 +758,8 @@ def _fold_open_conversations(db: Session, tenant_id: str, deprecated_id: str, su
     for dc in dep_open:
         sc = (db.query(Conversation)
               .filter(Conversation.tenant_id == tenant_id, Conversation.guest_id == survivor_id,
-                      Conversation.channel == dc.channel, Conversation.is_open.is_(True))
+                      Conversation.channel == dc.channel, Conversation.is_open.is_(True),
+                      wa_threads.is_personal() if dc.is_personal_bridge else ~wa_threads.is_personal())
               .first())
         if sc is None:
             continue

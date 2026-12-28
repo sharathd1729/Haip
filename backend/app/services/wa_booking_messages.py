@@ -73,14 +73,15 @@ def _skip(db: Session, tenant_id: str, target: Target, template: str, event: str
 
 
 def _open_conversation(db: Session, tenant: Tenant, guest_id: str) -> Conversation:
-    """The guest's one open WhatsApp conversation, or a new one (unique index: one open WA thread per guest)."""
-    conv = (db.query(Conversation).filter_by(tenant_id=tenant.id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-            .order_by(Conversation.last_message_at.desc()).first())
+    """The guest's one open chat on the business number, or a new one (never a staff phone's mirror: wa_threads)."""
+    from app.services import wa_threads
+    conv = wa_threads.open_thread(db, tenant.id, guest_id)
     if conv:
         return conv
     conv = Conversation(id=str(uuid.uuid4()), tenant_id=tenant.id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True,
                         ai_mode=(getattr(tenant, "wa_ai_mode_default", None) or "shadow"),
                         first_response_at=datetime.now(timezone.utc).isoformat())   # we wrote first: no reply is owed
+    wa_threads.carry_over(db, conv)
     db.add(conv)
     db.flush()
     return conv

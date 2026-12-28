@@ -4,7 +4,7 @@
 // panel switch (a person button that opens the drawer when the inbox is narrow). Phone: back, the name (opens the guest's
 // details), Call, More. Under it ONE strip on every width: how long the guest has waited, the reply window, resolved /
 // snoozed, why the AI is off, and the "AI replies" switch. Button words drop by the chat column's width (container queries).
-import { isPersonalChat } from "@/components/inbox/PersonalTag";
+import { isBusinessWhatsApp, isPersonalChat } from "@/components/inbox/PersonalTag";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanelRight, Receipt } from "lucide-react";
 import { ArrowLeft, Check, CheckCircle2, Clock, Loader2, MoreHorizontal, Moon, Phone, Search, Smartphone, User } from "@/lib/icons";
@@ -175,6 +175,7 @@ export function ThreadHeader({
           <div className="flex min-w-0 items-center gap-1.5">
             <h2 className="truncate font-display text-[19px] font-semibold text-[var(--haip-fg)]" title={name}>{name}</h2>
             {personal && <Pill tone="warn" className="h-5 px-[7px] text-[11.5px] font-bold"><Smartphone size={12} aria-hidden /> Personal</Pill>}
+            {isBusinessWhatsApp(detail.channel, detail.source) && <Pill tone="ok" className="h-5 px-[7px] text-[11.5px] font-bold">Business number</Pill>}
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-[5px] text-[12.5px] text-[var(--haip-fg-subtle)]">
             <span className="flex text-[var(--haip-fg-2)]"><ChannelGlyph channel={detail.channel} source={detail.source} size={13} /></span>

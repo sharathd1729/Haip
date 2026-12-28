@@ -17,7 +17,6 @@ import structlog
 from sqlalchemy.orm import Session
 
 from app.models.consent import Consent
-from app.models.conversation import ChannelType, Conversation
 from app.models.guest import Guest
 from app.core.audit import append_audit
 from app.services import wa_booking_messages as wbm
@@ -149,9 +148,8 @@ def _send_confirmation(db: Session, tenant_id: str, guest_id: str, guest_phone: 
         if guest is None:
             log.warning("opt_out_confirm_not_sent", tenant_id=tenant_id, phone=_phone_token(guest_phone), reason="guest not found")
             return None
-        conv = (db.query(Conversation).filter_by(tenant_id=tenant_id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-                .order_by(Conversation.last_message_at.desc()).first())
-        if conv is not None and conv.is_personal_bridge:   # read-only mirror: never answered from the official number
+        from app.services import wa_threads
+        if wa_threads.only_on_staff_phone(db, tenant_id, guest_id):   # never answered from the official number
             log.warning("opt_out_confirm_not_sent", tenant_id=tenant_id, phone=_phone_token(guest_phone), reason="personal_bridge")
             return None
         target = wbm.Target("guest", guest_id, "oo:", {"source": "opt_out_confirm", "consent_event": direction}, "consent")

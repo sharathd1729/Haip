@@ -97,7 +97,7 @@ git pull origin master
 and beat keep running old code:
 
 ```bash
-docker compose -f docker-compose.prod.yml build api worker worker_replies beat flower frontend sites
+docker compose -f docker-compose.prod.yml build migrate api worker worker_replies beat flower frontend sites
 ```
 
 **4. Run the migrations with the new image, before restarting anything.** The API's startup `create_all` creates
@@ -226,6 +226,7 @@ docker compose -f docker-compose.prod.yml up -d --force-recreate api worker work
 | Release | Action |
 |---|---|
 | Marketing agency M0–M7 (#76, #77, #78; migrations 159–167) | Rebuild `api worker beat flower frontend sites` (Dockerfile adds `fonts-noto-core`; requirements add `holidays`), run migrations (head `167`). Everything that spends money, posts or emails is OFF until the owner switches it on in Marketing Studio; Marketing Studio itself is per workspace. Meta ads need a token with `ads_management`; create the first ad PAUSED to confirm Meta accepts it. |
+| Two WhatsApp chats per guest (migration 245) | Build `migrate` together with `api worker worker_replies beat frontend` (it runs before every `up -d api`; an older one does not know 245 and blocks the api). Migrate first, then start the workers BEFORE the api: `up -d worker_replies`, then `up -d worker beat`, then `up -d api frontend` (the personal WhatsApp bridge never resends, so do not leave `api` stopped). Then, once per workspace: `scripts/split_personal_business_whatsapp.py --tenant-slug X` (dry run), again with `--apply`, early in the morning (a business message under 6 hours old that was answered only from a staff phone would look unanswered to the reply recovery). **Rollback is an exception to "the database can stay"** (old code on the new index loses guest messages): `stop worker worker_replies beat`; with the new image still in place `run --rm --no-deps api alembic downgrade 244`; check out and build the old code INCLUDING `migrate` (else it upgrades straight back to 245); `up -d api frontend`, then the workers. |
 | Website builder (migration 158) | `docs/website-builder/DEPLOY.md` |
 | Guest replies on their own worker (Phase 1 Step 3) | New container `worker_replies` (queue `replies`): build and start it in the SAME deploy as the code, or no guest gets an AI draft. Check the database connection budget first ("Database connections" below). |
 

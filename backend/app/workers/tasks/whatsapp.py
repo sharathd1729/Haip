@@ -371,12 +371,9 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
     from app.services.guest_names import fill_from_profile
     fill_from_profile(guest, contact_name)          # a booking/call guest with no name gets the WhatsApp profile name
 
-    # Find or create open conversation
-    conversation = (
-        db.query(Conversation)
-        .filter_by(tenant_id=tenant.id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-        .first()
-    )
+    # Find or create the guest's open chat on the business number (a chat on a staff phone is a separate one)
+    from app.services import wa_threads
+    conversation = wa_threads.open_thread(db, tenant.id, guest_id)
     is_new_conversation = conversation is None
     if not conversation:
         conversation = Conversation(
@@ -388,6 +385,7 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
             # No ai_mode: NULL = follow the workspace's WhatsApp setting, resolved per
             # reply by ai_mode_service. Only a real per-thread "off" is ever stored.
         )
+        wa_threads.carry_over(db, conversation)
         # Real bug, reported live on the Instagram side of this exact
         # pattern: two webhook deliveries for the same guest arriving
         # milliseconds apart both see "no open conversation" above and both
@@ -404,20 +402,12 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
                 db.add(conversation)
                 db.flush()
         except IntegrityError:
-            conversation = (
-                db.query(Conversation)
-                .filter_by(tenant_id=tenant.id, guest_id=guest_id, channel=ChannelType.WHATSAPP, is_open=True)
-                .first()
-            )
+            conversation = wa_threads.open_thread(db, tenant.id, guest_id)
             is_new_conversation = False
             if conversation is None:
                 raise
-    if conversation.is_personal_bridge:
-        # The guest's one open WhatsApp thread was mirrored from the agent's personal phone, and now they have written to the
-        # official number: from here on it is an official thread (the concierge and the inbox may answer it). Personal-phone
-        # messages that still arrive in it are skipped by the reply safety net, message by message.
-        conversation.source = None
-        log.info("wa_personal_bridge_thread_became_official", conversation_id=conversation.id, tenant_id=tenant.id)
+    if not conversation.inquiry_id:
+        wa_threads.link_lead(db, conversation)      # e.g. a broadcast opened this chat before they became a lead on a staff phone
 
     # Extract message body
     body = ""

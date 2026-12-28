@@ -4,6 +4,8 @@ import { Smartphone } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
 export const isPersonalChat = (source?: string | null) => source === "personal_bridge";
+/** The guest's chat on the business number; the same guest can have a separate one on a staff phone. */
+export const isBusinessWhatsApp = (channel?: string | null, source?: string | null) => (channel || "").toLowerCase() === "whatsapp" && !isPersonalChat(source);
 
 export function PersonalTag({ className }: { className?: string }) {
   return (
