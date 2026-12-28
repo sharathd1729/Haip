@@ -22,11 +22,13 @@ pointing at the protected-resource metadata. That 401 is what makes
 Claude.ai / ChatGPT start the OAuth login; a 200-with-JSON-RPC-error (the
 old behaviour) reads to them as "this server needs no auth".
 """
+import asyncio
 import hashlib
 import inspect
 import time
 
 from fastapi import APIRouter, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 import structlog
 
@@ -128,6 +130,14 @@ async def yaad_mcp_endpoint(request: Request):
     return await _handle(request, yaad_door=True)
 
 
+# A connector request is blocking work from end to end (database, tools), so it runs in the thread pool: on the event
+# loop, one wait for a pooled connection froze the whole API (28 Dec 2026). Only this many run at once, so parallel tool
+# calls can't take the whole connection pool from the app.
+_SLOTS = asyncio.Semaphore(3)
+# A hung model call must not hold one of those few places for ever (the model SDKs' own limits run to 10 minutes).
+_ASYNC_TOOL_TIMEOUT_S = 90
+
+
 async def _handle(request: Request, yaad_door: bool):
     try:
         body = await request.json()
@@ -145,6 +155,12 @@ async def _handle(request: Request, yaad_door: bool):
         # Client notifications carry no id and expect no response body.
         return Response(status_code=202)
 
+    async with _SLOTS:
+        return await run_in_threadpool(_dispatch, request, yaad_door, request_id, method, params)
+
+
+def _dispatch(request: Request, yaad_door: bool, request_id, method, params: dict):
+    """Sign-in, the method and its audit row. Runs in a worker thread, never on the event loop."""
     # Every method, initialize included, requires a valid token -- the MCP
     # auth spec requires the 401 up front so OAuth clients know to log in.
     auth_header = request.headers.get("authorization", "")
@@ -261,7 +277,7 @@ async def _handle(request: Request, yaad_door: bool):
                 try:
                     result = tool["handler"](db, user, token_record.tenant_id, arguments)
                     if inspect.isawaitable(result):
-                        result = await result
+                        result = asyncio.run(asyncio.wait_for(result, _ASYNC_TOOL_TIMEOUT_S))   # Ask HAIP: this thread's own loop
                     # 3.1: masking is the default at this boundary for every
                     # tool -- a tool opts OUT via skip_redaction (only
                     # reveal_guest_contact does, since unmasking is its whole

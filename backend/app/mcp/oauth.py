@@ -15,6 +15,7 @@ from typing import Optional
 from urllib.parse import parse_qs, unquote, urlencode
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 import structlog
 
@@ -121,6 +122,10 @@ async def register(request: Request):
             {"error": "invalid_client_metadata", "error_description": "Body must be a JSON object"}, status_code=400,
         )
 
+    return await run_in_threadpool(_register, metadata)     # database work: never on the event loop (see server.py)
+
+
+def _register(metadata: dict) -> JSONResponse:
     db = SessionLocal()
     try:
         try:
@@ -225,8 +230,11 @@ async def token(request: Request):
     basic_id, basic_secret = _basic_credentials(request)
     client_id = form.get("client_id") or basic_id
     client_secret = form.get("client_secret") or basic_secret
-    grant_type = form.get("grant_type")
+    return await run_in_threadpool(_token, form, client_id, client_secret)
 
+
+def _token(form: dict, client_id: Optional[str], client_secret: Optional[str]) -> JSONResponse:
+    grant_type = form.get("grant_type")
     db = SessionLocal()
     try:
         try:
