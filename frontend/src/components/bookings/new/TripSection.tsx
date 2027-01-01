@@ -62,13 +62,13 @@ export function TripSection({ form, set, setup }: { form: BookingForm; set: (pat
       )}
       <div className="grid grid-cols-2 gap-2.5">
         <Field label="Check-in date" htmlFor="nb-ci">
-          <input id="nb-ci" type="date" className={INPUT} min={setup.today} value={form.checkIn} onChange={e => setCheckIn(e.target.value)} />
+          <input id="nb-ci" type="date" className={INPUT} value={form.checkIn} onChange={e => setCheckIn(e.target.value)} />
         </Field>
         <Field label={`${seg.start[0].toUpperCase()}${seg.start.slice(1)} time`} htmlFor="nb-cit">
           <input id="nb-cit" type="time" step={900} className={INPUT} value={form.checkInTime} onChange={e => set({ checkInTime: e.target.value })} />
         </Field>
         <Field label="Check-out date" htmlFor="nb-co">
-          <input id="nb-co" type="date" className={INPUT} min={form.checkIn || setup.today} value={form.checkOut} onChange={e => set({ checkOut: e.target.value })} />
+          <input id="nb-co" type="date" className={INPUT} min={form.checkIn || undefined} value={form.checkOut} onChange={e => set({ checkOut: e.target.value })} />
         </Field>
         <Field label={`${seg.end[0].toUpperCase()}${seg.end.slice(1)} time`} htmlFor="nb-cot">
           <input id="nb-cot" type="time" step={900} className={INPUT} value={form.checkOutTime} onChange={e => set({ checkOutTime: e.target.value })} />

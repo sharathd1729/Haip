@@ -430,3 +430,57 @@ def test_defaults_follow_the_published_payment_terms_and_stay_rules(client, db, 
 
 def test_no_stay_rules_published_keeps_12_noon(client, db, w):
     assert client.get(f"{API}/setup", headers=_h(w.res)).json()["stay_times"] is None
+
+
+def test_a_booking_that_already_started_can_be_entered_without_messaging_or_holding(client, db, w, quiet):
+    g = person(db, w.t.id)
+    past = dict(guest_id=g.id, check_in=(TODAY - timedelta(days=1)).isoformat(), check_out=(TODAY + timedelta(days=1)).isoformat())
+    assert "Check-in is in the past" in client.post(f"{API}/preview", json=body(**past), headers=_h(w.res)).text
+    out = client.post(f"{API}/preview", json=body(**past, past_ok=True), headers=_h(w.res)).json()
+    assert out["problems"] == [] and any("before today" in x["message"] for x in out["warnings"])
+    assert out["schedule"]["advance_due"] == TODAY.isoformat()
+    r = go(client, w.res, **past, past_ok=True)
+    assert r.status_code == 201, r.text
+    stay = db.query(Stay).filter_by(tenant_id=w.t.id, id=r.json()["booking_id"]).one()
+    assert stay.check_in == TODAY - timedelta(days=1) and stay.hold_until is None
+    assert not quiet.conf.called and not quiet.text.called and not quiet.tmpl.called
+
+
+def test_a_booking_from_months_ago_is_priced_and_saved(client, db, w):
+    g = person(db, w.t.id)
+    ci = TODAY - timedelta(days=200)
+    r = go(client, w.res, guest_id=g.id, check_in=ci.isoformat(), check_out=(ci + timedelta(days=2)).isoformat(), past_ok=True)
+    assert r.status_code == 201, r.text
+
+
+def test_money_already_taken_on_a_past_booking_is_dated_and_the_advance_is_paid_first(client, db, w):
+    g = person(db, w.t.id)
+    ci = TODAY - timedelta(days=3)
+    r = go(client, w.res, guest_id=g.id, check_in=ci.isoformat(), check_out=TODAY.isoformat(), past_ok=True,
+           payment={"kind": "paid", "method": "cash"})
+    assert r.status_code == 201, r.text
+    sid = r.json()["booking_id"]
+    assert db.query(StayPayment).filter_by(tenant_id=w.t.id, stay_id=sid).one().paid_on == ci
+    assert {i.due_date for i in db.query(StayInstalment).filter_by(tenant_id=w.t.id, stay_id=sid)} == {TODAY}
+
+
+def test_a_past_booking_clashes_with_a_checked_out_stay(client, db, w):
+    g = person(db, w.t.id)
+    past = dict(check_in=(TODAY - timedelta(days=3)).isoformat(), check_out=TODAY.isoformat(), past_ok=True)
+    first = go(client, w.res, guest_id=g.id, **past)
+    assert first.status_code == 201, first.text
+    stay = db.query(Stay).filter_by(tenant_id=w.t.id, id=first.json()["booking_id"]).one()
+    stay.status = "checked_out"
+    db.commit()
+    out = client.post(f"{API}/preview", json=body(guest_id=g.id, property_id=stay.property_id, **past), headers=_h(w.res)).json()
+    assert any(x["section"] == "veh" for x in out["problems"])
+
+
+def test_a_past_booking_message_has_no_before_pickup_and_a_mistyped_year_is_refused(client, db, w):
+    g = person(db, w.t.id)
+    past = dict(guest_id=g.id, check_in=(TODAY - timedelta(days=1)).isoformat(), check_out=(TODAY + timedelta(days=1)).isoformat(),
+                past_ok=True)
+    text = client.post(f"{API}/preview", json=body(**past), headers=_h(w.res)).json()["message_text"]
+    assert "Balance" in text and "before pickup" not in text
+    typo = dict(guest_id=g.id, check_in="2002-05-01", check_out="2002-05-03", past_ok=True)
+    assert "Check the year" in client.post(f"{API}/preview", json=body(**typo), headers=_h(w.res)).text

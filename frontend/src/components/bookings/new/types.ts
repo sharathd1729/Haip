@@ -147,6 +147,8 @@ export interface BookingForm {
   payAmount: string;
   payRef: string;
   confirm: "now" | "later";
+  confirmPicked?: boolean;               // the agent chose it themselves: the past-date default leaves it alone
+  paidOn: string;                        // "" = today, or the check-in day of a booking that already started
   invoice: boolean;
   holdHours: string | null;        // null = the workspace's setting (untouched); "" = keep the dates until a person cancels
 }

@@ -19,6 +19,9 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
   const paid = Number(s?.paid ?? 0);
   const due = form.advanceDue || s?.advance_due || "";
   const hold = holdHours(form, setup);
+  const past = !!form.checkIn && form.checkIn < setup.today;
+  const paidOn = form.paidOn || (past ? form.checkIn : setup.today);
+  const paidWhen = paidOn === setup.today ? "today" : `on ${day(paidOn)}`;
   const last4 = form.guest?.phone_last4 ?? (form.newGuest ? form.newGuest.phone.replace(/\D/g, "").slice(-4) : null);
   return (
     <>
@@ -37,7 +40,7 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
       )}
       <div className="grid grid-cols-2 gap-2.5">
         <Field label="Advance due" htmlFor="nb-advdue">
-          <input id="nb-advdue" type="date" className={INPUT} min={setup.today} max={form.checkIn || undefined} value={due}
+          <input id="nb-advdue" type="date" className={INPUT} min={setup.today} max={form.checkIn >= setup.today ? form.checkIn : undefined} value={due}
             onChange={e => set({ advanceDue: e.target.value })} />
         </Field>
         <Field label="Balance due" htmlFor="nb-bal">
@@ -51,13 +54,13 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
         <div className="flex items-center justify-between gap-2.5 px-3 py-2">
           <span>Advance{form.advance !== "other" && form.advance !== "100" ? ` ${form.advance}%` : ""}
             <span className="block text-[12.5px] text-[var(--haip-fg-subtle)]">
-              {form.payNow === "paid" ? (paid >= adv ? "paid today" : `${money(paid)} paid today, rest due ${day(due)}`) : `due ${day(due)}`}
+              {form.payNow === "paid" ? (paid >= adv ? `paid ${paidWhen}` : `${money(paid)} paid ${paidWhen}, rest due ${day(due)}`) : `due ${day(due)}`}
             </span></span>
           <b>{money(adv)}</b>
         </div>
         {bal > 0 && (
           <div className="flex items-center justify-between gap-2.5 border-t border-[var(--haip-border)] px-3 py-2">
-            <span>Balance<span className="block text-[12.5px] text-[var(--haip-fg-subtle)]">due {day(s?.balance_due)}{form.balanceRule === "pickup" ? `, before ${seg.start}` : ""}</span></span>
+            <span>Balance<span className="block text-[12.5px] text-[var(--haip-fg-subtle)]">due {day(s?.balance_due)}{form.balanceRule === "pickup" && !past ? `, before ${seg.start}` : ""}</span></span>
             <b>{money(bal)}</b>
           </div>
         )}
@@ -83,7 +86,7 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
         <Opt on={form.payNow === "link"} onClick={() => set({ payNow: "link" })} title="Send a Razorpay link on WhatsApp now"
           sub={setup.payments.razorpay_connected ? `${money(adv)} to ${masked(last4)}` : "Razorpay is not connected yet"} />
       </div>
-      {form.payNow !== "paid" && adv > 0 && paid <= 0 && (
+      {form.payNow !== "paid" && adv > 0 && paid <= 0 && !past && (
         <div className="grid gap-1">
           <label htmlFor="nb-hold" className="flex flex-wrap items-center gap-2 text-[14px]">
             Free the dates if nothing is paid within
@@ -113,7 +116,10 @@ export function PaymentSection({ form, set, setup, preview }: { form: BookingFor
               </Field>
             )}
           </div>
-          <span className={HINT}>Recorded against the advance today. A receipt goes with the confirmation.</span>
+          <Field label="Paid on" htmlFor="nb-paidon">
+            <input id="nb-paidon" type="date" className={INPUT} max={setup.today} value={paidOn} onChange={e => set({ paidOn: e.target.value })} />
+          </Field>
+          <span className={HINT}>Recorded against the advance on that day. A receipt goes with the confirmation.</span>
         </div>
       )}
       {form.payNow === "link" && setup.payments.razorpay_connected && (
@@ -129,8 +135,8 @@ export function ConfirmSection({ form, set, setup, preview }: { form: BookingFor
   return (
     <>
       <div className="flex flex-wrap gap-1.5">
-        <Chip on={form.confirm === "now"} onClick={() => set({ confirm: "now" })}>Send on WhatsApp now</Chip>
-        <Chip on={form.confirm === "later"} onClick={() => set({ confirm: "later" })}>Later, from the booking</Chip>
+        <Chip on={form.confirm === "now"} onClick={() => set({ confirm: "now", confirmPicked: true })}>Send on WhatsApp now</Chip>
+        <Chip on={form.confirm === "later"} onClick={() => set({ confirm: "later", confirmPicked: true })}>Later, from the booking</Chip>
       </div>
       {form.confirm === "now" ? (
         <>
@@ -141,7 +147,7 @@ export function ConfirmSection({ form, set, setup, preview }: { form: BookingFor
           {preview?.message_text
             ? <div data-testid="wa-preview" className="whitespace-pre-wrap rounded-[12px_12px_12px_4px] bg-[var(--haip-status-success-bg)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--haip-fg)] [overflow-wrap:anywhere]">{preview.message_text}</div>
             : <p className={HINT}>The message appears here once the guest, {seg.booking.one}, {seg.unit.one} and price are filled in.</p>}
-          {form.payNow !== "paid" && !!holdHours(form, setup) && (
+          {form.payNow !== "paid" && !!holdHours(form, setup) && !(form.checkIn && form.checkIn < setup.today) && (
             <p className={HINT}>Nothing is paid yet. Choose Later if the confirmation should wait; it goes by itself once the guest pays.</p>
           )}
           <p className={HINT}>

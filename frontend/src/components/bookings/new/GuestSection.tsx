@@ -1,12 +1,14 @@
 "use client";
 // 1 Guest: search a guest or lead, or add a new one by phone (same number = same person, checked as you type), then
 // "Start from" one of their saved quotes or from scratch.
+import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { Plus, Search } from "@/lib/icons";
 import { useDebounced } from "@/components/quotes/calc/useDebounced";
 import { BTN, BTN_PRIMARY, Field, INPUT } from "@/components/quotes/ui";
+import { useToast } from "@/components/ui/toast";
 import { StatusPill } from "@/components/ui/kit";
 import { cn } from "@/lib/utils";
 import { useSegment } from "@/lib/segments";
@@ -32,18 +34,46 @@ function Picked({ form, set, ctx, setup }: Pick<Props, "form" | "set" | "ctx" | 
   const ng = form.newGuest;
   const name = g?.name || ng?.name || "New guest";
   const lead = ctx?.lead ?? g?.open_lead ?? null;
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [edit, setEdit] = useState<string | null>(null);     // the name being typed; null = not editing
+  const rename = useMutation({
+    // An existing guest (and so their lead) is renamed at once; a new guest's name is only in this form.
+    mutationFn: async (n: string) => { if (g) await api.patch(`/guests/${g.guest_id}`, { name: n }); },
+    onSuccess: (_, n) => {
+      set(g ? { guest: { ...g, name: n } } : { newGuest: { ...ng!, name: n } });
+      setEdit(null);
+      if (!g) return;
+      qc.removeQueries({ queryKey: ["new-booking-context"] });        // cached for a minute: would bring the old name back
+      for (const k of ["new-booking-guests", "new-booking-preview", "lead", "lead-detail", "lead-feed", "leads"]) qc.invalidateQueries({ queryKey: [k] });
+    },
+    onError: () => toast({ variant: "error", title: "The name was not saved", description: "Try again." }),
+  });
+  const typed = edit?.trim() ?? "";
+  const save = () => { if (typed && !rename.isPending) rename.mutate(typed); };
   return (
     <>
-      <div className="flex items-start justify-between gap-2.5 rounded-xl border border-[var(--haip-border-strong)] bg-[var(--haip-surface)] px-3 py-2.5">
-        <div className="grid min-w-0 flex-1 gap-0.5">
+      <div className="flex flex-wrap items-start justify-between gap-2.5 rounded-xl border border-[var(--haip-border-strong)] bg-[var(--haip-surface)] px-3 py-2.5">
+        <div className="grid min-w-0 flex-1 basis-52 gap-0.5">
           <b className="text-[16px]">{name}</b>
           <span className={cn(HINT, "num")}>
             {g ? `${masked(g.phone_last4)} · ${g.tag}` : `${masked(digits(ng?.phone ?? "").slice(-4))} · New guest · came from ${setup.sources.find(s => s.value === ng?.source)?.label ?? "—"}`}
           </span>
           {g?.info && <span className={HINT}>{g.info}</span>}
         </div>
-        {form.fromLead ? <StatusPill tone="info">From lead</StatusPill>
-          : <button type="button" className={BTN} onClick={() => set({ guest: null, newGuest: null, start: null, inquiryId: null })}>Change</button>}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {edit === null && <button type="button" className={BTN} onClick={() => setEdit(g?.name || ng?.name || "")}>Edit name</button>}
+          {form.fromLead ? <StatusPill tone="info">From lead</StatusPill>
+            : <button type="button" className={BTN} disabled={rename.isPending} onClick={() => set({ guest: null, newGuest: null, start: null, inquiryId: null })}>Change</button>}
+        </div>
+        {edit !== null && (
+          <div className="flex w-full flex-wrap gap-2">
+            <input className={cn(INPUT, "min-w-0 flex-1 basis-52")} aria-label="Guest name" autoFocus maxLength={120} value={edit}
+              onChange={e => setEdit(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") setEdit(null); }} />
+            <button type="button" className={BTN_PRIMARY} disabled={!typed || rename.isPending} onClick={save}>Save name</button>
+            <button type="button" className={BTN} onClick={() => setEdit(null)}>Cancel</button>
+          </div>
+        )}
       </div>
       {g && lead?.booking ? (
         <Note tone="info">
@@ -188,7 +218,7 @@ export function GuestSection(props: Props) {
   const picked = !!(form.guest || form.newGuest);
   return (
     <>
-      {picked ? <Picked {...props} /> : form.adding ? <NewGuest {...props} /> : <SearchBox {...props} />}
+      {picked ? <Picked key={form.guest?.guest_id ?? "new"} {...props} /> : form.adding ? <NewGuest {...props} /> : <SearchBox {...props} />}
       <Quotes {...props} />
     </>
   );

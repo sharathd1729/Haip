@@ -114,7 +114,8 @@ def _booking_row(s: Stay) -> dict:
 
 def find_conflicts(db: Session, tenant_id: str, property_id: str, check_in: date, check_out: date,
                    exclude_stay_id: Optional[str] = None, ignore_unassigned: bool = False,
-                   check_in_time: Optional[str] = None, check_out_time: Optional[str] = None) -> list[dict]:
+                   check_in_time: Optional[str] = None, check_out_time: Optional[str] = None,
+                   include_checked_out: bool = False) -> list[dict]:
     """Other bookings and blocks that overlap [check_in, check_out) on this property. ``ignore_unassigned`` skips the "bookings
     with no vehicle yet already need the other vehicles" rule (used when those bookings are being given a vehicle one by one).
 
@@ -131,7 +132,8 @@ def find_conflicts(db: Session, tenant_id: str, property_id: str, check_in: date
     end = co if check_out > check_in else (date.fromordinal(check_in.toordinal() + 1)).isoformat()
     span = _timed(check_in, check_out, check_in_time, check_out_time)
     out: list[dict] = []
-    q = db.query(Stay).filter(Stay.tenant_id == tenant_id, Stay.property_id == property_id, Stay.status.in_(ACTIVE_STATUSES))
+    q = db.query(Stay).filter(Stay.tenant_id == tenant_id, Stay.property_id == property_id,
+                              Stay.status.in_(ACTIVE_STATUSES + (("checked_out",) if include_checked_out else ())))
     if span is None:
         q = q.filter(Stay.check_in < end, Stay.check_out > ci)
     else:                                          # widen by a day each side, then decide per booking below

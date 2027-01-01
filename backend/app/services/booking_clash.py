@@ -88,14 +88,15 @@ def vehicles(db: Session, tenant_id: str) -> list[Property]:
 
 
 def states(db: Session, tenant_id: str, check_in: date, check_out: date, check_in_time: Optional[str], check_out_time: Optional[str],
-           exclude_stay_id: Optional[str] = None) -> dict:
+           exclude_stay_id: Optional[str] = None, include_checked_out: bool = False) -> dict:
     """{"vehicles": [{property_id, name, state, message, other}], "auto": {property_id, name, state} | None, "message": str|None}.
     ``auto`` is the vehicle "First free caravan" would hold (pick_free_property's choice); ``message`` says why there is none."""
     fleet = vehicles(db, tenant_id)
     raw = []
     for v in fleet:
         conflicts = bsvc.find_conflicts(db, tenant_id, v.id, check_in, check_out, exclude_stay_id,
-                                        check_in_time=check_in_time, check_out_time=check_out_time)
+                                        check_in_time=check_in_time, check_out_time=check_out_time,
+                                        include_checked_out=include_checked_out)
         tight = [] if conflicts else bsvc.turnarounds(db, tenant_id, v.id, check_in, check_out, check_in_time, check_out_time,
                                                       exclude_stay_id)
         raw.append((v, conflicts, tight))

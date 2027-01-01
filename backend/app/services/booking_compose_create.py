@@ -227,7 +227,7 @@ def compose(db: Session, user: User, body: ComposeIn) -> dict:
     paid_all = plan.paid > 0 and plan.advance_left == 0
     items.append({"done": True, "kind": "schedule", "text":
                   f"Payment schedule: advance {inr(plan.advance)} {'paid' if paid_all else 'due ' + bc.day(plan.advance_due)}"
-                  + (f", balance {inr(plan.balance)} due {bc.day(plan.balance_due)}{' before pickup' if body.balance_rule == 'pickup' else ''}"
+                  + (f", balance {inr(plan.balance)} due {bc.day(plan.balance_due)}{' before pickup' if body.balance_rule == 'pickup' and plan.balance_due <= body.check_in else ''}"
                      if plan.balance > 0 else "") + "."})
     if body.deposit_amount > 0:
         items.append({"done": True, "kind": "deposit", "text": f"Security deposit {inr(body.deposit_amount)} to collect "

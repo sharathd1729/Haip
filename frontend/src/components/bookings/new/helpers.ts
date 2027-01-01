@@ -83,7 +83,7 @@ export function defaultForm(setup: ComposeSetup, customTitle = "Custom trip"): B
     discount: "0", slab: setup.gst_slabs.includes(gst) ? gst : "18", inclusive: setup.settings.prices_include_gst,
     overrideOn: false, overridePrice: "", overrideReason: "",
     advance: termsAdvance(setup), advanceAmount: "", advanceDue: "", balanceRule: "pickup", deposit: "10000", depositCollect: "pickup",
-    payNow: "none", payMethod: "upi", payAmount: "", payRef: "", confirm: "now", invoice: true,
+    payNow: "none", payMethod: "upi", payAmount: "", payRef: "", paidOn: "", confirm: "now", invoice: true,
     holdHours: null,
   };
 }
@@ -110,8 +110,9 @@ export function toPayload(f: BookingForm): Record<string, unknown> {
     advance_due: f.advanceDue || null, balance_rule: f.balanceRule,
     deposit_amount: f.deposit || "0", deposit_collect: f.depositCollect,
     payment: { kind: f.payNow, method: f.payMethod, amount: f.payNow === "paid" && f.payAmount ? f.payAmount : null,
-               reference: f.payNow === "paid" ? f.payRef.trim() || null : null },
-    confirmation: f.confirm, attach_invoice: f.invoice,
+               reference: f.payNow === "paid" ? f.payRef.trim() || null : null,
+               paid_on: f.payNow === "paid" ? f.paidOn || null : null },
+    confirmation: f.confirm, attach_invoice: f.invoice, past_ok: true,
     hold_hours: f.holdHours === null ? null : Number(f.holdHours || 0),
   };
 }

@@ -106,4 +106,6 @@ class ComposeIn(_Strict):
 
     # 7 Confirmation
     confirmation: Literal["now", "later"] = "now"
+    # A booking that already started may be entered. Only the staff New booking page sends this: Ask HAIP keeps refusing.
+    past_ok: bool = False
     attach_invoice: bool = True
