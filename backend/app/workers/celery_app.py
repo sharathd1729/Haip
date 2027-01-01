@@ -104,6 +104,7 @@ celery_app = Celery(
         "app.workers.tasks.website_seo_agency",
         "app.workers.tasks.website_design",
         "app.workers.tasks.playbooks",
+        "app.workers.tasks.itinerary_ai",
         "app.workers.tasks.lead_lifecycle",
         # iCal calendar links (Airbnb / Booking.com / Google): read outside calendars
         "app.workers.tasks.ical_sync",
@@ -272,6 +273,7 @@ celery_app.conf.update(
         "playbooks.resume_due_runs":                 {"queue": "default"},
         "playbooks.sweep_checkin_checkout":          {"queue": "default"},
         "playbooks.prompt_generate":                 {"queue": "default"},
+        "itinerary_ai.prompt_edit":                  {"queue": "default"},
         "webhooks.deliver":                          {"queue": "call_ingest"},
         "webhooks.retry_due":                        {"queue": "call_ingest"},
         "webhooks.purge_old":                        {"queue": "call_ingest"},

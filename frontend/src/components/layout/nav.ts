@@ -153,6 +153,7 @@ export const NAV_SECTIONS: NavSection[] = [
     { label: "Pipeline", href: "/dashboard/leads", icon: I["/dashboard/leads"], resource: "guests", cap: "leads.read" },
     { label: "Segments", href: "/dashboard/leads/segments", icon: UsersRound, resource: "guests", onlyRoles: MANAGERS, cap: "leads.manage" },
     { label: "Quotes", href: "/dashboard/quotes", icon: Calculator, resource: "guests", onlyRoles: QUOTE_WRITE_ROLES, onlyForBusinessTypes: ["caravan"], cap: "quotes.write" },
+    { label: "Itineraries", href: "/dashboard/itineraries", icon: MapPin, resource: "guests", onlyRoles: QUOTE_WRITE_ROLES, cap: "quotes.write" },
     { label: "Rate calculator", href: "/dashboard/calculator", icon: Calculator, resource: "properties", hideForBusinessTypes: ["caravan"], cap: ["quotes.write", "bookings.read"], builtInByRole: true },
   ] },
   { key: "bookings", title: "Bookings", icon: I["/dashboard/bookings"], links: [

@@ -1696,3 +1696,28 @@
   .haip-ask-fab { transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
   html[data-phone-top-hidden] .haip-ask-fab { transform: translateX(calc(100% + 1.5rem)); }
 }
+
+/* ── Self-Service Itinerary & 2-Page A4 Quotation Print Styles ─────────────── */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+  .itinerary-pdf-root {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .itinerary-a4-page {
+    width: 210mm !important;
+    min-height: 296mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    break-inside: avoid;
+  }
+  .itinerary-page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+}

@@ -39,6 +39,8 @@ from app.api.v1.endpoints import (
     business_data,
     quotes,
     quote_calculator,
+    itineraries,
+    itinerary_public,
     sales_agent,
     agent_consults,
     analyst,
@@ -98,6 +100,8 @@ api_router.include_router(knowledge.router)
 api_router.include_router(business_data.router)
 api_router.include_router(quotes.router)
 api_router.include_router(quote_calculator.router)
+api_router.include_router(itineraries.router)
+api_router.include_router(itinerary_public.router)
 api_router.include_router(sales_agent.router)
 api_router.include_router(agent_consults.router)
 api_router.include_router(wa_bot_settings_ep.router)

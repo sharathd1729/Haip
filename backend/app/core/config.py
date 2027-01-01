@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # records it in an outbox (app/core/fake_services.py). Refused in production. LOCAL_DATA_DIR holds the outbox and
     # the local stand-in for R2/S3 (default: <repo>/.local-data).
     EXTERNAL_SERVICES: str = "real"
+    # Allow read-only Nominatim geocoding + OSRM driving route calls even when EXTERNAL_SERVICES=fake.
+    # Default False in tests; set true in local preview so unknown stops resolve live while WhatsApp/Meta/Echo stay mocked.
+    ALLOW_LIVE_ROUTING: bool = False
     LOCAL_DATA_DIR: str = ""
     SECRET_KEY: str = "change-me-in-production"
     ALLOWED_ORIGINS: str = "http://localhost:3000"
