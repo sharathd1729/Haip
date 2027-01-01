@@ -25,6 +25,7 @@ from app.api.v1.endpoints import (
     leads,
     lead_autopilot,
     workflows,
+    playbooks,
     pipeline_stages,
     lead_fields,
     automations,
@@ -244,6 +245,7 @@ api_router.include_router(admin_dlq.router)
 
 # Automations
 api_router.include_router(automations.router)
+api_router.include_router(playbooks.router)
 
 # Follow-up tasks
 api_router.include_router(tasks.router)

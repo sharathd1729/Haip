@@ -460,6 +460,14 @@ def _handle_inbound_message(db, tenant: Tenant, msg: dict, contacts: list):
         safety_watch.on_inbound(db, str(tenant.id), guest_id=guest_id, conversation_id=conversation.id,
                                 message_id=message.id, text=body)
 
+    if getattr(conversation, "inquiry_id", None):
+        from app.workers.tasks.playbooks import dispatch_playbook_event
+        dispatch_playbook_event(
+            str(tenant.id), "message.received", "lead", str(conversation.inquiry_id),
+            {"replied": True, "channel": "whatsapp", "message_id": message.id, "text": (body or "")[:240]},
+            event_id=f"message.received:{message.id}",
+        )
+
     # T1.2: fetch + persist media now that message.id exists (used as the
     # storage key). Best-effort -- a media fetch failure must not roll back
     # the message itself, the text/caption still has value on its own.

@@ -5,6 +5,14 @@ Moved out of CLAUDE.md on 25 Dec 2026 so Claude Code starts each session with a 
 ## CURRENT MILESTONE
 **M4 — COMPLETE** ✓ Leads360 (unified sales pipeline, progressive identity, async AI summaries)
 
+- **HAIP Playbooks [244]** (`feat/haip-playbooks`): native, multi-tenant, client-configurable visual workflow automation engine (no n8n; uses already-installed `@xyflow/react`, MIT).
+  - Tables (conflict-free names preserving legacy `lead_workflow.playbook_runs`; all forced PostgreSQL RLS in migration `244`, chaining onto `243`): `haip_playbooks` (`graph_json`, `trigger_type`, `is_active`, `version`), `haip_playbook_runs` (unique `(tenant_id, idempotency_key)`, `status`, `current_node_id`, `next_run_at`, `step_count`, `cancel_reason`), `haip_playbook_step_logs` (immutable audit trail surfaced in Lead Profile timeline via `lead_feed_service.get_lead_feed` with `actor_kind="ai"`, `actor_label="AI (Playbook)"`).
+  - Engine & Registry: `services/playbook_engine.py` (graph validator: 1 trigger, max 25 nodes, DFS cycle rejection; max 30 steps/run; restart-safe waits & IST quiet hours 21:00–08:00 → 08:30 AM IST; auto-cancellation on `booking.confirmed`/`message.received`; `dry_run` simulation tracer), `services/playbook_actions.py` (8 actions wrapping existing HAIP services + 2h per-phone Echo anti-spam cooldown), `services/playbook_templates.py` (6 ready-to-clone hospitality templates).
+  - Celery Tasks & Beat: `workers/tasks/playbooks.py` (all routed to `default`: `playbooks.on_event`, `playbooks.resume_due_runs` every 60s with `FOR UPDATE SKIP LOCKED`, `playbooks.sweep_checkin_checkout` hourly, `playbooks.prompt_generate` async AI Draft builder on LLM route `playbook_generate` → Gemini 3.6 Flash). Live hooks wired into `booking_service.py`, `quote_send_service.py`, `call_analysis.py`, `website_leads.py`, and `workers/tasks/whatsapp.py`.
+  - Endpoints (`api/v1/endpoints/playbooks.py`): `GET /playbooks/templates`, `POST /playbooks/from-template/{key}`, `GET/POST/PUT/DELETE /playbooks`, `POST /playbooks/{id}/toggle`, `POST /playbooks/{id}/simulate`, `GET /playbooks/{id}/runs`, `GET /playbooks/runs/{run_id}/logs`, `POST/GET /playbooks/prompt-generate[/{job_id}]`.
+  - Frontend: `/dashboard/playbooks` (Hub, AI Describe Your Workflow bar, active/draft metrics table, 6-template gallery), `/dashboard/playbooks/[id]` (`@xyflow/react` canvas, left palette, right `NodeInspector`, Dry-Run trace modal, Run History drawer).
+  - Tests: `backend/tests/test_playbooks.py`, `frontend/src/components/playbooks/Playbooks.test.tsx`.
+
 **M5 — IN PROGRESS** Acefone full integration + Hostaway sync + Owner Daily dashboard (Acefone/Hostaway still open; the items below shipped Aug–Oct 2026 alongside them)
 
 **Shipped since M4 (all live; migration numbers in brackets):**

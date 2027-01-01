@@ -103,6 +103,7 @@ celery_app = Celery(
         "app.workers.tasks.sops",
         "app.workers.tasks.website_seo_agency",
         "app.workers.tasks.website_design",
+        "app.workers.tasks.playbooks",
         "app.workers.tasks.lead_lifecycle",
         # iCal calendar links (Airbnb / Booking.com / Google): read outside calendars
         "app.workers.tasks.ical_sync",
@@ -267,6 +268,10 @@ celery_app.conf.update(
         "ical.sync_feed":                            {"queue": "call_ingest"},
         "calendar.google_sync_all":                  {"queue": "default"},
         "calendar.google_sync":                      {"queue": "default"},
+        "playbooks.on_event":                        {"queue": "default"},
+        "playbooks.resume_due_runs":                 {"queue": "default"},
+        "playbooks.sweep_checkin_checkout":          {"queue": "default"},
+        "playbooks.prompt_generate":                 {"queue": "default"},
         "webhooks.deliver":                          {"queue": "call_ingest"},
         "webhooks.retry_due":                        {"queue": "call_ingest"},
         "webhooks.purge_old":                        {"queue": "call_ingest"},
@@ -517,6 +522,14 @@ celery_app.conf.beat_schedule = {
     "lead-playbooks-drain-1min": {
         "task": "lead_playbooks.drain_due",
         "schedule": crontab(minute="*"),
+    },
+    "haip-playbooks-resume-1min": {
+        "task": "playbooks.resume_due_runs",
+        "schedule": crontab(minute="*"),
+    },
+    "haip-playbooks-checkin-checkout-hourly": {
+        "task": "playbooks.sweep_checkin_checkout",
+        "schedule": crontab(minute="17"),
     },
     # Team alerts (P3/P4, lead_alert_service): every 2 minutes, odd minutes, so they never pile onto the even-minute jobs.
     # Ask a manager (agent_consult_notify): unanswered consults climb agent -> manager -> owner, then expire. Even minutes.

@@ -428,7 +428,19 @@ def apply_result(db, *, call, tenant_id: str, rubric, result: dict, turns: list 
     call.ai_summary = result.get("summary") or call.ai_summary
     if getattr(call, "inquiry_id", None):
         from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+        from app.workers.tasks.playbooks import dispatch_playbook_event
         dispatch_lifecycle_event(tenant_id, call.inquiry_id, "call_answered")
+        dispatch_playbook_event(
+            tenant_id, "call.completed", "lead", call.inquiry_id,
+            {
+                "call_id": call.id,
+                "duration": getattr(call, "duration_seconds", 0),
+                "outcome": result.get("outcome") or "answered",
+                "wants_quote": bool(result.get("wants_quote")),
+                "callback_time": result.get("callback_time"),
+            },
+            event_id=f"call.completed:{call.id}",
+        )
     insights = ai_actionable.clean_call_insights(result)
     if insights is not None:
         strengths, growth = _phrases(result.get("agent_strengths")), _phrases(result.get("agent_growth_areas"))

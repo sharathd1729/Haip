@@ -284,7 +284,13 @@ def create_booking(db: Session, tenant_id: str, *, guest_id: str, prop: Property
                           "inquiry_id": stay.inquiry_id, **(audit_extra or {})})
     if stay.inquiry_id:
         from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+        from app.workers.tasks.playbooks import dispatch_playbook_event
         dispatch_lifecycle_event(tenant_id, stay.inquiry_id, "booking_confirmed")
+        dispatch_playbook_event(
+            tenant_id, "booking.confirmed", "lead", stay.inquiry_id,
+            {"booked": True, "stay_id": stay.id, "check_in": check_in.isoformat(), "check_out": check_out.isoformat()},
+            event_id=f"booking.confirmed:{stay.id}",
+        )
     return stay
 
 
