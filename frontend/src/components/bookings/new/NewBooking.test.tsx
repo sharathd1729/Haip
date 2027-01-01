@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const get = vi.fn();
 const post = vi.fn();
+const patch = vi.fn();
 const toast = vi.fn();
-vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
+vi.mock("@/lib/api", () => ({ default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), patch: (...a: unknown[]) => patch(...a) } }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/components/providers/WorkspaceProvider", async (orig) => ({ ...(await orig<object>()), useBusinessType: () => "caravan" }));   // the caravan experience
 vi.mock("@/components/quotes/SendQuoteButton", () => ({ SendQuoteButton: ({ label }: { label: string }) => <button type="button">{label}</button> }));
@@ -54,7 +55,7 @@ function wrap(ui: React.ReactElement) {
 }
 
 beforeEach(() => {
-  cleanup(); get.mockReset(); post.mockReset(); toast.mockReset();
+  cleanup(); get.mockReset(); post.mockReset(); patch.mockReset(); toast.mockReset();
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -262,3 +263,41 @@ describe("new booking defaults", () => {
   });
 });
 
+
+describe("editing the name and entering a past booking", () => {
+  function opened(params: Record<string, string>) {
+    get.mockImplementation((url: string) => url === "/bookings/compose/setup" ? Promise.resolve({ data: setup })
+      : Promise.resolve({ data: { guest, lead: guest.open_lead, quotes: [], quote_id: null, trip: {} } }));
+    post.mockResolvedValue({ data: preview() });
+    wrap(<NewBookingFlow params={params} />);
+  }
+
+  it("renames the lead's guest from the guest card", async () => {
+    patch.mockResolvedValue({ data: {} });
+    opened({ inquiry: "i1" });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit name" }));
+    const box = screen.getByRole("textbox", { name: "Guest name" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Sharath Kumar{Enter}");
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/guests/g1", { name: "Sharath Kumar" }));
+    expect((await screen.findAllByText("Sharath Kumar")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("textbox", { name: "Guest name" })).toBeNull();
+  });
+
+  it("accepts a check-in before today and does not send the confirmation by itself", async () => {
+    opened({ guest: "g1", from: "2026-10-18", to: "2026-10-20" });
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/bookings/compose/preview",
+      expect.objectContaining({ check_in: "2026-10-18", past_ok: true, confirmation: "later" })));
+    expect(document.getElementById("nb-ci")!.getAttribute("min")).toBeNull();
+  });
+
+  it("keeps the agent's own choice about the confirmation when the dates change", async () => {
+    opened({ guest: "g1", from: "2026-11-01", to: "2026-11-02" });
+    await userEvent.click(await screen.findByRole("button", { name: "Later, from the booking" }));
+    const ci = document.getElementById("nb-ci")!;
+    fireEvent.change(ci, { target: { value: "2026-10-01" } });
+    fireEvent.change(ci, { target: { value: "2026-11-05" } });
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/bookings/compose/preview",
+      expect.objectContaining({ check_in: "2026-11-05", confirmation: "later" })));
+  });
+});

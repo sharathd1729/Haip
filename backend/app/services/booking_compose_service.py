@@ -117,8 +117,8 @@ _NO_PACKAGE = "Pick a package, or Custom trip."
 
 
 def hold_hours(tenant: Tenant, body: ComposeIn, p: "Plan") -> int:
-    """Hours the dates are held for payment; 0 = no deadline (something is already paid, nothing to pay, or switched off)."""
-    if p.paid > 0 or p.advance <= 0:
+    """Hours the dates are held for payment; 0 = no deadline (something is already paid, nothing to pay, the trip has already started, or switched off)."""
+    if p.paid > 0 or p.advance <= 0 or (body.check_in is not None and body.check_in < p.today):
         return 0
     return body.hold_hours if body.hold_hours is not None else (booking_hold_service.default_hours(tenant) or 0)
 
@@ -244,8 +244,13 @@ def _trip(body: ComposeIn, p: Plan) -> None:
     ci, co = body.check_in, body.check_out
     if ci is None:
         p.need("trip", "Pick a check-in date.")
-    elif ci < p.today:
+    elif ci < p.today - timedelta(days=730):              # a mistyped year would date the money there
+        p.need("trip", "Check the year: the check-in date is more than two years ago.", True)
+    elif ci < p.today and not body.past_ok:
         p.need("trip", f"Check-in is in the past. Today is {bc.day(p.today)}.", True)
+    elif ci < p.today:
+        p.warn("trip", f"Check-in is before today ({bc.day(p.today)}). Check the date, the year and the price. The confirmation "
+                       "is not sent to the guest unless you turn it on.")
     if ci is not None and co is None:
         p.need("trip", "Pick a check-out date.")
     elif ci is not None and co is not None and co < ci:
@@ -262,7 +267,8 @@ def _trip(body: ComposeIn, p: Plan) -> None:
 def _vehicle(db: Session, tid: str, body: ComposeIn, p: Plan) -> None:
     if not (p.trip_ok and body.check_in and body.check_out):
         return
-    p.vehicles = bc.states(db, tid, body.check_in, body.check_out, body.check_in_time, body.check_out_time)
+    p.vehicles = bc.states(db, tid, body.check_in, body.check_out, body.check_in_time, body.check_out_time,
+                           include_checked_out=body.check_in < p.today)
     if body.property_id:
         row = next((r for r in p.vehicles["vehicles"] if r["property_id"] == body.property_id), None)
         if row is None:
@@ -303,13 +309,22 @@ def calc_input(body: ComposeIn) -> Optional[CalcIn]:
 
 
 def _price(db: Session, tenant: Tenant, user: User, body: ComposeIn, p: Plan) -> None:
-    if any(m["message"] == _NO_PACKAGE for m in p.problems) or body.check_in is None or body.check_in < p.today or body.guests < 1:
+    if any(m["message"] == _NO_PACKAGE for m in p.problems) or body.check_in is None or (body.check_in < p.today and not body.past_ok) \
+            or body.guests < 1:
         return
     p.calc_in = calc_input(body)
     if p.calc_in is None:
         p.need("price", "Check the trip: the price could not be worked out from it.", True)
         return
-    p.calc = rc.compute(db, tenant, p.calc_in, today=p.today)
+    # A past booking is priced with the rates of its check-in day (the calculator refuses a start before "today").
+    past = body.check_in < p.today
+    p.calc = rc.compute(db, tenant, p.calc_in, today=min(p.today, body.check_in))
+    # Custom terms with no rate card that day would quietly fall back to built-in defaults: use today's.
+    if past and (body.mode == "custom" or not p.calc.ok):
+        # The rate cards may be newer than the stay: show today's price, and staff types what was really charged over it.
+        p.calc = rc.compute(db, tenant, p.calc_in.model_copy(update={"start_date": p.today}), today=p.today)
+        if p.calc.ok:
+            p.warn("price", "This is worked out at today's rates. Change it to what was charged.")
     if not p.calc.ok:
         p.need("price", p.calc.message, True)
         return
@@ -365,17 +380,21 @@ def _payment(db: Session, tid: str, body: ComposeIn, p: Plan) -> None:
     ci = body.check_in
     if body.advance_due is not None:
         p.advance_due = body.advance_due
-        if ci is not None and body.advance_due > ci:
+        if ci is not None and ci >= p.today and body.advance_due > ci:
             p.need("pay", f"The advance is due after check-in. Pick {bc.day(ci)} or earlier.", True)
         if body.advance_due < p.today:
             p.need("pay", "The advance due date is in the past.", True)
     else:
         p.advance_due = p.today + timedelta(days=ADVANCE_DAYS)
-        if ci is not None and ci >= p.today and p.advance_due > ci:
+        if ci is not None and ci < p.today:
+            p.advance_due = p.today                      # the trip has started: the advance is owed now
+        elif ci is not None and p.advance_due > ci:
             p.advance_due = ci
     if ci is not None:
         seven = ci - timedelta(days=7)
         p.balance_due = seven if body.balance_rule == "7_days" and seven >= p.today else ci
+        if ci < p.today:
+            p.balance_due = max(ci, p.advance_due)          # never before the advance: money pays the earliest due first
     pay = body.payment
 
     def ref_needed(method: str) -> str:
@@ -398,7 +417,8 @@ def _payment(db: Session, tid: str, body: ComposeIn, p: Plan) -> None:
         if not amount:
             p.need("pay", "Enter how much the guest has paid.")
         else:
-            receive(amount, pay.method, pay.reference, pay.paid_on or p.today)
+            # Not said: today, or the check-in day for a booking that already started (it was not collected after the fact).
+            receive(amount, pay.method, pay.reference, pay.paid_on or (min(p.today, ci) if ci else p.today))
         if pay.paid_on is not None and pay.paid_on > p.today:
             p.need("pay", "The payment date is in the future. Use the day the guest paid.", True)
         if pay.method != "cash" and not (pay.reference or "").strip():
@@ -482,7 +502,8 @@ def text_maker(db: Session, tenant: Tenant, body: ComposeIn, p: Plan, guest_name
             vehicle=vehicle, check_in=body.check_in, check_in_time=body.check_in_time, check_out=body.check_out,
             check_out_time=body.check_out_time, guests=body.guests, pickup=(body.pickup or "").strip() or None, total=p.total,
             gst=p.gst, paid=p.paid, advance=p.advance, advance_due=p.advance_due,
-            link_url=link_url, balance=p.balance_left, balance_rule=body.balance_rule, balance_due=p.balance_due,
+            link_url=link_url, balance=p.balance_left, balance_due=p.balance_due,
+            balance_rule="date" if body.check_in < p.today else body.balance_rule,   # "before pickup" is over
             deposit=body.deposit_amount, deposit_collect=body.deposit_collect, invoice=invoice)
     return make
 

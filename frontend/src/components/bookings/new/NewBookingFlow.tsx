@@ -59,7 +59,7 @@ export function NewBookingFlow({ params }: { params: FlowParams }) {
     started.current = true;
     let f = defaultForm(setup, `Custom ${seg.booking.one}`);
     if (params.property && setup.vehicles.some(v => v.id === params.property)) f.vehicle = params.property;
-    if (params.from && params.from >= setup.today) f = { ...f, checkIn: params.from, checkOut: params.to && params.to >= params.from ? params.to : params.from };
+    if (params.from) f = { ...f, checkIn: params.from, checkOut: params.to && params.to >= params.from ? params.to : params.from };
     setForm(f);
     const p: Record<string, string> = {};
     if (params.quote) p.quote_id = params.quote;
@@ -96,6 +96,10 @@ export function NewBookingFlow({ params }: { params: FlowParams }) {
     toast({ variant: "success", title: `Filled from ${q.number}`, description: `Package, dates, ${q.guests ?? ""} guests, add-ons and ${money(q.total)}` });
   }, [setup, toast]);
   const onScratch = useCallback(() => setForm(cur => (cur ? applyTrip({ ...cur, start: "scratch" }, ctx?.trip) : cur)), [ctx]);
+
+  // A booking that already started: nothing goes to the guest unless the agent turns it on again.
+  const past = !!(setup && form?.checkIn && form.checkIn < setup.today);
+  useEffect(() => { setForm(f => (f ? { ...f, confirm: f.confirmPicked ? f.confirm : past ? "later" : "now" } : f)); }, [past]);
 
   const payload = useMemo(() => (form ? toPayload(form) : null), [form]);
   const debounced = useDebounced(payload, 300);
