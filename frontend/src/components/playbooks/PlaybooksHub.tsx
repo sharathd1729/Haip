@@ -7,10 +7,9 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Loader2,
+  MessageSquareText,
   Plus,
-  Sparkles,
   Trash2,
-  Wand2,
   Workflow,
 } from "lucide-react";
 import {
@@ -119,9 +118,9 @@ export function PlaybooksHub() {
           <button
             type="button"
             onClick={() => void useTemplate("instant_lead_to_echo_call")}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#145441] px-4 text-sm font-semibold text-white shadow-sm hover:opacity-95"
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#145441] px-4 text-sm font-semibold !text-white shadow-sm hover:bg-[#0f4032]"
           >
-            <Plus className="h-4 w-4" /> New from Template
+            <Plus className="h-4 w-4 text-white" /> New from Template
           </button>
         </div>
 
@@ -130,8 +129,8 @@ export function PlaybooksHub() {
           onSubmit={handlePromptGenerate}
           className="rounded-2xl border border-[#E2DACB] bg-white p-4 shadow-sm"
         >
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E8876B]">
-            <Sparkles className="h-3.5 w-3.5" /> Describe Your Workflow (Creates a Draft)
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#B4523A]">
+            <MessageSquareText className="h-3.5 w-3.5" /> Describe Your Workflow (Creates a Draft)
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -144,9 +143,9 @@ export function PlaybooksHub() {
             <button
               type="submit"
               disabled={generating || !prompt.trim()}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E8876B] px-5 text-sm font-semibold text-white transition disabled:opacity-50"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#C85A3D] px-5 text-sm font-semibold !text-white transition hover:bg-[#b04b31] disabled:bg-[#D5CEC0] disabled:!text-[#5A544A]"
             >
-              {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+              {generating ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <ArrowRight className="h-4 w-4 text-white" />}
               {generating ? "Drafting…" : "Generate Draft"}
             </button>
           </div>
@@ -281,7 +280,7 @@ export function PlaybooksHub() {
                   type="button"
                   disabled={cloningKey === tpl.key}
                   onClick={() => void useTemplate(tpl.key)}
-                  className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#145441] text-xs font-semibold text-white transition hover:opacity-95 disabled:opacity-60"
+                  className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#145441] text-xs font-semibold !text-white transition hover:bg-[#0f4032] disabled:opacity-60"
                 >
                   {cloningKey === tpl.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                   {cloningKey === tpl.key ? "Cloning…" : "Use Template"}

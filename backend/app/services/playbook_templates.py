@@ -191,6 +191,143 @@ TEMPLATES: list[dict[str, Any]] = [
             ],
         },
     },
+    {
+        "key": "whatsapp_high_intent_to_echo",
+        "name": "WhatsApp High-Intent → Trigger Echo Call",
+        "category": "sales",
+        "trigger_type": "message.received",
+        "description": "Switch high-intent WhatsApp chats (complex pricing, group bookings >= 6, custom itineraries, callback requests) seamlessly into an Echo specialist call with full chat context, plus post-call WhatsApp follow-up.",
+        "preview_steps": [
+            "WhatsApp High-Intent Message Received",
+            "Send Instant WhatsApp Acknowledgment",
+            "Quiet Hours Guard (9 PM – 8 AM IST → 8:30 AM)",
+            "Trigger Echo Call (passes chat summary, guests & dates)",
+            "If Missed → WhatsApp Callback / Self-Plan Link; If Answered & Wants Quote → Send Quote + Move to Quoted",
+        ],
+        "graph": {
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": "trigger",
+                    "position": {"x": 320, "y": 20},
+                    "data": {
+                        "label": "WhatsApp High-Intent",
+                        "trigger_type": "message.received",
+                        "config": {
+                            "channel": "whatsapp",
+                            "intents": ["pricing_complex", "group_booking", "custom_itinerary", "callback_requested"],
+                            "min_guests": 6,
+                            "stop_on_booked": True,
+                        },
+                    },
+                },
+                {
+                    "id": "n2",
+                    "type": "action",
+                    "position": {"x": 320, "y": 135},
+                    "data": {
+                        "label": "Instant WhatsApp Ack",
+                        "action_name": "send_whatsapp_template",
+                        "config": {
+                            "template_name": "high_intent_calling_now_v1",
+                            "message_preview": "Great — our trip specialist is calling you right now to tailor this for your group.",
+                        },
+                    },
+                },
+                {
+                    "id": "n3",
+                    "type": "quiet_hours",
+                    "position": {"x": 320, "y": 250},
+                    "data": {
+                        "label": "Quiet Hours (9 PM–8 AM IST)",
+                        "config": {
+                            "start_hour": 21,
+                            "end_hour": 8,
+                            "release_hour": 8,
+                            "release_minute": 30,
+                            "stop_on_booked": True,
+                        },
+                    },
+                },
+                {
+                    "id": "n4",
+                    "type": "action",
+                    "position": {"x": 320, "y": 365},
+                    "data": {
+                        "label": "Trigger Echo Call",
+                        "action_name": "trigger_echo_call",
+                        "config": {
+                            "script_key": "high_intent_group_specialist",
+                            "cooldown_hours": 2,
+                            "pass_chat_context": True,
+                            "context_fields": ["chat_summary", "guest_count", "dates"],
+                        },
+                    },
+                },
+                {
+                    "id": "n5",
+                    "type": "condition",
+                    "position": {"x": 320, "y": 480},
+                    "data": {
+                        "label": "Call Missed?",
+                        "config": {"field": "call.outcome", "operator": "==", "value": "missed"},
+                    },
+                },
+                {
+                    "id": "n6",
+                    "type": "action",
+                    "position": {"x": 120, "y": 610},
+                    "data": {
+                        "label": "WhatsApp Slot / Self-Plan Link",
+                        "action_name": "send_whatsapp_template",
+                        "config": {
+                            "template_name": "missed_call_self_plan_v1",
+                            "message_preview": "We tried reaching you! Pick a callback slot or customize your itinerary here anytime.",
+                        },
+                    },
+                },
+                {
+                    "id": "n7",
+                    "type": "condition",
+                    "position": {"x": 520, "y": 610},
+                    "data": {
+                        "label": "Wants Quote?",
+                        "config": {"field": "wants_quote", "operator": "==", "value": True},
+                    },
+                },
+                {
+                    "id": "n8",
+                    "type": "action",
+                    "position": {"x": 520, "y": 735},
+                    "data": {
+                        "label": "Send Itinerary Quote",
+                        "action_name": "send_itinerary_quote",
+                        "config": {"channel": "whatsapp"},
+                    },
+                },
+                {
+                    "id": "n9",
+                    "type": "action",
+                    "position": {"x": 520, "y": 850},
+                    "data": {
+                        "label": "Move Stage to Quoted",
+                        "action_name": "move_lead_stage",
+                        "config": {"stage_key": "quoted"},
+                    },
+                },
+            ],
+            "edges": [
+                {"id": "e1", "source": "n1", "target": "n2"},
+                {"id": "e2", "source": "n2", "target": "n3"},
+                {"id": "e3", "source": "n3", "target": "n4"},
+                {"id": "e4", "source": "n4", "target": "n5"},
+                {"id": "e5", "source": "n5", "target": "n6", "sourceHandle": "yes", "label": "Yes"},
+                {"id": "e6", "source": "n5", "target": "n7", "sourceHandle": "no", "label": "No"},
+                {"id": "e7", "source": "n7", "target": "n8", "sourceHandle": "yes", "label": "Yes"},
+                {"id": "e8", "source": "n8", "target": "n9"},
+            ],
+        },
+    },
 ]
 
 

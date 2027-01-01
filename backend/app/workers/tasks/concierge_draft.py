@@ -1644,6 +1644,34 @@ def concierge_draft(self, message_id: str, conversation_id: str, tenant_id: str,
                 db.rollback()
                 log.warning("ai_handoff_failed", conversation_id=conversation_id, error=str(exc)[:200])
 
+        # KB Auto-Learn: capture fallback / low-confidence / handoff guest questions
+        if (_handoff or (confidence is not None and confidence < 0.55)) and not force:
+            try:
+                from app.services import kb_autolearn_service
+                _last_in = (
+                    db.query(Message)
+                    .filter(
+                        Message.tenant_id == tenant_id,
+                        Message.conversation_id == conversation_id,
+                        Message.direction == MessageDirection.INBOUND,
+                    )
+                    .order_by(Message.created_at.desc())
+                    .first()
+                )
+                _last_guest_text = (_last_in.body or "").strip() if _last_in else ""
+                _ch = conversation.channel.value if hasattr(conversation.channel, "value") else str(conversation.channel or "whatsapp")
+                if _last_guest_text:
+                    kb_autolearn_service.record_unanswered_question(
+                        db,
+                        tenant_id,
+                        _ch if _ch in kb_autolearn_service.VALID_CHANNELS else "whatsapp",
+                        _last_guest_text,
+                        inquiry_id=getattr(conversation, "inquiry_id", None),
+                        thread_id=conversation.id,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                log.warning("kb_autolearn_concierge_failed", conversation_id=conversation_id, error=str(exc)[:160])
+
         log.info("concierge_draft_stored", message_id=draft_message.id, confidence=confidence,
                  auto_send=should_auto_send, grounded=bool(grounded_facts), **stamp("concierge_reply"))
 

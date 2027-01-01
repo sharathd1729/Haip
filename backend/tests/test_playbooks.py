@@ -257,10 +257,10 @@ def test_templates_clone_simulate_rbac_and_isolation(client, db):
     _c1, h_c1 = _make_user(db, t1, UserRole.CONCIERGE)
     _o2, h_o2 = _make_user(db, t2, UserRole.OWNER)
 
-    # 6 pre-built templates available
+    # 7 pre-built templates available (incl. Template #7 whatsapp_high_intent_to_echo)
     rt = client.get("/api/v1/playbooks/templates", headers=h_o1)
     assert rt.status_code == 200
-    assert rt.json()["count"] == 6
+    assert rt.json()["count"] == 7
 
     # Concierge lacks settings.manage -> 403 on clone
     assert client.post("/api/v1/playbooks/from-template/instant_lead_to_echo_call", headers=h_c1).status_code == 403

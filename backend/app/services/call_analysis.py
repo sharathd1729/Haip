@@ -441,6 +441,19 @@ def apply_result(db, *, call, tenant_id: str, rubric, result: dict, turns: list 
             },
             event_id=f"call.completed:{call.id}",
         )
+    # KB Auto-Learn: record unanswered guest questions flagged on Echo/staff call analysis
+    unanswered_qs = result.get("unanswered_questions")
+    if isinstance(unanswered_qs, list) and unanswered_qs:
+        from app.services import kb_autolearn_service
+        for uq in unanswered_qs[:5]:
+            if isinstance(uq, str) and uq.strip():
+                kb_autolearn_service.record_unanswered_question(
+                    db,
+                    tenant_id,
+                    "echo_voice",
+                    uq,
+                    inquiry_id=getattr(call, "inquiry_id", None),
+                )
     insights = ai_actionable.clean_call_insights(result)
     if insights is not None:
         strengths, growth = _phrases(result.get("agent_strengths")), _phrases(result.get("agent_growth_areas"))

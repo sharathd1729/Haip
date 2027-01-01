@@ -705,6 +705,8 @@ def send_message(
     if not body.is_internal:
         from app.services.lead_assignment_service import claim_on_first_touch
         claim_on_first_touch(db, current_user.tenant_id, conv.guest_id, current_user.id)
+        from app.services import kb_autolearn_service
+        kb_autolearn_service.prefill_suggested_answer(db, current_user.tenant_id, conv.id, body.body)
     db.commit()
     db.refresh(msg)
     if not body.is_internal:
