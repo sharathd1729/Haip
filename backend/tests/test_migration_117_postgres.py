@@ -85,7 +85,10 @@ def test_alembic_head_is_117_and_118_is_not_auto_applied():
     migration; 119 follows 117 directly because number 118 is reserved for the proposed RLS migration.
     """
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
-    assert script.get_heads() == ["245"]   # 245 personal and business WhatsApp are two chats
+    assert script.get_heads() == ["248"]   # 248 itinerary quotation builder
+    assert script.get_revision("248").down_revision == "247"   # 247 unanswered questions queue
+    assert script.get_revision("247").down_revision == "246"   # 246 playbooks
+    assert script.get_revision("246").down_revision == "245"   # 245 personal and business WhatsApp are two chats
     assert script.get_revision("245").down_revision == "244"   # 244 guest referrals (Lifecycle v2)
     assert script.get_revision("244").down_revision == "243"   # 243 GA4 daily metrics (Marketing Studio v2)
     assert script.get_revision("243").down_revision == "242"   # 242 rule ads back to draft (marketing 0.1)
