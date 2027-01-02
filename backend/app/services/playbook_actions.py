@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.core.audit import append_audit
@@ -158,6 +159,24 @@ def _action_trigger_echo_call(
     }
 
 
+def _send_after_commit(db: Session, message_id: str, tenant_id: str) -> None:
+    """Queue the send only once the run is saved: a worker that runs earlier finds no message and drops it."""
+    done: list[bool] = []
+
+    def fire(session: Session) -> None:
+        if done or session.in_nested_transaction():  # a savepoint release is not the save
+            return
+        done.append(True)
+        try:
+            from app.workers.tasks.send_whatsapp import send_whatsapp
+
+            send_whatsapp.delay(message_id, tenant_id)
+        except Exception as exc:  # noqa: BLE001
+            log.error("playbook_whatsapp_enqueue_failed", message_id=message_id, error=str(exc))
+
+    event.listen(db, "after_commit", fire)
+
+
 def _action_send_whatsapp_template(
     db: Session,
     tenant_id: str,
@@ -203,12 +222,7 @@ def _action_send_whatsapp_template(
     )
     db.add(msg)
     db.flush()
-    try:
-        from app.workers.tasks.send_whatsapp import send_whatsapp
-
-        send_whatsapp.delay(msg.id, tenant_id)
-    except Exception:
-        pass
+    _send_after_commit(db, msg.id, tenant_id)
 
     return {
         "status": "success",

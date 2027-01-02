@@ -338,10 +338,18 @@ def test_whatsapp_step_queues_an_ai_message(db, monkeypatch):
     from app.services.playbook_actions import _action_send_whatsapp_template
     from app.workers.tasks.send_whatsapp import send_whatsapp
 
-    monkeypatch.setattr(send_whatsapp, "delay", lambda *a, **k: None)
+    queued = []
+    monkeypatch.setattr(send_whatsapp, "delay", lambda *a, **k: queued.append(a))
     t = _make_tenant(db)
     inq = _make_lead(db, t)
     out = _action_send_whatsapp_template(db, t.id, "inquiry", inq.id, {"message_preview": "Hello"}, {})
     assert out["status"] == "success", out
     msg = db.query(Message).filter_by(id=out["output"]["message_id"], tenant_id=t.id).one()
     assert (msg.sender_kind, msg.channel.value, msg.body) == ("ai", "whatsapp", "Hello")
+    assert queued == []  # not before the message is saved
+    with db.begin_nested():
+        pass
+    assert queued == []  # nor on a savepoint release
+    db.commit()
+    db.commit()
+    assert queued == [(msg.id, t.id)]
