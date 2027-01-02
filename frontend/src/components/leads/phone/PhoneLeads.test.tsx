@@ -47,9 +47,10 @@ function route() {
     if (url === "/pipeline-stages") return Promise.resolve({ data: STAGES });
     if (url === "/leads/attention") return Promise.resolve({ data: ATTENTION });
     const stages = { general_enquiry: { count: 19 }, active: { count: 8 }, lost: { count: 3 } };
+    // Every count above the list comes from this one call (useLeadsQueue).
+    if (url === "/leads/queue-summary") return Promise.resolve({ data: { stages, fresh_valid: 0, fresh_needs: 0, unassigned: 4, ig_ads: 0, soon_not_booked: 0 } });
     const page = (leads: unknown[], total = leads.length) => Promise.resolve({ data: { total, page: 1, page_size: 30, stages, leads } });
     if (url !== "/leads") return Promise.resolve({ data: [] });
-    if (p.assigned_to === "unassigned") return page([], 4);
     if (p.ids === "2") return page([lead("2", { display_name: "Suleman", stage_key: "general_enquiry", source: "meta_ig", check_in: "2026-12-19", check_out: "2026-12-20", assigned_agent_id: null, assigned_agent_name: null })]);
     if (p.stage === "general_enquiry") return page([lead("1", { stage_key: "general_enquiry", check_in: null })], 19);
     if (p.stage === "active") return page([lead("9", { display_name: "Vishal" })]);
