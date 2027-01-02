@@ -1,0 +1,594 @@
+{
+  "origin_name": "Bengaluru",
+  "origin_lat": 12.9716,
+  "origin_lng": 77.5946,
+  "theme": {
+    "brand_name": "Ratha",
+    "tagline": "Retreat on the Move",
+    "logo_url": "/assets/ratha-logo.png",
+    "primary_color": "#111111",
+    "accent_color": "#C5A059",
+    "background_color": "#FAF9F6",
+    "surface_color": "#FFFFFF",
+    "text_color": "#1A1A1A",
+    "muted_text_color": "#645E52",
+    "border_color": "#E6DFD1",
+    "heading_font": "Cormorant Garamond",
+    "body_font": "Inter"
+  },
+  "pricing_rules": {
+    "currency": "INR",
+    "base_daily_rate": 25000,
+    "included_km_per_day": 250,
+    "extra_km_rate": 100,
+    "base_guests": 4,
+    "extra_guest_rate_per_day": 2500,
+    "second_driver_rate_per_day": 5000,
+    "gst_percent": 18,
+    "advance_percent": 50,
+    "km_mode": "pooled",
+    "default_validity_days": 7,
+    "kits": [
+      {
+        "key": "entertainment",
+        "name": "Entertainment Kit",
+        "description": "Outdoor cinema projector setup, Bluetooth speaker, curated board games, and stargazing lights.",
+        "price": 5000,
+        "billing": "per_trip",
+        "badge": "Most Popular"
+      },
+      {
+        "key": "culinary",
+        "name": "Culinary Kit",
+        "description": "Artisanal coffee & chai brewer, portable BBQ grill, gourmet snack hamper, and outdoor dining set.",
+        "price": 5000,
+        "billing": "per_trip",
+        "badge": null
+      },
+      {
+        "key": "wellness",
+        "name": "Wellness Kit",
+        "description": "Yoga mats, aromatherapy diffuser, herbal infusions, and sunrise stretch accessories.",
+        "price": 5000,
+        "billing": "per_trip",
+        "badge": null
+      },
+      {
+        "key": "adventure",
+        "name": "Adventure Kit",
+        "description": "Foldable camp chairs, binoculars, lanterns, trail backpacks, and hammock.",
+        "price": 5000,
+        "billing": "per_trip",
+        "badge": null
+      }
+    ]
+  },
+  "caravans": [
+    {
+      "key": "black-ratha",
+      "name": "Black Ratha — Recreate",
+      "tagline": "Bold, cinema-ready obsidian sanctuary",
+      "description": "Our signature dark-themed 30 ft luxury caravan designed for lively road trips, group escapes, and evening lounge gatherings.",
+      "max_guests": 6,
+      "sleeping_capacity": 4,
+      "theme_hint": "Obsidian & warm ambient brass",
+      "image_url": "",
+      "highlights": [
+        "Captain's lounge & smart entertainment",
+        "Private bedroom & hot-water washroom",
+        "Kitchenette & onboard refrigerator",
+        "Outdoor awning & campsite lighting"
+      ]
+    },
+    {
+      "key": "white-ratha",
+      "name": "White Ratha — Rejuvenate",
+      "tagline": "Serene ivory-toned retreat on wheels",
+      "description": "Our sunlit ivory luxury caravan tailored for restorative family journeys, quiet coffee estates, and slow coastal drives.",
+      "max_guests": 6,
+      "sleeping_capacity": 4,
+      "theme_hint": "Warm ivory & calm natural oak",
+      "image_url": "",
+      "highlights": [
+        "Bright panoramic lounge seating",
+        "Private bedroom & hot-water washroom",
+        "Equipped kitchenette & tea/coffee station",
+        "Climate-controlled cabin & outdoor awning"
+      ]
+    }
+  ],
+  "inclusions": {
+    "vehicle": [
+      "Private luxury Ratha caravan (30 ft Ashok Leyland platform)",
+      "Climate-controlled captain's lounge, sleeping berths & private hot-water washroom",
+      "Equipped kitchenette, refrigerator, and onboard entertainment system",
+      "Retractable outdoor awning, camp seating, and fresh linen"
+    ],
+    "crew_and_fuel": [
+      "Licensed commercial HMV chauffeur + onboard concierge assistant",
+      "Fuel up to included KM allowance (250 km/day)",
+      "Routine cleaning, sanitation, and pre-trip vehicle inspection",
+      "24×7 trip operations & route coordination desk"
+    ],
+    "refreshments": [
+      "Welcome beverage & chilled drinking water throughout the journey",
+      "In-cabin tea & coffee essentials",
+      "Light welcome snack basket on departure"
+    ],
+    "exclusions": [
+      "Highway tolls, state border permits, and entry fees (at actuals)",
+      "Meals outside welcome refreshments & third-party activities/safaris",
+      "Overnight resort/JLR/estate parking tariffs (unless added in quotation)",
+      "Self-drive (all journeys are chauffeur-driven)"
+    ]
+  },
+  "terms": {
+    "booking_confirmation": [
+      "50% advance payment confirms the caravan reservation for your selected dates.",
+      "Remaining 50% balance is payable 7 days prior to departure (or at boarding for short-notice bookings).",
+      "Valid government photo ID is mandatory for all adult guests prior to departure.",
+      "Final routing, overnight parking points, and permit clearances are confirmed 48 hours before pickup."
+    ],
+    "cancellation_policy": [
+      "15+ days prior to departure: 100% refundable (or free one-time date reschedule).",
+      "7–14 days prior to departure: 50% cancellation fee (balance refunded or credited for 6 months).",
+      "Less than 7 days prior to departure / no-show: Advance payment is non-refundable.",
+      "Force majeure / severe weather advisories: Rescheduling offered subject to fleet availability."
+    ],
+    "stay_policies": {
+      "jlr": "Overnight parking and safari bookings at Jungle Lodges & Resorts (JLR) are subject to forest department availability. JLR accommodation/safari/meal tariffs are billed directly at actuals.",
+      "partner_estate": "Overnight stays are coordinated at verified Ratha partner estates or waterfront properties with dedicated caravan access, power hookup, and washroom support.",
+      "guest_arranged": "Guest is responsible for confirming safe, level parking clearance (min. 30 ft length, 12 ft height) and gate permissions at the chosen private property.",
+      "custom": "Overnight caravan parking spots will be finalized jointly with the Ratha operations team prior to departure."
+    },
+    "interstate_note": "Inter-state border permits, entry taxes, green tax, and highway tolls outside Karnataka are payable at actuals.",
+    "jlr_note": "JLR safari, meals, naturalist fees, and property entry tariffs are billed separately at actuals.",
+    "negotiable_note": "This quotation is indicative for your selected route and dates; final itinerary and commercial terms remain flexible on confirmation.",
+    "general_disclaimer": "Distances are estimated round-trip from Bengaluru. Extra distance beyond the included allowance is billed as per actual odometer reading."
+  },
+  "contact_footer": {
+    "company_legal_name": "Ratha · A Jade Hospitainment Experience",
+    "phone": "+91 98456 63366",
+    "whatsapp": "+91 98456 63366",
+    "email": "info@ratharetreat.com",
+    "website": "https://ratharetreat.com",
+    "address": "Bengaluru, Karnataka, India",
+    "cta_label": "Reserve Your Ratha",
+    "cta_subtext": "Lock your dates with a 50% advance or chat with our journey concierge."
+  },
+  "templates": [
+    {
+      "slug": "udupi-coastal",
+      "name": "Udupi Coastal Escape",
+      "subtitle": "Ghat descents, golden Arabian Sea sunsets & serene beachside stays",
+      "category": "coastal",
+      "default_days": 3,
+      "stay_type": "partner_estate",
+      "default_parking_per_night": 2500,
+      "interstate": false,
+      "default_permits_note": "",
+      "sort_order": 1,
+      "stops": [
+        {"name": "Udupi", "lat": 13.3409, "lng": 74.7421, "overnight": true, "notes": "Coastal temple town & Malpe beach"},
+        {"name": "Kaup", "lat": 13.2255, "lng": 74.7376, "overnight": false, "notes": "Iconic lighthouse sunset"},
+        {"name": "Maravanthe", "lat": 13.7026, "lng": 74.6443, "overnight": true, "notes": "River-on-one-side, sea-on-the-other beach parking"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Bengaluru to Udupi Coast",
+          "route": "Bengaluru → Hassan → Shiradi Ghat → Udupi",
+          "description": "Early morning departure through lush Western Ghats. Arrive in Udupi by afternoon, settle at the coastal partner stay, and unwind with an evening stroll at Malpe Beach.",
+          "highlights": ["Scenic Western Ghats drive", "Check-in near Malpe Beach", "Evening seaside bonfire"],
+          "stay_location": "Partner Beachfront Stay, Udupi",
+          "km": 410,
+          "drive_hours": 8.5,
+          "parking_cost": 2500,
+          "meals_note": "Onboard welcome refreshments; coastal dinner at partner stay"
+        },
+        {
+          "day_number": 2,
+          "title": "Kaup Lighthouse & Maravanthe Sunset",
+          "route": "Udupi → Kaup Beach → Maravanthe",
+          "description": "Leisurely morning visit to Sri Krishna Matha, coastal seafood lunch, golden hour at Kaup Lighthouse, and overnight parking along the famous Maravanthe highway strip.",
+          "highlights": ["Sri Krishna Matha morning visit", "Kaup Lighthouse sunset views", "Maravanthe river-and-sea shoreline"],
+          "stay_location": "Partner Waterfront Stay, Maravanthe",
+          "km": 95,
+          "drive_hours": 2.3,
+          "parking_cost": 2500,
+          "meals_note": "Local coastal dining recommendations curated"
+        },
+        {
+          "day_number": 3,
+          "title": "Morning Waves & Return to Bengaluru",
+          "route": "Maravanthe → Agumbe/Charmadi → Bengaluru",
+          "description": "Wake up to the sound of the Arabian Sea, enjoy fresh filter coffee onboard, and cruise smoothly back to Bengaluru arriving by late evening.",
+          "highlights": ["Sunrise beach coffee", "Scenic return highway drive"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 445,
+          "drive_hours": 9.0,
+          "parking_cost": 0,
+          "meals_note": "Morning tea & coffee onboard"
+        }
+      ]
+    },
+    {
+      "slug": "bheemeshwari-jlr",
+      "name": "Bheemeshwari JLR Riverside",
+      "subtitle": "Quick wilderness reset by the Cauvery River",
+      "category": "wildlife",
+      "default_days": 2,
+      "stay_type": "jlr",
+      "default_parking_per_night": 2000,
+      "interstate": false,
+      "default_permits_note": "",
+      "sort_order": 2,
+      "stops": [
+        {"name": "Bheemeshwari", "lat": 12.3137, "lng": 77.2724, "overnight": true, "notes": "Cauvery riverside nature camp"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Drive to Cauvery Wilderness",
+          "route": "Bengaluru → Kanakapura → Bheemeshwari",
+          "description": "Leave city traffic behind on a scenic 3-hour drive to Bheemeshwari. Park beside the serene Cauvery belt and enjoy optional coracle rides, birding, and riverside evenings.",
+          "highlights": ["Short scenic drive", "Coracle ride & riverside walk", "Private caravan night under the stars"],
+          "stay_location": "Bheemeshwari JLR / Riverside Zone",
+          "km": 110,
+          "drive_hours": 3.0,
+          "parking_cost": 2000,
+          "meals_note": "JLR meals optional at actuals"
+        },
+        {
+          "day_number": 2,
+          "title": "Morning Mist & Return",
+          "route": "Bheemeshwari → Bengaluru",
+          "description": "Sunrise coffee by the riverbanks, relaxed breakfast lounge in the caravan, and a comfortable afternoon return to Bengaluru.",
+          "highlights": ["Misty morning birdwatching", "Relaxed noon checkout"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 110,
+          "drive_hours": 3.0,
+          "parking_cost": 0,
+          "meals_note": "Onboard morning beverages"
+        }
+      ]
+    },
+    {
+      "slug": "chikkamagaluru",
+      "name": "Chikkamagaluru Coffee Highlands",
+      "subtitle": "Misty peaks, heritage estates & slow mountain mornings",
+      "category": "hills",
+      "default_days": 3,
+      "stay_type": "partner_estate",
+      "default_parking_per_night": 2500,
+      "interstate": false,
+      "default_permits_note": "",
+      "sort_order": 3,
+      "stops": [
+        {"name": "Belur", "lat": 13.1623, "lng": 75.8648, "overnight": false, "notes": "Hoysala temple stopover"},
+        {"name": "Chikkamagaluru", "lat": 13.3161, "lng": 75.7720, "overnight": true, "notes": "Private coffee estate stay"},
+        {"name": "Mullayanagiri", "lat": 13.3909, "lng": 75.7213, "overnight": false, "notes": "Sunrise peak viewpoint (local jeep transfer)"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Bengaluru to Estate Country",
+          "route": "Bengaluru → Belur → Chikkamagaluru",
+          "description": "Cruising northwest via Hassan with a heritage pause at Belur Temple before ascending into cool coffee-scented hills for your private estate park-up.",
+          "highlights": ["Belur Hoysala architecture", "Evening estate walk & bonfire"],
+          "stay_location": "Partner Coffee Estate, Chikkamagaluru",
+          "km": 265,
+          "drive_hours": 5.5,
+          "parking_cost": 2500,
+          "meals_note": "Estate dinner available on pre-order"
+        },
+        {
+          "day_number": 2,
+          "title": "Peaks, Waterfalls & Slow Brews",
+          "route": "Chikkamagaluru → Mullayanagiri Base → Estate",
+          "description": "Transfer by local 4×4 to Mullayanagiri sunrise views, explore Baba Budangiri viewpoints, and spend a cozy afternoon back at your caravan with freshly brewed estate coffee.",
+          "highlights": ["Mullayanagiri sunrise", "Guided coffee plantation tour", "Cozy lounge movie evening"],
+          "stay_location": "Partner Coffee Estate, Chikkamagaluru",
+          "km": 60,
+          "drive_hours": 2.0,
+          "parking_cost": 2500,
+          "meals_note": "Curated local café stops"
+        },
+        {
+          "day_number": 3,
+          "title": "Estate Sunrise & Return",
+          "route": "Chikkamagaluru → Bengaluru",
+          "description": "Wake to mountain mist and birdsong, pick up fresh estate beans, and return comfortably to Bengaluru.",
+          "highlights": ["Leisurely breakfast morning", "Smooth afternoon highway return"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 245,
+          "drive_hours": 5.0,
+          "parking_cost": 0,
+          "meals_note": "Onboard refreshments"
+        }
+      ]
+    },
+    {
+      "slug": "tirupati-ap",
+      "name": "Sacred Ratha: Tirupati (AP)",
+      "subtitle": "Comfortable family pilgrimage with private onboard lounge & washroom",
+      "category": "pilgrimage",
+      "default_days": 2,
+      "stay_type": "guest_arranged",
+      "default_parking_per_night": 1500,
+      "interstate": true,
+      "default_permits_note": "Andhra Pradesh inter-state entry permit, green tax & tolls payable at actuals.",
+      "sort_order": 4,
+      "stops": [
+        {"name": "Tirupati", "lat": 13.6288, "lng": 79.4192, "overnight": true, "notes": "Base parking below Tirumala foothills"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Bengaluru to Tirupati Foothills",
+          "route": "Bengaluru → Kolar → Chittoor → Tirupati",
+          "description": "Stress-free family drive with elders and children in complete comfort—private washroom, reclining lounge, and rest stops whenever needed. Park safely at Tirupati base.",
+          "highlights": ["Elder-friendly comfortable seating", "Private washroom en route", "Convenient evening arrival"],
+          "stay_location": "Designated Base Parking, Tirupati",
+          "km": 255,
+          "drive_hours": 5.5,
+          "parking_cost": 1500,
+          "meals_note": "Vegetarian highway stops recommended"
+        },
+        {
+          "day_number": 2,
+          "title": "Darshan & Return to Bengaluru",
+          "route": "Tirupati → Bengaluru",
+          "description": "Proceed for Tirumala Darshan (local shuttle/cab for hill ascent as required), refresh in the caravan afterward, and return peacefully to Bengaluru.",
+          "highlights": ["Morning refresh onboard post-darshan", "Relaxed return journey"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 255,
+          "drive_hours": 5.5,
+          "parking_cost": 0,
+          "meals_note": "Onboard beverages & light snacks"
+        }
+      ]
+    },
+    {
+      "slug": "southern-wild-circuit",
+      "name": "Southern Wild Circuit",
+      "subtitle": "Bheemeshwari, Kabini & Bandipur — three iconic forest belts",
+      "category": "wildlife",
+      "default_days": 4,
+      "stay_type": "jlr",
+      "default_parking_per_night": 2500,
+      "interstate": false,
+      "default_permits_note": "",
+      "sort_order": 5,
+      "stops": [
+        {"name": "Bheemeshwari", "lat": 12.3137, "lng": 77.2724, "overnight": true, "notes": "Cauvery river camp"},
+        {"name": "Kabini", "lat": 11.9306, "lng": 76.2697, "overnight": true, "notes": "Backwaters safari gateway"},
+        {"name": "Bandipur", "lat": 11.6664, "lng": 76.6290, "overnight": true, "notes": "Tiger reserve forest corridor"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Bengaluru to Bheemeshwari",
+          "route": "Bengaluru → Bheemeshwari",
+          "description": "Ease into wildlife mode along the serene banks of the Cauvery River with sunset views and gentle evening walks.",
+          "highlights": ["Riverside serenity", "Evening birding"],
+          "stay_location": "Bheemeshwari JLR / Riverside Stay",
+          "km": 110,
+          "drive_hours": 3.0,
+          "parking_cost": 2500,
+          "meals_note": "JLR meals payable at actuals"
+        },
+        {
+          "day_number": 2,
+          "title": "Cross to Kabini Backwaters",
+          "route": "Bheemeshwari → Mysuru bypass → Kabini",
+          "description": "Scenic drive south to the shimmering Kabini reservoir. Optional afternoon boat or jeep safari through Nagarhole buffer zone.",
+          "highlights": ["Kabini backwaters sunset", "Optional JLR safari"],
+          "stay_location": "Kabini Partner / JLR Parking",
+          "km": 205,
+          "drive_hours": 4.8,
+          "parking_cost": 2500,
+          "meals_note": "Safari & meals booked at actuals"
+        },
+        {
+          "day_number": 3,
+          "title": "Bandipur Forest Trail",
+          "route": "Kabini → Gundlupet → Bandipur",
+          "description": "Wind through farmland corridors into the Nilgiri biosphere edge. Spend an unhurried evening soaking in forest silence from your lounge.",
+          "highlights": ["Optional dawn/dusk safari", "Stargazing night"],
+          "stay_location": "Bandipur Fringe Partner Stay",
+          "km": 95,
+          "drive_hours": 2.5,
+          "parking_cost": 2500,
+          "meals_note": "Partner stay dining optional"
+        },
+        {
+          "day_number": 4,
+          "title": "Bandipur to Bengaluru",
+          "route": "Bandipur → Mysuru → Bengaluru",
+          "description": "Morning wildlife mist, easy breakfast, and expressway return to Bengaluru.",
+          "highlights": ["Leisurely departure", "Expressway cruise home"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 235,
+          "drive_hours": 5.0,
+          "parking_cost": 0,
+          "meals_note": "Onboard coffee & tea"
+        }
+      ]
+    },
+    {
+      "slug": "coorg",
+      "name": "Coorg Estate Retreat",
+      "subtitle": "Emerald coffee slopes, Virajpet plantations & cool misty evenings",
+      "category": "hills",
+      "default_days": 3,
+      "stay_type": "partner_estate",
+      "default_parking_per_night": 2500,
+      "interstate": false,
+      "default_permits_note": "",
+      "sort_order": 6,
+      "stops": [
+        {"name": "Kushalnagar", "lat": 12.4601, "lng": 75.9597, "overnight": false, "notes": "Golden Temple / river pause"},
+        {"name": "Virajpet", "lat": 12.1965, "lng": 75.8035, "overnight": true, "notes": "Private Kodagu estate stay"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Bengaluru to Kodagu",
+          "route": "Bengaluru → Mysuru → Kushalnagar → Virajpet",
+          "description": "Smooth expressway cruise with a cultural stop at Bylakuppe before arriving at our quiet Virajpet coffee plantation park-up.",
+          "highlights": ["Golden Temple pause", "Private plantation sunset"],
+          "stay_location": "Partner Coffee Estate, Virajpet",
+          "km": 265,
+          "drive_hours": 5.5,
+          "parking_cost": 2500,
+          "meals_note": "Kodava home-style dinner optional"
+        },
+        {
+          "day_number": 2,
+          "title": "Slow Coorg Day",
+          "route": "Virajpet Estate → Local Viewpoints → Estate",
+          "description": "Estate spice trail, misty viewpoint drives, afternoon board games in the lounge, and optional outdoor cinema under the canopy.",
+          "highlights": ["Guided spice & coffee walk", "Quiet estate bonfire"],
+          "stay_location": "Partner Coffee Estate, Virajpet",
+          "km": 55,
+          "drive_hours": 1.8,
+          "parking_cost": 2500,
+          "meals_note": "Local Kodava dining curated"
+        },
+        {
+          "day_number": 3,
+          "title": "Morning Brews & Return",
+          "route": "Virajpet → Mysuru → Bengaluru",
+          "description": "Enjoy fresh morning estate coffee, shop for honey and spices, and head back comfortably to Bengaluru.",
+          "highlights": ["Unhurried checkout", "Smooth return drive"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 260,
+          "drive_hours": 5.5,
+          "parking_cost": 0,
+          "meals_note": "Onboard refreshments"
+        }
+      ]
+    },
+    {
+      "slug": "jog-falls",
+      "name": "Jog Falls & Sharavati Waterfront",
+      "subtitle": "Thunderous cascades, kayaking waters & lush Malnad drives",
+      "category": "nature",
+      "default_days": 3,
+      "stay_type": "partner_estate",
+      "default_parking_per_night": 2500,
+      "interstate": false,
+      "default_permits_note": "",
+      "sort_order": 7,
+      "stops": [
+        {"name": "Sagara", "lat": 14.1670, "lng": 75.0290, "overnight": false, "notes": "Malnad gateway"},
+        {"name": "Jog Falls", "lat": 14.2294, "lng": 74.8124, "overnight": true, "notes": "Sharavati waterfront parking"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Bengaluru to Sharavati Valley",
+          "route": "Bengaluru → Shivamogga → Sagara → Jog Falls",
+          "description": "Glide through green Malnad plains to your serene waterfront parking beside the Sharavati backwaters.",
+          "highlights": ["Malnad scenic highway", "Waterfront sunset camp"],
+          "stay_location": "Sharavati Waterfront Partner Stay",
+          "km": 405,
+          "drive_hours": 8.0,
+          "parking_cost": 2500,
+          "meals_note": "Local Malnad dinner optional"
+        },
+        {
+          "day_number": 2,
+          "title": "Jog Falls & Water Sports",
+          "route": "Sharavati → Jog Falls Viewpoints → Backwaters",
+          "description": "Experience the iconic plunge of Jog Falls in the morning light, followed by optional kayaking, boating, or quiet lounging by the water.",
+          "highlights": ["Jog Falls viewpoints", "Optional kayaking & speed boats"],
+          "stay_location": "Sharavati Waterfront Partner Stay",
+          "km": 50,
+          "drive_hours": 1.5,
+          "parking_cost": 2500,
+          "meals_note": "Water activities billed at actuals"
+        },
+        {
+          "day_number": 3,
+          "title": "Sharavati Sunrise & Return",
+          "route": "Jog Falls → Shivamogga → Bengaluru",
+          "description": "Final tranquil morning beside the water before a comfortable daytime drive back to Bengaluru.",
+          "highlights": ["Sunrise tea by the water", "Return drop in Bengaluru"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 405,
+          "drive_hours": 8.0,
+          "parking_cost": 0,
+          "meals_note": "Onboard refreshments"
+        }
+      ]
+    },
+    {
+      "slug": "hyderabad-festive",
+      "name": "Hyderabad Festive Special",
+      "subtitle": "Long-haul festive charter across the Deccan highway",
+      "category": "festive",
+      "default_days": 4,
+      "stay_type": "guest_arranged",
+      "default_parking_per_night": 3000,
+      "interstate": true,
+      "default_permits_note": "Telangana & Andhra Pradesh inter-state permits, entry taxes & NH-44 tolls payable at actuals. 2nd driver strongly recommended.",
+      "sort_order": 8,
+      "stops": [
+        {"name": "Kurnool", "lat": 15.8281, "lng": 78.0373, "overnight": false, "notes": "Midway comfort stop on NH-44"},
+        {"name": "Hyderabad", "lat": 17.3850, "lng": 78.4867, "overnight": true, "notes": "Festive destination stay / private venue"}
+      ],
+      "days": [
+        {
+          "day_number": 1,
+          "title": "Bengaluru to Hyderabad (NH-44)",
+          "route": "Bengaluru → Anantapur → Kurnool → Hyderabad",
+          "description": "Comfortable long-haul luxury drive along NH-44 with onboard lounge, movies, and private washroom throughout.",
+          "highlights": ["Smooth NH-44 corridor", "Entertainment & comfort onboard"],
+          "stay_location": "Guest-Arranged Venue / Partner Stay, Hyderabad",
+          "km": 575,
+          "drive_hours": 10.0,
+          "parking_cost": 3000,
+          "meals_note": "Highway stops + onboard welcome kit"
+        },
+        {
+          "day_number": 2,
+          "title": "Festive Celebrations in Hyderabad",
+          "route": "Hyderabad Local",
+          "description": "Keep the caravan as your private green room, family lounge, and luxury retreat between festive gatherings and city experiences.",
+          "highlights": ["Private mobile lounge & bedroom", "Flexible day schedule"],
+          "stay_location": "Hyderabad",
+          "km": 60,
+          "drive_hours": 2.0,
+          "parking_cost": 3000,
+          "meals_note": "At guest's arrangement"
+        },
+        {
+          "day_number": 3,
+          "title": "Heritage & Leisure Day",
+          "route": "Hyderabad Local / Ramoji / Lake Circuit",
+          "description": "Explore iconic festive landmarks or unwind at a quiet farmhouse outskirts park-up before departing the following morning.",
+          "highlights": ["Optional farmhouse night", "Evening outdoor movie setup"],
+          "stay_location": "Hyderabad",
+          "km": 75,
+          "drive_hours": 2.5,
+          "parking_cost": 3000,
+          "meals_note": "At guest's arrangement"
+        },
+        {
+          "day_number": 4,
+          "title": "Return Cruise to Bengaluru",
+          "route": "Hyderabad → Kurnool → Bengaluru",
+          "description": "Early relaxed departure back down NH-44, arriving comfortably in Bengaluru by evening.",
+          "highlights": ["Restful return lounge", "Doorstep Bengaluru drop"],
+          "stay_location": "Return Drop, Bengaluru",
+          "km": 575,
+          "drive_hours": 10.0,
+          "parking_cost": 0,
+          "meals_note": "Onboard beverages & snacks"
+        }
+      ]
+    }
+  ]
+}

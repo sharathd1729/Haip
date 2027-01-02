@@ -96,6 +96,8 @@ _TASK_ROUTES: dict[str, tuple[str, str]] = {
     "ask_haip_freeform_sql":     ("gemini", "gemini-3.6-flash"),
     # The Ask HAIP agent (services/ask_haip_agent.py): tool results, contact details masked, reach Google.
     "ask_haip_agent":            ("gemini", "gemini-3.6-flash"),
+    "playbook_generate":         ("gemini", "gemini-3.6-flash"),
+    "itinerary_prompt_edit":     ("gemini", "gemini-3.6-flash"),
     "ask_haip_freeform_summary": ("nvidia", "thinkingmachines/inkling-2-mini"),
     # mistral-medium-3.5-128b reached end of life on 2026-08-07 and the
     # endpoint now returns HTTP 410, so this route was dead. mistral-nemotron
@@ -253,6 +255,8 @@ _GEMINI_FALLBACK_TASKS: dict[str, float] = {
     "personal_ask":                40,    # a person waits: one attempt, then Flash-Lite
     "ask_haip_freeform_sql":       40,    # Ask HAIP: Gemini 3.6 Flash, then Flash-Lite; the owner waits
     "ask_haip_agent":              45,    # one step of the Ask HAIP agent; the owner waits
+    "playbook_generate":           45,    # AI Prompt-to-Playbook graph builder (draft only)
+    "itinerary_prompt_edit":       40,    # structured JSON patch for itinerary prompt-to-edit
 }
 
 # A person waits on these in the UI: one NVIDIA attempt, then the fallback, so the wait is not doubled.

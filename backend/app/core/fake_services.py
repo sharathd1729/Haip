@@ -33,6 +33,7 @@ AI_HOSTS = {
     "api.sarvam.ai", "api.groq.com", "api.deepgram.com",
 }
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+ROUTING_HOSTS = {"nominatim.openstreetmap.org", "router.project-osrm.org"}
 _SECRET_PARAMS = {"access_token", "appsecret_proof", "client_secret", "key", "token"}
 
 _installed = False
@@ -55,6 +56,8 @@ def _outbox_file() -> Path:
 
 def passes_through(host: str) -> bool:
     host = (host or "").lower().strip("[]")
+    if settings.ALLOW_LIVE_ROUTING and host in ROUTING_HOSTS:
+        return True
     return host in AI_HOSTS or host in LOCAL_HOSTS or host.endswith(".localhost")
 
 

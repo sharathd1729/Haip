@@ -2,6 +2,7 @@
 // Parts of the lead page as approved on the design canvas (Dec 2026, "lead page" artboards): the stage track with the time
 // spent in each stage, the "Do this now" card, and the plain section card every block of the page sits in. UI only: the
 // step comes from lib/leadNextStep.ts, stage moves go through the existing stage sheet (run("stage")).
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { NextStep } from "@/lib/leadNextStep";
 import { StepButton, stepButtons, type LeadPerms } from "./LeadDetailsPanel";
@@ -87,8 +88,16 @@ export function DoThisNow({ step, perms, run, lead, stages, compact }: {
         </h2>
         {step?.why && <p className="text-[14px] leading-normal text-[var(--haip-fg-2)]">{step.why}</p>}
       </div>
-      {buttons.length > 0 && (
-        <div className="flex flex-wrap gap-2">{buttons.map((a, i) => <StepButton key={a} action={a} primary={i === 0} run={run} />)}</div>
+      {(buttons.length > 0 || perms.canQuote) && (
+        <div className="flex flex-wrap gap-2">
+          {buttons.map((a, i) => <StepButton key={a} action={a} primary={i === 0} run={run} />)}
+          {perms.canQuote && (
+            <Link href={`/dashboard/itineraries?inquiryId=${encodeURIComponent(lead.inquiry_id)}&guestName=${encodeURIComponent(lead.display_name || "")}`}
+              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl border border-[var(--haip-border-strong)] bg-[var(--haip-card)] px-3.5 text-[14px] font-semibold text-[var(--haip-fg-2)] hover:bg-[var(--hover-bg)]">
+              Create Quotation
+            </Link>
+          )}
+        </div>
       )}
       <div className="flex-[1_1_100%] empty:hidden"><StageSuggestion lead={lead} stages={stages} run={run} canEdit={perms.canEdit} /></div>
     </section>

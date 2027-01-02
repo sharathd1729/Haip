@@ -15,6 +15,10 @@ const ADDED_SINCE: { href: string; roles: string[] }[] = [
   { href: "/dashboard/marketing/studio", roles: ["owner", "manager", "marketing"] },
   // Echo voice agents (26 Dec 2026): ai.read, which owner and manager hold.
   { href: "/dashboard/echo", roles: ["owner", "manager"] },
+  // HAIP Playbooks: visual workflow engine (owner and manager).
+  { href: "/dashboard/playbooks", roles: ["owner", "manager"] },
+  // Self-Service Itinerary & Quotation Builder: quotes.write.
+  { href: "/dashboard/itineraries", roles: ["owner", "manager", "reservations", "concierge"] },
 ];
 
 const visible = (role: string, businessType: string, caps: Set<string> | null) =>

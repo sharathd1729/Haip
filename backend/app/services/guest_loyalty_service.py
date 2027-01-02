@@ -69,6 +69,17 @@ def answer_from_kb(db: Session, stay: Stay, question: str) -> dict[str, Any]:
             best = e
 
     if best is None or best_score < 0.25:
+        if len(q_clean) >= 6:
+            from app.services import kb_autolearn_service
+            kb_autolearn_service.record_unanswered_question(
+                db,
+                stay.tenant_id,
+                "guest_app",
+                q_clean,
+                inquiry_id=getattr(stay, "inquiry_id", None),
+                property_id=stay.property_id,
+            )
+            db.flush()
         return {
             "answered": False,
             "answer": "I don't have a verified answer for that in the property guide yet. Tap Help to message our concierge team.",

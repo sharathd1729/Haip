@@ -153,6 +153,7 @@ export const NAV_SECTIONS: NavSection[] = [
     { label: "Pipeline", href: "/dashboard/leads", icon: I["/dashboard/leads"], resource: "guests", cap: "leads.read" },
     { label: "Segments", href: "/dashboard/leads/segments", icon: UsersRound, resource: "guests", onlyRoles: MANAGERS, cap: "leads.manage" },
     { label: "Quotes", href: "/dashboard/quotes", icon: Calculator, resource: "guests", onlyRoles: QUOTE_WRITE_ROLES, onlyForBusinessTypes: ["caravan"], cap: "quotes.write" },
+    { label: "Itineraries", href: "/dashboard/itineraries", icon: MapPin, resource: "guests", onlyRoles: QUOTE_WRITE_ROLES, cap: "quotes.write" },
     { label: "Rate calculator", href: "/dashboard/calculator", icon: Calculator, resource: "properties", hideForBusinessTypes: ["caravan"], cap: ["quotes.write", "bookings.read"], builtInByRole: true },
   ] },
   { key: "bookings", title: "Bookings", icon: I["/dashboard/bookings"], links: [
@@ -171,6 +172,7 @@ export const NAV_SECTIONS: NavSection[] = [
   { key: "ai", title: "AI", icon: Bot, links: [
     { label: "AI conversations", href: "/dashboard/inbox?ch=ai", icon: Sparkles, resource: "inbox", hideForBusinessTypes: ["caravan"], cap: "conversations.read" },
     { label: "Echo voice agents", href: "/dashboard/echo", icon: I["/dashboard/echo"], resource: "calls", onlyRoles: MANAGERS, cap: "ai.read" },
+    { label: "Playbooks", href: "/dashboard/playbooks", icon: Workflow, resource: "calls", onlyRoles: MANAGERS, cap: "ai.read" },
     { label: "AI agents", href: "/dashboard/settings?tab=ai", icon: Bot, resource: "settings" },
     { label: "Knowledge & training", href: "/dashboard/settings/knowledge", icon: BookOpen, resource: "settings" },
     { label: "AI learning", href: "/dashboard/settings/learning", icon: FlaskConical, resource: "settings", onlyRoles: MANAGERS },

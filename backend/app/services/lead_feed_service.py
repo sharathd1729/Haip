@@ -355,6 +355,35 @@ def get_lead_feed(db: Session, tenant_id: str, inquiry_id: str, *, scope_user_id
                                     text="Another record of this person was joined to this lead"
                                     + (" (undone)" if m.unmerged_at else "")))
 
+    # HAIP Playbooks step logs with explicit AI (Playbook) actor badge
+    from app.models.playbook import HaipPlaybookRun as PlaybookRun, PlaybookStepLog
+    pb_rows = (
+        db.query(PlaybookStepLog)
+        .join(PlaybookRun, PlaybookStepLog.run_id == PlaybookRun.id)
+        .filter(
+            PlaybookStepLog.tenant_id == tenant_id,
+            PlaybookRun.tenant_id == tenant_id,
+            PlaybookRun.entity_id == inquiry.id,
+        )
+        .order_by(PlaybookStepLog.executed_at.desc())
+        .limit(20)
+        .all()
+    )
+    for pl in pb_rows:
+        out = pl.output_json if isinstance(pl.output_json, dict) else {}
+        summary = out.get("summary") or f"{pl.action_name or pl.node_type}: {pl.status}"
+        items.append(FeedItemSchema(
+            id=f"playbook-{pl.id}",
+            kind="playbook",
+            at=_aware(pl.executed_at) or _EPOCH,
+            text=str(summary),
+            status=pl.status,
+            by_name="AI (Playbook)",
+            actor_kind="ai",
+            actor_label="AI (Playbook)",
+            is_ai=True,
+        ))
+
     items.sort(key=lambda i: i.at or _EPOCH, reverse=True)
     capped = len(items) > limit
     items = list(reversed(items[:limit]))

@@ -11,7 +11,7 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel
 
-FeedKind = Literal["message", "call", "quote", "booking", "stage", "task", "merge"]
+FeedKind = Literal["message", "call", "quote", "booking", "stage", "task", "merge", "playbook"]
 
 
 class FeedItemSchema(BaseModel):

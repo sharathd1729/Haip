@@ -112,4 +112,10 @@ def enquiry(db: Session, tenant_id: str, site_id: str, host: str, body, *, ip_ha
     )
     append_audit(db, tenant_id=tenant_id, action="website.enquiry_received", target_type="inquiry",
                  target_id=inquiry_id, payload={"site_id": site_id, "path": body.path})
+    from app.workers.tasks.playbooks import dispatch_playbook_event
+    dispatch_playbook_event(
+        tenant_id, "lead.created", "lead", inquiry_id,
+        {"source": "website", "site_id": site_id, "name": body.name},
+        event_id=f"lead.created:{inquiry_id}",
+    )
     return {"status": "received", "inquiry_id": inquiry_id}

@@ -25,6 +25,7 @@ from app.api.v1.endpoints import (
     leads,
     lead_autopilot,
     workflows,
+    playbooks,
     pipeline_stages,
     lead_fields,
     automations,
@@ -34,9 +35,12 @@ from app.api.v1.endpoints import (
     dashboard_overview, business_overview, impact,
     knowledge,
     knowledge_freshness,
+    knowledge_unanswered,
     business_data,
     quotes,
     quote_calculator,
+    itineraries,
+    itinerary_public,
     sales_agent,
     agent_consults,
     analyst,
@@ -91,10 +95,13 @@ api_router.include_router(pipeline_stages.router)
 api_router.include_router(lead_fields.router)
 api_router.include_router(conversations.router)
 api_router.include_router(knowledge_freshness.router)
+api_router.include_router(knowledge_unanswered.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(business_data.router)
 api_router.include_router(quotes.router)
 api_router.include_router(quote_calculator.router)
+api_router.include_router(itineraries.router)
+api_router.include_router(itinerary_public.router)
 api_router.include_router(sales_agent.router)
 api_router.include_router(agent_consults.router)
 api_router.include_router(wa_bot_settings_ep.router)
@@ -244,6 +251,7 @@ api_router.include_router(admin_dlq.router)
 
 # Automations
 api_router.include_router(automations.router)
+api_router.include_router(playbooks.router)
 
 # Follow-up tasks
 api_router.include_router(tasks.router)

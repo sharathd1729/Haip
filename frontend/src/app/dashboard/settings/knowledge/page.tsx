@@ -13,6 +13,7 @@ import { KnowledgeHistoryDrawer } from "@/components/knowledge/KnowledgeHistoryD
 import { KnowledgeFreshnessPanel } from "@/components/knowledge/KnowledgeFreshnessPanel";
 import { KnowledgeHealthCard } from "@/components/knowledge/KnowledgeHealthCard";
 import { SocialApprovalQueue } from "@/components/knowledge/SocialApprovalQueue";
+import { UnansweredQuestionsTab } from "@/components/knowledge/UnansweredQuestionsTab";
 import { FlagBadges, SourceBadge } from "@/components/knowledge/SourceBadge";
 
 interface KnowledgeEntry {
@@ -819,23 +820,38 @@ function KnowledgeAndTrainingTab() {
   );
 }
 
-type Tab = "knowledge" | "structured";
+type Tab = "knowledge" | "structured" | "unanswered";
 
 export default function KnowledgePage() {
   const [tab, setTab] = useState<Tab>("knowledge");
-  // ?tab=structured (the sales agent checklist's Fix links). Read after mount: the first render must match the server's.
+  const { data: unansweredCount } = useQuery<{ pending_count: number }>({
+    queryKey: ["kb-unanswered-count"],
+    queryFn: () => api.get("/kb/unanswered/count").then((r) => r.data),
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const pendingCnt = unansweredCount?.pending_count ?? 0;
+
+  // ?tab=structured | ?tab=unanswered. Read after mount: the first render must match the server's.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "structured") setTab("structured");
+    const q = new URLSearchParams(window.location.search).get("tab");
+    if (q === "structured" || q === "unanswered") setTab(q);
   }, []);
   return (
     <div className="flex h-full flex-col">
       <div className="flex-shrink-0 border-b border-[var(--haip-border)] bg-[var(--haip-card)] px-4 pt-3 sm:px-6">
         <Tabs
-          label="Knowledge base sections" value={tab} onChange={(v) => setTab(v as Tab)} className="max-w-md"
-          items={[{ value: "knowledge", label: "Knowledge & Training" }, { value: "structured", label: "Structured Business Data" }]}
+          label="Knowledge base sections" value={tab} onChange={(v) => setTab(v as Tab)} className="max-w-xl"
+          items={[
+            { value: "knowledge", label: "Knowledge & Training" },
+            { value: "structured", label: "Structured Business Data" },
+            { value: "unanswered", label: pendingCnt > 0 ? `Unanswered (${pendingCnt})` : "Unanswered Questions" },
+          ]}
         />
       </div>
-      <div className="min-h-0 flex-1">{tab === "knowledge" ? <KnowledgeAndTrainingTab /> : <StructuredDataPane />}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {tab === "knowledge" ? <KnowledgeAndTrainingTab /> : tab === "unanswered" ? <UnansweredQuestionsTab /> : <StructuredDataPane />}
+      </div>
     </div>
   );
 }
