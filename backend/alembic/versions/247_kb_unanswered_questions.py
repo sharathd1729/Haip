@@ -1,16 +1,16 @@
 """Knowledge Base Auto-Learning 'Unanswered Questions' queue table.
 
 Tenant-scoped `kb_unanswered_questions` with forced PostgreSQL RLS.
-Single-head migration chaining onto `244` (`haip_playbooks`).
+Single-head migration chaining onto `246` (`haip_playbooks`).
 
-Revision ID: 245
-Revises: 244
+Revision ID: 247
+Revises: 246
 """
 
 from alembic import op
 
-revision = "245"
-down_revision = "244"
+revision = "247"
+down_revision = "246"
 branch_labels = None
 depends_on = None
 

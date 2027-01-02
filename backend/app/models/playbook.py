@@ -1,6 +1,6 @@
 """SQLAlchemy models for HAIP Playbooks — native multi-tenant workflow automation engine.
 
-Tables (all tenant-scoped with forced PostgreSQL RLS in migration 244):
+Tables (all tenant-scoped with forced PostgreSQL RLS in migration 246):
   * haip_playbooks          — workflow definitions storing React Flow `graph_json` + trigger config
   * haip_playbook_runs      — restart-safe execution state per entity with idempotency key & `next_run_at`
   * haip_playbook_step_logs — immutable step-by-step audit trail (also surfaced in Lead Profile timeline)

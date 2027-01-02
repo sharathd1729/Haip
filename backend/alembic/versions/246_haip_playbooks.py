@@ -4,16 +4,16 @@ Uses conflict-free table names (`haip_playbooks`, `haip_playbook_runs`, `haip_pl
 so existing legacy `playbook_runs` (from `lead_workflow.py`) remains completely untouched.
 All three tables enforce forced PostgreSQL RLS matching repo convention.
 
-Single-head migration chaining onto `243` (`guest_referrals`).
+Single-head migration chaining onto `245` (`split_personal_business_whatsapp`).
 
-Revision ID: 244
-Revises: 243
+Revision ID: 246
+Revises: 245
 """
 
 from alembic import op
 
-revision = "244"
-down_revision = "243"
+revision = "246"
+down_revision = "245"
 branch_labels = None
 depends_on = None
 

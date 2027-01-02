@@ -9,7 +9,7 @@ Gemini does architecture, research, planning and verification; Claude Code is th
 With no task in `TASK.md`, everything below applies. `docs/ai/` is git-ignored.
 
 # HAIP — Claude Code Working Instructions
-**Version**: 3.0 (rules-only) · **Owner**: Sharath D. · **Updated**: 25 Dec 2026 (Alembic head `245`)
+**Version**: 3.0 (rules-only) · **Owner**: Sharath D. · **Updated**: 25 Dec 2026 (Alembic head `248`)
 **Reference docs**: docs/PROJECT_CONTEXT.md (full context, plain path) · HAIP_FULL_BUILD_PLAN.md · architecture-delta.md · docs/HAIP_Module_Audit_M0.md
 
 **KEEP THE REFERENCE CURRENT — standing rule from the owner.** When a change adds or alters a module, migration, endpoint, Celery task, integration, LLM route, env var, test baseline or rule, update the matching section in docs/PROJECT_CONTEXT.md in the same commit (and the Alembic head above). If it and the code disagree, the code wins and it is a bug. Keep THIS file rules-only and under 150 lines.

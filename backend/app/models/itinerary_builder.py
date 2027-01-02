@@ -1,6 +1,6 @@
 """SQLAlchemy models for the multi-tenant Self-Service Itinerary & Structured Quotation Builder.
 
-Tables (all tenant-scoped with forced PostgreSQL RLS in migration 244):
+Tables (all tenant-scoped with forced PostgreSQL RLS in migration 248):
   * itinerary_tenant_configs  — one-time brand theme, rate card, caravans, inclusions, terms & contact footer
   * itinerary_templates       — curated circuit presets with lat/lng stops and default day-by-day copy
   * itinerary_quotes          — saved quotations linked optionally to an inquiry/booking, with share_token & edit history
