@@ -3,17 +3,18 @@
 Every action returns `{status: "success" | "skipped" | "failed", output: dict, error?: str}`.
 When `dry_run=True`, ZERO external calls or DB mutations occur.
 """
+
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import structlog
 from sqlalchemy.orm import Session
 
 from app.core.audit import append_audit
-from app.models.conversation import Message, MessageDeliveryState, MessageDirection
+from app.models.conversation import ChannelType, Message, MessageDeliveryState, MessageDirection
 from app.models.guest import Guest
 from app.models.inquiry import Inquiry
 from app.models.playbook import PlaybookStepLog
@@ -26,7 +27,7 @@ DEFAULT_ECHO_COOLDOWN_HOURS = 2
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _resolve_inquiry_and_guest(
@@ -34,7 +35,7 @@ def _resolve_inquiry_and_guest(
     tenant_id: str,
     entity_type: str,
     entity_id: str,
-) -> tuple[Optional[Inquiry], Optional[Guest], Optional[Stay]]:
+) -> tuple[Inquiry | None, Guest | None, Stay | None]:
     inq = None
     guest = None
     stay = None
@@ -48,14 +49,19 @@ def _resolve_inquiry_and_guest(
         inq = db.query(Inquiry).filter_by(id=entity_id, tenant_id=tenant_id).first()
         if inq:
             guest = db.query(Guest).filter_by(id=inq.guest_id, tenant_id=tenant_id).first()
-            stay = db.query(Stay).filter_by(tenant_id=tenant_id, inquiry_id=inq.id).order_by(Stay.created_at.desc()).first()
+            stay = (
+                db.query(Stay)
+                .filter_by(tenant_id=tenant_id, inquiry_id=inq.id)
+                .order_by(Stay.created_at.desc())
+                .first()
+            )
     return inq, guest, stay
 
 
 def _echo_on_cooldown(
     db: Session,
     tenant_id: str,
-    phone: Optional[str],
+    phone: str | None,
     cooldown_hours: int = DEFAULT_ECHO_COOLDOWN_HOURS,
 ) -> bool:
     """Anti-spam guard: prevent >1 outbound Echo call to the same phone inside `cooldown_hours`."""
@@ -84,6 +90,7 @@ def _echo_on_cooldown(
 
 # ── Action Handlers ──────────────────────────────────────────────────────────
 
+
 def _action_trigger_echo_call(
     db: Session,
     tenant_id: str,
@@ -95,7 +102,9 @@ def _action_trigger_echo_call(
     dry_run: bool = False,
 ) -> dict[str, Any]:
     script_key = str(config.get("script_key") or "default_speed_to_lead")
-    cooldown_hours = int(config.get("cooldown_hours") if config.get("cooldown_hours") is not None else DEFAULT_ECHO_COOLDOWN_HOURS)
+    cooldown_hours = int(
+        config.get("cooldown_hours") if config.get("cooldown_hours") is not None else DEFAULT_ECHO_COOLDOWN_HOURS
+    )
     override_cooldown = bool(config.get("override_cooldown", False))
 
     phone = str(context.get("phone") or "").strip() or None
@@ -186,7 +195,8 @@ def _action_send_whatsapp_template(
         conversation_id=conv.id,
         direction=MessageDirection.OUTBOUND,
         body=preview,
-        sender_type="ai",
+        channel=ChannelType.WHATSAPP,
+        sender_kind="ai",
         delivery_state=MessageDeliveryState.QUEUED,
         idempotency_key=f"pb_wa:{entity_id}:{template_name}:{uuid.uuid4().hex[:8]}",
         created_at=_now(),
@@ -195,6 +205,7 @@ def _action_send_whatsapp_template(
     db.flush()
     try:
         from app.workers.tasks.send_whatsapp import send_whatsapp
+
         send_whatsapp.delay(msg.id, tenant_id)
     except Exception:
         pass

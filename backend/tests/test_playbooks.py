@@ -331,3 +331,17 @@ def test_prompt_generate_async_job_creates_draft(client, db):
     created = db.query(Playbook).filter_by(id=poll.json()["playbook_id"], tenant_id=t1.id).first()
     assert created is not None
     assert created.is_active is False  # NEVER auto-activated!
+
+
+def test_whatsapp_step_queues_an_ai_message(db, monkeypatch):
+    from app.models.conversation import Message
+    from app.services.playbook_actions import _action_send_whatsapp_template
+    from app.workers.tasks.send_whatsapp import send_whatsapp
+
+    monkeypatch.setattr(send_whatsapp, "delay", lambda *a, **k: None)
+    t = _make_tenant(db)
+    inq = _make_lead(db, t)
+    out = _action_send_whatsapp_template(db, t.id, "inquiry", inq.id, {"message_preview": "Hello"}, {})
+    assert out["status"] == "success", out
+    msg = db.query(Message).filter_by(id=out["output"]["message_id"], tenant_id=t.id).one()
+    assert (msg.sender_kind, msg.channel.value, msg.body) == ("ai", "whatsapp", "Hello")

@@ -1,24 +1,24 @@
 """Authenticated API endpoints for HAIP Playbooks — native multi-tenant workflow engine.
 
-  GET    /api/v1/playbooks/templates
-  POST   /api/v1/playbooks/from-template/{template_key}
-  POST   /api/v1/playbooks/prompt-generate                (202 + job_id)
-  GET    /api/v1/playbooks/prompt-generate/{job_id}
-  GET    /api/v1/playbooks/runs/{run_id}/logs
-  GET    /api/v1/playbooks
-  POST   /api/v1/playbooks
-  GET    /api/v1/playbooks/{playbook_id}
-  PUT    /api/v1/playbooks/{playbook_id}
-  DELETE /api/v1/playbooks/{playbook_id}
-  POST   /api/v1/playbooks/{playbook_id}/toggle
-  POST   /api/v1/playbooks/{playbook_id}/simulate
-  GET    /api/v1/playbooks/{playbook_id}/runs
+GET    /api/v1/playbooks/templates
+POST   /api/v1/playbooks/from-template/{template_key}
+POST   /api/v1/playbooks/prompt-generate                (202 + job_id)
+GET    /api/v1/playbooks/prompt-generate/{job_id}
+GET    /api/v1/playbooks/runs/{run_id}/logs
+GET    /api/v1/playbooks
+POST   /api/v1/playbooks
+GET    /api/v1/playbooks/{playbook_id}
+PUT    /api/v1/playbooks/{playbook_id}
+DELETE /api/v1/playbooks/{playbook_id}
+POST   /api/v1/playbooks/{playbook_id}/toggle
+POST   /api/v1/playbooks/{playbook_id}/simulate
+GET    /api/v1/playbooks/{playbook_id}/runs
 """
+
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
@@ -26,7 +26,8 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
 from app.core.database import get_db
-from app.models.playbook import Playbook, HaipPlaybookRun as PlaybookRun, PlaybookStepLog
+from app.models.playbook import HaipPlaybookRun as PlaybookRun
+from app.models.playbook import Playbook, PlaybookStepLog
 from app.models.user import User
 from app.schemas.playbooks import (
     PlaybookCreateRequest,
@@ -49,7 +50,7 @@ def _playbook_or_404(db: Session, tenant_id: str, playbook_id: str) -> Playbook:
     return pb
 
 
-def _serialize_playbook(pb: Playbook, stats: Optional[dict] = None) -> dict:
+def _serialize_playbook(pb: Playbook, stats: dict | None = None) -> dict:
     return {
         "id": pb.id,
         "tenant_id": pb.tenant_id,
@@ -83,23 +84,24 @@ def _serialize_run(r: PlaybookRun) -> dict:
     }
 
 
-def _serialize_log(l: PlaybookStepLog) -> dict:
+def _serialize_log(entry: PlaybookStepLog) -> dict:
     return {
-        "id": l.id,
-        "run_id": l.run_id,
-        "playbook_id": l.playbook_id,
-        "node_id": l.node_id,
-        "node_type": l.node_type,
-        "action_name": l.action_name,
-        "status": l.status,
-        "input": l.input_json or {},
-        "output": l.output_json or {},
-        "error_message": l.error_message,
-        "executed_at": l.executed_at.isoformat() if l.executed_at else None,
+        "id": entry.id,
+        "run_id": entry.run_id,
+        "playbook_id": entry.playbook_id,
+        "node_id": entry.node_id,
+        "node_type": entry.node_type,
+        "action_name": entry.action_name,
+        "status": entry.status,
+        "input": entry.input_json or {},
+        "output": entry.output_json or {},
+        "error_message": entry.error_message,
+        "executed_at": entry.executed_at.isoformat() if entry.executed_at else None,
     }
 
 
 # ── Static sub-paths BEFORE /{playbook_id} ───────────────────────────────────
+
 
 @router.get("/templates")
 def get_templates(user: User = Depends(get_current_user)):
@@ -170,23 +172,19 @@ def get_run_logs(
         .order_by(PlaybookStepLog.executed_at.asc())
         .all()
     )
-    return {"run": _serialize_run(run), "logs": [_serialize_log(l) for l in logs]}
+    return {"run": _serialize_run(run), "logs": [_serialize_log(entry) for entry in logs]}
 
 
 # ── CRUD ─────────────────────────────────────────────────────────────────────
+
 
 @router.get("")
 def list_playbooks(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rows = (
-        db.query(Playbook)
-        .filter_by(tenant_id=user.tenant_id)
-        .order_by(Playbook.updated_at.desc())
-        .all()
-    )
-    cutoff_30d = datetime.now(timezone.utc) - timedelta(days=30)
+    rows = db.query(Playbook).filter_by(tenant_id=user.tenant_id).order_by(Playbook.updated_at.desc()).all()
+    cutoff_30d = datetime.now(UTC) - timedelta(days=30)
     stats_map: dict[str, dict] = {}
     if rows:
         pb_ids = [r.id for r in rows]
@@ -201,7 +199,9 @@ def list_playbooks(
             .all()
         )
         for pid, st, cnt in counts:
-            entry = stats_map.setdefault(pid, {"runs_30d": 0, "waiting_runs": 0, "completed_runs": 0, "completion_rate": 0})
+            entry = stats_map.setdefault(
+                pid, {"runs_30d": 0, "waiting_runs": 0, "completed_runs": 0, "completion_rate": 0}
+            )
             entry["runs_30d"] += cnt
             if st == "waiting":
                 entry["waiting_runs"] += cnt
@@ -327,7 +327,7 @@ def simulate_playbook(
 @router.get("/{playbook_id}/runs")
 def list_playbook_runs(
     playbook_id: str,
-    status: Optional[str] = Query(None, pattern="^(running|waiting|completed|cancelled|failed)$"),
+    status: str | None = Query(None, pattern="^(running|waiting|completed|cancelled|failed)$"),
     limit: int = Query(50, ge=1, le=200),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),

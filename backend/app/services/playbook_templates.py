@@ -2,10 +2,11 @@
 
 All templates are neutral multi-tenant blueprints (never tied to a single client's brand wording).
 """
+
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Any, Optional
+from typing import Any
 
 TEMPLATES: list[dict[str, Any]] = [
     {
@@ -23,14 +24,85 @@ TEMPLATES: list[dict[str, Any]] = [
         ],
         "graph": {
             "nodes": [
-                {"id": "n1", "type": "trigger", "position": {"x": 320, "y": 20}, "data": {"label": "Lead Created", "trigger_type": "lead.created", "config": {"sources": ["meta_fb", "meta_ig", "website"]}}},
-                {"id": "n2", "type": "wait", "position": {"x": 320, "y": 130}, "data": {"label": "Wait 2 Minutes", "config": {"amount": 2, "unit": "minutes", "stop_on_reply": True, "stop_on_booked": True}}},
-                {"id": "n3", "type": "quiet_hours", "position": {"x": 320, "y": 240}, "data": {"label": "Quiet Hours (9 PM–8 AM IST)", "config": {"start_hour": 21, "end_hour": 8, "release_hour": 8, "release_minute": 30}}},
-                {"id": "n4", "type": "action", "position": {"x": 320, "y": 350}, "data": {"label": "Trigger Echo Call", "action_name": "trigger_echo_call", "config": {"script_key": "default_speed_to_lead", "cooldown_hours": 2}}},
-                {"id": "n5", "type": "condition", "position": {"x": 320, "y": 465}, "data": {"label": "Call Missed?", "config": {"field": "call.outcome", "operator": "==", "value": "missed"}}},
-                {"id": "n6", "type": "action", "position": {"x": 140, "y": 590}, "data": {"label": "Send WhatsApp + Brochure", "action_name": "send_whatsapp_template", "config": {"template_name": "welcome_brochure_v1", "message_preview": "Hi! We tried calling you — here's our brochure & quick details."}}},
-                {"id": "n7", "type": "wait", "position": {"x": 140, "y": 700}, "data": {"label": "Wait 24 Hours", "config": {"amount": 24, "unit": "hours", "stop_on_reply": True, "stop_on_booked": True}}},
-                {"id": "n8", "type": "action", "position": {"x": 140, "y": 810}, "data": {"label": "Follow-Up Echo Call", "action_name": "trigger_echo_call", "config": {"script_key": "followup_callback", "cooldown_hours": 2}}},
+                {
+                    "id": "n1",
+                    "type": "trigger",
+                    "position": {"x": 320, "y": 20},
+                    "data": {
+                        "label": "Lead Created",
+                        "trigger_type": "lead.created",
+                        "config": {"sources": ["meta_fb", "meta_ig", "website"]},
+                    },
+                },
+                {
+                    "id": "n2",
+                    "type": "wait",
+                    "position": {"x": 320, "y": 130},
+                    "data": {
+                        "label": "Wait 2 Minutes",
+                        "config": {"amount": 2, "unit": "minutes", "stop_on_reply": True, "stop_on_booked": True},
+                    },
+                },
+                {
+                    "id": "n3",
+                    "type": "quiet_hours",
+                    "position": {"x": 320, "y": 240},
+                    "data": {
+                        "label": "Quiet Hours (9 PM–8 AM IST)",
+                        "config": {"start_hour": 21, "end_hour": 8, "release_hour": 8, "release_minute": 30},
+                    },
+                },
+                {
+                    "id": "n4",
+                    "type": "action",
+                    "position": {"x": 320, "y": 350},
+                    "data": {
+                        "label": "Trigger Echo Call",
+                        "action_name": "trigger_echo_call",
+                        "config": {"script_key": "default_speed_to_lead", "cooldown_hours": 2},
+                    },
+                },
+                {
+                    "id": "n5",
+                    "type": "condition",
+                    "position": {"x": 320, "y": 465},
+                    "data": {
+                        "label": "Call Missed?",
+                        "config": {"field": "call.outcome", "operator": "==", "value": "missed"},
+                    },
+                },
+                {
+                    "id": "n6",
+                    "type": "action",
+                    "position": {"x": 140, "y": 590},
+                    "data": {
+                        "label": "Send WhatsApp + Brochure",
+                        "action_name": "send_whatsapp_template",
+                        "config": {
+                            "template_name": "welcome_brochure_v1",
+                            "message_preview": "Hi! We tried calling you — here's our brochure & quick details.",
+                        },
+                    },
+                },
+                {
+                    "id": "n7",
+                    "type": "wait",
+                    "position": {"x": 140, "y": 700},
+                    "data": {
+                        "label": "Wait 24 Hours",
+                        "config": {"amount": 24, "unit": "hours", "stop_on_reply": True, "stop_on_booked": True},
+                    },
+                },
+                {
+                    "id": "n8",
+                    "type": "action",
+                    "position": {"x": 140, "y": 810},
+                    "data": {
+                        "label": "Follow-Up Echo Call",
+                        "action_name": "trigger_echo_call",
+                        "config": {"script_key": "followup_callback", "cooldown_hours": 2},
+                    },
+                },
             ],
             "edges": [
                 {"id": "e1", "source": "n1", "target": "n2"},
@@ -58,13 +130,66 @@ TEMPLATES: list[dict[str, Any]] = [
         ],
         "graph": {
             "nodes": [
-                {"id": "n1", "type": "trigger", "position": {"x": 320, "y": 20}, "data": {"label": "Call Completed", "trigger_type": "call.completed", "config": {}}},
-                {"id": "n2", "type": "condition", "position": {"x": 320, "y": 135}, "data": {"label": "Wants Quote?", "config": {"field": "wants_quote", "operator": "==", "value": True}}},
-                {"id": "n3", "type": "action", "position": {"x": 180, "y": 265}, "data": {"label": "Send Itinerary Quote", "action_name": "send_itinerary_quote", "config": {"channel": "whatsapp"}}},
-                {"id": "n4", "type": "action", "position": {"x": 180, "y": 375}, "data": {"label": "Move Stage to Quoted", "action_name": "move_lead_stage", "config": {"stage_key": "quoted"}}},
-                {"id": "n5", "type": "wait", "position": {"x": 180, "y": 485}, "data": {"label": "Wait 48 Hours", "config": {"amount": 48, "unit": "hours", "stop_on_booked": True, "stop_on_reply": False}}},
-                {"id": "n6", "type": "stop_if", "position": {"x": 180, "y": 595}, "data": {"label": "Stop if Booked", "config": {"stop_on_booked": True, "stop_on_reply": False}}},
-                {"id": "n7", "type": "action", "position": {"x": 180, "y": 705}, "data": {"label": "Assign Sales Exec", "action_name": "assign_staff", "config": {"strategy": "round_robin"}}},
+                {
+                    "id": "n1",
+                    "type": "trigger",
+                    "position": {"x": 320, "y": 20},
+                    "data": {"label": "Call Completed", "trigger_type": "call.completed", "config": {}},
+                },
+                {
+                    "id": "n2",
+                    "type": "condition",
+                    "position": {"x": 320, "y": 135},
+                    "data": {
+                        "label": "Wants Quote?",
+                        "config": {"field": "wants_quote", "operator": "==", "value": True},
+                    },
+                },
+                {
+                    "id": "n3",
+                    "type": "action",
+                    "position": {"x": 180, "y": 265},
+                    "data": {
+                        "label": "Send Itinerary Quote",
+                        "action_name": "send_itinerary_quote",
+                        "config": {"channel": "whatsapp"},
+                    },
+                },
+                {
+                    "id": "n4",
+                    "type": "action",
+                    "position": {"x": 180, "y": 375},
+                    "data": {
+                        "label": "Move Stage to Quoted",
+                        "action_name": "move_lead_stage",
+                        "config": {"stage_key": "quoted"},
+                    },
+                },
+                {
+                    "id": "n5",
+                    "type": "wait",
+                    "position": {"x": 180, "y": 485},
+                    "data": {
+                        "label": "Wait 48 Hours",
+                        "config": {"amount": 48, "unit": "hours", "stop_on_booked": True, "stop_on_reply": False},
+                    },
+                },
+                {
+                    "id": "n6",
+                    "type": "stop_if",
+                    "position": {"x": 180, "y": 595},
+                    "data": {"label": "Stop if Booked", "config": {"stop_on_booked": True, "stop_on_reply": False}},
+                },
+                {
+                    "id": "n7",
+                    "type": "action",
+                    "position": {"x": 180, "y": 705},
+                    "data": {
+                        "label": "Assign Sales Exec",
+                        "action_name": "assign_staff",
+                        "config": {"strategy": "round_robin"},
+                    },
+                },
             ],
             "edges": [
                 {"id": "e1", "source": "n1", "target": "n2"},
@@ -91,13 +216,71 @@ TEMPLATES: list[dict[str, Any]] = [
         ],
         "graph": {
             "nodes": [
-                {"id": "n1", "type": "trigger", "position": {"x": 320, "y": 20}, "data": {"label": "Quote Sent", "trigger_type": "quote.sent", "config": {}}},
-                {"id": "n2", "type": "wait", "position": {"x": 320, "y": 130}, "data": {"label": "Wait 24 Hours", "config": {"amount": 24, "unit": "hours", "stop_on_reply": True, "stop_on_booked": True}}},
-                {"id": "n3", "type": "condition", "position": {"x": 320, "y": 245}, "data": {"label": "Still Quoted?", "config": {"field": "stage", "operator": "==", "value": "quoted"}}},
-                {"id": "n4", "type": "action", "position": {"x": 180, "y": 370}, "data": {"label": "Send WhatsApp Check-In", "action_name": "send_whatsapp_template", "config": {"template_name": "quote_checkin_v1", "message_preview": "Hi! Checking in to see if you had any questions about your quotation."}}},
-                {"id": "n5", "type": "wait", "position": {"x": 180, "y": 480}, "data": {"label": "Wait 48 Hours", "config": {"amount": 48, "unit": "hours", "stop_on_reply": True, "stop_on_booked": True}}},
-                {"id": "n6", "type": "quiet_hours", "position": {"x": 180, "y": 590}, "data": {"label": "Quiet Hours Check", "config": {"start_hour": 21, "end_hour": 8, "release_hour": 8, "release_minute": 30}}},
-                {"id": "n7", "type": "action", "position": {"x": 180, "y": 700}, "data": {"label": "Echo Courtesy Call", "action_name": "trigger_echo_call", "config": {"script_key": "quote_followup", "cooldown_hours": 2}}},
+                {
+                    "id": "n1",
+                    "type": "trigger",
+                    "position": {"x": 320, "y": 20},
+                    "data": {"label": "Quote Sent", "trigger_type": "quote.sent", "config": {}},
+                },
+                {
+                    "id": "n2",
+                    "type": "wait",
+                    "position": {"x": 320, "y": 130},
+                    "data": {
+                        "label": "Wait 24 Hours",
+                        "config": {"amount": 24, "unit": "hours", "stop_on_reply": True, "stop_on_booked": True},
+                    },
+                },
+                {
+                    "id": "n3",
+                    "type": "condition",
+                    "position": {"x": 320, "y": 245},
+                    "data": {
+                        "label": "Still Quoted?",
+                        "config": {"field": "stage", "operator": "==", "value": "quoted"},
+                    },
+                },
+                {
+                    "id": "n4",
+                    "type": "action",
+                    "position": {"x": 180, "y": 370},
+                    "data": {
+                        "label": "Send WhatsApp Check-In",
+                        "action_name": "send_whatsapp_template",
+                        "config": {
+                            "template_name": "quote_checkin_v1",
+                            "message_preview": "Hi! Checking in to see if you had any questions about your quotation.",
+                        },
+                    },
+                },
+                {
+                    "id": "n5",
+                    "type": "wait",
+                    "position": {"x": 180, "y": 480},
+                    "data": {
+                        "label": "Wait 48 Hours",
+                        "config": {"amount": 48, "unit": "hours", "stop_on_reply": True, "stop_on_booked": True},
+                    },
+                },
+                {
+                    "id": "n6",
+                    "type": "quiet_hours",
+                    "position": {"x": 180, "y": 590},
+                    "data": {
+                        "label": "Quiet Hours Check",
+                        "config": {"start_hour": 21, "end_hour": 8, "release_hour": 8, "release_minute": 30},
+                    },
+                },
+                {
+                    "id": "n7",
+                    "type": "action",
+                    "position": {"x": 180, "y": 700},
+                    "data": {
+                        "label": "Echo Courtesy Call",
+                        "action_name": "trigger_echo_call",
+                        "config": {"script_key": "quote_followup", "cooldown_hours": 2},
+                    },
+                },
             ],
             "edges": [
                 {"id": "e1", "source": "n1", "target": "n2"},
@@ -123,10 +306,41 @@ TEMPLATES: list[dict[str, Any]] = [
         ],
         "graph": {
             "nodes": [
-                {"id": "n1", "type": "trigger", "position": {"x": 320, "y": 20}, "data": {"label": "Booking Confirmed", "trigger_type": "booking.confirmed", "config": {}}},
-                {"id": "n2", "type": "action", "position": {"x": 320, "y": 135}, "data": {"label": "Send Confirmation & App Link", "action_name": "send_whatsapp_template", "config": {"template_name": "booking_confirmed_v1", "message_preview": "Your booking is confirmed! Access your itinerary & guest portal here."}}},
-                {"id": "n3", "type": "wait", "position": {"x": 320, "y": 250}, "data": {"label": "Wait Until Pre-Arrival", "config": {"amount": 24, "unit": "hours"}}},
-                {"id": "n4", "type": "action", "position": {"x": 320, "y": 365}, "data": {"label": "Send Balance Payment Link", "action_name": "send_payment_link", "config": {"include_packing_tips": True}}},
+                {
+                    "id": "n1",
+                    "type": "trigger",
+                    "position": {"x": 320, "y": 20},
+                    "data": {"label": "Booking Confirmed", "trigger_type": "booking.confirmed", "config": {}},
+                },
+                {
+                    "id": "n2",
+                    "type": "action",
+                    "position": {"x": 320, "y": 135},
+                    "data": {
+                        "label": "Send Confirmation & App Link",
+                        "action_name": "send_whatsapp_template",
+                        "config": {
+                            "template_name": "booking_confirmed_v1",
+                            "message_preview": "Your booking is confirmed! Access your itinerary & guest portal here.",
+                        },
+                    },
+                },
+                {
+                    "id": "n3",
+                    "type": "wait",
+                    "position": {"x": 320, "y": 250},
+                    "data": {"label": "Wait Until Pre-Arrival", "config": {"amount": 24, "unit": "hours"}},
+                },
+                {
+                    "id": "n4",
+                    "type": "action",
+                    "position": {"x": 320, "y": 365},
+                    "data": {
+                        "label": "Send Balance Payment Link",
+                        "action_name": "send_payment_link",
+                        "config": {"include_packing_tips": True},
+                    },
+                },
             ],
             "edges": [
                 {"id": "e1", "source": "n1", "target": "n2"},
@@ -149,11 +363,47 @@ TEMPLATES: list[dict[str, Any]] = [
         ],
         "graph": {
             "nodes": [
-                {"id": "n1", "type": "trigger", "position": {"x": 320, "y": 20}, "data": {"label": "Check-In Upcoming", "trigger_type": "checkin.upcoming", "config": {}}},
-                {"id": "n2", "type": "action", "position": {"x": 320, "y": 135}, "data": {"label": "Create Ops Task", "action_name": "create_ops_task", "config": {"title": "Pre-arrival readiness check", "priority": "high"}}},
-                {"id": "n3", "type": "wait", "position": {"x": 320, "y": 250}, "data": {"label": "Wait 30 Minutes", "config": {"amount": 30, "unit": "minutes"}}},
-                {"id": "n4", "type": "condition", "position": {"x": 320, "y": 365}, "data": {"label": "Still Open?", "config": {"field": "task_status", "operator": "!=", "value": "done"}}},
-                {"id": "n5", "type": "action", "position": {"x": 180, "y": 490}, "data": {"label": "Escalate to Ops Manager", "action_name": "assign_staff", "config": {"role": "manager", "escalate": True}}},
+                {
+                    "id": "n1",
+                    "type": "trigger",
+                    "position": {"x": 320, "y": 20},
+                    "data": {"label": "Check-In Upcoming", "trigger_type": "checkin.upcoming", "config": {}},
+                },
+                {
+                    "id": "n2",
+                    "type": "action",
+                    "position": {"x": 320, "y": 135},
+                    "data": {
+                        "label": "Create Ops Task",
+                        "action_name": "create_ops_task",
+                        "config": {"title": "Pre-arrival readiness check", "priority": "high"},
+                    },
+                },
+                {
+                    "id": "n3",
+                    "type": "wait",
+                    "position": {"x": 320, "y": 250},
+                    "data": {"label": "Wait 30 Minutes", "config": {"amount": 30, "unit": "minutes"}},
+                },
+                {
+                    "id": "n4",
+                    "type": "condition",
+                    "position": {"x": 320, "y": 365},
+                    "data": {
+                        "label": "Still Open?",
+                        "config": {"field": "task_status", "operator": "!=", "value": "done"},
+                    },
+                },
+                {
+                    "id": "n5",
+                    "type": "action",
+                    "position": {"x": 180, "y": 490},
+                    "data": {
+                        "label": "Escalate to Ops Manager",
+                        "action_name": "assign_staff",
+                        "config": {"role": "manager", "escalate": True},
+                    },
+                },
             ],
             "edges": [
                 {"id": "e1", "source": "n1", "target": "n2"},
@@ -177,11 +427,47 @@ TEMPLATES: list[dict[str, Any]] = [
         ],
         "graph": {
             "nodes": [
-                {"id": "n1", "type": "trigger", "position": {"x": 320, "y": 20}, "data": {"label": "Checkout Completed", "trigger_type": "checkout.completed", "config": {}}},
-                {"id": "n2", "type": "wait", "position": {"x": 320, "y": 135}, "data": {"label": "Wait 4 Hours", "config": {"amount": 4, "unit": "hours"}}},
-                {"id": "n3", "type": "action", "position": {"x": 320, "y": 250}, "data": {"label": "Send Review Prompt", "action_name": "send_whatsapp_template", "config": {"template_name": "post_stay_review_v1", "message_preview": "Thank you for staying with us! How would you rate your experience (1–5)?"}}},
-                {"id": "n4", "type": "condition", "position": {"x": 320, "y": 365}, "data": {"label": "Rating ≥ 4?", "config": {"field": "rating", "operator": ">=", "value": 4}}},
-                {"id": "n5", "type": "action", "position": {"x": 180, "y": 495}, "data": {"label": "Send Referral Code", "action_name": "send_review_referral", "config": {"include_discount_text": True}}},
+                {
+                    "id": "n1",
+                    "type": "trigger",
+                    "position": {"x": 320, "y": 20},
+                    "data": {"label": "Checkout Completed", "trigger_type": "checkout.completed", "config": {}},
+                },
+                {
+                    "id": "n2",
+                    "type": "wait",
+                    "position": {"x": 320, "y": 135},
+                    "data": {"label": "Wait 4 Hours", "config": {"amount": 4, "unit": "hours"}},
+                },
+                {
+                    "id": "n3",
+                    "type": "action",
+                    "position": {"x": 320, "y": 250},
+                    "data": {
+                        "label": "Send Review Prompt",
+                        "action_name": "send_whatsapp_template",
+                        "config": {
+                            "template_name": "post_stay_review_v1",
+                            "message_preview": "Thank you for staying with us! How would you rate your experience (1–5)?",
+                        },
+                    },
+                },
+                {
+                    "id": "n4",
+                    "type": "condition",
+                    "position": {"x": 320, "y": 365},
+                    "data": {"label": "Rating ≥ 4?", "config": {"field": "rating", "operator": ">=", "value": 4}},
+                },
+                {
+                    "id": "n5",
+                    "type": "action",
+                    "position": {"x": 180, "y": 495},
+                    "data": {
+                        "label": "Send Referral Code",
+                        "action_name": "send_review_referral",
+                        "config": {"include_discount_text": True},
+                    },
+                },
             ],
             "edges": [
                 {"id": "e1", "source": "n1", "target": "n2"},
@@ -335,7 +621,7 @@ def list_templates() -> list[dict[str, Any]]:
     return deepcopy(TEMPLATES)
 
 
-def get_template(key: str) -> Optional[dict[str, Any]]:
+def get_template(key: str) -> dict[str, Any] | None:
     for t in TEMPLATES:
         if t["key"] == key:
             return deepcopy(t)

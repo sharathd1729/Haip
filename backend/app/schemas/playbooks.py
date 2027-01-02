@@ -1,7 +1,9 @@
 """Pydantic v2 schemas & canonical block registries for HAIP Playbooks."""
+
 from __future__ import annotations
 
-from typing import Any, Literal, Optional
+from typing import Any, Literal
+
 from pydantic import BaseModel, Field
 
 TRIGGER_TYPES = (
@@ -54,8 +56,8 @@ class GraphNodePosition(BaseModel):
 
 class GraphNodeData(BaseModel):
     label: str = Field(..., min_length=1, max_length=120)
-    trigger_type: Optional[str] = None
-    action_name: Optional[str] = None
+    trigger_type: str | None = None
+    action_name: str | None = None
     config: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -70,8 +72,8 @@ class GraphEdge(BaseModel):
     id: str = Field(..., min_length=1, max_length=120)
     source: str = Field(..., min_length=1, max_length=80)
     target: str = Field(..., min_length=1, max_length=80)
-    sourceHandle: Optional[str] = None  # "yes" | "no" for condition branches
-    label: Optional[str] = None
+    sourceHandle: str | None = None  # "yes" | "no" for condition branches
+    label: str | None = None
 
 
 class PlaybookGraph(BaseModel):
@@ -81,7 +83,7 @@ class PlaybookGraph(BaseModel):
 
 class PlaybookCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=160)
-    description: Optional[str] = Field("", max_length=1000)
+    description: str | None = Field("", max_length=1000)
     category: str = Field("sales", max_length=60)
     trigger_type: TriggerType
     trigger_filters: dict[str, Any] = Field(default_factory=dict)
@@ -90,20 +92,20 @@ class PlaybookCreateRequest(BaseModel):
 
 
 class PlaybookUpdateRequest(BaseModel):
-    name: Optional[str] = Field(None, min_length=2, max_length=160)
-    description: Optional[str] = Field(None, max_length=1000)
-    category: Optional[str] = Field(None, max_length=60)
-    trigger_type: Optional[TriggerType] = None
-    trigger_filters: Optional[dict[str, Any]] = None
-    graph: Optional[PlaybookGraph] = None
-    is_active: Optional[bool] = None
+    name: str | None = Field(None, min_length=2, max_length=160)
+    description: str | None = Field(None, max_length=1000)
+    category: str | None = Field(None, max_length=60)
+    trigger_type: TriggerType | None = None
+    trigger_filters: dict[str, Any] | None = None
+    graph: PlaybookGraph | None = None
+    is_active: bool | None = None
 
 
 class PlaybookSimulateRequest(BaseModel):
     entity_type: EntityType = "lead"
     entity_id: str = "sim-lead-001"
     payload: dict[str, Any] = Field(default_factory=dict)
-    simulated_hour_ist: Optional[int] = Field(None, ge=0, le=23)
+    simulated_hour_ist: int | None = Field(None, ge=0, le=23)
 
 
 class PlaybookPromptGenerateRequest(BaseModel):

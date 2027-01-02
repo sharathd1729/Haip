@@ -6,12 +6,13 @@ Zero Google Maps API billing:
     (https://router.project-osrm.org), Redis-cached for 7 days.
   * Automatically falls back to Haversine × 1.28 road-factor estimate when offline or if OSRM times out.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import math
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 import structlog
@@ -25,6 +26,7 @@ log = structlog.get_logger()
 def live_routing_enabled() -> bool:
     """True when read-only Nominatim/OSRM calls are allowed (real mode OR ALLOW_LIVE_ROUTING=true)."""
     return settings.EXTERNAL_SERVICES != "fake" or bool(settings.ALLOW_LIVE_ROUTING)
+
 
 ROAD_FACTOR = 1.28
 AVG_CARAVAN_SPEED_KMPH = 52.0
@@ -131,7 +133,7 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(math.sqrt(min(1.0, a)))
 
 
-def _lookup_known_place(name: str) -> Optional[tuple[float, float]]:
+def _lookup_known_place(name: str) -> tuple[float, float] | None:
     low = name.strip().lower()
     if low in KNOWN_PLACES:
         return KNOWN_PLACES[low]
@@ -141,7 +143,7 @@ def _lookup_known_place(name: str) -> Optional[tuple[float, float]]:
     return None
 
 
-def geocode_place(name: str) -> Optional[tuple[float, float]]:
+def geocode_place(name: str) -> tuple[float, float] | None:
     """Resolve a place name to (lat, lng) using built-in lookup -> Redis -> Nominatim."""
     if not name or not name.strip():
         return None
@@ -180,12 +182,14 @@ def _build_haversine_result(points: list[dict[str, Any]]) -> dict[str, Any]:
         hrs = dist / AVG_CARAVAN_SPEED_KMPH
         total_km += dist
         total_hours += hrs
-        legs.append({
-            "from": a["name"],
-            "to": b["name"],
-            "km": round(dist, 1),
-            "drive_hours": round(hrs, 2),
-        })
+        legs.append(
+            {
+                "from": a["name"],
+                "to": b["name"],
+                "km": round(dist, 1),
+                "drive_hours": round(hrs, 2),
+            }
+        )
     for pt in points:
         coords.append([round(pt["lng"], 5), round(pt["lat"], 5)])
     return {
@@ -202,7 +206,7 @@ def _build_haversine_result(points: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _fetch_osrm(points: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+def _fetch_osrm(points: list[dict[str, Any]]) -> dict[str, Any] | None:
     coord_str = ";".join(f"{pt['lng']:.5f},{pt['lat']:.5f}" for pt in points)
     url = f"{OSRM_BASE_URL}/route/v1/driving/{coord_str}"
     try:
@@ -222,12 +226,14 @@ def _fetch_osrm(points: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
                     break
                 km = float(rleg.get("distance", 0)) / 1000.0
                 hrs = float(rleg.get("duration", 0)) / 3600.0
-                legs.append({
-                    "from": points[idx]["name"],
-                    "to": points[idx + 1]["name"],
-                    "km": round(km, 1),
-                    "drive_hours": round(hrs, 2),
-                })
+                legs.append(
+                    {
+                        "from": points[idx]["name"],
+                        "to": points[idx + 1]["name"],
+                        "km": round(km, 1),
+                        "drive_hours": round(hrs, 2),
+                    }
+                )
             return {
                 "source": "osrm",
                 "road_factor": 1.0,
@@ -235,7 +241,8 @@ def _fetch_osrm(points: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
                 "total_drive_hours": round(float(route.get("duration", 0)) / 3600.0, 2),
                 "legs": legs,
                 "resolved_stops": points,
-                "geometry": route.get("geometry") or {
+                "geometry": route.get("geometry")
+                or {
                     "type": "LineString",
                     "coordinates": [[round(p["lng"], 5), round(p["lat"], 5)] for p in points],
                 },
@@ -274,21 +281,25 @@ def compute_route_distance(
                 unresolved.append(name)
                 continue
             lat, lng = resolved
-        points.append({
-            "name": name,
-            "lat": float(lat),
-            "lng": float(lng),
-            "overnight": bool(st.get("overnight", False)),
-            "notes": str(st.get("notes") or ""),
-        })
+        points.append(
+            {
+                "name": name,
+                "lat": float(lat),
+                "lng": float(lng),
+                "overnight": bool(st.get("overnight", False)),
+                "notes": str(st.get("notes") or ""),
+            }
+        )
 
     if round_trip and len(points) > 1:
-        points.append({
-            "name": origin_name or "Origin",
-            "lat": float(origin_lat),
-            "lng": float(origin_lng),
-            "is_return": True,
-        })
+        points.append(
+            {
+                "name": origin_name or "Origin",
+                "lat": float(origin_lat),
+                "lng": float(origin_lng),
+                "is_return": True,
+            }
+        )
 
     if len(points) < 2:
         return {

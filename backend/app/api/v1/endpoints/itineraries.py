@@ -1,25 +1,25 @@
 """Authenticated Staff Quotation Desk & One-Time Setup endpoints for the Itinerary Builder.
 
-  GET    /api/v1/itineraries/config
-  PUT    /api/v1/itineraries/config                          (settings.manage)
-  POST   /api/v1/itineraries/templates                       (settings.manage)
-  PUT    /api/v1/itineraries/templates/{template_id}         (settings.manage)
-  DELETE /api/v1/itineraries/templates/{template_id}         (settings.manage)
-  POST   /api/v1/itineraries/route-km
-  GET    /api/v1/itineraries
-  POST   /api/v1/itineraries
-  GET    /api/v1/itineraries/{quote_id}
-  PATCH  /api/v1/itineraries/{quote_id}
-  DELETE /api/v1/itineraries/{quote_id}
-  POST   /api/v1/itineraries/{quote_id}/prompt-edit          (202 + job_id)
-  GET    /api/v1/itineraries/{quote_id}/prompt-edit/{job_id}
-  POST   /api/v1/itineraries/{quote_id}/send-whatsapp
+GET    /api/v1/itineraries/config
+PUT    /api/v1/itineraries/config                          (settings.manage)
+POST   /api/v1/itineraries/templates                       (settings.manage)
+PUT    /api/v1/itineraries/templates/{template_id}         (settings.manage)
+DELETE /api/v1/itineraries/templates/{template_id}         (settings.manage)
+POST   /api/v1/itineraries/route-km
+GET    /api/v1/itineraries
+POST   /api/v1/itineraries
+GET    /api/v1/itineraries/{quote_id}
+PATCH  /api/v1/itineraries/{quote_id}
+DELETE /api/v1/itineraries/{quote_id}
+POST   /api/v1/itineraries/{quote_id}/prompt-edit          (202 + job_id)
+GET    /api/v1/itineraries/{quote_id}/prompt-edit/{job_id}
+POST   /api/v1/itineraries/{quote_id}/send-whatsapp
 """
+
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.deps import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.conversation import Message, MessageDeliveryState, MessageDirection
+from app.models.conversation import ChannelType, Message, MessageDeliveryState, MessageDirection
 from app.models.itinerary_builder import ItineraryQuote, ItineraryTemplate
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -142,8 +142,8 @@ def compute_route_km(
 
 @router.get("")
 def list_quotes(
-    status: Optional[str] = Query(None, pattern="^(draft|shared|requested|booked)$"),
-    inquiry_id: Optional[str] = Query(None),
+    status: str | None = Query(None, pattern="^(draft|shared|requested|booked)$"),
+    inquiry_id: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -265,7 +265,7 @@ def prompt_edit_quote_status(
 def send_quote_whatsapp(
     quote_id: str,
     body: SendWhatsAppQuoteRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_capability("quotes.write")),
     db: Session = Depends(get_db),
 ):
     """Queue formatted quotation message + shareable 2-page PDF link via HAIP WhatsApp."""
@@ -298,11 +298,12 @@ def send_quote_whatsapp(
         conversation_id=conv.id,
         direction=MessageDirection.OUTBOUND,
         body=text,
-        sender_type="human",
-        sender_user_id=user.id,
+        channel=ChannelType.WHATSAPP,
+        sender_kind="human",
+        sender_id=user.id,
         delivery_state=MessageDeliveryState.QUEUED,
         idempotency_key=f"itin_quote:{quote.id}:{uuid.uuid4().hex[:8]}",
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     db.add(msg)
     quote.status = "shared"
@@ -311,6 +312,7 @@ def send_quote_whatsapp(
     queued = False
     try:
         from app.workers.tasks.send_whatsapp import send_whatsapp
+
         send_whatsapp.delay(msg.id, tenant.id)
         queued = True
     except Exception:

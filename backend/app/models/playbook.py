@@ -5,17 +5,18 @@ Tables (all tenant-scoped with forced PostgreSQL RLS in migration 246):
   * haip_playbook_runs      — restart-safe execution state per entity with idempotency key & `next_run_at`
   * haip_playbook_step_logs — immutable step-by-step audit trail (also surfaced in Lead Profile timeline)
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
     ForeignKey,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -43,9 +44,7 @@ class Playbook(Base, TimestampMixin, TenantMixin):
 
 class HaipPlaybookRun(Base, TenantMixin):
     __tablename__ = "haip_playbook_runs"
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "idempotency_key", name="uq_haip_playbook_runs_idempotency"),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "idempotency_key", name="uq_haip_playbook_runs_idempotency"),)
 
     id = Column(String, primary_key=True, default=gen_uuid)
     tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
@@ -53,13 +52,15 @@ class HaipPlaybookRun(Base, TenantMixin):
     entity_type = Column(String(32), nullable=False, default="lead")  # lead | booking | ops_item
     entity_id = Column(String, nullable=False, index=True)
     idempotency_key = Column(String(200), nullable=False)
-    status = Column(String(24), nullable=False, default="running", index=True)  # running|waiting|completed|cancelled|failed
+    status = Column(
+        String(24), nullable=False, default="running", index=True
+    )  # running|waiting|completed|cancelled|failed
     current_node_id = Column(String(120), nullable=True)
     next_run_at = Column(DateTime(timezone=True), nullable=True, index=True)
     context_json = Column(JSON, nullable=False, default=dict)
     step_count = Column(Integer, nullable=False, default=0)
     cancel_reason = Column(String(240), nullable=True)
-    started_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    started_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
     completed_at = Column(DateTime(timezone=True), nullable=True)
 
 
@@ -77,4 +78,4 @@ class PlaybookStepLog(Base, TenantMixin):
     input_json = Column(JSON, nullable=False, default=dict)
     output_json = Column(JSON, nullable=False, default=dict)
     error_message = Column(Text, nullable=True)
-    executed_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    executed_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))

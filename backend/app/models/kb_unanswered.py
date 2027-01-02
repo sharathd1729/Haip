@@ -1,4 +1,5 @@
 """SQLAlchemy model for the Knowledge Base Auto-Learning 'Unanswered Questions' queue."""
+
 from __future__ import annotations
 
 from sqlalchemy import Column, ForeignKey, Index, Integer, String, Text

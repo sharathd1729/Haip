@@ -5,14 +5,15 @@ Tables (all tenant-scoped with forced PostgreSQL RLS in migration 248):
   * itinerary_templates       — curated circuit presets with lat/lng stops and default day-by-day copy
   * itinerary_quotes          — saved quotations linked optionally to an inquiry/booking, with share_token & edit history
 """
+
 from __future__ import annotations
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     ForeignKey,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -24,9 +25,7 @@ from app.models.base import TenantMixin, TimestampMixin, gen_uuid
 
 class ItineraryTenantConfig(Base, TimestampMixin, TenantMixin):
     __tablename__ = "itinerary_tenant_configs"
-    __table_args__ = (
-        UniqueConstraint("tenant_id", name="uq_itinerary_tenant_configs_tenant"),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_itinerary_tenant_configs_tenant"),)
 
     id = Column(String, primary_key=True, default=gen_uuid)
     tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)
@@ -43,9 +42,7 @@ class ItineraryTenantConfig(Base, TimestampMixin, TenantMixin):
 
 class ItineraryTemplate(Base, TimestampMixin, TenantMixin):
     __tablename__ = "itinerary_templates"
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "slug", name="uq_itinerary_templates_tenant_slug"),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "slug", name="uq_itinerary_templates_tenant_slug"),)
 
     id = Column(String, primary_key=True, default=gen_uuid)
     tenant_id = Column(String, ForeignKey("tenants.id"), nullable=False, index=True)

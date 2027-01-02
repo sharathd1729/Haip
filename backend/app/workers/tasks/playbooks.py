@@ -3,6 +3,7 @@
 All tasks are explicitly routed to queue `default` in `celery_app.py`.
 `dispatch_playbook_event(...)` is strictly fail-safe & non-blocking.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -11,15 +12,16 @@ import logging
 import re
 import time
 import uuid
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import structlog
 from celery import shared_task
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import SessionLocal, set_tenant_context
-from app.models.playbook import Playbook, HaipPlaybookRun as PlaybookRun
+from app.models.playbook import HaipPlaybookRun as PlaybookRun
+from app.models.playbook import Playbook
 from app.models.property import Stay
 from app.schemas.playbooks import ACTION_TYPES, LOGIC_TYPES, TRIGGER_TYPES
 from app.services import playbook_engine as engine
@@ -65,6 +67,7 @@ Rules:
 def _redis():
     try:
         from app.core import cache
+
         return cache._client()
     except Exception:
         return None
@@ -82,7 +85,7 @@ def save_ai_job(tenant_id: str, job_id: str, payload: dict[str, Any]) -> None:
     _MEM_JOBS[key] = (time.time() + JOB_TTL_SECONDS, payload)
 
 
-def get_ai_job(tenant_id: str, job_id: str) -> Optional[dict[str, Any]]:
+def get_ai_job(tenant_id: str, job_id: str) -> dict[str, Any] | None:
     key = _JOB_KEY.format(tenant_id=tenant_id, job_id=job_id)
     r = _redis()
     if r is not None:
@@ -105,17 +108,17 @@ def new_ai_job(tenant_id: str, prompt: str) -> str:
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def dispatch_playbook_event(
-    tenant_id: Optional[str],
+    tenant_id: str | None,
     event_type: str,
     entity_type: str,
-    entity_id: Optional[str],
-    payload: Optional[dict[str, Any]] = None,
+    entity_id: str | None,
+    payload: dict[str, Any] | None = None,
     *,
-    event_id: Optional[str] = None,
+    event_id: str | None = None,
 ) -> bool:
     """Fire-and-forget enqueue of a playbook trigger event. Never raises."""
     if not tenant_id or not event_type or not entity_id:
@@ -125,7 +128,9 @@ def dispatch_playbook_event(
         on_event.delay(tenant_id, event_type, entity_type, entity_id, payload or {}, eid)
         return True
     except Exception as exc:  # noqa: BLE001 -- never break live webhook/reply/booking paths
-        log.warning("playbook_event_enqueue_failed", tenant_id=tenant_id, event_type=event_type, error=type(exc).__name__)
+        log.warning(
+            "playbook_event_enqueue_failed", tenant_id=tenant_id, event_type=event_type, error=type(exc).__name__
+        )
         return False
 
 
@@ -135,8 +140,8 @@ def process_event_sync(
     event_type: str,
     entity_type: str,
     entity_id: str,
-    payload: Optional[dict[str, Any]] = None,
-    event_id: Optional[str] = None,
+    payload: dict[str, Any] | None = None,
+    event_id: str | None = None,
 ) -> dict[str, Any]:
     """Process one event synchronously inside `db` (shared by Celery task and tests)."""
     set_tenant_context(db, tenant_id)
@@ -313,7 +318,7 @@ def _call_playbook_llm(tenant_id: str, prompt: str) -> dict[str, Any]:
 
 
 @shared_task(name="playbooks.prompt_generate")
-def prompt_generate_task(job_id: str, tenant_id: str, prompt: str, actor_id: Optional[str] = None) -> dict[str, Any]:
+def prompt_generate_task(job_id: str, tenant_id: str, prompt: str, actor_id: str | None = None) -> dict[str, Any]:
     """Generate a validated Draft playbook from a natural-language description (never auto-activates)."""
     db = SessionLocal()
     try:

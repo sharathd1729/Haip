@@ -3,13 +3,14 @@
 Neutral defaults only — client-specific themes, caravans, rates, and circuits live exclusively in
 each tenant's `itinerary_tenant_configs` and `itinerary_templates` rows.
 """
+
 from __future__ import annotations
 
 import secrets
 import uuid
 from copy import deepcopy
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import structlog
 from sqlalchemy.orm import Session
@@ -36,10 +37,10 @@ log = structlog.get_logger()
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
-def default_config_dict(tenant: Optional[Tenant] = None) -> dict[str, Any]:
+def default_config_dict(tenant: Tenant | None = None) -> dict[str, Any]:
     """Neutral multi-tenant defaults (never client-specific copy)."""
     bc = (tenant.brand_config or {}) if tenant else {}
     brand_name = (tenant.brand_name or tenant.name) if tenant else "Your Retreat"
@@ -114,7 +115,7 @@ def default_config_dict(tenant: Optional[Tenant] = None) -> dict[str, Any]:
     ).model_dump()
 
 
-def serialize_config(cfg: Optional[ItineraryTenantConfig], tenant: Optional[Tenant] = None) -> dict[str, Any]:
+def serialize_config(cfg: ItineraryTenantConfig | None, tenant: Tenant | None = None) -> dict[str, Any]:
     if cfg is None:
         return default_config_dict(tenant)
     return {
@@ -187,7 +188,7 @@ def serialize_quote(q: ItineraryQuote) -> dict[str, Any]:
     }
 
 
-def get_config_row(db: Session, tenant_id: str) -> Optional[ItineraryTenantConfig]:
+def get_config_row(db: Session, tenant_id: str) -> ItineraryTenantConfig | None:
     return db.query(ItineraryTenantConfig).filter_by(tenant_id=tenant_id).first()
 
 
@@ -203,7 +204,7 @@ def get_full_config(db: Session, tenant: Tenant, *, active_templates_only: bool 
     return data
 
 
-def upsert_config(db: Session, tenant: Tenant, payload: ItineraryConfigPayload, actor_id: Optional[str]) -> dict[str, Any]:
+def upsert_config(db: Session, tenant: Tenant, payload: ItineraryConfigPayload, actor_id: str | None) -> dict[str, Any]:
     cfg = get_config_row(db, tenant.id)
     if cfg is None:
         cfg = ItineraryTenantConfig(id=str(uuid.uuid4()), tenant_id=tenant.id)
@@ -235,8 +236,8 @@ def upsert_template(
     tenant_id: str,
     payload: TemplatePayload,
     *,
-    template_id: Optional[str] = None,
-    actor_id: Optional[str] = None,
+    template_id: str | None = None,
+    actor_id: str | None = None,
 ) -> ItineraryTemplate:
     tpl = None
     if template_id:
@@ -281,7 +282,7 @@ def _generate_quote_ref(db: Session, tenant: Tenant) -> str:
     return f"{prefix}-{year_short}-{count:03d}-{suffix}"
 
 
-def _resolve_caravan_name(caravans: list[dict[str, Any]], key: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+def _resolve_caravan_name(caravans: list[dict[str, Any]], key: str | None) -> tuple[str | None, str | None]:
     if not caravans:
         return key, None
     if key:
@@ -305,26 +306,28 @@ def _split_route_into_days(
     stop_names = [str(s.get("name") or "").strip() for s in stops if str(s.get("name") or "").strip()]
     if dur == 1:
         dest = " → ".join(stop_names) if stop_names else "Scenic Circuit"
-        return [{
-            "day_number": 1,
-            "title": f"{origin_name} – {dest} Day Retreat",
-            "route": f"{origin_name} → {dest} → {origin_name}" if stop_names else f"{origin_name} Local",
-            "description": f"Full-day private journey departing {origin_name}, exploring {dest or 'curated scenic stops'}, and returning comfortably by evening.",
-            "highlights": ["Private lounge & onboard amenities", "Flexible scenic halts"],
-            "stay_location": f"Return Drop, {origin_name}",
-            "km": float(total_km),
-            "drive_hours": round(total_km / 52.0, 1) if total_km else 2.0,
-            "rate_override": None,
-            "parking_cost": 0,
-            "meals_note": "Onboard welcome refreshments",
-        }]
+        return [
+            {
+                "day_number": 1,
+                "title": f"{origin_name} – {dest} Day Retreat",
+                "route": f"{origin_name} → {dest} → {origin_name}" if stop_names else f"{origin_name} Local",
+                "description": f"Full-day private journey departing {origin_name}, exploring {dest or 'curated scenic stops'}, and returning comfortably by evening.",
+                "highlights": ["Private lounge & onboard amenities", "Flexible scenic halts"],
+                "stay_location": f"Return Drop, {origin_name}",
+                "km": float(total_km),
+                "drive_hours": round(total_km / 52.0, 1) if total_km else 2.0,
+                "rate_override": None,
+                "parking_cost": 0,
+                "meals_note": "Onboard welcome refreshments",
+            }
+        ]
 
     days: list[dict[str, Any]] = []
     # Distribute total_km cleanly so sum(day.km) == total_km
     base_km = int(total_km // dur) if total_km > 0 else 0
     rem = int(total_km - base_km * dur) if total_km > 0 else 0
     if len(legs) == dur:
-        km_alloc = [float(l.get("km", 0)) for l in legs]
+        km_alloc = [float(leg.get("km", 0)) for leg in legs]
     else:
         km_alloc = [float(base_km + (1 if i < rem else 0)) for i in range(dur)]
 
@@ -348,23 +351,27 @@ def _split_route_into_days(
             pick = stop_names[min(idx, len(stop_names) - 1)] if stop_names else "Scenic Stop"
             title = f"Explore {pick}"
             route = f"{pick} Local & Scenic Circuit"
-            desc = f"Unhurried day experiencing {pick}, local attractions, and relaxed evening lounge time by the caravan."
+            desc = (
+                f"Unhurried day experiencing {pick}, local attractions, and relaxed evening lounge time by the caravan."
+            )
             stay_loc = pick
             parking = default_parking
         km_val = round(km_alloc[idx], 1)
-        days.append({
-            "day_number": dn,
-            "title": title,
-            "route": route,
-            "description": desc,
-            "highlights": [],
-            "stay_location": stay_loc,
-            "km": km_val,
-            "drive_hours": round(km_val / 52.0, 1) if km_val else 1.5,
-            "rate_override": None,
-            "parking_cost": parking,
-            "meals_note": "",
-        })
+        days.append(
+            {
+                "day_number": dn,
+                "title": title,
+                "route": route,
+                "description": desc,
+                "highlights": [],
+                "stay_location": stay_loc,
+                "km": km_val,
+                "drive_hours": round(km_val / 52.0, 1) if km_val else 1.5,
+                "rate_override": None,
+                "parking_cost": parking,
+                "meals_note": "",
+            }
+        )
     return days
 
 
@@ -372,18 +379,18 @@ def build_initial_draft(
     db: Session,
     tenant: Tenant,
     *,
-    template_slug: Optional[str] = None,
-    title: Optional[str] = None,
+    template_slug: str | None = None,
+    title: str | None = None,
     stops: list[dict[str, Any]] | None = None,
-    departure_date: Optional[str] = None,
-    duration_days: Optional[int] = None,
+    departure_date: str | None = None,
+    duration_days: int | None = None,
     guest_count: int = 4,
-    caravan_key: Optional[str] = None,
+    caravan_key: str | None = None,
     selected_kits: list[str] | None = None,
-    km_mode: Optional[str] = None,
+    km_mode: str | None = None,
     include_second_driver: bool = False,
     include_parking_estimate: bool = False,
-    custom_total_km: Optional[float] = None,
+    custom_total_km: float | None = None,
     allow_network: bool = True,
 ) -> dict[str, Any]:
     """Generate a complete, editable itinerary draft with deterministic pricing."""
@@ -398,20 +405,24 @@ def build_initial_draft(
     origin_lng = float(cfg["origin_lng"])
 
     raw_stops = stops if stops else (deepcopy(tpl.stops_json or []) if tpl else [])
-    route_info = route_svc.compute_route_distance(
-        origin_name=origin_name,
-        origin_lat=origin_lat,
-        origin_lng=origin_lng,
-        stops=raw_stops,
-        round_trip=True,
-        allow_network=allow_network,
-    ) if raw_stops else {
-        "source": "empty",
-        "total_km": int(round(custom_total_km or 0)),
-        "legs": [],
-        "resolved_stops": [],
-        "geometry": None,
-    }
+    route_info = (
+        route_svc.compute_route_distance(
+            origin_name=origin_name,
+            origin_lat=origin_lat,
+            origin_lng=origin_lng,
+            stops=raw_stops,
+            round_trip=True,
+            allow_network=allow_network,
+        )
+        if raw_stops
+        else {
+            "source": "empty",
+            "total_km": int(round(custom_total_km or 0)),
+            "legs": [],
+            "resolved_stops": [],
+            "geometry": None,
+        }
+    )
 
     dur = int(duration_days or (tpl.default_days if tpl else 2))
     dur = max(1, min(30, dur))
@@ -432,9 +443,7 @@ def build_initial_draft(
     c_key, c_name = _resolve_caravan_name(cfg.get("caravans") or [], caravan_key)
     stop_names = [str(s.get("name") or "").strip() for s in raw_stops if str(s.get("name") or "").strip()]
     route_label = (
-        f"{origin_name} → {' → '.join(stop_names)} → {origin_name}"
-        if stop_names
-        else f"{origin_name} Custom Retreat"
+        f"{origin_name} → {' → '.join(stop_names)} → {origin_name}" if stop_names else f"{origin_name} Custom Retreat"
     )
     stay_type = tpl.stay_type if tpl else "partner_estate"
     stay_policies = (cfg.get("terms") or {}).get("stay_policies") or {}
@@ -442,7 +451,11 @@ def build_initial_draft(
         "stay_type": stay_type,
         "stay_parking_note": str(stay_policies.get(stay_type) or ""),
         "interstate_permit": bool(tpl.interstate) if tpl else False,
-        "interstate_note": (tpl.default_permits_note if tpl and tpl.default_permits_note else (cfg.get("terms") or {}).get("interstate_note") or ""),
+        "interstate_note": (
+            tpl.default_permits_note
+            if tpl and tpl.default_permits_note
+            else (cfg.get("terms") or {}).get("interstate_note") or ""
+        ),
         "jlr_applicable": stay_type == "jlr",
         "jlr_note": str((cfg.get("terms") or {}).get("jlr_note") or ""),
         "show_negotiable": False,
@@ -532,8 +545,16 @@ def apply_patch_and_recompute(
             target = DayPlan(day_number=dup.day_number, title=dup.title or f"Day {dup.day_number}").model_dump()
             by_num[dup.day_number] = target
         for field_name in (
-            "title", "route", "description", "highlights", "stay_location",
-            "km", "drive_hours", "rate_override", "parking_cost", "meals_note",
+            "title",
+            "route",
+            "description",
+            "highlights",
+            "stay_location",
+            "km",
+            "drive_hours",
+            "rate_override",
+            "parking_cost",
+            "meals_note",
         ):
             val = getattr(dup, field_name)
             if val is not None:
@@ -609,7 +630,7 @@ def create_quote(
     tenant: Tenant,
     data: dict[str, Any],
     *,
-    actor_id: Optional[str] = None,
+    actor_id: str | None = None,
     origin: str = "staff_desk",
 ) -> ItineraryQuote:
     cfg = data.get("config_snapshot") or serialize_config(get_config_row(db, tenant.id), tenant)
@@ -664,11 +685,13 @@ def create_quote(
         pricing_overrides_json=pricing_overrides,
         computed_quote_json=computed,
         custom_notes_json=custom_notes,
-        edit_history_json=[{
-            "at": _now().isoformat(),
-            "actor": actor_id or origin,
-            "summary": "Initial quotation created",
-        }],
+        edit_history_json=[
+            {
+                "at": _now().isoformat(),
+                "actor": actor_id or origin,
+                "summary": "Initial quotation created",
+            }
+        ],
         status=data.get("status") or "draft",
         origin=origin,
     )
@@ -691,14 +714,25 @@ def update_quote(
     quote: ItineraryQuote,
     changes: dict[str, Any],
     *,
-    actor_id: Optional[str] = None,
-    edit_note: Optional[str] = None,
+    actor_id: str | None = None,
+    edit_note: str | None = None,
 ) -> ItineraryQuote:
     simple_fields = (
-        "inquiry_id", "booking_id", "quote_ref", "valid_until",
-        "guest_name", "guest_phone", "guest_email",
-        "title", "subtitle", "route_label", "departure_date",
-        "duration_days", "guest_count", "caravan_key", "caravan_name",
+        "inquiry_id",
+        "booking_id",
+        "quote_ref",
+        "valid_until",
+        "guest_name",
+        "guest_phone",
+        "guest_email",
+        "title",
+        "subtitle",
+        "route_label",
+        "departure_date",
+        "duration_days",
+        "guest_count",
+        "caravan_key",
+        "caravan_name",
         "status",
     )
     for f in simple_fields:
@@ -744,11 +778,13 @@ def update_quote(
     flag_modified(quote, "computed_quote_json")
 
     history = list(quote.edit_history_json or [])
-    history.append({
-        "at": _now().isoformat(),
-        "actor": actor_id or "staff",
-        "summary": edit_note or "Inline quotation update",
-    })
+    history.append(
+        {
+            "at": _now().isoformat(),
+            "actor": actor_id or "staff",
+            "summary": edit_note or "Inline quotation update",
+        }
+    )
     quote.edit_history_json = history[-50:]
     flag_modified(quote, "edit_history_json")
     db.flush()
@@ -761,10 +797,10 @@ def submit_public_itinerary(
     *,
     guest_name: str,
     guest_phone: str,
-    guest_email: Optional[str],
-    notes: Optional[str],
+    guest_email: str | None,
+    notes: str | None,
     itinerary: dict[str, Any],
-) -> tuple[ItineraryQuote, Optional[str]]:
+) -> tuple[ItineraryQuote, str | None]:
     """Persist public traveler quotation, create/merge HAIP Lead with origin='website_itinerary',
     apply structured auto-tags, dispatch lifecycle automation & team push alert."""
     from app.services import identity_service, inquiry_service, push_service
@@ -774,8 +810,8 @@ def submit_public_itinerary(
     cfg = serialize_config(get_config_row(db, tenant.id), tenant)
     clean_phone = normalize(guest_phone, region_for_tenant(db, tenant.id)) or guest_phone.strip()
 
-    guest_id: Optional[str] = None
-    inquiry_id: Optional[str] = None
+    guest_id: str | None = None
+    inquiry_id: str | None = None
     try:
         guest_id, _created = identity_service.resolve_gid(
             db,
@@ -838,15 +874,19 @@ def submit_public_itinerary(
         )
         if existing_inq is not None:
             cf = dict(existing_inq.custom_fields or {})
-            cf.update({
-                "origin": "website_itinerary",
-                "latest_itinerary_quote_id": quote.id,
-                "latest_itinerary_quote_ref": quote.quote_ref,
-                "auto_tags": auto_tags,
-            })
+            cf.update(
+                {
+                    "origin": "website_itinerary",
+                    "latest_itinerary_quote_id": quote.id,
+                    "latest_itinerary_quote_ref": quote.quote_ref,
+                    "auto_tags": auto_tags,
+                }
+            )
             existing_inq.custom_fields = cf
             flag_modified(existing_inq, "custom_fields")
-            existing_inq.special_requests = ((existing_inq.special_requests or "") + "\n\n" + "\n".join(summary_lines)).strip()[:8000]
+            existing_inq.special_requests = (
+                (existing_inq.special_requests or "") + "\n\n" + "\n".join(summary_lines)
+            ).strip()[:8000]
             if quote.departure_date:
                 existing_inq.check_in = quote.departure_date
             existing_inq.adults = quote.guest_count
@@ -874,6 +914,7 @@ def submit_public_itinerary(
             db.flush()
             try:
                 from app.services.lead_assignment_service import assign_new_lead
+
                 assign_new_lead(db, inq)
             except Exception:
                 pass
@@ -885,6 +926,7 @@ def submit_public_itinerary(
         # Best-effort async lifecycle automation + team alert (never block/fail submission)
         try:
             from app.workers.tasks.lead_lifecycle import dispatch_lifecycle_event
+
             dispatch_lifecycle_event(tenant.id, inquiry_id, "quote_sent", actor="website_itinerary")
         except Exception:
             pass
@@ -904,7 +946,7 @@ def submit_public_itinerary(
 
 def format_whatsapp_quote_message(quote: ItineraryQuote, pdf_url: str) -> str:
     cq = quote.computed_quote_json or {}
-    theme = ((quote.config_snapshot_json or {}).get("theme") or {})
+    theme = (quote.config_snapshot_json or {}).get("theme") or {}
     brand = theme.get("brand_name") or "Our Team"
     lines = [
         f"Hello {quote.guest_name or 'there'}!",
@@ -916,15 +958,17 @@ def format_whatsapp_quote_message(quote: ItineraryQuote, pdf_url: str) -> str:
         lines.append(f"Route: {quote.route_label}")
     if quote.caravan_name:
         lines.append(f"Vehicle: {quote.caravan_name}")
-    lines.extend([
-        f"Duration: {quote.duration_days} {'day' if quote.duration_days == 1 else 'days'} · Guests: {quote.guest_count}",
-        f"Est. Distance: {cq.get('estimated_total_km', 0)} km (incl. {cq.get('included_km_total', 0)} km)",
-        "",
-        f"Subtotal: {pricing_svc.format_inr(cq.get('subtotal', 0))}",
-        f"GST ({int(round(cq.get('gst_percent', 18)))}%): {pricing_svc.format_inr(cq.get('gst_amount', 0))}",
-        f"*Total incl. GST: {pricing_svc.format_inr(cq.get('total_incl_gst', 0))}*",
-        f"Advance to Confirm ({int(round(cq.get('advance_percent', 50)))}%): {pricing_svc.format_inr(cq.get('advance_amount', 0))}",
-        "",
-        f"View & Download 2-page PDF Quotation:\n{pdf_url}",
-    ])
+    lines.extend(
+        [
+            f"Duration: {quote.duration_days} {'day' if quote.duration_days == 1 else 'days'} · Guests: {quote.guest_count}",
+            f"Est. Distance: {cq.get('estimated_total_km', 0)} km (incl. {cq.get('included_km_total', 0)} km)",
+            "",
+            f"Subtotal: {pricing_svc.format_inr(cq.get('subtotal', 0))}",
+            f"GST ({int(round(cq.get('gst_percent', 18)))}%): {pricing_svc.format_inr(cq.get('gst_amount', 0))}",
+            f"*Total incl. GST: {pricing_svc.format_inr(cq.get('total_incl_gst', 0))}*",
+            f"Advance to Confirm ({int(round(cq.get('advance_percent', 50)))}%): {pricing_svc.format_inr(cq.get('advance_amount', 0))}",
+            "",
+            f"View & Download 2-page PDF Quotation:\n{pdf_url}",
+        ]
+    )
     return "\n".join(lines)

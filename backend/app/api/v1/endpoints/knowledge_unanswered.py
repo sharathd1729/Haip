@@ -1,13 +1,12 @@
 """Knowledge Base Auto-Learning ('Unanswered Questions') API endpoints.
 
-  GET  /api/v1/kb/unanswered?status=pending
-  GET  /api/v1/kb/unanswered/count
-  POST /api/v1/kb/unanswered/{item_id}/approve
-  POST /api/v1/kb/unanswered/{item_id}/dismiss
+GET  /api/v1/kb/unanswered?status=pending
+GET  /api/v1/kb/unanswered/count
+POST /api/v1/kb/unanswered/{item_id}/approve
+POST /api/v1/kb/unanswered/{item_id}/dismiss
 """
-from __future__ import annotations
 
-from typing import Optional
+from __future__ import annotations
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -28,7 +27,7 @@ class ApproveUnansweredRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=500)
     answer: str = Field(..., min_length=2, max_length=4000)
     category: str = Field("faq", max_length=30)
-    property_id: Optional[str] = None
+    property_id: str | None = None
 
 
 def _serialize(row: KbUnansweredQuestion) -> dict:
@@ -55,11 +54,7 @@ def pending_count(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    cnt = (
-        db.query(KbUnansweredQuestion)
-        .filter_by(tenant_id=user.tenant_id, status="pending")
-        .count()
-    )
+    cnt = db.query(KbUnansweredQuestion).filter_by(tenant_id=user.tenant_id, status="pending").count()
     return {"pending_count": cnt}
 
 
@@ -78,11 +73,7 @@ def list_unanswered(
         .limit(limit)
         .all()
     )
-    pending_cnt = (
-        db.query(KbUnansweredQuestion)
-        .filter_by(tenant_id=user.tenant_id, status="pending")
-        .count()
-    )
+    pending_cnt = db.query(KbUnansweredQuestion).filter_by(tenant_id=user.tenant_id, status="pending").count()
     return {"items": [_serialize(r) for r in rows], "count": len(rows), "pending_count": pending_cnt}
 
 
@@ -111,6 +102,7 @@ def approve_item(
     # Best-effort async re-index so Echo, WhatsApp & Guest App use it immediately
     try:
         from app.workers.tasks.embed_knowledge import embed_entry
+
         embed_entry.delay(user.tenant_id, entry.id)
     except Exception as exc:  # noqa: BLE001
         log.warning("kb_autolearn_embed_enqueue_failed", entry_id=entry.id, error=type(exc).__name__)

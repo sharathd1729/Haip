@@ -43,7 +43,7 @@ Long reference (milestone history, shipped modules, LLM routing table, Leads360 
 - LLM: always `get_llm(task)` from `backend/app/adapters/llm/`; never import a provider or hardcode `model=`. `_TASK_ROUTES` is the source of truth for routing. Never call an LLM inside a request handler.
 - Stages: `pipeline_stages` is a per-tenant catalog; two stage code paths coexist in `inquiry_service.py` (`update_stage`/`_apply_stage` and `update_stage_by_id`/`_apply_stage_by_id`): anything hooking stage transitions must hook BOTH. Only `valid`-category stages count as leads.
 - A lead = a guest with a usable phone (`guests.lead_identified_at`); never count DMs/conversations as leads.
-- Alembic: one head (now `245`); a failed `alembic upgrade` that "logs success" means a swallowed earlier error: check `env.py`. `CREATE TABLE IF NOT EXISTS` never repairs an existing table.
+- Alembic: one head (now `248`); a failed `alembic upgrade` that "logs success" means a swallowed earlier error: check `env.py`. `CREATE TABLE IF NOT EXISTS` never repairs an existing table.
 - UI: build from `frontend/src/components/ui/kit/`; colours from tokens (`--haip-*`), no new hex, no AI-looking icons/emoji; phone first (375px, 44px tap targets); money in lakh/crore, times in the workspace timezone; first client render must equal the server's (no `localStorage`/`Date.now()` in render).
 - Tests: run what the change needs (`cd backend && python scripts/select_tests.py`); frontend: `cd frontend && npx tsc --noEmit --skipLibCheck` + `npx vitest related <files> --run`. Product "today" = the workspace timezone, never the machine clock.
 - Auth: custom JWT (not Supabase Auth); MFA enforced at login; module entitlement fails closed.

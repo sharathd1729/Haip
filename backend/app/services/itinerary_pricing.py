@@ -13,10 +13,11 @@ Supports:
   * Advance % (default from tenant pricing rules, e.g. 50%)
   * Dynamic footnotes (JLR, Inter-State Permit, Negotiable, Parking policy)
 """
+
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Optional
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 
 def _d(val: Any, default: str = "0") -> Decimal:
@@ -71,17 +72,39 @@ def compute_quote(
     guests = max(1, int(guest_count or 1))
 
     currency = str(rules.get("currency") or "INR")
-    base_daily_rate = _d(ov.get("base_daily_rate") if ov.get("base_daily_rate") is not None else rules.get("base_daily_rate", 25000))
-    included_km_per_day = _d(ov.get("included_km_per_day") if ov.get("included_km_per_day") is not None else rules.get("included_km_per_day", 250))
-    extra_km_rate = _d(ov.get("extra_km_rate") if ov.get("extra_km_rate") is not None else rules.get("extra_km_rate", 100))
-    base_guests = max(1, int(ov.get("base_guests") if ov.get("base_guests") is not None else rules.get("base_guests", 4)))
-    extra_guest_rate = _d(ov.get("extra_guest_rate_per_day") if ov.get("extra_guest_rate_per_day") is not None else rules.get("extra_guest_rate_per_day", 0))
-    child_rate = _d(ov.get("child_rate_per_day") if ov.get("child_rate_per_day") is not None else rules.get("child_rate_per_day", 0))
-    pet_fee = _d(ov.get("pet_fee_per_trip") if ov.get("pet_fee_per_trip") is not None else rules.get("pet_fee_per_trip", 0))
+    base_daily_rate = _d(
+        ov.get("base_daily_rate") if ov.get("base_daily_rate") is not None else rules.get("base_daily_rate", 25000)
+    )
+    included_km_per_day = _d(
+        ov.get("included_km_per_day")
+        if ov.get("included_km_per_day") is not None
+        else rules.get("included_km_per_day", 250)
+    )
+    extra_km_rate = _d(
+        ov.get("extra_km_rate") if ov.get("extra_km_rate") is not None else rules.get("extra_km_rate", 100)
+    )
+    base_guests = max(
+        1, int(ov.get("base_guests") if ov.get("base_guests") is not None else rules.get("base_guests", 4))
+    )
+    extra_guest_rate = _d(
+        ov.get("extra_guest_rate_per_day")
+        if ov.get("extra_guest_rate_per_day") is not None
+        else rules.get("extra_guest_rate_per_day", 0)
+    )
+    child_rate = _d(
+        ov.get("child_rate_per_day") if ov.get("child_rate_per_day") is not None else rules.get("child_rate_per_day", 0)
+    )
+    pet_fee = _d(
+        ov.get("pet_fee_per_trip") if ov.get("pet_fee_per_trip") is not None else rules.get("pet_fee_per_trip", 0)
+    )
     children_count = max(0, int(ov.get("children_count") or 0))
     pet_count = max(0, int(ov.get("pet_count") or 0))
     waive_extra_guest = bool(ov.get("waive_extra_guest_fee", False))
-    second_driver_rate = _d(ov.get("second_driver_rate_per_day") if ov.get("second_driver_rate_per_day") is not None else rules.get("second_driver_rate_per_day", 0))
+    second_driver_rate = _d(
+        ov.get("second_driver_rate_per_day")
+        if ov.get("second_driver_rate_per_day") is not None
+        else rules.get("second_driver_rate_per_day", 0)
+    )
     gst_percent = _d(ov.get("gst_percent") if ov.get("gst_percent") is not None else rules.get("gst_percent", 18))
     gst_mode = str(ov.get("gst_mode") or "exclusive")
     if gst_mode not in ("exclusive", "inclusive"):
@@ -91,7 +114,9 @@ def compute_quote(
         pricing_mode = "itemized"
     lump_sum_amount_raw = ov.get("lump_sum_amount")
     lump_sum_label = str(ov.get("lump_sum_label") or "").strip()
-    advance_percent = _d(ov.get("advance_percent") if ov.get("advance_percent") is not None else rules.get("advance_percent", 50))
+    advance_percent = _d(
+        ov.get("advance_percent") if ov.get("advance_percent") is not None else rules.get("advance_percent", 50)
+    )
     km_mode = str(ov.get("km_mode") or rules.get("km_mode") or "pooled")
     if km_mode not in ("pooled", "per_day"):
         km_mode = "pooled"
@@ -128,12 +153,14 @@ def compute_quote(
             rate = max(Decimal("0"), base_daily_rate)
             is_override = False
         base_total_dec += rate
-        day_rate_breakdown.append({
-            "day_number": dn,
-            "rate": _inr_int(rate),
-            "is_custom": is_override,
-            "km": float(_d(day_obj.get("km", 0))),
-        })
+        day_rate_breakdown.append(
+            {
+                "day_number": dn,
+                "rate": _inr_int(rate),
+                "is_custom": is_override,
+                "km": float(_d(day_obj.get("km", 0))),
+            }
+        )
 
     # ── 2. Distance (pooled vs. per-day extra KM) ────────────────────────────
     total_km_dec = sum((_d(d.get("km", 0)) for d in by_day_num.values()), Decimal("0"))
@@ -177,14 +204,16 @@ def compute_quote(
         qty = dur if billing == "per_day" else 1
         line_amount = unit_price * Decimal(qty)
         kits_total_dec += line_amount
-        kit_lines.append({
-            "key": key_str,
-            "name": str(kdef.get("name") or key_str),
-            "billing": billing,
-            "unit_price": _inr_int(unit_price),
-            "qty": qty,
-            "amount": _inr_int(line_amount),
-        })
+        kit_lines.append(
+            {
+                "key": key_str,
+                "name": str(kdef.get("name") or key_str),
+                "billing": billing,
+                "unit_price": _inr_int(unit_price),
+                "qty": qty,
+                "amount": _inr_int(line_amount),
+            }
+        )
 
     # ── 4b. Custom ad-hoc add-ons ────────────────────────────────────────────
     custom_addon_lines: list[dict[str, Any]] = []
@@ -197,15 +226,17 @@ def compute_quote(
         qty = dur if billing == "per_day" else 1
         line_amt = unit_amt * Decimal(qty)
         custom_addons_total_dec += line_amt
-        custom_addon_lines.append({
-            "key": str(ca.get("key") or f"addon_{len(custom_addon_lines) + 1}"),
-            "name": str(ca.get("name")).strip(),
-            "billing": billing,
-            "unit_price": _inr_int(unit_amt),
-            "qty": qty,
-            "amount": _inr_int(line_amt),
-            "note": str(ca.get("note") or ""),
-        })
+        custom_addon_lines.append(
+            {
+                "key": str(ca.get("key") or f"addon_{len(custom_addon_lines) + 1}"),
+                "name": str(ca.get("name")).strip(),
+                "billing": billing,
+                "unit_price": _inr_int(unit_amt),
+                "qty": qty,
+                "amount": _inr_int(line_amt),
+                "note": str(ca.get("note") or ""),
+            }
+        )
 
     # ── 5. Optional 2nd driver ───────────────────────────────────────────────
     second_driver_amount_dec = (
@@ -271,129 +302,179 @@ def compute_quote(
     second_driver_amount = _inr_int(second_driver_amount_dec)
     parking_amount = _inr_int(parking_amount_dec)
     discount_applied = _inr_int(discount_applied_dec)
-    advance_amount = _inr_int(Decimal(total_incl_gst) * max(Decimal("0"), min(Decimal("100"), advance_percent)) / Decimal("100"))
+    advance_amount = _inr_int(
+        Decimal(total_incl_gst) * max(Decimal("0"), min(Decimal("100"), advance_percent)) / Decimal("100")
+    )
     balance_amount = total_incl_gst - advance_amount
 
     # ── 8. Itemized line items for Page 1 quotation table ────────────────────
     line_items: list[dict[str, Any]] = []
     if pricing_mode == "lump_sum" and lump_sum_amount_raw is not None:
-        line_items.append({
-            "key": "lump_sum_package",
-            "label": lump_sum_label or f"Custom Package ({dur} {'day' if dur == 1 else 'days'})",
-            "detail": f"Agreed package total ({'incl. GST' if gst_mode == 'inclusive' else '+ GST'})",
-            "amount": _inr_int(max(Decimal("0"), _d(lump_sum_amount_raw))),
-        })
+        line_items.append(
+            {
+                "key": "lump_sum_package",
+                "label": lump_sum_label or f"Custom Package ({dur} {'day' if dur == 1 else 'days'})",
+                "detail": f"Agreed package total ({'incl. GST' if gst_mode == 'inclusive' else '+ GST'})",
+                "amount": _inr_int(max(Decimal("0"), _d(lump_sum_amount_raw))),
+            }
+        )
         for cal in custom_addon_lines:
-            detail = f"{format_inr(cal['unit_price'])} × {cal['qty']} days" if cal["billing"] == "per_day" else (cal["note"] or "Custom add-on")
-            line_items.append({
-                "key": f"custom_addon_{cal['key']}",
-                "label": cal["name"],
-                "detail": detail,
-                "amount": cal["amount"],
-            })
+            detail = (
+                f"{format_inr(cal['unit_price'])} × {cal['qty']} days"
+                if cal["billing"] == "per_day"
+                else (cal["note"] or "Custom add-on")
+            )
+            line_items.append(
+                {
+                    "key": f"custom_addon_{cal['key']}",
+                    "label": cal["name"],
+                    "detail": detail,
+                    "amount": cal["amount"],
+                }
+            )
     elif has_festive_override:
         for row in day_rate_breakdown:
             tag = " (Custom / Festive Rate)" if row["is_custom"] else ""
-            line_items.append({
-                "key": f"day_{row['day_number']}",
-                "label": f"Day {row['day_number']} Charter{tag}",
-                "detail": f"Includes {int(included_km_per_day)} km & up to {base_guests} guests",
-                "amount": row["rate"],
-            })
+            line_items.append(
+                {
+                    "key": f"day_{row['day_number']}",
+                    "label": f"Day {row['day_number']} Charter{tag}",
+                    "detail": f"Includes {int(included_km_per_day)} km & up to {base_guests} guests",
+                    "amount": row["rate"],
+                }
+            )
     else:
-        line_items.append({
-            "key": "base_charter",
-            "label": f"Base Caravan Charter ({dur} {'day' if dur == 1 else 'days'} × {format_inr(base_daily_rate)})",
-            "detail": f"Includes {int(included_km_per_day)} km/day & up to {base_guests} guests",
-            "amount": base_total,
-        })
+        line_items.append(
+            {
+                "key": "base_charter",
+                "label": f"Base Caravan Charter ({dur} {'day' if dur == 1 else 'days'} × {format_inr(base_daily_rate)})",
+                "detail": f"Includes {int(included_km_per_day)} km/day & up to {base_guests} guests",
+                "amount": base_total,
+            }
+        )
 
     if pricing_mode != "lump_sum" and extra_guests > 0 and extra_guest_amount > 0:
-        line_items.append({
-            "key": "extra_guests",
-            "label": f"Extra Adults ({extra_guests} × {format_inr(extra_guest_rate)}/day × {dur} {'day' if dur == 1 else 'days'})",
-            "detail": f"Beyond {base_guests} included adults",
-            "amount": extra_guest_amount,
-        })
+        line_items.append(
+            {
+                "key": "extra_guests",
+                "label": f"Extra Adults ({extra_guests} × {format_inr(extra_guest_rate)}/day × {dur} {'day' if dur == 1 else 'days'})",
+                "detail": f"Beyond {base_guests} included adults",
+                "amount": extra_guest_amount,
+            }
+        )
     if pricing_mode != "lump_sum" and children_count > 0 and child_amount > 0:
-        line_items.append({
-            "key": "children",
-            "label": f"Children ({children_count} × {format_inr(child_rate)}/day × {dur} {'day' if dur == 1 else 'days'})",
-            "detail": "Kids travelling on board",
-            "amount": child_amount,
-        })
+        line_items.append(
+            {
+                "key": "children",
+                "label": f"Children ({children_count} × {format_inr(child_rate)}/day × {dur} {'day' if dur == 1 else 'days'})",
+                "detail": "Kids travelling on board",
+                "amount": child_amount,
+            }
+        )
     if pricing_mode != "lump_sum" and pet_count > 0 and pet_amount > 0:
-        line_items.append({
-            "key": "pets",
-            "label": f"Pet Fee ({pet_count} × {format_inr(pet_fee)})",
-            "detail": "Extra deep-cleaning & pet comfort prep",
-            "amount": pet_amount,
-        })
+        line_items.append(
+            {
+                "key": "pets",
+                "label": f"Pet Fee ({pet_count} × {format_inr(pet_fee)})",
+                "detail": "Extra deep-cleaning & pet comfort prep",
+                "amount": pet_amount,
+            }
+        )
 
     km_mode_label = "pooled across trip" if km_mode == "pooled" else "calculated per day"
     extra_km_num = float(extra_km_dec.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
     if pricing_mode != "lump_sum" and extra_km_amount > 0:
-        line_items.append({
-            "key": "extra_km",
-            "label": f"Extra Distance ({int(round(extra_km_num))} km × {format_inr(extra_km_rate)}/km)",
-            "detail": f"Est. {int(round(float(total_km_dec)))} km vs {int(round(float(included_km_total_dec)))} km included ({km_mode_label})",
-            "amount": extra_km_amount,
-        })
+        line_items.append(
+            {
+                "key": "extra_km",
+                "label": f"Extra Distance ({int(round(extra_km_num))} km × {format_inr(extra_km_rate)}/km)",
+                "detail": f"Est. {int(round(float(total_km_dec)))} km vs {int(round(float(included_km_total_dec)))} km included ({km_mode_label})",
+                "amount": extra_km_amount,
+            }
+        )
 
     if pricing_mode != "lump_sum":
         for kl in kit_lines:
-            detail = f"{format_inr(kl['unit_price'])} × {kl['qty']} days" if kl["billing"] == "per_day" else "Flat per trip"
-            line_items.append({
-                "key": f"kit_{kl['key']}",
-                "label": f"Top-Up Kit: {kl['name']}",
-                "detail": detail,
-                "amount": kl["amount"],
-            })
+            detail = (
+                f"{format_inr(kl['unit_price'])} × {kl['qty']} days" if kl["billing"] == "per_day" else "Flat per trip"
+            )
+            line_items.append(
+                {
+                    "key": f"kit_{kl['key']}",
+                    "label": f"Top-Up Kit: {kl['name']}",
+                    "detail": detail,
+                    "amount": kl["amount"],
+                }
+            )
         for cal in custom_addon_lines:
-            detail = f"{format_inr(cal['unit_price'])} × {cal['qty']} days" if cal["billing"] == "per_day" else (cal["note"] or "Custom add-on")
-            line_items.append({
-                "key": f"custom_addon_{cal['key']}",
-                "label": cal["name"],
-                "detail": detail,
-                "amount": cal["amount"],
-            })
+            detail = (
+                f"{format_inr(cal['unit_price'])} × {cal['qty']} days"
+                if cal["billing"] == "per_day"
+                else (cal["note"] or "Custom add-on")
+            )
+            line_items.append(
+                {
+                    "key": f"custom_addon_{cal['key']}",
+                    "label": cal["name"],
+                    "detail": detail,
+                    "amount": cal["amount"],
+                }
+            )
 
     if pricing_mode != "lump_sum" and second_driver_amount > 0:
-        line_items.append({
-            "key": "second_driver",
-            "label": f"Optional 2nd Driver ({dur} {'day' if dur == 1 else 'days'} × {format_inr(second_driver_rate)})",
-            "detail": "Recommended for long-haul or night stretches",
-            "amount": second_driver_amount,
-        })
+        line_items.append(
+            {
+                "key": "second_driver",
+                "label": f"Optional 2nd Driver ({dur} {'day' if dur == 1 else 'days'} × {format_inr(second_driver_rate)})",
+                "detail": "Recommended for long-haul or night stretches",
+                "amount": second_driver_amount,
+            }
+        )
 
     if pricing_mode != "lump_sum" and parking_amount > 0:
-        line_items.append({
-            "key": "parking_estimate",
-            "label": "Estimated Caravan Parking / Stay Access",
-            "detail": "Estimated partner/property overnight parking",
-            "amount": parking_amount,
-        })
+        line_items.append(
+            {
+                "key": "parking_estimate",
+                "label": "Estimated Caravan Parking / Stay Access",
+                "detail": "Estimated partner/property overnight parking",
+                "amount": parking_amount,
+            }
+        )
 
     if discount_applied > 0:
-        line_items.append({
-            "key": "discount",
-            "label": str(ov.get("discount_label") or "Special Adjustment"),
-            "detail": "Applied before GST",
-            "amount": -discount_applied,
-        })
+        line_items.append(
+            {
+                "key": "discount",
+                "label": str(ov.get("discount_label") or "Special Adjustment"),
+                "detail": "Applied before GST",
+                "amount": -discount_applied,
+            }
+        )
 
     # ── 9. Dynamic footnotes ─────────────────────────────────────────────────
     footnotes: list[dict[str, str]] = []
     if notes.get("jlr_applicable"):
-        txt = str(notes.get("jlr_note") or terms_cfg.get("jlr_note") or "Jungle Lodges & Resorts (JLR) safari, meals, and stay tariffs are billed directly at actuals by JLR.").strip()
+        txt = str(
+            notes.get("jlr_note")
+            or terms_cfg.get("jlr_note")
+            or "Jungle Lodges & Resorts (JLR) safari, meals, and stay tariffs are billed directly at actuals by JLR."
+        ).strip()
         if txt:
             footnotes.append({"key": "jlr", "label": "JLR / Wildlife", "text": txt})
     if notes.get("interstate_permit"):
-        txt = str(notes.get("interstate_note") or terms_cfg.get("interstate_note") or "Inter-state border permits, entry taxes, and highway tolls outside the home state are payable at actuals.").strip()
+        txt = str(
+            notes.get("interstate_note")
+            or terms_cfg.get("interstate_note")
+            or "Inter-state border permits, entry taxes, and highway tolls outside the home state are payable at actuals."
+        ).strip()
         if txt:
             footnotes.append({"key": "interstate", "label": "Inter-State Permit", "text": txt})
     if notes.get("show_negotiable"):
-        txt = str(notes.get("negotiable_note") or terms_cfg.get("negotiable_note") or "Indicative quotation — customisations and final terms are negotiable upon confirmation.").strip()
+        txt = str(
+            notes.get("negotiable_note")
+            or terms_cfg.get("negotiable_note")
+            or "Indicative quotation — customisations and final terms are negotiable upon confirmation."
+        ).strip()
         if txt:
             footnotes.append({"key": "negotiable", "label": "Flexible Terms", "text": txt})
 

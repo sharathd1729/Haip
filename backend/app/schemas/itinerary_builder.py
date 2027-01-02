@@ -1,9 +1,10 @@
 """Pydantic v2 schemas for the multi-tenant Self-Service Itinerary & Structured Quotation Builder."""
+
 from __future__ import annotations
 
-from typing import Any, Literal, Optional
-from pydantic import BaseModel, Field, field_validator
+from typing import Any, Literal
 
+from pydantic import BaseModel, Field, field_validator
 
 KmMode = Literal["pooled", "per_day"]
 StayType = Literal["jlr", "partner_estate", "guest_arranged", "custom"]
@@ -32,7 +33,7 @@ class KitItem(BaseModel):
     description: str = Field("", max_length=320)
     price: int = Field(..., ge=0)
     billing: KitBilling = "per_trip"
-    badge: Optional[str] = Field(None, max_length=40)
+    badge: str | None = Field(None, max_length=40)
 
 
 class CaravanItem(BaseModel):
@@ -94,8 +95,8 @@ class ContactFooterConfig(BaseModel):
 
 class RouteStop(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
-    lat: Optional[float] = Field(None, ge=-90, le=90)
-    lng: Optional[float] = Field(None, ge=-180, le=180)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
     overnight: bool = False
     notes: str = Field("", max_length=300)
 
@@ -108,8 +109,8 @@ class DayPlan(BaseModel):
     highlights: list[str] = Field(default_factory=list)
     stay_location: str = Field("", max_length=160)
     km: float = Field(0, ge=0, le=5000)
-    drive_hours: Optional[float] = Field(None, ge=0, le=48)
-    rate_override: Optional[int] = Field(None, ge=0)
+    drive_hours: float | None = Field(None, ge=0, le=48)
+    rate_override: int | None = Field(None, ge=0)
     parking_cost: int = Field(0, ge=0)
     meals_note: str = Field("", max_length=240)
 
@@ -124,28 +125,28 @@ class CustomAddonItem(BaseModel):
 
 class PricingOverrides(BaseModel):
     pricing_mode: Literal["itemized", "lump_sum"] = "itemized"
-    lump_sum_amount: Optional[int] = Field(None, ge=0)
+    lump_sum_amount: int | None = Field(None, ge=0)
     lump_sum_label: str = Field("", max_length=160)
     gst_mode: Literal["exclusive", "inclusive"] = "exclusive"
     custom_addons: list[CustomAddonItem] = Field(default_factory=list)
-    km_mode: Optional[KmMode] = None
-    base_daily_rate: Optional[int] = Field(None, ge=0)
-    included_km_per_day: Optional[int] = Field(None, ge=0)
-    extra_km_rate: Optional[int] = Field(None, ge=0)
-    base_guests: Optional[int] = Field(None, ge=1)
-    extra_guest_rate_per_day: Optional[int] = Field(None, ge=0)
-    child_rate_per_day: Optional[int] = Field(None, ge=0)
-    pet_fee_per_trip: Optional[int] = Field(None, ge=0)
+    km_mode: KmMode | None = None
+    base_daily_rate: int | None = Field(None, ge=0)
+    included_km_per_day: int | None = Field(None, ge=0)
+    extra_km_rate: int | None = Field(None, ge=0)
+    base_guests: int | None = Field(None, ge=1)
+    extra_guest_rate_per_day: int | None = Field(None, ge=0)
+    child_rate_per_day: int | None = Field(None, ge=0)
+    pet_fee_per_trip: int | None = Field(None, ge=0)
     children_count: int = Field(0, ge=0, le=20)
     pet_count: int = Field(0, ge=0, le=10)
-    nights_override: Optional[int] = Field(None, ge=0, le=60)
+    nights_override: int | None = Field(None, ge=0, le=60)
     waive_extra_guest_fee: bool = False
-    gst_percent: Optional[float] = Field(None, ge=0, le=50)
-    advance_percent: Optional[float] = Field(None, ge=0, le=100)
+    gst_percent: float | None = Field(None, ge=0, le=50)
+    advance_percent: float | None = Field(None, ge=0, le=100)
     include_second_driver: bool = False
-    second_driver_rate_per_day: Optional[int] = Field(None, ge=0)
+    second_driver_rate_per_day: int | None = Field(None, ge=0)
     include_parking_estimate: bool = False
-    parking_per_night_override: Optional[int] = Field(None, ge=0)
+    parking_per_night_override: int | None = Field(None, ge=0)
     discount_amount: int = Field(0, ge=0)
     discount_label: str = Field("", max_length=120)
     day_rates: dict[str, int] = Field(default_factory=dict)
@@ -160,9 +161,9 @@ class CustomNotes(BaseModel):
     jlr_note: str = Field("", max_length=500)
     negotiable_note: str = Field("", max_length=300)
     show_negotiable: bool = False
-    custom_inclusions_override: Optional[InclusionsSection] = None
-    custom_terms_override: Optional[list[str]] = None
-    cancellation_override: Optional[list[str]] = None
+    custom_inclusions_override: InclusionsSection | None = None
+    custom_terms_override: list[str] | None = None
+    cancellation_override: list[str] | None = None
     prepared_by: str = Field("", max_length=120)
     footer_note: str = Field("", max_length=400)
     pickup_location: str = Field("", max_length=160)
@@ -201,46 +202,46 @@ class TemplatePayload(BaseModel):
 
 class RouteKmRequest(BaseModel):
     stops: list[RouteStop] = Field(..., min_length=1, max_length=20)
-    origin_name: Optional[str] = Field(None, max_length=120)
-    origin_lat: Optional[float] = Field(None, ge=-90, le=90)
-    origin_lng: Optional[float] = Field(None, ge=-180, le=180)
+    origin_name: str | None = Field(None, max_length=120)
+    origin_lat: float | None = Field(None, ge=-90, le=90)
+    origin_lng: float | None = Field(None, ge=-180, le=180)
     round_trip: bool = True
 
 
 class GenerateItineraryRequest(BaseModel):
-    template_slug: Optional[str] = Field(None, max_length=100)
-    title: Optional[str] = Field(None, max_length=200)
+    template_slug: str | None = Field(None, max_length=100)
+    title: str | None = Field(None, max_length=200)
     stops: list[RouteStop] = Field(default_factory=list, max_length=20)
-    departure_date: Optional[str] = Field(None, max_length=32)
-    duration_days: Optional[int] = Field(None, ge=1, le=30)
+    departure_date: str | None = Field(None, max_length=32)
+    duration_days: int | None = Field(None, ge=1, le=30)
     guest_count: int = Field(4, ge=1, le=30)
-    caravan_key: Optional[str] = Field(None, max_length=80)
+    caravan_key: str | None = Field(None, max_length=80)
     selected_kits: list[str] = Field(default_factory=list)
-    km_mode: Optional[KmMode] = None
+    km_mode: KmMode | None = None
     include_second_driver: bool = False
     include_parking_estimate: bool = False
-    custom_total_km: Optional[float] = Field(None, ge=0, le=20000)
+    custom_total_km: float | None = Field(None, ge=0, le=20000)
 
 
 class QuoteCreateRequest(BaseModel):
-    inquiry_id: Optional[str] = None
-    booking_id: Optional[str] = None
-    template_id: Optional[str] = None
-    template_slug: Optional[str] = None
-    quote_ref: Optional[str] = Field(None, max_length=64)
-    valid_until: Optional[str] = Field(None, max_length=32)
-    guest_name: Optional[str] = Field(None, max_length=160)
-    guest_phone: Optional[str] = Field(None, max_length=40)
-    guest_email: Optional[str] = Field(None, max_length=160)
-    title: Optional[str] = Field(None, max_length=200)
-    subtitle: Optional[str] = Field(None, max_length=320)
-    route_label: Optional[str] = Field(None, max_length=320)
-    departure_date: Optional[str] = Field(None, max_length=32)
+    inquiry_id: str | None = None
+    booking_id: str | None = None
+    template_id: str | None = None
+    template_slug: str | None = None
+    quote_ref: str | None = Field(None, max_length=64)
+    valid_until: str | None = Field(None, max_length=32)
+    guest_name: str | None = Field(None, max_length=160)
+    guest_phone: str | None = Field(None, max_length=40)
+    guest_email: str | None = Field(None, max_length=160)
+    title: str | None = Field(None, max_length=200)
+    subtitle: str | None = Field(None, max_length=320)
+    route_label: str | None = Field(None, max_length=320)
+    departure_date: str | None = Field(None, max_length=32)
     duration_days: int = Field(2, ge=1, le=30)
     guest_count: int = Field(4, ge=1, le=30)
-    caravan_key: Optional[str] = Field(None, max_length=80)
+    caravan_key: str | None = Field(None, max_length=80)
     stops: list[RouteStop] = Field(default_factory=list)
-    route_geometry: Optional[dict[str, Any]] = None
+    route_geometry: dict[str, Any] | None = None
     days: list[DayPlan] = Field(default_factory=list)
     selected_kits: list[str] = Field(default_factory=list)
     pricing_overrides: PricingOverrides = Field(default_factory=PricingOverrides)
@@ -249,70 +250,72 @@ class QuoteCreateRequest(BaseModel):
 
 
 class QuoteUpdateRequest(BaseModel):
-    inquiry_id: Optional[str] = None
-    booking_id: Optional[str] = None
-    quote_ref: Optional[str] = Field(None, max_length=64)
-    valid_until: Optional[str] = Field(None, max_length=32)
-    guest_name: Optional[str] = Field(None, max_length=160)
-    guest_phone: Optional[str] = Field(None, max_length=40)
-    guest_email: Optional[str] = Field(None, max_length=160)
-    title: Optional[str] = Field(None, max_length=200)
-    subtitle: Optional[str] = Field(None, max_length=320)
-    route_label: Optional[str] = Field(None, max_length=320)
-    departure_date: Optional[str] = Field(None, max_length=32)
-    duration_days: Optional[int] = Field(None, ge=1, le=30)
-    guest_count: Optional[int] = Field(None, ge=1, le=30)
-    caravan_key: Optional[str] = Field(None, max_length=80)
-    caravan_name: Optional[str] = Field(None, max_length=160)
-    stops: Optional[list[RouteStop]] = None
-    route_geometry: Optional[dict[str, Any]] = None
-    days: Optional[list[DayPlan]] = None
-    selected_kits: Optional[list[str]] = None
-    pricing_overrides: Optional[PricingOverrides] = None
-    custom_notes: Optional[CustomNotes] = None
-    status: Optional[QuoteStatus] = None
-    edit_note: Optional[str] = Field(None, max_length=240)
+    inquiry_id: str | None = None
+    booking_id: str | None = None
+    quote_ref: str | None = Field(None, max_length=64)
+    valid_until: str | None = Field(None, max_length=32)
+    guest_name: str | None = Field(None, max_length=160)
+    guest_phone: str | None = Field(None, max_length=40)
+    guest_email: str | None = Field(None, max_length=160)
+    title: str | None = Field(None, max_length=200)
+    subtitle: str | None = Field(None, max_length=320)
+    route_label: str | None = Field(None, max_length=320)
+    departure_date: str | None = Field(None, max_length=32)
+    duration_days: int | None = Field(None, ge=1, le=30)
+    guest_count: int | None = Field(None, ge=1, le=30)
+    caravan_key: str | None = Field(None, max_length=80)
+    caravan_name: str | None = Field(None, max_length=160)
+    stops: list[RouteStop] | None = None
+    route_geometry: dict[str, Any] | None = None
+    days: list[DayPlan] | None = None
+    selected_kits: list[str] | None = None
+    pricing_overrides: PricingOverrides | None = None
+    custom_notes: CustomNotes | None = None
+    status: QuoteStatus | None = None
+    edit_note: str | None = Field(None, max_length=240)
 
 
 # ── AI Prompt-to-Edit structured patch (strictly validated; ZERO computed totals allowed) ──
 
+
 class DayPatchItem(BaseModel):
     day_number: int = Field(..., ge=1, le=60)
-    title: Optional[str] = Field(None, max_length=160)
-    route: Optional[str] = Field(None, max_length=240)
-    description: Optional[str] = Field(None, max_length=1200)
-    highlights: Optional[list[str]] = None
-    stay_location: Optional[str] = Field(None, max_length=160)
-    km: Optional[float] = Field(None, ge=0, le=5000)
-    drive_hours: Optional[float] = Field(None, ge=0, le=48)
-    rate_override: Optional[int] = Field(None, ge=0)
-    parking_cost: Optional[int] = Field(None, ge=0)
-    meals_note: Optional[str] = Field(None, max_length=240)
+    title: str | None = Field(None, max_length=160)
+    route: str | None = Field(None, max_length=240)
+    description: str | None = Field(None, max_length=1200)
+    highlights: list[str] | None = None
+    stay_location: str | None = Field(None, max_length=160)
+    km: float | None = Field(None, ge=0, le=5000)
+    drive_hours: float | None = Field(None, ge=0, le=48)
+    rate_override: int | None = Field(None, ge=0)
+    parking_cost: int | None = Field(None, ge=0)
+    meals_note: str | None = Field(None, max_length=240)
 
 
 class PromptEditPatch(BaseModel):
     """Strict structured JSON patch produced by the LLM worker. Pricing totals are NEVER accepted here."""
+
     summary: str = Field(..., min_length=1, max_length=320)
-    title: Optional[str] = Field(None, max_length=200)
-    subtitle: Optional[str] = Field(None, max_length=320)
-    route_label: Optional[str] = Field(None, max_length=320)
-    duration_days: Optional[int] = Field(None, ge=1, le=30)
-    guest_count: Optional[int] = Field(None, ge=1, le=30)
-    caravan_key: Optional[str] = Field(None, max_length=80)
+    title: str | None = Field(None, max_length=200)
+    subtitle: str | None = Field(None, max_length=320)
+    route_label: str | None = Field(None, max_length=320)
+    duration_days: int | None = Field(None, ge=1, le=30)
+    guest_count: int | None = Field(None, ge=1, le=30)
+    caravan_key: str | None = Field(None, max_length=80)
     day_updates: list[DayPatchItem] = Field(default_factory=list)
     add_days: list[DayPlan] = Field(default_factory=list)
     remove_day_numbers: list[int] = Field(default_factory=list)
     add_kits: list[str] = Field(default_factory=list)
     remove_kits: list[str] = Field(default_factory=list)
-    km_mode: Optional[KmMode] = None
-    include_second_driver: Optional[bool] = None
-    include_parking_estimate: Optional[bool] = None
-    stay_type: Optional[StayType] = None
-    stay_parking_note: Optional[str] = Field(None, max_length=800)
-    interstate_permit: Optional[bool] = None
-    jlr_applicable: Optional[bool] = None
-    show_negotiable: Optional[bool] = None
-    negotiable_note: Optional[str] = Field(None, max_length=300)
+    km_mode: KmMode | None = None
+    include_second_driver: bool | None = None
+    include_parking_estimate: bool | None = None
+    stay_type: StayType | None = None
+    stay_parking_note: str | None = Field(None, max_length=800)
+    interstate_permit: bool | None = None
+    jlr_applicable: bool | None = None
+    show_negotiable: bool | None = None
+    negotiable_note: str | None = Field(None, max_length=300)
 
 
 class PromptEditRequest(BaseModel):
@@ -327,10 +330,10 @@ class PublicPromptEditRequest(BaseModel):
 class PublicSubmitRequest(BaseModel):
     guest_name: str = Field(..., min_length=2, max_length=160)
     guest_phone: str = Field(..., min_length=8, max_length=32)
-    guest_email: Optional[str] = Field(None, max_length=160)
-    notes: Optional[str] = Field(None, max_length=1000)
+    guest_email: str | None = Field(None, max_length=160)
+    notes: str | None = Field(None, max_length=1000)
     itinerary: dict[str, Any]
-    website: Optional[str] = Field(None, max_length=200)  # honeypot
+    website: str | None = Field(None, max_length=200)  # honeypot
 
     @field_validator("guest_name")
     @classmethod
@@ -342,6 +345,6 @@ class PublicSubmitRequest(BaseModel):
 
 
 class SendWhatsAppQuoteRequest(BaseModel):
-    phone: Optional[str] = Field(None, max_length=32)
-    message: Optional[str] = Field(None, max_length=2000)
-    share_base_url: Optional[str] = Field(None, max_length=300)
+    phone: str | None = Field(None, max_length=32)
+    message: str | None = Field(None, max_length=2000)
+    share_base_url: str | None = Field(None, max_length=300)

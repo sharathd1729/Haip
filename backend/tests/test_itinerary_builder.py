@@ -420,3 +420,27 @@ def test_async_prompt_edit_job_endpoint_and_isolation(client, db):
 
     # Tenant 2 cannot see Tenant 1's quote or job
     assert client.get(f"/api/v1/itineraries/{qid}/prompt-edit/{job_id}", headers=h2).status_code == 404
+
+
+def test_send_quote_on_whatsapp_queues_a_message_and_needs_quotes_write(client, db, monkeypatch):
+    from app.models.conversation import Message
+    from app.workers.tasks.send_whatsapp import send_whatsapp
+    from tests.conftest import seed_capabilities
+
+    queued = []
+    monkeypatch.setattr(send_whatsapp, "delay", lambda *a, **k: queued.append(a))
+    t = _make_tenant(db, "wa")
+    seed_capabilities(db, t.id)
+    seed_tenant(db, t.id, apply=True)
+    owner, h_owner = _make_user(db, t, UserRole.OWNER)
+    _h, h_house = _make_user(db, t, UserRole.READ_ONLY)
+    q_id = client.post("/api/v1/itineraries", json={"template_slug": "coorg", "guest_name": "Asha Rao"},
+                       headers=h_owner).json()["id"]
+
+    url = f"/api/v1/itineraries/{q_id}/send-whatsapp"
+    assert client.post(url, json={"phone": "+919845011223"}, headers=h_house).status_code == 403
+    r = client.post(url, json={"phone": "+919845011223"}, headers=h_owner)
+    assert r.status_code == 200, r.text
+    msg = db.query(Message).filter_by(id=r.json()["message_id"], tenant_id=t.id).one()
+    assert (msg.sender_kind, msg.sender_id, msg.channel.value) == ("human", owner.id, "whatsapp")
+    assert queued

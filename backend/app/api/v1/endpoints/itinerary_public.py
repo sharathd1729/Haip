@@ -9,6 +9,7 @@ Designed to be embedded via iframe on the client's website or accessed directly 
   POST /api/v1/public/itinerary/{tenant_slug}/submit             (lead capture + share_token + PDF URL)
   GET  /api/v1/public/itinerary/share/{share_token}              (public 2-page PDF view)
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request

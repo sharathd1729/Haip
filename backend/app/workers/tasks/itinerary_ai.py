@@ -8,6 +8,7 @@ SAFETY INVARIANT: The LLM ONLY returns a validated `PromptEditPatch` JSON object
 All rupees, taxes, extra KM, extra guests, and advance amounts are IMMEDIATELY
 recomputed deterministically by `itinerary_pricing.compute_quote()`.
 """
+
 from __future__ import annotations
 
 import json
@@ -15,7 +16,7 @@ import logging
 import re
 import time
 import uuid
-from typing import Any, Optional
+from typing import Any
 
 from celery import shared_task
 
@@ -81,6 +82,7 @@ IMPORTANT RULES:
 def _redis():
     try:
         from app.core import cache
+
         return cache._client()
     except Exception:  # noqa: BLE001
         return None
@@ -110,7 +112,7 @@ def save_job(tenant_id: str, job_id: str, payload: dict[str, Any]) -> None:
     _MEM_JOBS[key] = (time.time() + JOB_TTL_SECONDS, payload)
 
 
-def get_job(tenant_id: str, job_id: str) -> Optional[dict[str, Any]]:
+def get_job(tenant_id: str, job_id: str) -> dict[str, Any] | None:
     key = _key(tenant_id, job_id)
     client = _redis()
     if client is not None:
@@ -125,14 +127,18 @@ def get_job(tenant_id: str, job_id: str) -> Optional[dict[str, Any]]:
     return entry[1] if entry else None
 
 
-def new_job(tenant_id: str, prompt: str, quote_id: Optional[str] = None) -> str:
+def new_job(tenant_id: str, prompt: str, quote_id: str | None = None) -> str:
     job_id = uuid.uuid4().hex
-    save_job(tenant_id, job_id, {
-        "job_id": job_id,
-        "status": "pending",
-        "prompt": prompt,
-        "quote_id": quote_id,
-    })
+    save_job(
+        tenant_id,
+        job_id,
+        {
+            "job_id": job_id,
+            "status": "pending",
+            "prompt": prompt,
+            "quote_id": quote_id,
+        },
+    )
     return job_id
 
 
@@ -165,10 +171,7 @@ def _call_prompt_edit_llm(
             {"key": k.get("key"), "name": k.get("name"), "price": k.get("price")}
             for k in (pricing_rules.get("kits") or [])
         ],
-        "available_caravans": [
-            {"key": c.get("key"), "name": c.get("name")}
-            for c in caravans
-        ],
+        "available_caravans": [{"key": c.get("key"), "name": c.get("name")} for c in caravans],
         "current_itinerary": {
             "title": itinerary.get("title"),
             "subtitle": itinerary.get("subtitle"),
@@ -179,7 +182,8 @@ def _call_prompt_edit_llm(
             "selected_kits": itinerary.get("selected_kits") or [],
             "pricing_overrides": itinerary.get("pricing_overrides") or {},
             "custom_notes": {
-                k: v for k, v in (itinerary.get("custom_notes") or {}).items()
+                k: v
+                for k, v in (itinerary.get("custom_notes") or {}).items()
                 if k in ("stay_type", "stay_parking_note", "interstate_permit", "jlr_applicable", "show_negotiable")
             },
             "days": itinerary.get("days") or [],
@@ -207,8 +211,8 @@ def prompt_edit_task(
     prompt: str,
     itinerary: dict[str, Any],
     config_snapshot: dict[str, Any],
-    quote_id: Optional[str] = None,
-    actor_id: Optional[str] = None,
+    quote_id: str | None = None,
+    actor_id: str | None = None,
 ) -> dict[str, Any]:
     """Run AI prompt-to-edit asynchronously, validate JSON patch, and recompute pricing deterministically."""
     try:

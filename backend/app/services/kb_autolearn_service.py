@@ -4,13 +4,13 @@ Deduplicates repeat guest questions per tenant via `normalized_hash`, increments
 `occurrence_count`, pre-fills `suggested_answer` when a human agent replies in
 Unified Inbox, and promotes approved answers into active `KnowledgeEntry` rows.
 """
+
 from __future__ import annotations
 
 import hashlib
 import re
 import uuid
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 import structlog
 from sqlalchemy.orm import Session
@@ -25,7 +25,7 @@ VALID_CHANNELS = ("whatsapp", "instagram", "echo_voice", "guest_app", "webchat")
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def normalize_question(text: str) -> str:
@@ -44,11 +44,11 @@ def record_unanswered_question(
     channel: str,
     question: str,
     *,
-    inquiry_id: Optional[str] = None,
-    thread_id: Optional[str] = None,
-    property_id: Optional[str] = None,
-    suggested_answer: Optional[str] = None,
-) -> Optional[KbUnansweredQuestion]:
+    inquiry_id: str | None = None,
+    thread_id: str | None = None,
+    property_id: str | None = None,
+    suggested_answer: str | None = None,
+) -> KbUnansweredQuestion | None:
     """Fail-safe capture of an unanswered guest question with per-tenant hash deduplication."""
     raw = (question or "").strip()
     norm = normalize_question(raw)
@@ -108,8 +108,8 @@ def record_unanswered_question(
 def prefill_suggested_answer(
     db: Session,
     tenant_id: str,
-    thread_id: Optional[str],
-    reply_text: Optional[str],
+    thread_id: str | None,
+    reply_text: str | None,
 ) -> int:
     """When a human agent replies in Unified Inbox, store their reply as `suggested_answer`
     for pending unanswered questions originating from that thread."""
@@ -146,8 +146,8 @@ def approve_unanswered(
     title: str,
     answer: str,
     category: str = "faq",
-    property_id: Optional[str] = None,
-    actor_user_id: Optional[str] = None,
+    property_id: str | None = None,
+    actor_user_id: str | None = None,
 ) -> KnowledgeEntry:
     """Promote an unanswered question into an approved, active `KnowledgeEntry` & trigger embedding."""
     entry = KnowledgeEntry(
@@ -192,7 +192,7 @@ def dismiss_unanswered(
     tenant_id: str,
     item: KbUnansweredQuestion,
     *,
-    actor_user_id: Optional[str] = None,
+    actor_user_id: str | None = None,
 ) -> KbUnansweredQuestion:
     item.status = "dismissed"
     item.reviewed_by = actor_user_id

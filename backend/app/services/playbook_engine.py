@@ -8,17 +8,19 @@ Safety Invariants:
   * Auto-cancellation: `booking.confirmed` or `message.received` cancels active waiting runs with
     `stop_on_booked` or `stop_on_reply` enabled.
 """
+
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.models.playbook import Playbook, HaipPlaybookRun as PlaybookRun, PlaybookStepLog
+from app.models.playbook import HaipPlaybookRun as PlaybookRun
+from app.models.playbook import Playbook, PlaybookStepLog
 from app.schemas.playbooks import ACTION_TYPES, NODE_CATEGORIES, TRIGGER_TYPES
 from app.services import playbook_actions
 
@@ -32,7 +34,7 @@ class GraphValidationError(ValueError):
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def validate_graph(graph: dict[str, Any]) -> list[str]:
@@ -140,7 +142,11 @@ def evaluate_condition(context: dict[str, Any], config: dict[str, Any]) -> bool:
     if op == "not_exists":
         return actual is None or actual == ""
     if op == "==":
-        return str(actual).lower() == str(expected).lower() if isinstance(actual, bool) or isinstance(expected, bool) else actual == expected
+        return (
+            str(actual).lower() == str(expected).lower()
+            if isinstance(actual, bool) or isinstance(expected, bool)
+            else actual == expected
+        )
     if op == "!=":
         return actual != expected
     if op == "contains":
@@ -148,7 +154,9 @@ def evaluate_condition(context: dict[str, Any], config: dict[str, Any]) -> bool:
     if op == "not_contains":
         return str(expected or "").lower() not in str(actual or "").lower()
     if op == "in":
-        items = expected if isinstance(expected, list) else [x.strip() for x in str(expected or "").split(",") if x.strip()]
+        items = (
+            expected if isinstance(expected, list) else [x.strip() for x in str(expected or "").split(",") if x.strip()]
+        )
         return actual in items
     try:
         a_num = float(actual)
@@ -173,8 +181,8 @@ def check_quiet_hours_ist(
     end_hour: int = 8,
     release_hour: int = 8,
     release_minute: int = 30,
-    simulated_hour_ist: Optional[int] = None,
-) -> tuple[bool, Optional[datetime]]:
+    simulated_hour_ist: int | None = None,
+) -> tuple[bool, datetime | None]:
     """Return `(is_quiet, next_allowed_utc)` in IST (default 21:00–08:00 -> 08:30 AM IST)."""
     local = now_utc.astimezone(IST)
     hour = simulated_hour_ist if simulated_hour_ist is not None else local.hour
@@ -197,7 +205,7 @@ def check_quiet_hours_ist(
         0,
         tzinfo=IST,
     )
-    return True, release_local.astimezone(timezone.utc)
+    return True, release_local.astimezone(UTC)
 
 
 def _wait_delta(config: dict[str, Any]) -> timedelta:
@@ -210,10 +218,12 @@ def _wait_delta(config: dict[str, Any]) -> timedelta:
     return timedelta(minutes=amount)
 
 
-def _index_graph(graph: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]], Optional[dict[str, Any]]]:
+def _index_graph(
+    graph: dict[str, Any],
+) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, Any] | None]:
     nodes = {str(n["id"]): n for n in (graph.get("nodes") or []) if isinstance(n, dict) and n.get("id")}
     edges_from: dict[str, list[dict[str, Any]]] = {nid: [] for nid in nodes}
-    for e in (graph.get("edges") or []):
+    for e in graph.get("edges") or []:
         src = str(e.get("source") or "")
         if src in edges_from:
             edges_from[src].append(e)
@@ -221,7 +231,9 @@ def _index_graph(graph: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], dict
     return nodes, edges_from, trigger
 
 
-def _next_edge(edges_from: dict[str, list[dict[str, Any]]], node_id: str, branch: Optional[str] = None) -> Optional[dict[str, Any]]:
+def _next_edge(
+    edges_from: dict[str, list[dict[str, Any]]], node_id: str, branch: str | None = None
+) -> dict[str, Any] | None:
     outs = edges_from.get(node_id) or []
     if not outs:
         return None
@@ -241,9 +253,9 @@ def _log_step(
     node: dict[str, Any],
     status: str,
     *,
-    input_json: Optional[dict[str, Any]] = None,
-    output_json: Optional[dict[str, Any]] = None,
-    error_message: Optional[str] = None,
+    input_json: dict[str, Any] | None = None,
+    output_json: dict[str, Any] | None = None,
+    error_message: str | None = None,
 ) -> None:
     data = node.get("data") or {}
     db.add(
@@ -269,7 +281,7 @@ def execute_run(
     playbook: Playbook,
     run: PlaybookRun,
     *,
-    start_node_id: Optional[str] = None,
+    start_node_id: str | None = None,
 ) -> PlaybookRun:
     """Advance a persisted PlaybookRun until completion, wait/deferral, cancellation, or MAX_STEPS."""
     nodes, edges_from, trigger = _index_graph(playbook.graph_json or {})
@@ -477,8 +489,8 @@ def simulate_playbook(
     *,
     entity_type: str = "lead",
     entity_id: str = "sim-lead-001",
-    payload: Optional[dict[str, Any]] = None,
-    simulated_hour_ist: Optional[int] = None,
+    payload: dict[str, Any] | None = None,
+    simulated_hour_ist: int | None = None,
 ) -> dict[str, Any]:
     """Walk the graph with `dry_run=True` and return the exact trace without external calls or DB writes."""
     nodes, edges_from, trigger = _index_graph(playbook.graph_json or {})
@@ -486,7 +498,7 @@ def simulate_playbook(
         return {"status": "failed", "visited_nodes": [], "visited_edges": [], "steps": [], "error": "No trigger node."}
 
     ctx = dict(payload or {})
-    cur_id: Optional[str] = str(trigger["id"])
+    cur_id: str | None = str(trigger["id"])
     visited_nodes: list[str] = []
     visited_edges: list[str] = []
     steps: list[dict[str, Any]] = []
@@ -501,11 +513,27 @@ def simulate_playbook(
         visited_nodes.append(cur_id)
 
         if ntype == "trigger":
-            steps.append({"node_id": cur_id, "label": data.get("label"), "node_type": ntype, "status": "success", "detail": f"Triggered by {playbook.trigger_type}"})
+            steps.append(
+                {
+                    "node_id": cur_id,
+                    "label": data.get("label"),
+                    "node_type": ntype,
+                    "status": "success",
+                    "detail": f"Triggered by {playbook.trigger_type}",
+                }
+            )
             edge = _next_edge(edges_from, cur_id)
         elif ntype == "wait":
             amt, unit = cfg.get("amount", 0), cfg.get("unit", "minutes")
-            steps.append({"node_id": cur_id, "label": data.get("label"), "node_type": ntype, "status": "deferred", "detail": f"Would pause for {amt} {unit} (restart-safe in Postgres)"})
+            steps.append(
+                {
+                    "node_id": cur_id,
+                    "label": data.get("label"),
+                    "node_type": ntype,
+                    "status": "deferred",
+                    "detail": f"Would pause for {amt} {unit} (restart-safe in Postgres)",
+                }
+            )
             edge = _next_edge(edges_from, cur_id)
         elif ntype == "quiet_hours":
             is_quiet, next_dt = check_quiet_hours_ist(
@@ -516,23 +544,56 @@ def simulate_playbook(
                 release_minute=int(cfg.get("release_minute", 30)),
                 simulated_hour_ist=simulated_hour_ist,
             )
-            steps.append({
-                "node_id": cur_id,
-                "label": data.get("label"),
-                "node_type": ntype,
-                "status": "deferred" if is_quiet else "success",
-                "detail": f"Quiet hours active — would defer until {next_dt.astimezone(IST).strftime('%d %b %I:%M %p IST')}" if (is_quiet and next_dt) else "Within allowed IST calling hours",
-            })
+            steps.append(
+                {
+                    "node_id": cur_id,
+                    "label": data.get("label"),
+                    "node_type": ntype,
+                    "status": "deferred" if is_quiet else "success",
+                    "detail": f"Quiet hours active — would defer until {next_dt.astimezone(IST).strftime('%d %b %I:%M %p IST')}"
+                    if (is_quiet and next_dt)
+                    else "Within allowed IST calling hours",
+                }
+            )
             edge = _next_edge(edges_from, cur_id)
         elif ntype == "stop_if":
             if (cfg.get("stop_on_booked") and ctx.get("booked")) or (cfg.get("stop_on_reply") and ctx.get("replied")):
-                steps.append({"node_id": cur_id, "label": data.get("label"), "node_type": ntype, "status": "skipped", "detail": "Would auto-cancel remaining steps"})
-                return {"status": "cancelled", "visited_nodes": visited_nodes, "visited_edges": visited_edges, "steps": steps}
-            steps.append({"node_id": cur_id, "label": data.get("label"), "node_type": ntype, "status": "success", "detail": "Condition clear — continuing"})
+                steps.append(
+                    {
+                        "node_id": cur_id,
+                        "label": data.get("label"),
+                        "node_type": ntype,
+                        "status": "skipped",
+                        "detail": "Would auto-cancel remaining steps",
+                    }
+                )
+                return {
+                    "status": "cancelled",
+                    "visited_nodes": visited_nodes,
+                    "visited_edges": visited_edges,
+                    "steps": steps,
+                }
+            steps.append(
+                {
+                    "node_id": cur_id,
+                    "label": data.get("label"),
+                    "node_type": ntype,
+                    "status": "success",
+                    "detail": "Condition clear — continuing",
+                }
+            )
             edge = _next_edge(edges_from, cur_id)
         elif ntype == "condition":
             matched = evaluate_condition(ctx, cfg)
-            steps.append({"node_id": cur_id, "label": data.get("label"), "node_type": ntype, "status": "success", "detail": f"Evaluated {cfg.get('field')} {cfg.get('operator')} {cfg.get('value')} → {'Yes' if matched else 'No'}"})
+            steps.append(
+                {
+                    "node_id": cur_id,
+                    "label": data.get("label"),
+                    "node_type": ntype,
+                    "status": "success",
+                    "detail": f"Evaluated {cfg.get('field')} {cfg.get('operator')} {cfg.get('value')} → {'Yes' if matched else 'No'}",
+                }
+            )
             edge = _next_edge(edges_from, cur_id, branch=matched)
         elif ntype == "action":
             res = playbook_actions.run_action(
@@ -545,14 +606,16 @@ def simulate_playbook(
                 context=ctx,
                 dry_run=True,
             )
-            steps.append({
-                "node_id": cur_id,
-                "label": data.get("label"),
-                "node_type": ntype,
-                "action_name": data.get("action_name"),
-                "status": res["status"],
-                "detail": (res.get("output") or {}).get("summary") or "Simulated action",
-            })
+            steps.append(
+                {
+                    "node_id": cur_id,
+                    "label": data.get("label"),
+                    "node_type": ntype,
+                    "action_name": data.get("action_name"),
+                    "status": res["status"],
+                    "detail": (res.get("output") or {}).get("summary") or "Simulated action",
+                }
+            )
             edge = _next_edge(edges_from, cur_id)
         else:
             edge = None
